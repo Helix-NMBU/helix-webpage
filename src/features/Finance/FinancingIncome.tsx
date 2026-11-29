@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
-import { Button } from "@libs/components/ui/button";
 import { Badge } from "@libs/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@libs/components/ui/card";
 import { Skeleton } from "@libs/components/ui/skeleton";
-import { financeFundingPath } from "./routes";
 import { projectBudgetMoney } from "./project-budget-diff";
 import { financingIncomeRows, type IncomeStatus } from "./financing-income-model";
 import type { FinancingView } from "./types";
@@ -28,15 +26,12 @@ const receivedDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-export function FinancingIncome({ financing, canManage = false }: { financing: FinancingView | null; canManage?: boolean }) {
+export function FinancingIncome({ financing }: { financing: FinancingView | null }) {
   const rows = financing ? financingIncomeRows(financing) : [];
   return <section aria-labelledby="financing-income-title" className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 id="financing-income-title" className="text-xl font-medium">Financing</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Received income, won deals and approved grants.</p>
-      </div>
-      {canManage && <Button asChild variant="outline" size="sm"><Link to={financeFundingPath}>Manage financing</Link></Button>}
+    <div>
+      <h2 id="financing-income-title" className="text-xl font-medium">Financing</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Received income, won deals and approved grants.</p>
     </div>
     {!financing ? <Skeleton aria-label="Loading financing entries" className="h-48 rounded-xl" /> : !rows.length
       ? <p className="text-sm text-muted-foreground">No received income, won deals or approved grants for this season yet.</p>

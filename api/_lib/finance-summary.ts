@@ -41,6 +41,7 @@ type ItemRow = {
   system_id: string;
   actual_ore: string;
   commitment_ore: string;
+  external_covered_ore?: string;
   restricted_actual: { partId: string; amountOre: string }[];
 };
 
@@ -76,6 +77,7 @@ async function loadFacts(query: Query, seasonCode: string, includeDraftItems: bo
               fund.amount_ore::text as funding_amount_ore, i.system_id,
               allocation.actual_ore::text as actual_ore,
               allocation.commitment_ore::text as commitment_ore,
+              to_jsonb(i)->>'external_covered_ore' as external_covered_ore,
               coalesce((select jsonb_agg(jsonb_build_object('partId',recorded_earmark_id,'amountOre',amount_ore::text)) from (
                 select actual.recorded_earmark_id,sum(actual.amount_ore) as amount_ore
                 from finance.registered_allocation_facts actual join finance.funding_parts recorded_part on recorded_part.id=actual.recorded_earmark_id
@@ -139,6 +141,7 @@ function toItemFact(row: ItemRow): BudgetItemFact {
     plannedOre: ore(row.planned_ore),
     actualOre: ore(row.actual_ore),
     commitmentOre: ore(row.commitment_ore),
+    externalCoveredOre: ore(row.external_covered_ore),
     unallocated: row.protected === true,
     earmarkId: row.earmark_id,
     earmarkAmountOre: row.earmark_amount_ore === null ? null : ore(row.earmark_amount_ore),

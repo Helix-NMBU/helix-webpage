@@ -1,3 +1,5 @@
+import { applyExternalCoverage } from "./finance-external-coverage.js";
+import { isExternalCoverageAction } from "../../src/features/Finance/external-budget-coverage.js";
 import { loadIncomeReceipts, applyIncomeMutation } from "./finance-income-receipts.js";
 import { isIncomeAction } from "../../src/features/Finance/income-receipts.js";
 import { createManagementPurchaseServices, MANAGEMENT_PURCHASE_ACTIONS } from "./management-purchases.js";
@@ -397,6 +399,7 @@ export function createFinanceServices(deps: {
         if (body.action === "registerProjectPurchase") await dispatchEvent(result, "purchase_registered");
         return result;
       }
+      if (isExternalCoverageAction(body.action)) return applyExternalCoverage(db, await deps.authenticate(token), body);
       if (isFundingApplicationMutation(body.action)) return { ...await mutateFundingApplication(db, await deps.authenticate(token), body), warnings: [], errors: [] };
       // Only explicitly scoped budget actions bypass the broad Financials context.
       if (isProjectBudgetMutation(body.action)) {

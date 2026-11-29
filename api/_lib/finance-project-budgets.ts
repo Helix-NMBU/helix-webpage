@@ -169,7 +169,10 @@ export async function loadProjectBudgetDetail(db: CvDatabase, identity: Workspac
        select to_jsonb(row) as header,
          coalesce((select jsonb_agg(to_jsonb(vrow)) from (select v.id,v.version_number,v.revision,v.status,v.submitted_at::text,v.department_approved_by,v.department_approved_at::text,v.approved_by,v.approved_at::text,
            coalesce((select jsonb_agg(to_jsonb(erow) order by erow.entry_id) from (select ve.entry_id,ve.system_id,ve.description,ve.category,ve.planned_ore::text as planned_ore,ve.ordinary_priority,ve.reuse_status,ve.expected_purchase_date,ve.owner_member_id,ve.owner_email,ve.status,ve.note,ve.earmark_id,ve.removed,pe.budget_item_id,i.public_ref,
-             case when exists(select 1 from finance.budget_obligations o join finance.funding_applications app on app.id=o.application_id where o.entry_id=pe.id and o.released_at is null and app.awarded_at is not null) then 'P0' else ve.ordinary_priority end as priority,
+             case when exists(select 1 from finance.budget_obligations o join finance.funding_applications app on app.id=o.application_id where o.entry_id=pe.id and o.released_at is null and app.awarded_at is not null) then 'P0'
+               when ve.version_id=row.approved_version_id and exists(select 1 from finance.effective_budget_entries effective
+                 where effective.id=pe.budget_item_id and effective.priority='P0') then 'P0'
+               else ve.ordinary_priority end as priority,
              coalesce((select sum(a.amount_ore) from finance.allocations a join finance.purchase_lines pl on pl.id=a.line_id join finance.purchases purchase on purchase.id=pl.purchase_id where a.budget_item_id=pe.id and purchase.status='registered'),0)::text as actual_ore,
              (select count(distinct purchase.id)::integer from finance.allocations a join finance.purchase_lines pl on pl.id=a.line_id join finance.purchases purchase on purchase.id=pl.purchase_id where a.budget_item_id=pe.id and purchase.status='registered') as purchase_count,
              coalesce(pc.complete,false) as complete from finance.project_budget_version_entries ve join finance.project_budget_entries pe on pe.id=ve.entry_id

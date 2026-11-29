@@ -32,6 +32,7 @@ import type {
 } from "./project-budget-types";
 import type { FundingApplicationDetail } from "./funding-application-types";
 import { normalizePurchaseInput } from "./purchase-domain";
+import { canMarkExternalCoverage } from "./external-budget-coverage";
 import { stableJson } from "./funding";
 import type {
   FinanceMutationResult,
@@ -95,6 +96,8 @@ export interface LocalFinanceFixtureLedger extends LocalFundingState {
   items: PublicBudgetItem[];
   parts?: FundingPartRecord[];
   commitments?: LocalFinanceProjectionInput["commitments"];
+  externalCoverage?: LocalFinanceProjectionInput["externalCoverage"];
+  coverageRequests?: Record<string, { fingerprint: string; result: FinanceMutationResult }>;
 }
 function guard(permission: "finance" | "season") {
   if (!isLocalMemberMode() || !localMemberSignedIn())
@@ -270,6 +273,7 @@ function readFacts(bankVersion: number): LocalFinanceProjectionInput {
     funding: [...localSponsorFunding(), ...(ledger.funding ?? [])],
     parts: ledger.parts ?? [],
     commitments: ledger.commitments,
+    externalCoverage: ledger.externalCoverage,
   };
 }
 /** Minimal local project totals. Callers must first enforce their project budget scope. */
@@ -632,3 +636,50 @@ export function loadLocalDepartmentHomeBudget(
 }
 
 export const localDepartmentKey=departmentKey;
+
+export function mutateLocalExternalCoverage(body: Record<string, unknown>, bankVersion: number): FinanceMutationResult {
+  guard("finance");
+  const fail = (message: string, status: number): never => { throw Object.assign(new Error(message), { status }); };
+  if (localFinanceProfileSelection() !== "head_of_finance") fail("Head of Finance access is required.", 403);
+  const facts = readFacts(bankVersion);
+  const ledger = saved<LocalFinanceFixtureLedger>(LEDGER, {
+    version: 0, seasonCode: facts.seasonCode ?? "", budgetStatus: "absent", approvedOn: null, items: [],
+  });
+  const requestId = String(body.requestId ?? "");
+  const fingerprint = stableJson(body);
+  const previous = ledger.coverageRequests?.[requestId];
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) fail("The request was already used for a different change.", 409);
+    return previous.result;
+  }
+  const marking = body.action === "markExternalBudgetCoverage";
+  const field = marking ? body.source : body.reason;
+  const text = typeof field === "string" ? field.trim() : "";
+  const ids = Array.isArray(body.entryIds) ? [...new Set(body.entryIds.map(String))] : [];
+  if (!requestId || !ids.length || ids.length > 100 || !text || text.length > (marking ? 120 : 500)) {
+    fail("Choose valid budget entries and complete the form.", 400);
+  }
+  if (body.seasonCode !== facts.seasonCode || body.expectedViewVersion !== facts.viewVersion) {
+    fail("The budget or coverage changed. Refresh and verify the selected entries.", 409);
+  }
+  const items = new Map(projectLocalFinance(facts).items.map(item => [item.id, item]));
+  const coverage = { ...ledger.externalCoverage };
+  for (const id of ids) {
+    const item = items.get(id);
+    if (!item || !(marking ? canMarkExternalCoverage(item) : item.externalCoverage)) {
+      throw Object.assign(new Error("The budget or coverage changed. Refresh and verify the selected entries."), { status: 409 });
+    }
+    if (marking) {
+      coverage[id] = { id: crypto.randomUUID(), systemId: item.systemId, source: text,
+        amountNok: formatOre(nokToOre(item.effectivePlanNok) - nokToOre(item.actualNok)) };
+    } else {
+      delete coverage[id];
+    }
+  }
+  const result: FinanceMutationResult = { ok: true, viewVersion: facts.viewVersion + 1, warnings: [], errors: [] };
+  ledger.externalCoverage = coverage;
+  ledger.coverageRequests = { ...ledger.coverageRequests, [requestId]: { fingerprint, result } };
+  ledger.version += 1;
+  localStorage.setItem(LEDGER, JSON.stringify(ledger));
+  return result;
+}

@@ -188,6 +188,9 @@ export async function performBudgetMutation(db: CvDatabase, caller: BudgetCaller
 }
 
 type HierarchyRow = {
+  external_coverage_id?: string;
+  external_coverage_source?: string;
+  external_covered_ore?: string;
   department_key: string;
   allocation_department_key:string; allocation_department_name:string; allocation_sort_order:number;
   department_name: string;
@@ -251,6 +254,9 @@ export async function loadBudgetHierarchy(db: CvDatabase, caller: BudgetCaller, 
         (i.approved_version_id is not null or i.legacy_budget_status='approved') as approved,
         part.purpose as earmark_purpose,part.amount_ore::text as earmark_amount_ore,part.conditions as earmark_conditions,
         fund.source_name as earmark_source,fund.status as earmark_funding_status,
+        to_jsonb(i)->>'external_coverage_id' as external_coverage_id,
+        to_jsonb(i)->>'external_coverage_source' as external_coverage_source,
+        to_jsonb(i)->>'external_covered_ore' as external_covered_ore,
         allocation.actual_ore::text as actual_ore,allocation.purchase_count,allocation.commitment_ore::text as commitment_ore
        from finance.systems sys join identity.departments d on d.department_key=sys.department_key
        left join finance.effective_budget_entries i on i.system_id=sys.id and i.budget_id=$1::uuid
@@ -296,6 +302,9 @@ export async function loadBudgetHierarchy(db: CvDatabase, caller: BudgetCaller, 
       status: row.status, revision: Number(row.revision), earmarked: row.earmark_id !== null,
       earmarkPurpose: showEarmark ? row.earmark_purpose : null, earmarkAmountNok: showEarmark && row.earmark_amount_ore !== null ? formatOre(ore(row.earmark_amount_ore)) : null,
       commitmentNok: formatOre(ore(row.commitment_ore)),
+      ...(row.external_coverage_id && row.external_coverage_source ? { externalCoverage: {
+        id: row.external_coverage_id, source: row.external_coverage_source, amountNok: formatOre(ore(row.external_covered_ore ?? null)),
+      } } : {}),
       ...(privateFinance ? { completion: row.complete ? "complete" as const : row.purchase_count > 0 ? "partial" as const : "not_purchased" as const } : {}),
       ...(identity && privateFinance ? { invoices: evidence.get(row.item_id) ?? [] } : {}),
     };
