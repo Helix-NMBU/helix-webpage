@@ -1,9 +1,9 @@
-import { formatOre } from "./money";
-import type { DepartmentBudgetPlanEntry } from "./department-budget-types";
+import { formatOre } from "./money.js";
+import type { DepartmentBudgetPlanEntry } from "./department-budget-types.js";
 import type {
   ProjectBudgetEntry,
   ProjectBudgetVersion,
-} from "./project-budget-types";
+} from "./project-budget-types.js";
 
 export const PROJECT_BUDGET_FIELD_LABELS = {
   description: "Description",

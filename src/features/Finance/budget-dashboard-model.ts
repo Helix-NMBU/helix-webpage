@@ -1,3 +1,4 @@
+import { remainingCoveredOre } from "./external-budget-coverage";
 import { canonicalDepartment } from "../ProjectManagement/departments";
 import { seasonChartRange } from "../ProjectManagement/progress-chart";
 import { canonicalNokOre } from "./project-budget-diff";
@@ -19,7 +20,16 @@ export function approvedAllocation(department: PublicDepartmentBudget, status: P
 export function coverageLevels(budgets: PublicBudgets | null) {
   const entries = budgets?.departments.flatMap(department => approvedDepartmentItems(department, budgets.budgetStatus)) ?? [];
   const rank = (entry: PublicBudgetItem) => entry.priority === "P0" || entry.priority === "EM" ? 0 : Number(entry.priority.slice(1));
-  return COVERAGE_LEVELS.map(level => ({ ...level, amountOre: entries.reduce((sum, entry) => sum + (rank(entry) <= level.rank ? canonicalNokOre(entry.effectivePlanNok) : 0n), 0n) }));
+  return COVERAGE_LEVELS.map(level => ({
+    ...level,
+    amountOre: entries.filter(entry => rank(entry) <= level.rank).reduce((sum, entry) => {
+      const planned = canonicalNokOre(entry.effectivePlanNok);
+      const covered = entry.externalCoverage
+        ? remainingCoveredOre(planned, canonicalNokOre(entry.actualNok), canonicalNokOre(entry.externalCoverage.amountNok))
+        : 0n;
+      return sum + planned - covered;
+    }, 0n),
+  }));
 }
 export function seasonIncome(funding: readonly FundingRecord[], season: string, today: string, registered: readonly DatedIncomeAmount[] = []) {
   const range = seasonChartRange(season, today);

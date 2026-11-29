@@ -143,6 +143,7 @@ export type PublicBudgetItem = {
   projectName?: string | null;
   responsibleDepartmentId?: string | null;
   approvedVersionId?: string | null;
+  externalCoverage?: { id: string; source: string; amountNok: string };
   completion?: ProjectBudgetCompletion;
   invoices?: ProjectBudgetInvoiceReference[];
   reuseStatus: BudgetItemReuse;

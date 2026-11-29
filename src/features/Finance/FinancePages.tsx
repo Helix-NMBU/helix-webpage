@@ -100,8 +100,8 @@ function FinanceSection({ page }: { page: FinancePageId }) {
         financing={session.capabilities?.financing ? session.financing : undefined}
         purchases={session.capabilities?.purchaseRegister ? session.purchases ? session.purchases.register ?? [] : null : undefined}
       />}
-      {page !== "overview" && page !== "budgets" && session.profiles?.includes("head_of_finance") && <Button asChild variant="outline"><Link to="/finance/funding-applications">Funding applications</Link></Button>}
-      {page === "overview" && session.capabilities?.financing ? <FinancingIncome financing={session.financing} canManage={Boolean(session.capabilities?.manageFunding)} /> : null}
+      {page === "overview" && session.profiles?.includes("head_of_finance") && <Button asChild variant="outline"><Link to="/finance/funding-applications">Funding applications</Link></Button>}
+      {page === "overview" && session.capabilities?.financing ? <FinancingIncome financing={session.financing} /> : null}
       {incomeRecords && incomeSeason && <IncomeReceiptList records={incomeRecords} seasonCode={incomeSeason} />}
       {page === "overview" && session.capabilities?.purchaseRegister ? <section aria-labelledby="spending-purchases-title" className="space-y-4"><h2 id="spending-purchases-title" className="text-xl font-medium">Spend</h2><SpendingPurchases /></section> : page === "budgets" ? (
         <BudgetDashboard />

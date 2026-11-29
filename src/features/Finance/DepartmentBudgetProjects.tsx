@@ -20,7 +20,12 @@ const awaitingApproval = (group: ProjectGroup) => group.packet?.included === tru
 function ApprovedEntries({ entries, onChanged, onAccessEnded }: { entries: PublicBudgetItem[]; onChanged: () => Promise<void>; onAccessEnded: () => void }) {
   if (!entries.length) return <p className="text-sm text-muted-foreground">No approved allocation in this department yet.</p>;
   return <Table><TableHeader><TableRow><TableHead>Entry</TableHead><TableHead>Priority</TableHead><TableHead className="text-right">Approved</TableHead><TableHead className="text-right">Spent</TableHead><TableHead>Fulfillment</TableHead><TableHead>Invoice</TableHead></TableRow></TableHeader><TableBody>{entries.map(entry => <TableRow key={entry.id}>
-    <TableCell className="whitespace-normal font-medium">{entry.description}</TableCell>
+    <TableCell className="whitespace-normal font-medium">
+      {entry.description}
+      {entry.externalCoverage && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+        Covered by {entry.externalCoverage.source} · {projectBudgetMoney(entry.externalCoverage.amountNok)}
+      </span>}
+    </TableCell>
     <TableCell>{entry.priority}</TableCell><TableCell className="text-right tabular-nums">{projectBudgetMoney(entry.effectivePlanNok)}</TableCell><TableCell className="text-right tabular-nums">{projectBudgetMoney(entry.actualNok)}</TableCell>
     <TableCell className="whitespace-normal text-xs text-muted-foreground">{entry.status === "cancelled" ? "Removed" : entry.completion === "complete" ? "Purchased" : entry.completion === "partial" ? "Partially purchased" : "Not purchased"}</TableCell>
     <TableCell>{entry.invoices?.length ? <InvoiceLinks invoices={entry.invoices} onChanged={onChanged} onAccessEnded={onAccessEnded} /> : (entry.completion && entry.completion !== "not_purchased") || canonicalNokOre(entry.actualNok) > 0n ? <span className="text-xs text-muted-foreground">Invoice not found</span> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>

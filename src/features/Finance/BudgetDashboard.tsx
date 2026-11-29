@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader } from "@libs/components/ui/card";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
+import { ExternalBudgetCoverageDialog } from "./ExternalBudgetCoverageDialog";
 import { BudgetRing } from "./BudgetRing";
 import { SeasonIncomeChart } from "./SeasonIncomeChart";
 import { approvedAllocation, approvedDepartmentItems, dashboardDepartments } from "./budget-dashboard-model";
@@ -47,6 +48,7 @@ export function BudgetDashboard() {
   if (!budgets) return <div role="status" aria-label="Loading budget dashboard" className="space-y-6"><Skeleton className="h-96 w-full rounded-xl" /><div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map(index => <Skeleton key={index} className="h-56 rounded-xl" />)}</div></div>;
   return <div className="space-y-8">
     {session.capabilities?.financing ? !session.financing ? <Skeleton aria-label="Loading season income" className="h-96 rounded-xl" /> : budgets.seasonCode || session.financing.seasonCode ? <SeasonIncomeChart budgets={budgets} financing={session.financing} today={session.today ?? osloToday()} /> : <Card><CardContent><p className="text-sm text-muted-foreground">Season income will appear when a season is configured.</p></CardContent></Card> : null}
+    {session.capabilities?.approveBudget && budgets.seasonCode && <div className="flex justify-end"><ExternalBudgetCoverageDialog budgets={budgets} /></div>}
     <DepartmentBudgetCards budgets={budgets} />
   </div>;
 }

@@ -87,6 +87,7 @@ export interface LocalFinanceProjectionInput {
   funding: FundingRecord[];
   parts: FundingPartRecord[];
   commitments?: Array<{ entryId: string; remainingNok: string }>;
+  externalCoverage?: Record<string, NonNullable<PublicBudgetItem["externalCoverage"]> & { systemId: string }>;
 }
 const sum = (values: readonly string[]) =>
   values.reduce((total, value) => total + nokToOre(value), 0n);
@@ -235,6 +236,8 @@ export function projectLocalFinance(input: LocalFinanceProjectionInput) {
             const ref = invoiceMap.get(documentId);
             if (ref) refs.set(documentId, ref);
           }
+      const coverage = input.externalCoverage?.[id];
+      const coverageApplies = coverage?.systemId === entry.systemId && !cancelled;
       items.set(id, {
         id,
         publicRef: entry.publicRef ?? id,
@@ -249,7 +252,8 @@ export function projectLocalFinance(input: LocalFinanceProjectionInput) {
         differenceNok: formatOre(
           differenceOre(nokToOre(plan), nokToOre(actual)),
         ),
-        priority: activeObligation(id) ? "P0" : entry.ordinaryPriority,
+        priority: coverageApplies || activeObligation(id) ? "P0" : entry.ordinaryPriority,
+        ...(coverage ? { externalCoverage: { id: coverage.id, source: coverage.source, amountNok: coverageApplies ? coverage.amountNok : "0.00" } } : {}),
         ordinaryPriority: entry.ordinaryPriority,
         approved: true,
         source: "project",
@@ -386,6 +390,7 @@ export function projectLocalFinance(input: LocalFinanceProjectionInput) {
     plannedOre: nokToOre(item.effectivePlanNok),
     actualOre: nokToOre(item.actualNok),
     commitmentOre: nokToOre(item.commitmentNok ?? "0.00"),
+    externalCoveredOre: nokToOre(item.externalCoverage?.amountNok ?? "0.00"),
     unallocated: false,
     earmarkId: item.earmarkId ?? null,
     earmarkAmountOre: item.earmarkAmountNok

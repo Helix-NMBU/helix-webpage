@@ -1,3 +1,4 @@
+import { remainingCoveredOre } from "./external-budget-coverage.js";
 import { compareDepartmentOrder, compareNb, differenceOre, effectivePlanOre } from "./budget-domain.js";
 import { itemOpenCommitmentOre, scenarioNeedOre } from "./commitment-domain.js";
 import { derivePartUsage } from "./funding.js";
@@ -45,6 +46,7 @@ export type BudgetItemFact = {
   plannedOre: bigint;
   actualOre: bigint;
   commitmentOre: bigint;
+  externalCoveredOre?: bigint;
   unallocated: boolean;
   earmarkId: string | null;
   earmarkAmountOre: bigint | null;
@@ -140,9 +142,11 @@ export function itemScenarioNeedOre(item: BudgetItemFact, scenario: ScenarioKey)
     unallocated: item.unallocated,
     funding: item.funding,
   });
+  const externalCover = remainingCoveredOre(eligibleRemainingPlan, 0n, item.externalCoveredOre ?? 0n);
+  const cashPlan = eligibleRemainingPlan - externalCover;
   return {
-    needOre: scenarioNeedOre(item.actualOre, item.commitmentOre, eligibleRemainingPlan),
-    eligibleRemainingPlanOre: eligibleRemainingPlan,
+    needOre: scenarioNeedOre(item.actualOre, item.commitmentOre, cashPlan),
+    eligibleRemainingPlanOre: cashPlan,
   };
 }
 
