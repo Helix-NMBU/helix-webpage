@@ -33,7 +33,7 @@ it("shows exact amounts, a dated manual balance, and accessible department spend
   expect(container.textContent).toContain("NOK 1 000,00");
   expect(container.textContent).toContain("NOK 1 250,50");
   expect(container.textContent).toContain("NOK 9 876,54");
-  expect(container.textContent).toContain("As of 28. Oct");
+  expect(container.textContent).toContain("Manually entered · As of 28. Oct 2026");
   expect(container.textContent).toContain("Includes unpaid invoices");
   expect(container.querySelector('[role="img"][aria-label*="over budget"]')).not.toBeNull();
   expect(container.textContent).not.toContain("Spending by department");
@@ -272,7 +272,7 @@ it("shows genuinely approved project totals while the compatibility season draft
   expect(container.textContent).toContain("NOK 1 000,00");
   expect(container.textContent).toContain("NOK 1 250,50");
   expect(container.querySelector('a[href="/finance"]')).toBeNull();
-  expect(container.textContent).toContain("As of 28. Oct");
+  expect(container.textContent).toContain("Manually entered · As of 28. Oct 2026");
 });
 
 it("keeps incurred actual costs visible before an approved plan exists", async () => {

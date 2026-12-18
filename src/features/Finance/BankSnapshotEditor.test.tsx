@@ -34,6 +34,17 @@ it("keeps input after a failed save and provides recovery", async () => {
   expect(session.mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "setBankSnapshot", amountNok: "123.45", asOfDate: "2026-10-29", expectedRevision: 0 }));
   expect(amount.value).toBe("123.45");
   expect(notify).toHaveBeenCalledWith("Could not save bank balance", "Balance changed", expect.objectContaining({ action: expect.objectContaining({ label: "Reload balance" }) }));
+  const failedRequest = session.mutate.mock.calls[0][0].requestId;
+  session.bankSnapshot.mockResolvedValueOnce(snapshot("199.00", 2));
+  await act(async () => { notify.mock.calls.at(-1)?.[2].action.onClick(); });
+  expect(container.textContent).toContain("NOK 199.00");
+  expect(amount.value).toBe("123.45");
+  expect(date.value).toBe("2026-10-29");
+  expect(session.mutate).toHaveBeenCalledTimes(1);
+  await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  expect(session.mutate).toHaveBeenLastCalledWith(expect.objectContaining({
+    expectedRevision: 2, amountNok: "123.45", requestId: expect.not.stringMatching(String(failedRequest)),
+  }));
   container.remove();
 });
 

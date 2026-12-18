@@ -9,6 +9,8 @@ import { FinanceGate, useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { BudgetsBoard } from "./BudgetsPage";
 import { BudgetDashboard } from "./BudgetDashboard";
 import { FinancingPage } from "./FinancingPage";
+import { mutationAllowed } from "./access";
+import { BankSnapshotEditor } from "./BankSnapshotEditor";
 import { OverviewBoard } from "./OverviewPage";
 import { SpendingPurchases } from "./SpendingPurchases";
 import { FinancingIncome } from "./FinancingIncome";
@@ -100,6 +102,8 @@ function FinanceSection({ page }: { page: FinancePageId }) {
         financing={session.capabilities?.financing ? session.financing : undefined}
         purchases={session.capabilities?.purchaseRegister ? session.purchases ? session.purchases.register ?? [] : null : undefined}
       />}
+      {page === "overview" && session.access === "allowed" && session.capabilities &&
+        mutationAllowed("setBankSnapshot", session.capabilities) && <BankSnapshotEditor />}
       {page === "overview" && session.profiles?.includes("head_of_finance") && <Button asChild variant="outline"><Link to="/finance/funding-applications">Funding applications</Link></Button>}
       {page === "overview" && session.capabilities?.financing ? <FinancingIncome financing={session.financing} /> : null}
       {incomeRecords && incomeSeason && <IncomeReceiptList records={incomeRecords} seasonCode={incomeSeason} />}
