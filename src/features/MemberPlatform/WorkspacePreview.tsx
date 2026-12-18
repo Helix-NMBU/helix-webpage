@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -117,22 +116,22 @@ function ModelPicker({ selection, setSelection }: ModelSelection) {
           <IconChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-60">
-        {models.length ? (
-          <DropdownMenuRadioGroup value={selected?.key ?? ""} onValueChange={setSelection}>
-            {models.map(model => (
-              <DropdownMenuRadioItem key={model.key} value={model.key}>
-                <img src={model.provider.icon} alt={model.provider.name} className="size-5 shrink-0 rounded-full bg-white" />
-                <span className="truncate">{model.name}</span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        ) : (
-          <DropdownMenuLabel>{t(status === "loading" ? "Loading models…" : "No models available")}</DropdownMenuLabel>
+      <DropdownMenuContent className={models.length ? "w-60" : "w-max"}>
+        {models.length > 0 && (
+          <>
+            <DropdownMenuRadioGroup value={selected?.key ?? ""} onValueChange={setSelection}>
+              {models.map(model => (
+                <DropdownMenuRadioItem key={model.key} value={model.key}>
+                  <img src={model.provider.icon} alt={model.provider.name} className="size-5 shrink-0 rounded-full bg-white" />
+                  <span className="truncate">{model.name}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
         )}
-        <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/settings#model-providers">{t("Manage model providers")}</Link>
+          <Link to="/settings#model-providers">{t("+ Add provider")}</Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -181,14 +180,10 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
   const { t: uiText } = useMemberLanguage();
   const name = useMemberAccount()?.name.trim();
   const firstName = name && !name.includes("@") ? name.split(/\s+/)[0] : null;
-  const featureAccess = useMemberFeatureAccess();
-  const accessibleTeams = previewTeams.filter((team) => featureAccess.canAccess(`team.${team.id}`));
   const [text, setText] = useState("");
   const { save, busy } = useChats();
   const last = chat?.turns[chat.turns.length - 1];
   const [selection, setSelection] = useState(last?.model ?? "");
-  const [context, setContext] = useState(last?.scope ?? "all");
-  const scope = accessibleTeams.some(team => team.id === context) ? context : "all";
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -198,31 +193,12 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
   async function send(message: string) {
     const question = message.trim();
     if (!question || busy) return;
-    if (await save({ question, scope, model: selection })) {
+    if (await save({ question, scope: "all", model: selection })) {
       setText("");
       input.current?.focus({ preventScroll: true });
     }
   }
 
-  const teamPicker = (
-    <Select value={scope} onValueChange={setContext}>
-      <SelectTrigger
-        aria-label={uiText("Workspace context")}
-        size="sm"
-        className={chat
-          ? "min-w-0 max-w-[65%] border-transparent px-2 text-xs shadow-none hover:bg-card dark:bg-transparent"
-          : "max-w-[calc(100%_-_48px)] rounded-full border-border px-3 text-xs text-foreground shadow-none hover:bg-muted"}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">{uiText("All teams")}</SelectItem>
-        {accessibleTeams.map(team => (
-          <SelectItem key={team.id} value={team.id}>{team.title}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
   const modelPicker = <ModelPicker selection={selection} setSelection={setSelection} />;
 
   return (
@@ -248,8 +224,7 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
           className={chat ? undefined : "rounded-4xl bg-muted p-1"}
         >
           {chat && (
-            <div className="mx-3 -mb-3 flex items-center gap-3 rounded-t-2xl bg-muted px-2 pt-1 pb-4">
-              {teamPicker}
+            <div className="mx-3 -mb-3 flex rounded-t-2xl bg-muted px-2 pt-1 pb-4">
               <ConnectedApps />
             </div>
           )}
@@ -274,7 +249,7 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
               }}
             />
             <InputGroupAddon align="block-end" className={chat ? "justify-end gap-2 px-2 pb-2" : "px-4 pb-3"}>
-              {chat ? modelPicker : teamPicker}
+              {chat && modelPicker}
               <InputGroupButton
                 type="submit"
                 size="icon-sm"
