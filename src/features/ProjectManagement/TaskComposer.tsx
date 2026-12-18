@@ -18,6 +18,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { TaskComposerAttributes } from "./TaskComposerAttributes";
+import { EmailTaskDraft } from "./EmailTaskDraft";
 import { Choice, Field } from "./TaskFields";
 import {
   CATEGORY_LABELS,
@@ -159,6 +160,13 @@ export function TaskComposer({
             <DialogTitle className="text-base font-medium">
               New {kindLabel}
             </DialogTitle>
+            {draft.kind === "task" && (
+              <EmailTaskDraft
+                draft={draft}
+                disabled={busy}
+                onApply={text => setDraft(previous => ({ ...previous, ...text }))}
+              />
+            )}
           </div>
           <DialogDescription className="sr-only">
             Create a {kindLabel} in {category ? CATEGORY_LABELS[category] : "a project you manage"}. Set its

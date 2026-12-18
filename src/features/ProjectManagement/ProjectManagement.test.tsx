@@ -119,6 +119,40 @@ describe("project management interface", () => {
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", expectedRevision: 0, task: expect.objectContaining({ title: "Publish sponsor interview", description: "Share the approved partner interview with the team.", category: "marketing" }) }));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+  it("prepares an editable follow-up and only saves the reviewed project task", async () => {
+    await open("marketing");
+    await click("New task");
+    await click("From email");
+    await fill("email-excerpt", "call me +47 12345678 about the event");
+    await fill("email-sender", "Seal");
+    await click("Use in draft");
+    expect(mutate).not.toHaveBeenCalled();
+    expect(document.getElementById("new-task-title")).toHaveProperty("value", "Call Seal");
+    expect(document.getElementById("new-task-description")).toHaveProperty("value", "Email from Seal\ncall me +47 12345678 about the event");
+    await fill("new-task-title", "Call Seal about the event");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({
+      action: "save_task", expectedRevision: 0, task: expect.objectContaining({
+        title: "Call Seal about the event", description: expect.stringContaining("+47 12345678"),
+        projectId: initialLocalWorkspace().projects[1].id, category: "marketing", deadline: null, assigneeIds: [],
+      }),
+    }));
+  });
+  it("discards a cancelled excerpt and never offers email import for milestones", async () => {
+    await open("marketing");
+    await click("New task");
+    await click("From email");
+    await fill("email-excerpt", "private context");
+    const dialog = document.getElementById("email-excerpt")!.closest('[role="dialog"]')!;
+    await act(async () => [...dialog.querySelectorAll("button")].find(item => item.textContent === "Cancel")!.click());
+    await click("From email");
+    expect(document.getElementById("email-excerpt")).toHaveProperty("value", "");
+    expect(mutate).not.toHaveBeenCalled();
+    await open("production");
+    await click("New milestone");
+    expect(button("From email")).toBeUndefined();
+  });
   it("creates a task with its visible description, status, priority and blocked reason",async()=>{
     await open("marketing");await click("New task");await fill("new-task-title","Prepare launch assets");await fill("new-task-description","Use the approved partner photographs.");
     await act(async()=>document.getElementById("new-task-status")!.click());
