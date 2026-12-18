@@ -8,7 +8,7 @@ import {
 } from "@libs/components/ui/popover";
 import { Switch } from "@libs/components/ui/switch";
 import { TaskLayoutSwitch } from "./TaskLayoutSwitch";
-import { Choice, Field } from "./TaskEditor";
+import { Choice, Field } from "./TaskFields";
 import {
   PERSONAL_TASK_COLUMNS,
   type PersonalTaskView,

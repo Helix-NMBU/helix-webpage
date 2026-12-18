@@ -1,13 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import {
-  IconCircleMinus,
-  IconCheck,
-  IconCircle,
-  IconCircleCheck,
-  IconCircleDotted,
-  IconCircleHalf,
-  IconCircleOff,
-} from "@tabler/icons-react";
+import { IconCheck } from "@tabler/icons-react";
+import { TaskStatusIcon, TaskStatusIndicator } from "./ProjectIndicators";
 import { Button } from "@libs/components/ui/button";
 import {
   Command,
@@ -41,56 +34,8 @@ import {
   type TaskStatus,
 } from "./types";
 
-const icons = {
-  backlog: IconCircleDotted,
-  todo: IconCircle,
-  in_progress: IconCircleHalf,
-  done: IconCircleCheck,
-  blocked: IconCircleMinus,
-  cancelled: IconCircleOff,
-};
-const colors = {
-  backlog: "text-muted-foreground",
-  todo: "text-muted-foreground",
-  in_progress: "text-[#E8C141]",
-  done: "text-[#616ACB]",
-  blocked: "text-[#97A2B1]",
-  cancelled: "text-muted-foreground",
-};
+export { TaskStatusIcon, TaskStatusIndicator };
 
-export function TaskStatusIcon({ status }: { status: TaskStatus }) {
-  const Icon = icons[status];
-  return (
-    <Icon
-      aria-hidden="true"
-      data-task-status={status}
-      className={`size-4 shrink-0 ${colors[status]} ${status === "done" || status === "blocked" ? "[&>path:first-of-type]:fill-current [&>path:last-of-type]:stroke-background" : ""}`}
-    >
-      {status === "in_progress" && (
-        <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
-      )}
-    </Icon>
-  );
-}
-export function TaskStatusIndicator({
-  status,
-  showLabel = true,
-}: {
-  status: TaskStatus;
-  showLabel?: boolean;
-}) {
-  return (
-    <span
-      className="inline-flex items-center gap-2"
-      title={STATUS_LABELS[status]}
-      role={showLabel ? undefined : "img"}
-      aria-label={showLabel ? undefined : STATUS_LABELS[status]}
-    >
-      <TaskStatusIcon status={status} />
-      {showLabel && STATUS_LABELS[status]}
-    </span>
-  );
-}
 export function TaskStatusSelect({
   id,
   value,

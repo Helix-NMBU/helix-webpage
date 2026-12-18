@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCalendar } from "@tabler/icons-react";
+import { priorities, PriorityIndicator, TargetDate } from "./ProjectIndicators";
 import { Button } from "@libs/components/ui/button";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
@@ -7,29 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/pop
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@libs/components/ui/dropdown-menu";
 import { PriorityGlyph } from "./PriorityGlyph";
 import { AssigneePicker } from "./TaskAssignees";
-import { formatDate, osloDate } from "./model";
+import { osloDate } from "./model";
 import { ProjectCalendar, projectCalendarMonth } from "./ProjectCalendar";
 import type { MilestoneChanges, ProjectMember, Task, TaskPriority } from "./types";
 
 export type { MilestoneChanges } from "./types";
 export type SaveMilestone = (task: Task, changes: MilestoneChanges) => Promise<boolean>;
-const priorities: { value: TaskPriority; label: string }[] = [
-  { value: "urgent", label: "Urgent" },
-  { value: "high", label: "High" },
-  { value: "normal", label: "Medium" },
-  { value: "low", label: "Low" },
-];
-const compactDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dayDate = (value: string) => new Date(`${value}T12:00:00Z`);
-
-export function PriorityIndicator({ priority }: { priority: TaskPriority }) {
-  const choice = priorities.find(item => item.value === priority)!;
-  return <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 text-muted-foreground [&_svg]:size-3.5" role="img" aria-label={`${choice.label} priority`} title={`${choice.label} priority`}><PriorityGlyph priority={priority} /></span>;
-}
-
-export function TargetDate({ deadline }: { deadline: string | null }) {
-  return deadline ? <span className="inline-flex items-center gap-2"><IconCalendar aria-hidden="true" className="size-4 text-muted-foreground" /><time dateTime={deadline} title={formatDate(deadline)}>{compactDate.format(dayDate(deadline))}</time></span> : <span>No target date</span>;
-}
+export { PriorityIndicator, TargetDate };
 
 export function MilestonePriorityControl({ task, busy, onSave, compact = false }: { task: Task; busy: boolean; onSave: SaveMilestone; compact?: boolean }) {
   const [open, setOpen] = useState(false);

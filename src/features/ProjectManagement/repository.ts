@@ -39,11 +39,22 @@ let cached: { data: ProjectWorkspace; at: number } | null = null;
 let pending: Promise<ProjectWorkspace> | null = null;
 let cacheGeneration = 0;
 export function clearProjectWorkspaceCache() { cached = null; pending = null; cacheGeneration++; }
+function freshWorkspace() {
+  return cached && Date.now() - cached.at < 30_000 ? cached.data : null;
+}
+
+// A synchronous hit lets a route paint the already-loaded rows on its first render.
+export function cachedProjectWorkspace(viewerId: string | undefined) {
+  const workspace = freshWorkspace();
+  return viewerId && workspace?.viewerId === viewerId ? workspace : null;
+}
+
 export async function projectRepository(): Promise<ProjectRepository> {
   const base = isLocalMemberMode() ? (await import("./local-repository")).createLocalProjectRepository() : createProjectRepository();
   return {
     load() {
-      if (cached && Date.now() - cached.at < 30_000) return Promise.resolve(cached.data);
+      const workspace = freshWorkspace();
+      if (workspace) return Promise.resolve(workspace);
       if (pending) return pending;
       const generation = cacheGeneration;
       const request = base.load().then(data => { if (generation === cacheGeneration) cached = { data, at: Date.now() }; return data; }).finally(() => { if (pending === request) pending = null; });

@@ -59,17 +59,15 @@ function ore(value: string | null | undefined): bigint {
   return BigInt(value ?? "0");
 }
 
-async function loadFacts(query: Query, seasonCode: string, includeDraftItems: boolean): Promise<{ items: ItemRow[]; systems: SystemRow[]; funding: FundingFact[]; parts: FundingPartFact[]; unassignedOre: bigint }> {
-  // All subqueries execute in one PostgreSQL statement snapshot, including on a pooled connection.
-  // Decimal values are cast to text before JSON aggregation to preserve integer precision.
-  const result = await query<{
-    items: ItemRow[];
-    systems: SystemRow[];
-    funding: { id: string; status: FundingStatus; confidence: FundingConfidence | null; amount_ore: string }[];
-    parts: { id: string; funding_id: string; amount_ore: string }[];
-    unassigned_ore?: string;
-  }>(
-    `select
+export type DepartmentFactsRow = {
+  items: ItemRow[];
+  systems: SystemRow[];
+  unassigned_ore?: string;
+};
+
+// $1 is the season code and $2 permits draft items. The season summary only
+// needs these columns, so keep the full funding scenario arrays separate.
+export const departmentFactsSql = `select
       coalesce((select jsonb_agg(to_jsonb(items) order by items.id) from (
        select i.id, allocation.department_key,allocated_department.name as department_name,allocated_department.sort_order, i.priority, i.status, allocation.planned_ore::text as planned_ore, i.protected,
               i.earmark_id, part.amount_ore::text as earmark_amount_ore,
@@ -101,6 +99,18 @@ async function loadFacts(query: Query, seasonCode: string, includeDraftItems: bo
        from finance.systems sys
        join identity.departments d on d.department_key = sys.department_key
        ) systems), '[]'::jsonb) as systems,
+      (select coalesce(sum(l.amount_ore),0)::text from finance.purchase_lines l
+        join finance.purchases p on p.id=l.purchase_id and p.status='registered'
+        join finance.seasons s on s.id=p.season_id where s.code=$1 and l.system_id is null) as unassigned_ore`;
+
+async function loadFacts(query: Query, seasonCode: string, includeDraftItems: boolean): Promise<{ items: ItemRow[]; systems: SystemRow[]; funding: FundingFact[]; parts: FundingPartFact[]; unassignedOre: bigint }> {
+  // All subqueries execute in one PostgreSQL statement snapshot, including on a pooled connection.
+  // Decimal values are cast to text before JSON aggregation to preserve integer precision.
+  const result = await query<DepartmentFactsRow & {
+    funding: { id: string; status: FundingStatus; confidence: FundingConfidence | null; amount_ore: string }[];
+    parts: { id: string; funding_id: string; amount_ore: string }[];
+  }>(
+    `${departmentFactsSql},
       coalesce((select jsonb_agg(to_jsonb(funding) order by funding.id) from (
        select f.id, f.status, f.confidence, f.amount_ore::text as amount_ore
        from finance.funding f
@@ -113,10 +123,7 @@ async function loadFacts(query: Query, seasonCode: string, includeDraftItems: bo
        join finance.funding f on f.id = p.funding_id
        join finance.seasons s on s.id = f.season_id
        where s.code = $1
-       ) parts), '[]'::jsonb) as parts,
-      (select coalesce(sum(l.amount_ore),0)::text from finance.purchase_lines l
-        join finance.purchases p on p.id=l.purchase_id and p.status='registered'
-        join finance.seasons s on s.id=p.season_id where s.code=$1 and l.system_id is null) as unassigned_ore`,
+       ) parts), '[]'::jsonb) as parts`,
     [seasonCode, includeDraftItems],
   );
   const facts = result.rows[0];
@@ -180,9 +187,14 @@ function scenarioItems(facts: Awaited<ReturnType<typeof loadFacts>>): BudgetItem
   // This calculation-only cost bucket represents incurred expenses, without creating a budget entry.
   return [...facts.items.map(toItemFact), ...(facts.unassignedOre > 0n ? [{ id: "unassigned-purchases", priority: "P1" as const, status: "active" as const, plannedOre: 0n, actualOre: facts.unassignedOre, commitmentOre: 0n, unallocated: true, earmarkId: null, earmarkAmountOre: null, funding: null }] : [])];
 }
+export function summarizeDepartmentFacts(facts: DepartmentFactsRow) {
+  return withUnassigned(buildDepartmentSummaries(departmentFacts(facts.systems, facts.items)), ore(facts.unassigned_ore));
+}
+
 export async function loadDepartmentSummaries(query: Query, seasonCode: string, includeDraftItems: boolean) {
-  const facts = await loadFacts(query, seasonCode, includeDraftItems);
-  return withUnassigned(buildDepartmentSummaries(departmentFacts(facts.systems, facts.items)), facts.unassignedOre);
+  const { rows } = await query<DepartmentFactsRow>(departmentFactsSql, [seasonCode, includeDraftItems]);
+  if (!rows[0]) throw new Error("Could not load department facts.");
+  return summarizeDepartmentFacts(rows[0]);
 }
 
 export async function loadFundingScenarios(query: Query, seasonCode: string, includeDraftItems: boolean): Promise<FundingScenario[]> {

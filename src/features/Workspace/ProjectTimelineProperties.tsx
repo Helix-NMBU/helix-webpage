@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@libs/componen
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssignees";
 import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
-import { TaskStatusIcon, TaskStatusIndicator } from "../ProjectManagement/TaskStatus";
+import { TaskStatusIcon, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
 import { validateProject } from "../ProjectManagement/model";
 import { STATUS_LABELS, TASK_PRIORITIES, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
 import { useWorkspace } from "./WorkspaceContext";

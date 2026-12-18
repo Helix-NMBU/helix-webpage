@@ -18,7 +18,38 @@ describe("space navigation", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+  it("prepares a focused or hovered destination without navigating or loading every item in passing", async () => {
+    vi.useFakeTimers();
+    const prepare = vi.fn();
+    const navigate = vi.fn();
+    await act(async () => root.render(<TooltipProvider><SidebarProvider>
+      <NavMain activeUrl="/" disabled={false} onIntent={prepare} onNavigate={navigate} items={[
+        { title: "Projects", url: "/projects" },
+        { title: "Finance", url: "/departments/finance", defaultOpen: true, items: [{ title: "Budgets", url: "/finance/budgets" }] },
+      ]} />
+    </SidebarProvider></TooltipProvider>));
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Projects"]')!;
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/finance/budgets"]')!;
+    const pointer = (type: string) => new PointerEvent(type, { bubbles: true, pointerType: "mouse" });
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerover"));
+      button.dispatchEvent(pointer("pointerout"));
+      vi.advanceTimersByTime(100);
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    await act(async () => {
+      button.dispatchEvent(pointer("pointerover"));
+      vi.advanceTimersByTime(100);
+    });
+    expect(prepare).toHaveBeenCalledWith("/projects");
+    await act(async () => link.focus());
+    expect(prepare).toHaveBeenLastCalledWith("/finance/budgets");
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => link.click());
+    expect(navigate).toHaveBeenCalledWith("/finance/budgets", link);
   });
   it("keeps navigation clickable and reorders entries with the keyboard without a separate handle", async () => {
     const navigate = vi.fn();

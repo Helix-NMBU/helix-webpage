@@ -18,7 +18,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { TaskComposerAttributes } from "./TaskComposerAttributes";
-import { Choice, Field } from "./TaskEditor";
+import { Choice, Field } from "./TaskFields";
 import {
   CATEGORY_LABELS,
   type ProjectMutation,

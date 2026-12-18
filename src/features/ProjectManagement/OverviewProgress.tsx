@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { IconCube, IconDiamonds, IconFilter2 } from "@tabler/icons-react";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
@@ -61,8 +61,12 @@ function ProgressEventAxis({ labels, endEventId, children }: { labels: AxisLabel
         && next.anchors.every((anchor, index) => previous.anchors[index] === anchor)
         ? previous : next);
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    // ResizeObserver supplies the initial measurement after layout. Reading
+    // here as well would force the browser to lay out the entire page early.
+    if (typeof ResizeObserver === "undefined") {
+      measure();
+      return;
+    }
     const observer = new ResizeObserver(measure);
     observer.observe(axis);
     elements.forEach(element => {
@@ -134,7 +138,10 @@ export function ProgressChart({ workspace, compact = true, deadline = null, star
   const clipId = `${chartId}-plot`;
   const historyClipId = `${chartId}-history`;
   const today = osloDate();
-  const points = progressSeries(workspace.progressEvents, workspace.tasks, today);
+  const points = useMemo(
+    () => progressSeries(workspace.progressEvents, workspace.tasks, today),
+    [workspace.progressEvents, workspace.tasks, today],
+  );
   const current = points[points.length - 1];
   const hasEvents = events.length > 0;
   const plotHeightClass = heightClassName ?? (compact ? "h-20" : "h-40");
@@ -318,7 +325,9 @@ export function OverviewProgress({ workspace, busy, projectColumns, onToggleProj
       </Card>
     </section>
     {children}
-    <section aria-labelledby="overview-projects-title" className="space-y-3"><div className="flex items-start justify-between"><div><h2 id="overview-projects-title" className="text-base font-medium">{"Projects"} <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{projects.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">Open projects due in the next 30 days, nearest deadline first.</p></div><OverviewColumnMenu label="Projects" columns={OVERVIEW_PROJECT_COLUMNS} visible={projectColumns} onToggle={onToggleProjectColumn} /></div><Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0"><Table aria-label="Season projects"><TableHeader><TableRow><TableHead className="min-w-56 pl-4">Name</TableHead>{projectColumns.includes("department") && <TableHead>Department</TableHead>}{projectColumns.includes("priority") && <TableHead className="text-center">Priority</TableHead>}{projectColumns.includes("leads") && <TableHead>Leads</TableHead>}{projectColumns.includes("start") && <TableHead>Start date</TableHead>}{projectColumns.includes("deadline") && <TableHead>Target date</TableHead>}{projectColumns.includes("milestones") && <TableHead className="text-center">Milestones</TableHead>}{projectColumns.includes("tasks") && <TableHead className="text-center">Tasks</TableHead>}{projectColumns.includes("status") && <TableHead className="text-center">Status</TableHead>}{projectColumns.includes("progress") && <TableHead className="text-center">Progress</TableHead>}</TableRow></TableHeader><TableBody>
+    <section aria-labelledby="overview-projects-title"
+      style={{ contentVisibility: "auto", containIntrinsicBlockSize: `auto ${120 + projects.length * 48}px` }}
+      className="space-y-3"><div className="flex items-start justify-between"><div><h2 id="overview-projects-title" className="text-base font-medium">{"Projects"} <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{projects.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">Open projects due in the next 30 days, nearest deadline first.</p></div><OverviewColumnMenu label="Projects" columns={OVERVIEW_PROJECT_COLUMNS} visible={projectColumns} onToggle={onToggleProjectColumn} /></div><Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0"><Table aria-label="Season projects"><TableHeader><TableRow><TableHead className="min-w-56 pl-4">Name</TableHead>{projectColumns.includes("department") && <TableHead>Department</TableHead>}{projectColumns.includes("priority") && <TableHead className="text-center">Priority</TableHead>}{projectColumns.includes("leads") && <TableHead>Leads</TableHead>}{projectColumns.includes("start") && <TableHead>Start date</TableHead>}{projectColumns.includes("deadline") && <TableHead>Target date</TableHead>}{projectColumns.includes("milestones") && <TableHead className="text-center">Milestones</TableHead>}{projectColumns.includes("tasks") && <TableHead className="text-center">Tasks</TableHead>}{projectColumns.includes("status") && <TableHead className="text-center">Status</TableHead>}{projectColumns.includes("progress") && <TableHead className="text-center">Progress</TableHead>}</TableRow></TableHeader><TableBody>
       {projects.map(project => { const progress = summarize(workspace.tasks.filter(task => task.projectId === project.id && isOrganized(task, workspace))); const milestones = workspace.tasks.filter(task => task.kind === "milestone" && task.projectId === project.id && isOrganized(task, workspace)); return <TableRow key={project.id}>
         <TableCell className="py-3 pl-4"><div className="flex items-center gap-2"><IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><button className="text-left font-medium hover:underline" onClick={() => onSelectProject(project.id)}>{project.name}</button></div></TableCell>
         {projectColumns.includes("department") && <TableCell className="max-w-52 text-muted-foreground"><span className="block truncate" title={project.departments.join(", ")}>{project.departments.join(", ") || "—"}</span></TableCell>}

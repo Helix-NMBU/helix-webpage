@@ -45,6 +45,7 @@ export function ProjectComposer({
   busy,
   onSave,
   onClose,
+  onCloseAutoFocus,
 }: {
   category: TaskCategory;
   members: ProjectWorkspace["members"];
@@ -53,6 +54,7 @@ export function ProjectComposer({
   busy: boolean;
   onSave: (mutation: ProjectMutation) => Promise<unknown>;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [id] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState<ProjectInput>({
@@ -131,6 +133,7 @@ export function ProjectComposer({
       }}
     >
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className="flex h-[min(52rem,92svh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
         showCloseButton={!busy}
       >

@@ -9,7 +9,7 @@ import {
 import { Label } from "@libs/components/ui/label";
 import { Switch } from "@libs/components/ui/switch";
 import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
-import { Choice, Field } from "../ProjectManagement/TaskEditor";
+import { Choice, Field } from "../ProjectManagement/TaskFields";
 import {
   STATUS_LABELS,
   TASK_STATUSES,

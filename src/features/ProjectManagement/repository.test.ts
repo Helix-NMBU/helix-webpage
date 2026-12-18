@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProjectRepository, ProjectRequestError } from "./repository";
+import { cachedProjectWorkspace, clearProjectWorkspaceCache, createProjectRepository, projectRepository, ProjectRequestError } from "./repository";
 import { osloDate } from "./model";
 import { createLocalProjectRepository } from "./local-repository";
 import { CvRequestError } from "../MemberCV/repository";
@@ -39,6 +39,24 @@ describe("project repository", () => {
 
 describe("dedicated local project mode", () => {
   beforeEach(() => { localStorage.clear(); vi.stubEnv("DEV", true); vi.stubEnv("MODE", "member-local"); });
+  it("can render a fresh workspace immediately only for the same viewer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const repository = await projectRepository();
+      const workspace = await repository.load();
+      expect(cachedProjectWorkspace(workspace.viewerId)).toBe(workspace);
+      expect(cachedProjectWorkspace("other")).toBeNull();
+      expect(cachedProjectWorkspace(undefined)).toBeNull();
+      vi.setSystemTime(Date.now() + 30_000);
+      expect(cachedProjectWorkspace(workspace.viewerId)).toBeNull();
+      await repository.load();
+      clearProjectWorkspaceCache();
+      expect(cachedProjectWorkspace(workspace.viewerId)).toBeNull();
+    } finally {
+      clearProjectWorkspaceCache();
+      vi.useRealTimers();
+    }
+  });
   it("cannot enable fixtures in a production build or another development mode", () => {
     vi.stubEnv("DEV", false);
     expect(() => createLocalProjectRepository()).toThrow("member-local");
