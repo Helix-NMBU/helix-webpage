@@ -1,4 +1,4 @@
-import { canManageTask } from "./permissions";
+import { canManageProject } from "./permissions";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -22,6 +22,7 @@ import { EmailTaskDraft } from "./EmailTaskDraft";
 import { Choice, Field } from "./TaskFields";
 import {
   CATEGORY_LABELS,
+  TASK_CATEGORIES,
   type ProjectMutation,
   type ProjectWorkspace,
   type TaskCategory,
@@ -38,36 +39,39 @@ export function TaskComposer({
   busy,
   onSave,
   onClose,
+  onCloseAutoFocus,
   initialKind = "task",
   initialMilestoneId = null,
 }: {
   workspace: ProjectWorkspace;
-  category: TaskCategory;
+  category?: TaskCategory;
   projectId: string | null;
   busy: boolean;
   initialKind?: TaskInput["kind"];
   initialMilestoneId?: string | null;
   onSave: (mutation: ProjectMutation) => Promise<boolean>;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const areaProjects = workspace.projects.filter(
-    (project) => project.category === category && canManageTask({ projectId: project.id }, workspace),
+    (project) => (!category || project.category === category) && canManageProject(project, workspace),
   );
-  const initialProjectId =
-    projectId ?? (areaProjects.length === 1 ? areaProjects[0].id : null);
+  const initialProject = areaProjects.find(project => project.id === projectId)
+    ?? (areaProjects.length === 1 ? areaProjects[0] : null);
+  const initialProjectId = initialProject?.id ?? null;
   const initialMilestones = workspace.tasks.filter(
     (task) =>
       task.kind === "milestone" &&
       task.projectId &&
       task.projectId === initialProjectId &&
-      task.category === category &&
+      task.category === initialProject?.category &&
       task.status !== "cancelled",
   );
   const [id, setId] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState<TaskInput>(() => ({
     title: "",
     description: "",
-    category,
+    category: initialProject?.category ?? category ?? TASK_CATEGORIES[0],
     projectId: initialProjectId,
     milestoneId:
       initialKind === "task"
@@ -75,7 +79,7 @@ export function TaskComposer({
             ?.id ??
           (initialMilestones.length === 1 ? initialMilestones[0].id : null))
         : null,
-    assigneeIds: [],
+    assigneeIds: !category && workspace.members.some(member => member.id === workspace.viewerId) ? [workspace.viewerId] : [],
     deadline: null,
     startDate: null,
     status: "todo",
@@ -93,14 +97,25 @@ export function TaskComposer({
     titleInput.current?.focus();
   }, [id]);
   const change = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) =>
-    setDraft((previous) =>
-      updateTaskDraft(previous, key, value, workspace.tasks),
-    );
+    setDraft((previous) => {
+      const next = updateTaskDraft(previous, key, value, workspace.tasks);
+      if (!category && key === "projectId" && value !== previous.projectId) {
+        const project = areaProjects.find(item => item.id === value);
+        next.category = project?.category ?? TASK_CATEGORIES[0];
+        next.partnerName = "";
+        const choices = compatibleMilestones(workspace.tasks, next);
+        next.milestoneId = next.kind === "task" && choices.length === 1 ? choices[0].id : null;
+      }
+      return next;
+    });
   const milestones = compatibleMilestones(workspace.tasks, draft);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !canManageTask({ projectId: draft.projectId }, workspace)) return;
+    if (busy) return;
     try {
+      if (!areaProjects.some(project => project.id === draft.projectId && project.category === draft.category)) {
+        throw new Error("Choose a project you can manage.");
+      }
       const saved = await onSave({
         action: "save_task",
         id,
@@ -131,6 +146,7 @@ export function TaskComposer({
       <DialogContent
         className={`flex max-h-[90svh] flex-col gap-0 overflow-y-auto rounded-2xl border bg-card p-0 ${expanded ? "h-[90svh] sm:max-w-[calc(100%-2rem)]" : "sm:max-w-4xl"}`}
         showCloseButton={!busy}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="shrink-0 px-6 pb-3 pt-5 pr-24">
           <div className="flex items-center gap-2">
@@ -153,7 +169,7 @@ export function TaskComposer({
             )}
           </div>
           <DialogDescription className="sr-only">
-            Create a {kindLabel} in {CATEGORY_LABELS[category]}. Set its
+            Create a {kindLabel} in {category ? CATEGORY_LABELS[category] : "a project you manage"}. Set its
             description, status, priority, assignees, project, milestone and due
             date.
           </DialogDescription>
@@ -211,7 +227,7 @@ export function TaskComposer({
                 value={draft.description}
                 onChange={(event) => change("description", event.target.value)}
               />
-              {category === "partnership-deliverables" && (
+              {draft.category === "partnership-deliverables" && (
                 <Field id="new-task-partner" label="Sponsor or partner">
                   <Input
                     id="new-task-partner"
@@ -246,7 +262,7 @@ export function TaskComposer({
                   work can be created.
                 </p>
               )}
-              {draft.kind === "task" && !milestones.length && (
+              {draft.projectId && draft.kind === "task" && !milestones.length && (
                 <p className="text-sm text-muted-foreground">
                   Choose a project with an available milestone, or create a
                   milestone in the project first.
@@ -286,6 +302,7 @@ export function TaskComposer({
             <TaskComposerAttributes
               draft={draft}
               workspace={workspace}
+              projects={areaProjects}
               busy={busy}
               details={details}
               onDetails={() => setDetails((value) => !value)}
