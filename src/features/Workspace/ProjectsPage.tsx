@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import {
   Table,
@@ -11,7 +11,7 @@ import {
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "./WorkspaceContext";
-import { ProjectDetailSkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { preloadMemberPage } from "../MemberPlatform/member-pages";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import {
   Directory,
@@ -21,23 +21,20 @@ import {
 } from "./DirectoryComponents";
 import { IconCube, IconDiamonds } from "@tabler/icons-react";
 import {
-  Navigate,
   useNavigate,
-  useParams,
   useSearchParams,
 } from "react-router-dom";
-import { ProjectDetail } from "./ProjectDetail";
 import { ProjectViewMenu } from "./ProjectViewMenu";
 import { ProjectTimeline } from "./ProjectTimeline";
 import { PROJECT_COLUMNS, defaultProjectGrouping, projectView, visibleProjects, projectGroups, type ProjectColumn } from "./project-view";
-import { ProjectEditor } from "../ProjectManagement/TaskEditor";
-import { TaskStatusIndicator } from "../ProjectManagement/TaskStatus";
-import {
-  PriorityIndicator,
-  TargetDate,
-} from "../ProjectManagement/MilestoneTableControls";
+import { PriorityIndicator, TargetDate, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMutation } from "../ProjectManagement/types";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
+
+const loadProjectComposer = () => import("../ProjectManagement/ProjectComposer").then(module => ({ default: module.ProjectComposer }));
+const ProjectComposer = lazy(loadProjectComposer);
+const warmProjectComposer = () => { void loadProjectComposer().catch(() => {}); };
+
 export function ProjectRows({
   data,
   projects,
@@ -75,6 +72,8 @@ export function ProjectRows({
                 <button
                   type="button"
                   className="font-medium hover:underline"
+                  onFocus={() => preloadMemberPage(`/projects/${p.id}`)}
+                  onPointerEnter={() => preloadMemberPage(`/projects/${p.id}`)}
                   onClick={() => navigate(`/projects/${p.id}`)}
                 >
                   {p.name}
@@ -127,18 +126,14 @@ export function ProjectRows({
 export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string } = {}) {
   const workspace = useWorkspace();
   const data = workspace?.data;
-  const { projectId } = useParams();
   const [params, setParams] = useSearchParams();
   const notify = useNotify();
   const search = params.get("search") ?? "";
+  const createButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const timelineRef = useRef<{ centerToday: () => void }>(null);
-  if (!data) return projectId && workspace?.loading ? <ProjectDetailSkeleton tab={params.get("tab")} board={params.get("view") === "board"} /> : <LoadDirectory title="Projects" columns={5} />;
-  const selected = projectId
-    ? data.projects.find((p) => p.id === projectId)
-    : null;
-  if (projectId && !selected) return <Navigate to="/projects" replace />;
+  if (!data) return <LoadDirectory title="Projects" columns={5} />;
   const leadDepartments = data.departments
     .filter((d) => (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(data.viewerId))
     .map((d) => d.name);
@@ -193,10 +188,6 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
       setBusy(false);
     }
   }
-  if (selected)
-    return (
-      <ProjectDetail key={selected.id} project={selected} directory={data} />
-    );
   return (
     <>
       <Directory
@@ -210,7 +201,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
             <Button variant="outline" size="sm" onClick={() => timelineRef.current?.centerToday()}>Today</Button>
           )}
           <ProjectViewMenu data={data} options={scopedOptions} onChange={change} onReset={clearFilters} hideDepartmentFilter={Boolean(departmentIdScope)} />
-          {canCreate && <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>+ New project</Button>}
+          {canCreate && <Button ref={createButton} size="sm" disabled={busy} onFocus={warmProjectComposer} onPointerEnter={warmProjectComposer} onClick={() => setEditing(true)}>+ New project</Button>}
         </div>}
       >
         <>
@@ -221,16 +212,18 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
         </>
       </Directory>
       {editing && canCreate && (
-        <ProjectEditor
-          project={null}
-          category="production"
-          members={data.members}
-          taskLeadCategories={canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []}
-          initialDepartments={departmentIdScope && department ? [department.name] : []}
-          busy={busy}
-          onSave={save}
-          onClose={() => setEditing(false)}
-        />
+        <Suspense fallback={null}>
+          <ProjectComposer
+            onCloseAutoFocus={event => { event.preventDefault(); createButton.current?.focus(); }}
+            category="production"
+            members={data.members}
+            taskLeadCategories={canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []}
+            initialDepartments={departmentIdScope && department ? [department.name] : []}
+            busy={busy}
+            onSave={save}
+            onClose={() => setEditing(false)}
+          />
+        </Suspense>
       )}
     </>
   );

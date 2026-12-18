@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@libs/components/ui/input";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { AssigneePicker } from "./TaskAssignees";
-import { Field } from "./TaskEditor";
+import { Field } from "./TaskFields";
 import { validateDepartment } from "./model";
 import { departmentMemberIds } from "./permissions";
 import { MAX_DEPARTMENT_MEMBERS, type ProjectDepartment, type ProjectMutation, type ProjectWorkspace } from "./types";

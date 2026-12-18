@@ -4,12 +4,16 @@ import { formatOre, parseIsoDate, parseNokToOre } from "./finance-money.js";
 import type { CvDatabase } from "./member-cv-service.js";
 import type { BankSnapshot, FinanceMutationResult } from "./finance-types.js";
 
+export type BankSnapshotRow = { amount_ore: string | null; as_of_date: string | null; updated_at: string | null; revision: number };
+export const bankSnapshotSql = "select amount_ore::text, as_of_date::text, updated_at::text, revision from finance.bank_snapshot where singleton";
+
 /** Caller must authorize the narrow read before invoking this function. */
 export async function loadBankSnapshot(db: CvDatabase): Promise<BankSnapshot | null> {
-  const result = await db.query<{ amount_ore: string | null; as_of_date: string | null; updated_at: string | null; revision: number }>(
-    "select amount_ore::text, as_of_date::text, updated_at::text, revision from finance.bank_snapshot where singleton",
-  );
-  const row = result.rows[0];
+  const result = await db.query<BankSnapshotRow>(bankSnapshotSql);
+  return parseBankSnapshot(result.rows[0]);
+}
+
+export function parseBankSnapshot(row: BankSnapshotRow | null): BankSnapshot | null {
   if (!row) throw new FinanceError(503, "The bank balance is temporarily unavailable.");
   if (row.amount_ore === null) return null;
   if (!row.as_of_date || !row.updated_at || !/^-?\d+$/.test(row.amount_ore)) throw new FinanceError(503, "The bank balance is temporarily unavailable.");

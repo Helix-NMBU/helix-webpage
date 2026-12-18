@@ -2,27 +2,18 @@ import { canManageTask, canUpdateTaskStatus } from "./permissions";
 import { TaskStatusSelect } from "./TaskStatus";
 import { ProjectComposer } from "./ProjectComposer";
 import { AssigneePicker } from "./TaskAssignees";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { Input } from "@libs/components/ui/input";
-import { Label } from "@libs/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { Choice, Field } from "./TaskFields";
 import { Textarea } from "@libs/components/ui/textarea";
 import { CATEGORY_LABELS, TASK_CATEGORIES, TASK_PRIORITIES, ORGANIZATION_DEPARTMENTS, type Project, type ProjectInput, type ProjectMutation, type ProjectWorkspace, type Task, type TaskCategory, type TaskInput } from "./types";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateProject, validateTask } from "./model";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { PriorityGlyph } from "./PriorityGlyph";
-
-export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label>{children}</div>;
-}
-
-export function Choice({ id, value, onChange, options, disabled = false, ariaLabel }: { id: string; value: string; onChange: (value: string) => void; options: { value: string; label: string; icon?: ReactNode }[]; disabled?: boolean; ariaLabel?: string }) {
-  return <Select value={value} onValueChange={onChange} disabled={disabled}><SelectTrigger id={id} aria-label={ariaLabel} className="w-full"><SelectValue>{options.find(option => option.value === value)?.label}</SelectValue></SelectTrigger><SelectContent>{options.map(option => <SelectItem key={option.value} value={option.value}><span className="flex items-center gap-2">{option.icon}{option.label}</span></SelectItem>)}</SelectContent></Select>;
-}
 
 const categoryOptions = TASK_CATEGORIES.map(value => ({ value, label: CATEGORY_LABELS[value] }));
 

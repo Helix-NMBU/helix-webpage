@@ -16,6 +16,7 @@ import {
   IconSitemap,
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
+import { preloadMemberPage } from "@/features/MemberPlatform/member-pages";
 import { NavMain } from "@libs/components/nav-main";
 import { NavUser } from "@libs/components/nav-user";
 import { TeamSwitcher } from "@libs/components/team-switcher";
@@ -141,6 +142,7 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent>
         <NavMain
+          onIntent={preloadMemberPage}
           items={[
             {
               title: "Home",
@@ -173,6 +175,7 @@ export function AppSidebar({
           disabled={disabled}
         />
         <NavMain
+          onIntent={preloadMemberPage}
           title="Workspace"
           collapsible
           items={[
@@ -200,6 +203,7 @@ export function AppSidebar({
           disabled={disabled}
         />
         <NavMain
+          onIntent={preloadMemberPage}
           title="Your spaces"
           collapsible
           onReorder={reorder}

@@ -22,6 +22,7 @@ import {
 import { MemberViewportGate } from "./MemberViewportGate";
 import { MemberThemeProvider } from "./MemberTheme";
 import { MemberNavigationProvider } from "./MemberNavigation";
+import { memberPages } from "./member-pages";
 import { MemberShell } from "./MemberShell";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { MemberNotificationsProvider, MemberNotificationsPage, MemberNotificationToaster, useNotify } from "./MemberNotifications";
@@ -47,19 +48,21 @@ const loadMemberCV = () => import("../MemberCV/MemberCV");
 const loadCvSections = () => import("../MemberCV/MemberCvSections");
 const FundingApplications = lazy(() => import("../Finance/FundingApplications"));
 const FinanceReviews = lazy(() => import("../PartnerDeals/FinanceReviews"));
-const WonDeals = lazy(() => import("../PartnerDeals/WonDeals").then(module => ({ default: module.WonDeals })));
-const SponsorPipeline = lazy(() => import("../PartnerDeals/Pipeline"));
-const MailWorkspace = lazy(() => import("./MailWorkspace").then(module => ({ default: module.MailWorkspace })));
-const RecruitmentPortal = lazy(() => import("../Recruitment/RecruitmentPortal"));
+const WonDeals = lazy(memberPages.WonDeals);
+const SponsorPipeline = lazy(memberPages.SponsorPipeline);
+const MailWorkspace = lazy(memberPages.MailWorkspace);
+const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
-const FinanceEntry = lazy(() => import("../Finance/FinancePages").then(module => ({ default: module.FinanceEntry })));
-const MembersPage = lazy(() => import("../Workspace/MembersPage").then(module => ({ default: module.MembersPage })));
-const ProjectsPage = lazy(() => import("../Workspace/ProjectsPage").then(module => ({ default: module.ProjectsPage })));
-const DepartmentsPage = lazy(() => import("../Workspace/DepartmentsPage").then(module => ({ default: module.DepartmentsPage })));
-const VehicleCatalogPage = lazy(() => import("../VehicleCatalog/VehicleCatalogPage"));
-const DepartmentProjectsPage = lazy(() => import("../Workspace/DepartmentViews").then(module => ({ default: module.DepartmentProjectsPage })));
-const DepartmentTasksPage = lazy(() => import("../Workspace/DepartmentViews").then(module => ({ default: module.DepartmentTasksPage })));
-const ProjectManagement = lazy(() => import("../ProjectManagement/ProjectManagement"));
+const FinanceEntry = lazy(memberPages.FinanceEntry);
+const MembersPage = lazy(memberPages.MembersPage);
+const ProjectDetailPage = lazy(memberPages.ProjectDetailPage);
+const DepartmentHomePage = lazy(memberPages.DepartmentHomePage);
+const ProjectsPage = lazy(memberPages.ProjectsPage);
+const DepartmentsPage = lazy(memberPages.DepartmentsPage);
+const VehicleCatalogPage = lazy(memberPages.VehicleCatalogPage);
+const DepartmentProjectsPage = lazy(memberPages.DepartmentProjectsPage);
+const DepartmentTasksPage = lazy(memberPages.DepartmentTasksPage);
+const ProjectManagement = lazy(memberPages.ProjectManagement);
 const TaskDetailPage = lazy(() => import("../ProjectManagement/TaskDetail"));
 
 export function MemberProfileRoute() {
@@ -220,16 +223,16 @@ export default function MemberPlatform() {
                 <Route path="mail" element={<MailWorkspace />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
-                <Route path="projects/:projectId" element={<ProjectsPage />} />
+                <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />
                 <Route path="departments/:departmentId/tasks" element={<DepartmentTasksPage />} />
                 <Route path={vehicleCatalogPath.slice(1)} element={<VehicleCatalogPage />} />
                 <Route path="departments/management/season-structure" element={<LegacyMemberRedirect to={vehicleCatalogPath} />} />
                 <Route path="departments/:departmentId/projects" element={<DepartmentProjectsPage />} />
-                <Route path="departments/:departmentId" element={<DepartmentsPage />} />
-                <Route path="tasks" element={<ProjectManagement personal />} />
+                <Route path="departments/:departmentId" element={<DepartmentHomePage />} />
+                <Route path="tasks" element={<ProjectManagement key="tasks" personal />} />
                 <Route path="tasks/:taskId" element={<TaskDetailPage />} />
-                <Route path="season-overview" element={<ProjectManagement />} />
+                <Route path="season-overview" element={<ProjectManagement key="season" />} />
                 <Route path="project-management" element={<LegacyMemberRedirect to="/season-overview" />} />
                 <Route path="project-management/*" element={<LegacyMemberRedirect to="/season-overview" />} />
                 <Route path="teams/mechanical-production/:sectionId" element={<LegacyMemberRedirect to="/departments/mechanical-and-production" />} />

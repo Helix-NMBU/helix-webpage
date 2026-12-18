@@ -2,7 +2,7 @@ import { IconFilter2 } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
-import { Choice, Field } from "../ProjectManagement/TaskEditor";
+import { Choice, Field } from "../ProjectManagement/TaskFields";
 import { defaultProjectGrouping, PROJECT_COLUMNS, PROJECT_COMPLETION_OPTIONS, type ProjectView } from "./project-view";
 import type { WorkspaceDirectory } from "./types";
 

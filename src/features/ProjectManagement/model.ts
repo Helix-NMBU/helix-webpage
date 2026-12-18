@@ -1,7 +1,10 @@
 import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, type DepartmentInput, type MilestoneChanges, type ProjectInput, type ProjectMilestoneInput, type Task, type TaskInput } from "./types";
 
+const osloFormatter = new Intl.DateTimeFormat("en", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit" });
+const deadlineFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 export function osloDate(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const parts = osloFormatter.formatToParts(now);
   return ["year", "month", "day"].map(key => parts.find(part => part.type === key)!.value).join("-");
 }
 
@@ -34,7 +37,7 @@ export function summarize(tasks: Task[], today = osloDate()) {
 }
 
 export function formatDate(value: string | null): string {
-  return value ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`)) : "No deadline";
+  return value ? deadlineFormatter.format(new Date(`${value}T12:00:00Z`)) : "No deadline";
 }
 
 const shortDateFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

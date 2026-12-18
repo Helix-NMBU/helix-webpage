@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@libs/components/ui/select";
 import { AssigneePicker } from "./TaskAssignees";
-import { Field } from "./TaskEditor";
+import { Field } from "./TaskFields";
 import { TaskStatusIcon } from "./TaskStatus";
 import { PriorityIndicator } from "./MilestoneTableControls";
 import { PriorityGlyph } from "./PriorityGlyph";

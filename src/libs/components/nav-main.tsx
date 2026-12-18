@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { IconChevronRight, type TablerIcon } from "@tabler/icons-react";
 import { Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
@@ -24,6 +24,7 @@ type NavItem = {
 type EntryProps = {
   item: NavItem;
   activeUrl: string;
+  onIntent?: (to: string) => void;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   disabled: boolean;
   reorder?: {
@@ -35,8 +36,24 @@ type EntryProps = {
   };
 };
 
-function NavEntry({ item, activeUrl, onNavigate, disabled, reorder }: EntryProps) {
+function NavEntry({ item, activeUrl, onIntent, onNavigate, disabled, reorder }: EntryProps) {
   const { state, setOpen } = useSidebar();
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const cancelHover = () => window.clearTimeout(hoverTimer.current);
+  useEffect(() => cancelHover, []);
+  function intentProps(url: string) {
+    if (disabled || !onIntent) return {};
+    const prepare = () => { cancelHover(); onIntent(url); };
+    return {
+      onFocus: prepare,
+      onPointerEnter: (event: React.PointerEvent) => {
+        if (event.buttons || event.pointerType === "touch") return;
+        cancelHover();
+        hoverTimer.current = window.setTimeout(prepare, 60);
+      },
+      onPointerLeave: cancelHover,
+    };
+  }
   const controls = useDragControls();
   const dragged = useRef(false);
   const reduceMotion = useReducedMotion();
@@ -63,14 +80,14 @@ function NavEntry({ item, activeUrl, onNavigate, disabled, reorder }: EntryProps
     if (!preventDragClick(event)) onNavigate(item.url, event.currentTarget);
   };
   const content = !item.items ? <>
-    <SidebarMenuButton tooltip={item.title} aria-label={item.title} isActive={item.isActive} disabled={disabled} className={reorder ? "active:cursor-grabbing" : undefined} {...buttonProps} onClick={navigate}>
+    <SidebarMenuButton tooltip={state === "collapsed" ? item.title : undefined} aria-label={item.title} isActive={item.isActive} disabled={disabled} className={reorder ? "active:cursor-grabbing" : undefined} {...buttonProps} {...intentProps(item.url)} onClick={navigate}>
       {item.icon && <item.icon aria-hidden="true" />}<span>{item.title}</span>
     </SidebarMenuButton>
     {Boolean(item.badge) && <SidebarMenuBadge aria-label={`${item.badge} unread notifications`}>{item.badge}</SidebarMenuBadge>}
   </> : <Collapsible key={`${item.title}:${item.isActive ? "active" : "idle"}`} defaultOpen={item.defaultOpen ?? item.isActive} className="group/collapsible">
     <div className="flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
       <CollapsibleTrigger asChild>
-        <SidebarMenuButton tooltip={item.title} disabled={disabled} className={`min-w-0 flex-1 bg-transparent hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent ${reorder ? "active:cursor-grabbing" : ""}`} {...buttonProps} onClick={event => {
+        <SidebarMenuButton tooltip={state === "collapsed" ? item.title : undefined} disabled={disabled} className={`min-w-0 flex-1 bg-transparent hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent ${reorder ? "active:cursor-grabbing" : ""}`} {...buttonProps} onClick={event => {
           if (!preventDragClick(event) && state === "collapsed") setOpen(true);
         }}>
           {item.icon && <item.icon aria-hidden="true" />}<span>{item.title}</span>
@@ -84,7 +101,7 @@ function NavEntry({ item, activeUrl, onNavigate, disabled, reorder }: EntryProps
     </div>
     <CollapsibleContent><SidebarMenuSub className={`mr-0 pr-0 ${item.subMenuClassName ?? ""}`}>
       {item.items.map(subItem => <SidebarMenuSubItem key={subItem.title}><SidebarMenuSubButton asChild isActive={activeUrl === subItem.url}>
-        <a href={subItem.url} aria-disabled={disabled} onClick={event => {
+        <a href={subItem.url} {...intentProps(subItem.url)} aria-disabled={disabled} onClick={event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault(); if (!disabled) onNavigate(subItem.url, event.currentTarget);
         }}>{subItem.icon && <subItem.icon aria-hidden="true" />}<span>{subItem.title}</span></a>
@@ -103,10 +120,11 @@ function NavEntry({ item, activeUrl, onNavigate, disabled, reorder }: EntryProps
   >{content}</Reorder.Item>;
 }
 
-export function NavMain({ title, collapsible = false, items, activeUrl, onNavigate, disabled, onReorder }: {
+export function NavMain({ title, collapsible = false, items, activeUrl, onIntent, onNavigate, disabled, onReorder }: {
   title?: string;
   collapsible?: boolean;
   activeUrl: string;
+  onIntent?: (to: string) => void;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   disabled: boolean;
   onReorder?: (order: string[]) => Promise<void>;
@@ -136,8 +154,8 @@ export function NavMain({ title, collapsible = false, items, activeUrl, onNaviga
     hintId,
   } : undefined;
   const menu = onReorder ? <Reorder.Group as="ul" axis="y" values={displayed} onReorder={updateDraft} data-slot="sidebar-menu" data-sidebar="menu" className="flex w-full min-w-0 flex-col gap-1">
-    {displayed.map(url => { const item = items.find(entry => entry.url === url)!; return <NavEntry key={url} item={item} activeUrl={activeUrl} onNavigate={onNavigate} disabled={disabled} reorder={reorder} />; })}
-  </Reorder.Group> : <SidebarMenu>{items.map(item => <NavEntry key={item.url} item={item} activeUrl={activeUrl} onNavigate={onNavigate} disabled={disabled} />)}</SidebarMenu>;
+    {displayed.map(url => { const item = items.find(entry => entry.url === url)!; return <NavEntry key={url} item={item} activeUrl={activeUrl} onIntent={onIntent} onNavigate={onNavigate} disabled={disabled} reorder={reorder} />; })}
+  </Reorder.Group> : <SidebarMenu>{items.map(item => <NavEntry key={item.url} item={item} activeUrl={activeUrl} onIntent={onIntent} onNavigate={onNavigate} disabled={disabled} />)}</SidebarMenu>;
   return <SidebarGroup>{onReorder && <span id={hintId} className="sr-only">Drag to reorder, or press Alt and the up or down arrow key.</span>}{title && collapsible ? <Collapsible defaultOpen className="group/section">
     <CollapsibleTrigger asChild><SidebarGroupLabel asChild><button type="button" disabled={disabled} aria-label={`Toggle ${title}`} className="w-full cursor-pointer"><span>{title}</span><IconChevronRight aria-hidden="true" className="ml-auto size-3 transition-transform group-data-[state=open]/section:rotate-90" /></button></SidebarGroupLabel></CollapsibleTrigger>
     <CollapsibleContent>{menu}</CollapsibleContent>

@@ -8,54 +8,25 @@ import {
   TableRow,
 } from "@libs/components/ui/table";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
-import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "./WorkspaceContext";
-import { DepartmentHomeSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import {
   Directory,
   NoResults,
   LoadDirectory,
 } from "./DirectoryComponents";
-import { useEffect } from "react";
 import { IconCheck, IconCube } from "@tabler/icons-react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Badge } from "@libs/components/ui/badge";
 import { ORGANIZATION_DEPARTMENTS } from "../ProjectManagement/types";
 import { getDepartmentIcon } from "./department-icons";
 import { departmentPath } from "./types";
-import { DepartmentWorkspace } from "./DepartmentWorkspace";
+import { preloadMemberPage } from "../MemberPlatform/member-pages";
+
 export function DepartmentsPage() {
   const workspace = useWorkspace();
   const data = workspace?.data;
-  const { departmentId } = useParams();
-  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const notify = useNotify();
-  const selected = data?.departments.find(
-    (d) => departmentPath(d.name) === `/departments/${departmentId}`,
-  );
-  const denied =
-    !!data &&
-    !!departmentId &&
-    (!selected || (!data.canManageProjects && !selected.memberIds.includes(data.viewerId)));
-  useEffect(() => {
-    if (denied)
-      notify(
-        "Department access required",
-        "You can open departments that you belong to.",
-        { variant: "error", href: null },
-      );
-  }, [denied, notify]);
-  if (!data) return departmentId && workspace?.loading ? <DepartmentHomeSkeleton tab={params.get("tab")} /> : <LoadDirectory title="Departments" columns={5} />;
-  if (denied) return <Navigate to="/departments" replace />;
-  if (selected)
-    return (
-      <DepartmentWorkspace
-        key={selected.id}
-        department={selected}
-        data={data}
-      />
-    );
+  if (!data) return <LoadDirectory title="Departments" columns={5} />;
   const departments = ORGANIZATION_DEPARTMENTS.map((name) =>
     data.departments.find((d) => d.name === name),
   )
@@ -99,6 +70,8 @@ export function DepartmentsPage() {
                       <button
                         type="button"
                         className="hover:underline"
+                        onFocus={() => preloadMemberPage(departmentPath(d.name))}
+                        onPointerEnter={() => preloadMemberPage(departmentPath(d.name))}
                         onClick={() => navigate(departmentPath(d.name))}
                       >
                         {d.name}

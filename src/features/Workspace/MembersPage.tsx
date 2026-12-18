@@ -1,10 +1,7 @@
-import { departmentAccess } from "../ProjectManagement/permissions";
-import { useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { IconFilter2, IconPencil } from "@tabler/icons-react";
 import { useSearchParams } from "react-router-dom";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@libs/components/ui/tabs";
 import { useMemberFeatureAccess } from "../MemberPlatform/MemberFeatureAccess";
-import { MemberAccessEditor } from "./MemberAccessEditor";
 import { Button } from "@libs/components/ui/button";
 import {
   Table,
@@ -23,130 +20,19 @@ import {
   NoResults,
   LoadDirectory,
 } from "./DirectoryComponents";
-import type { FormEvent } from "react";
-import { Input } from "@libs/components/ui/input";
-import { Label } from "@libs/components/ui/label";
 import { Badge } from "@libs/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
-import { Choice, Field } from "../ProjectManagement/TaskEditor";
+import { Choice, Field } from "../ProjectManagement/TaskFields";
 import { MEMBER_COLUMNS, memberDepartments, memberGroups, memberView } from "./member-view";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@libs/components/ui/dialog";
 import type {
   MemberChange,
-  WorkspaceDirectory,
   WorkspaceMember,
 } from "./types";
 import { monthDate, seenDate } from "./DirectoryComponents";
-function MemberEditor({
-  member,
-  data,
-  busy,
-  onSave,
-  onClose,
-  canManageAccess,
-  setBusy,
-  onAccessSaved,
-}: {
-  canManageAccess: boolean;
-  setBusy: (busy: boolean) => void;
-  onAccessSaved: () => void;
-  member: WorkspaceMember;
-  data: WorkspaceDirectory;
-  busy: boolean;
-  onSave: (change: MemberChange) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [name, setName] = useState(member.name);
-  const [helixRole, setHelixRole] = useState(member.helixRole ?? "");
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!busy)
-      await onSave({
-        action: "save_member",
-        id: member.id,
-        expectedRevision: member.revision,
-        name,
-        helixRole: helixRole.trim() || null,
-        departments: data.departments.map(d => ({ id: d.id, revision: d.revision, member: d.memberIds.includes(member.id), lead: (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(member.id), access: departmentAccess(d, member.id) })),
-      });
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <DialogContent
-        className="max-h-[90svh] overflow-y-auto"
-        showCloseButton={!busy}
-      >
-        <DialogHeader>
-          <DialogTitle>Edit member</DialogTitle>
-          <DialogDescription>
-            Manage member details, department access, and space access.
-          </DialogDescription>
-        </DialogHeader>
-        <Tabs defaultValue={canManageAccess ? "access" : "details"}>
-          <TabsList aria-label="Member settings">
-            {data.canAdmin && <TabsTrigger value="details" disabled={busy}>Details</TabsTrigger>}
-            {canManageAccess && <TabsTrigger value="access" disabled={busy}>Access</TabsTrigger>}
-          </TabsList>
-          {data.canAdmin && <TabsContent value="details">
-            <form className="space-y-4" onSubmit={(event) => void submit(event)}>
-              <fieldset disabled={busy} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="member-name">Name</Label>
-                  <Input
-                    autoFocus
-                    id="member-name"
-                    maxLength={160}
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="member-title">Assigned Helix Position</Label>
-                  <Input
-                    id="member-title"
-                    maxLength={150}
-                    value={helixRole}
-                    onChange={(e) => setHelixRole(e.target.value)}
-                  />
-                </div>
 
-              </fieldset>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={onClose}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save member"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </TabsContent>}
-          {canManageAccess && <TabsContent value="access">
-            <MemberAccessEditor member={member} data={data} busy={busy} setBusy={setBusy} onSaved={onAccessSaved} />
-          </TabsContent>}
-        </Tabs>
-      </DialogContent>
-    </Dialog>
-  );
-}
+const loadMemberEditor = () => import("./MemberEditor");
+const MemberEditor = lazy(loadMemberEditor);
+const warmMemberEditor = () => { void loadMemberEditor().catch(() => {}); };
 
 export function MembersPage() {
   const workspace = useWorkspace();
@@ -155,6 +41,7 @@ export function MembersPage() {
   const data = workspace?.data;
   const notify = useNotify();
   const [search, setSearch] = useState("");
+  const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState<WorkspaceMember | null>(null);
   const [busy, setBusy] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -276,7 +163,9 @@ export function MembersPage() {
                       size="icon"
                       title={`Edit ${m.name}`}
                       aria-label={`Edit ${m.name}`}
-                      onClick={() => setEditing(m)}
+                      onFocus={warmMemberEditor}
+                      onPointerEnter={warmMemberEditor}
+                      onClick={event => { editButton.current = event.currentTarget; setEditing(m); }}
                     >
                       <IconPencil className="size-4" aria-hidden="true" />
                     </Button>
@@ -293,17 +182,20 @@ export function MembersPage() {
         </Table>
       </Directory>
       {editing && canEdit && (
-        <MemberEditor
-          key={editing.id}
-          canManageAccess={canManageAccess}
-          setBusy={setBusy}
-          onAccessSaved={() => { setEditing(null); void workspace?.refresh(); }}
-          member={editing}
-          data={data}
-          busy={busy}
-          onSave={save}
-          onClose={() => setEditing(null)}
-        />
+        <Suspense fallback={null}>
+          <MemberEditor
+            key={editing.id}
+            onCloseAutoFocus={event => { event.preventDefault(); editButton.current?.focus(); }}
+            canManageAccess={canManageAccess}
+            setBusy={setBusy}
+            onAccessSaved={() => { setEditing(null); void workspace?.refresh(); }}
+            member={editing}
+            data={data}
+            busy={busy}
+            onSave={save}
+            onClose={() => setEditing(null)}
+          />
+        </Suspense>
       )}
     </>
   );

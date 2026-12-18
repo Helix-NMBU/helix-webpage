@@ -18,8 +18,9 @@ import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { CATEGORY_LABELS, STATUS_LABELS, TASK_CATEGORIES, TASK_STATUSES, type Project, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type Task, type TaskCategory } from "./types";
 import { addDays, formatDate, isOpen, osloDate, summarize, taskUrgency, validateMilestoneChanges } from "./model";
-import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
-import { Choice, ProjectEditor, TaskEditor } from "./TaskEditor";
+import { cachedProjectWorkspace, clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
+import { Choice } from "./TaskFields";
+import { ProjectEditor, TaskEditor } from "./TaskEditor";
 import { TaskStatusControl, TaskStatusIndicator, type SaveTaskStatus } from "./TaskStatus";
 import { PersonalTasks } from "./PersonalTasks";
 import { boardAssignmentMutation, boardPropertyMutation } from "./TaskBoard";
@@ -84,8 +85,10 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const { section = "overview" } = useParams();
   const valid = personal || PROJECT_SECTIONS.some(item => item.id === section);
   const category = TASK_CATEGORIES.includes(section as TaskCategory) ? section as TaskCategory : null;
-  const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
-  const [loading, setLoading] = useState(true);
+  const directory = useWorkspace()?.data;
+  const viewerId = !supplied && directory?.projectAccess ? directory.viewerId : undefined;
+  const [workspace, setWorkspace] = useState(() => cachedProjectWorkspace(viewerId));
+  const [loading, setLoading] = useState(!workspace);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState(personal || section === "partnership-deliverables" ? "all" : "open");
@@ -108,7 +111,6 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const active = useRef(false);
   const generation = useRef(0);
   const saving = useRef(false);
-  const directory = useWorkspace()?.data;
   const financialUserId = useMemberFeatureAccess().authUserId;
   const notify = useNotify();
   const navigate = useNavigate();
@@ -133,11 +135,17 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const load = useCallback(async () => {
     if (saving.current) return;
     const request = ++generation.current;
+    const cached = cachedProjectWorkspace(viewerId);
+    if (cached) {
+      setWorkspace(cached);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try { const next = await (await getRepository()).load(); if (active.current && request === generation.current) setWorkspace(next); }
     catch (error) { if (active.current && request === generation.current) report(error, () => void load()); }
     finally { if (active.current && request === generation.current) setLoading(false); }
-  }, [getRepository, report]);
+  }, [getRepository, report, viewerId]);
   useEffect(() => { active.current = true; void load(); return () => { active.current = false; generation.current++; }; }, [load, section, personal]);
   useEffect(() => { setSearch(""); setStatus(personal || section === "partnership-deliverables" ? "all" : "open"); setProjectId("all"); setMilestoneId("all"); setView("tasks"); setTaskEditor(null); setProjectEditor(null); setComposerOpen(false); setOrganizationOpen(false); }, [section, personal]);
   useEffect(() => {
@@ -213,7 +221,9 @@ export default function ProjectManagement({ personal = false, repository: suppli
       const activeWork = projectTasks.some(isOpen);
       return <Card key={project.id} className="gap-4 py-5"><CardHeader className="px-5"><div className="flex items-start justify-between gap-2"><CardTitle className="text-base font-medium">{project.name}</CardTitle>{canManageProject(project, workspace) && <Button size="sm" variant="ghost" className="-mt-1 h-7" onClick={() => setProjectEditor({ project })} aria-label={`Edit project ${project.name}`}>Edit</Button>}</div><CardDescription>{project.departments.join(" · ") || CATEGORY_LABELS[project.category]}</CardDescription></CardHeader><CardContent className="space-y-4 px-5">{project.description && <p className="text-sm text-muted-foreground">{project.description}</p>}<ProgressBar {...progress} /><ProjectMilestones busy={busy || loading} onStatusChange={changeStatus} project={project} workspace={workspace} onOpen={openTask} onSelect={id => { setMilestoneId(id); setProjectId(project.id); setStatus("all"); setSearch(""); setView("tasks"); workItems.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }} /><div className="space-y-1 text-xs text-muted-foreground"><p>Project deadline: {formatDate(project.deadline)}{activeWork && project.deadline && project.deadline < osloDate() ? " · Overdue" : ""}</p><p>Last open task deadline: {formatDate(progress.lastDeadline)}</p>{progress.unscheduled > 0 && <p>{progress.unscheduled} open item{progress.unscheduled === 1 ? " has" : "s have"} no deadline</p>}{project.deadline && progress.lastDeadline && progress.lastDeadline > project.deadline && <p className="text-destructive">Tasks extend beyond the project deadline.</p>}</div><Button variant="outline" size="sm" onClick={() => { setProjectId(project.id); setMilestoneId("all"); setStatus("all"); }}>View tasks</Button></CardContent></Card>;
     })}</div> : <p className="text-sm text-muted-foreground">No projects yet. A project and milestone are needed before adding tasks.</p>}</div>}
-    {!category && <div ref={workItems} role="region" aria-labelledby="upcoming-milestones-title" className="space-y-3"><div className="flex items-center justify-between gap-4"><div><h2 id="upcoming-milestones-title" className="text-base font-medium">Upcoming Milestones <span className="ml-1 text-sm font-normal text-muted-foreground">{upcomingMilestones.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">Open milestones due in the next 30 days, nearest deadline first.</p></div><OverviewColumnMenu label="Upcoming Milestones" columns={OVERVIEW_MILESTONE_COLUMNS} visible={milestoneColumns} onToggle={key => toggleOverviewColumn("overviewMilestoneColumns", key, OVERVIEW_MILESTONE_COLUMNS)} /></div><Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0">{upcomingMilestones.length ? <TaskTable onStatusChange={changeStatus} tasks={upcomingMilestones} workspace={workspace} milestonesOnly milestoneColumns={milestoneColumns} busy={busy || loading} onSaveMilestone={updateMilestone} onOpen={openTask} onOrganize={task => setTaskEditor({ task })} /> : <Empty className="min-h-36"><EmptyIllustration kind="diamond" /><EmptyHeader><EmptyTitle>No upcoming milestones</EmptyTitle><EmptyDescription>Open milestones with a target date in the next 30 days will appear here.</EmptyDescription></EmptyHeader></Empty>}</CardContent></Card></div>}
+    {!category && <div ref={workItems} role="region" aria-labelledby="upcoming-milestones-title"
+      style={{ contentVisibility: "auto", containIntrinsicBlockSize: `auto ${120 + upcomingMilestones.length * 48}px` }}
+      className="space-y-3"><div className="flex items-center justify-between gap-4"><div><h2 id="upcoming-milestones-title" className="text-base font-medium">Upcoming Milestones <span className="ml-1 text-sm font-normal text-muted-foreground">{upcomingMilestones.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">Open milestones due in the next 30 days, nearest deadline first.</p></div><OverviewColumnMenu label="Upcoming Milestones" columns={OVERVIEW_MILESTONE_COLUMNS} visible={milestoneColumns} onToggle={key => toggleOverviewColumn("overviewMilestoneColumns", key, OVERVIEW_MILESTONE_COLUMNS)} /></div><Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0">{upcomingMilestones.length ? <TaskTable onStatusChange={changeStatus} tasks={upcomingMilestones} workspace={workspace} milestonesOnly milestoneColumns={milestoneColumns} busy={busy || loading} onSaveMilestone={updateMilestone} onOpen={openTask} onOrganize={task => setTaskEditor({ task })} /> : <Empty className="min-h-36"><EmptyIllustration kind="diamond" /><EmptyHeader><EmptyTitle>No upcoming milestones</EmptyTitle><EmptyDescription>Open milestones with a target date in the next 30 days will appear here.</EmptyDescription></EmptyHeader></Empty>}</CardContent></Card></div>}
     {category && <div ref={workItems} className="scroll-mt-5 space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-medium">{category === "partnership-deliverables" ? "Deliverables" : "Tasks & milestones"} <span className="ml-1 text-sm font-normal text-muted-foreground">{filtered.length}</span></h2><p className="mt-1 text-xs text-muted-foreground">Nearest deadline first · Undated work last</p></div><Tabs value={view} onValueChange={setView}><TabsList><TabsTrigger value="tasks">List</TabsTrigger><TabsTrigger value="timeline">Timeline</TabsTrigger></TabsList></Tabs></div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1fr)_11rem_12rem_12rem]"><Input aria-label="Search tasks" placeholder={category === "partnership-deliverables" ? "Search deliverables or partners…" : "Search tasks…"} value={search} onChange={event => setSearch(event.target.value)} /><Choice ariaLabel="Filter tasks by status" id="task-status-filter" value={status} onChange={setStatus} options={[{ value: "open", label: "Open work" }, { value: "all", label: "All statuses" }, ...TASK_STATUSES.map(value => ({ value, label: value === "done" && category === "partnership-deliverables" ? "Delivered" : STATUS_LABELS[value] }))]} /><Choice ariaLabel="Filter tasks by project" id="task-project-filter" value={projectId} onChange={setProjectId} options={[{ value: "all", label: "All projects" }, ...projects.map(project => ({ value: project.id, label: project.name }))]} /><Choice ariaLabel="Filter tasks by milestone" id="task-milestone-filter" value={milestoneId} onChange={value => { setMilestoneId(value); if (value !== "all") setStatus("all"); }} options={[{ value: "all", label: "All milestones" }, { value: "unorganized", label: "Needs organization" }, ...scope.filter(task => task.kind === "milestone" && isOrganized(task, workspace)).map(task => ({ value: task.id, label: task.title }))]} /></div>
       {filtered.length ? <div className="overflow-hidden rounded-xl border">{view === "timeline" ? <div className="p-4"><Timeline tasks={filtered} workspace={workspace} onOpen={openTask} /></div> : <TaskTable busy={busy || loading} onStatusChange={changeStatus} tasks={filtered} workspace={workspace} deliveries={category === "partnership-deliverables"} onOpen={openTask} onOrganize={task => setTaskEditor({ task })} />}</div> : <Empty className="min-h-56 border border-solid"><EmptyHeader><EmptyTitle>{scope.length ? "No matching tasks" : personal ? "No tasks assigned to you" : "No tasks yet"}</EmptyTitle><EmptyDescription>{scope.length ? "Try another search or status filter." : personal ? "Tasks appear here when a project manager assigns them to you." : "A project and milestone are needed before adding tasks."}</EmptyDescription></EmptyHeader></Empty>}

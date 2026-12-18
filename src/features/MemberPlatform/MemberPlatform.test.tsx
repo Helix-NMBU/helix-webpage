@@ -199,7 +199,9 @@ describe("internal member platform", () => {
       container.querySelector<HTMLButtonElement>('[aria-label="Toggle Finance pages"]')?.click();
     });
     for (const href of ["/sponsor-pipeline", "/partner-deals"]) {
-      expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull();
+      const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+      await act(async () => link.focus());
+      expect(router.state.location.pathname).toBe("/");
     }
     await act(async () => router.navigate("/notifications"));
     await act(async () => router.navigate("/"));
@@ -240,6 +242,7 @@ describe("internal member platform", () => {
     expect(edit.querySelector("svg")).not.toBeNull();
     expect(edit.textContent).toBe("");
     await act(async () => edit.click());
+    await act(async () => vi.dynamicImportSettled());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Department access");
     expect(dialog.textContent).toContain("Space access");
@@ -422,6 +425,7 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Expenses");
     await act(async () => router.navigate("/finance/financing"));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/finance"));
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Income & Spend"));
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=financing"))).toBe(false);
     expect(container.textContent).not.toContain("Hidden Supplier");
@@ -433,6 +437,7 @@ describe("internal member platform", () => {
     expect(router.state.location.search).toBe("?season=S27");
     expect(router.state.location.hash).toBe("#items");
     await act(async () => router.navigate("/teams/finance/expenses?view=open#claims"));
+    await act(async () => vi.dynamicImportSettled());
     expect(router.state.location.pathname).toBe("/departments");
     expect(router.state.location.search).toBe("");
     expect(router.state.location.hash).toBe("");
@@ -442,6 +447,7 @@ describe("internal member platform", () => {
   it("opens a department budget from its dashboard card and returns through the parent breadcrumb", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/finance/budgets");
+    await act(async () => vi.dynamicImportSettled());
     const href = "/finance/budgets/mechanical-and-production";
     await vi.waitFor(() => expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull());
     const scrollArea = container.querySelector<HTMLElement>('[data-slot="member-page-content"]')!;

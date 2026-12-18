@@ -1,12 +1,12 @@
-import { loadEffectiveFinancePresence } from "./finance-effective-read.js";
+import { financePresenceSql, loadEffectiveFinancePresence, presentFinancePresence, type PresenceRow } from "./finance-effective-read.js";
 import { hasVisibleApprovedFinances } from "../../src/features/Finance/finance-calculations.js";
 import pg from "pg";
 import type { SeasonFinancialDepartment, SeasonFinancialSummary } from "../../src/features/ProjectManagement/season-financials-types.js";
-import { loadSeasonMoneyFlow } from "./season-money-flow.js";
-import { loadBankSnapshot } from "./finance-bank.js";
+import { loadSeasonMoneyFlow, presentSeasonMoneyFlow, seasonMoneyFlowSql, type MoneyFlowRow } from "./season-money-flow.js";
+import { bankSnapshotSql, parseBankSnapshot, type BankSnapshotRow } from "./finance-bank.js";
 import { nokToOre } from "../../src/features/Finance/finance-calculations.js";
 import { formatOre } from "./finance-money.js";
-import { loadDepartmentSummaries } from "./finance-summary.js";
+import { departmentFactsSql, summarizeDepartmentFacts, type DepartmentFactsRow } from "./finance-summary.js";
 import { MemberCvError, neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
 
@@ -36,6 +36,67 @@ const contextSql = `select
     and exists (select 1 from neon_auth.account linked where linked."userId"=u.id
       and linked."providerId"='google' and linked."accountId"=m.google_sub)`;
 
+type SeasonCore = DepartmentFactsRow & PresenceRow & {
+  catalog: { department_key: string; name: string }[];
+};
+type SeasonData = SeasonCore & { bank: BankSnapshotRow | null; flow: MoneyFlowRow[] | null };
+
+// One statement snapshot between the two authorization/version checks.
+// All season subqueries share $1, and only department facts use $2.
+const coreSql = `select facts.*, presence.*,
+  coalesce((select jsonb_agg(jsonb_build_object('department_key', department_key, 'name', name)
+    order by sort_order, name, department_key) from identity.departments), '[]'::jsonb) as catalog
+  from (${departmentFactsSql}) facts cross join (${financePresenceSql}) presence`;
+const seasonDataSql = `select core.*,
+  (select to_jsonb(snapshot) from (${bankSnapshotSql}) snapshot) as bank,
+  (select jsonb_agg(to_jsonb(flow)) from (${seasonMoneyFlowSql}) flow) as flow
+  from (${coreSql}) core`;
+
+function presentBank(row: BankSnapshotRow | null): SeasonFinancialSummary["bank"] {
+  try {
+    const snapshot = parseBankSnapshot(row);
+    return { status: "available", snapshot: snapshot ? { amountNok: snapshot.amountNok, asOfDate: snapshot.asOfDate, updatedAt: snapshot.updatedAt } : null };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+async function readBank(db: CvDatabase): Promise<SeasonFinancialSummary["bank"]> {
+  try {
+    return presentBank((await db.query<BankSnapshotRow>(bankSnapshotSql)).rows[0]);
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+async function readSeason(db: CvDatabase, context: Context) {
+  const code = context.season_code;
+  if (!code) {
+    return {
+      presence: await loadEffectiveFinancePresence(db.query.bind(db), null),
+      summaries: [], catalog: [], bank: await readBank(db),
+      moneyFlow: await loadSeasonMoneyFlow(db, null),
+    };
+  }
+  const params = [code, context.draft_allowed];
+  let row: SeasonData;
+  try {
+    row = (await db.query<SeasonData>(seasonDataSql, params)).rows[0];
+  } catch {
+    // An optional source can fail independently. Retry the mandatory data
+    // alone first, so a core failure still propagates to the caller.
+    const core = (await db.query<SeasonCore>(coreSql, params)).rows[0];
+    return {
+      presence: presentFinancePresence(core), summaries: summarizeDepartmentFacts(core), catalog: core.catalog,
+      bank: await readBank(db), moneyFlow: await loadSeasonMoneyFlow(db, code),
+    };
+  }
+  return {
+    presence: presentFinancePresence(row), summaries: summarizeDepartmentFacts(row), catalog: row.catalog,
+    bank: presentBank(row.bank), moneyFlow: presentSeasonMoneyFlow(row.flow ?? []),
+  };
+}
+
 export interface SeasonFinancialServices { summary(token: string): Promise<SeasonFinancialSummary> }
 
 export function createSeasonFinancialServices(deps: {
@@ -54,17 +115,13 @@ export function createSeasonFinancialServices(deps: {
         const identity = await deps.authenticate(token);
         for (let attempt = 0; attempt < 3; attempt++) {
           const before = await context(identity);
-          const presence = await loadEffectiveFinancePresence(deps.db.query.bind(deps.db), before.season_code);
+          const { presence, summaries, catalog, bank, moneyFlow } = await readSeason(deps.db, before);
           const visible = before.season_code !== null && (hasVisibleApprovedFinances({ ...presence, budgetStatus: before.budget_status }) || (before.budget_status === "draft" && before.draft_allowed));
           const budgetStatus = before.budget_status === "draft" && !before.draft_allowed ? "draft-hidden" : before.budget_status ?? "absent";
           let departments: SeasonFinancialDepartment[] = [];
           let plannedNok: string | null = null;
           let actualNok: string | null = null;
           if (before.season_code) {
-            const summaries = await loadDepartmentSummaries(deps.db.query.bind(deps.db), before.season_code, before.draft_allowed);
-            const catalog = (await deps.db.query<{ department_key: string; name: string }>(
-              "select department_key, name from identity.departments order by sort_order, name, department_key",
-            )).rows;
             const byKey = new Map(summaries.map((entry) => [entry.departmentKey, entry]));
             departments = visible ? catalog.map(({ department_key: departmentKey, name }) => {
               const entry = byKey.get(departmentKey);
@@ -81,16 +138,6 @@ export function createSeasonFinancialServices(deps: {
             plannedNok = visible ? formatOre(departments.reduce((sum, item) => sum + nokToOre(item.plannedNok), 0n)) : null;
             actualNok = visible || unassigned ? formatOre(departments.reduce((sum, item) => sum + nokToOre(item.actualNok), 0n)) : null;
           }
-          // The snapshot is independent of the season and its absence is not a zero.
-          // A bank read failure must not suppress otherwise available budget totals.
-          let bank: SeasonFinancialSummary["bank"];
-          try {
-            const snapshot = await loadBankSnapshot(deps.db);
-            bank = { status: "available", snapshot: snapshot ? { amountNok: snapshot.amountNok, asOfDate: snapshot.asOfDate, updatedAt: snapshot.updatedAt } : null };
-          } catch {
-            bank = { status: "unavailable" };
-          }
-          const moneyFlow = await loadSeasonMoneyFlow(deps.db, before.season_code);
           const after = await context(identity);
           if (before.view_version === after.view_version && before.season_code === after.season_code && before.budget_status === after.budget_status && before.draft_allowed === after.draft_allowed && before.financials_allowed === after.financials_allowed) {
             return { bank, moneyFlow, seasonCode: before.season_code, budgetStatus, ...presence, plannedNok, actualNok, departments, canOpenFinancials: before.financials_allowed, viewVersion: Number(before.view_version) };

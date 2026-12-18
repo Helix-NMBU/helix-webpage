@@ -88,7 +88,13 @@ it("keeps unapproved Draft amounts outside approved totals even with Financials 
 
 it("allows approved aggregates without Financials and rechecks a revoked grant during the read", async () => {
   await pg.exec(`update finance.budgets set status='approved',approved_by_member_id='${admin}',approved_on='2026-10-01'; select finance.bump_view_version();`);
+  const reads: string[] = [];
+  afterQuery = async text => { reads.push(text); };
   const view = await services.summary("user");
+  afterQuery = null;
+  expect(reads).toHaveLength(3);
+  expect(reads[0]).toContain("project_management.access");
+  expect(reads[2]).toBe(reads[0]);
   expect(view).toMatchObject({ budgetStatus: "approved", plannedNok: "123.45", actualNok: "0.00", canOpenFinancials: false });
   afterQuery = async text => {
     if (!text.includes("jsonb_agg(to_jsonb(items)")) return;
@@ -182,7 +188,8 @@ it("shows only aggregate money flow even when draft budget figures are hidden", 
     if (text.includes("with season as")) throw new Error("offline");
     return db.query<T>(text, params);
   } };
-  expect((await createSeasonFinancialServices({ db: failing, authenticate: async () => identity }).summary("user")).moneyFlow).toEqual({ status: "unavailable" });
+  const partial = await createSeasonFinancialServices({ db: failing, authenticate: async () => identity }).summary("user");
+  expect(partial).toEqual({ ...view, moneyFlow: { status: "unavailable" } });
   await pg.exec(`update project_management.access set active=false where member_id='${user}';`);
   await expect(services.summary("user")).rejects.toMatchObject({ status: 403 });
   await pg.exec(`update project_management.access set active=true where member_id='${user}'; update finance.budgets set status='approved',approved_by_member_id='${admin}',approved_on='2026-10-01'; select finance.bump_view_version();`);
@@ -193,6 +200,12 @@ it("provides only a dated manual balance to an authorized Season Overview reader
   const view = await services.summary("user");
   expect(view.bank).toMatchObject({ status: "available", snapshot: { amountNok: "0.00", asOfDate: "2026-10-28" } });
   expect(Object.keys(view.bank.status === "available" ? view.bank.snapshot ?? {} : {})).toEqual(["amountNok", "asOfDate", "updatedAt"]);
+  const withoutBank: CvDatabase = { query: async <T>(text: string, params?: unknown[]) => {
+    if (text.includes("from finance.bank_snapshot")) throw new Error("offline");
+    return db.query<T>(text, params);
+  } };
+  const partial = await createSeasonFinancialServices({ db: withoutBank, authenticate: async () => identity }).summary("user");
+  expect(partial).toEqual({ ...view, bank: { status: "unavailable" } });
   await pg.exec(`delete from finance.settings where setting_key='current_season';`);
   const noSeason = await services.summary("user");
   expect(noSeason.seasonCode).toBeNull();

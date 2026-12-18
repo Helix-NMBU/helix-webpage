@@ -97,19 +97,13 @@ export function LoadDirectory({ title = "Workspace", columns = 5 }: { title?: st
     </Button>
   );
 }
+const monthFormatter = new Intl.DateTimeFormat("en-GB", {
+  month: "short", year: "numeric", timeZone: "Europe/Oslo",
+});
+const seenFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", timeZone: "Europe/Oslo",
+});
 export const monthDate = (value: string | null) =>
-  value && Number.isFinite(Date.parse(value))
-    ? new Intl.DateTimeFormat("en-GB", {
-        month: "short",
-        year: "numeric",
-        timeZone: "Europe/Oslo",
-      }).format(new Date(value))
-    : "—";
+  value && Number.isFinite(Date.parse(value)) ? monthFormatter.format(new Date(value)) : "—";
 export const seenDate = (value: string | null) =>
-  value && Number.isFinite(Date.parse(value))
-    ? new Intl.DateTimeFormat("en-GB", {
-        day: "numeric",
-        month: "short",
-        timeZone: "Europe/Oslo",
-      }).format(new Date(value))
-    : "—";
+  value && Number.isFinite(Date.parse(value)) ? seenFormatter.format(new Date(value)) : "—";
