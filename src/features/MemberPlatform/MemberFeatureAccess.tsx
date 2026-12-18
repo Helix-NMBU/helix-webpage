@@ -20,7 +20,7 @@ export type MemberFeatureState = {
   roles: PlatformRole[];
   features: string[];
   modelProviders?: {
-    chatgpt?: { connected: boolean; availableModels: { id: string; name: string }[] };
+    chatgpt?: { connected: boolean; availableModels: { id: string; name: string }[]; monthlyUsagePercent?: number };
   };
   sponsorPages: SponsorPageAccess;
 };

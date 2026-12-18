@@ -201,6 +201,7 @@ export default function MemberPlatform() {
             <Route path="/" element={<MemberAccess />}>
               <Route element={<MemberShell />}>
                 <Route index element={<WorkspaceHomePreview />} />
+                <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="notifications" element={<MemberNotificationsPage />} />
                 <Route path="recruiting" element={<RecruitmentFeatureRoute />} />

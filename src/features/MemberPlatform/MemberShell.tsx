@@ -19,6 +19,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@libs/components/ui/sidebar";
+import { ChatActions, ChatProvider, useChats } from "./MemberChats";
 import { useNotify } from "./MemberNotifications";
 import { signOutMember } from "../MemberCV/session";
 import { useMemberNavigation } from "./MemberNavigation";
@@ -48,7 +49,8 @@ function Workspace({ children }: { children?: ReactNode }) {
   const taskBoard = location.pathname === "/tasks" && new URLSearchParams(location.search).get("view") === "board";
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
-  const bounded = projectDetail || projectTimeline || taskDetail || taskBoard || /^\/sponsor-pipeline\/?$/.test(location.pathname);
+  const { chat, chatId } = useChats();
+  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/sponsor-pipeline\/?$/.test(location.pathname);
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
@@ -109,13 +111,22 @@ function Workspace({ children }: { children?: ReactNode }) {
         disabled={disabled}
       />
       <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0 md:peer-data-[state=collapsed]:ml-2">
-      <SidebarInset className="member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm">
+      <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
           </div>
         ) : (
           <>
+            {chatId ? (
+              <header className="flex h-13 shrink-0 items-center gap-3 pl-3">
+                <SidebarTrigger />
+                {chat && <>
+                  <h1 className="min-w-0 truncate text-sm font-medium">{chat.title}</h1>
+                  <ChatActions key={chat.id} chat={chat} />
+                </>}
+              </header>
+            ) : (
             <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border/60 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
               <div className="flex min-w-0 items-center gap-2 px-4">
                 <SidebarTrigger className="-ml-1" />
@@ -176,6 +187,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                 </Breadcrumb>
               </div>
             </header>
+            )}
             <div ref={contentScroll} data-slot="member-page-content" className={`flex min-h-0 flex-1 flex-col gap-4 p-4 ${bounded ? "md:overflow-hidden" : "md:overflow-y-auto md:overscroll-none"}`}>
               <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
             </div>
@@ -193,7 +205,7 @@ function Workspace({ children }: { children?: ReactNode }) {
 export function MemberShell({ children }: { children?: ReactNode }) {
   return (
     <SidebarProvider>
-      <Workspace>{children}</Workspace>
+      <ChatProvider><Workspace>{children}</Workspace></ChatProvider>
     </SidebarProvider>
   );
 }

@@ -131,6 +131,19 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
   border-color: var(--border);
 }
 
+/* Keep the member navigation compact without changing Mail or sponsor menus. */
+.member-sidebar [data-sidebar="group"] { padding-block: 0.375rem; }
+.member-sidebar [data-sidebar="group-label"] { height: 1.75rem; }
+[data-collapsible="icon"] .member-sidebar [data-sidebar="group-label"] { margin-top: -1.75rem; }
+.member-sidebar :is([data-sidebar="menu"], [data-sidebar="menu-sub"]) { gap: 0.125rem; }
+.member-sidebar [data-sidebar="menu"] [data-sidebar="menu-button"][data-size="default"],
+.member-sidebar [data-sidebar="menu-sub-button"] {
+  height: 1.875rem;
+  padding-block: 0.25rem;
+  font-size: 0.84375rem;
+}
+.member-sidebar [data-sidebar="menu-sub-button"] { height: 1.75rem; }
+
 /* Keep the workspace frame fixed even when a scroll gesture reaches an edge. */
 @media (min-width: 768px) {
   html:has(.member-workspace-content),
