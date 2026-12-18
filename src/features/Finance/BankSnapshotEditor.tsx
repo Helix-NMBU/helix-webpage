@@ -20,6 +20,12 @@ export function BankSnapshotEditor() {
   const [baseRevision, setBaseRevision] = useState(0);
   const request = useRef<{ key: string; id: string } | null>(null);
   const active = useRef(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (!editing && wasEditing.current) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const loadGeneration = useRef(0);
   useEffect(() => {
     active.current = true;
@@ -73,15 +79,15 @@ export function BankSnapshotEditor() {
     } finally { if (active.current) setSaving(false); }
   }
   if (!loaded) return null;
-  return <Card>
-    <CardHeader><CardTitle>Combined bank balance</CardTitle><CardDescription>Manually entered total across Helix bank accounts{snapshot ? ` · As of ${snapshot.asOfDate}` : ". No balance entered yet."}{stale ? " · Last loaded information may be out of date" : ""}</CardDescription></CardHeader>
-    <CardContent className="space-y-4">
+  return <Card className="gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <CardHeader className="min-w-0 flex-1"><CardTitle>Combined bank balance</CardTitle><CardDescription>Manually entered total across Helix bank accounts{snapshot ? ` · As of ${snapshot.asOfDate}` : ". No balance entered yet."}{stale ? " · Last loaded information may be out of date" : ""}</CardDescription></CardHeader>
+    <CardContent className={editing ? "w-full space-y-4" : "flex flex-wrap items-center gap-4"}>
       {snapshot ? <p className="text-xl tabular-nums">NOK {snapshot.amountNok}</p> : null}
       {editing ? <form onSubmit={event => { void save(event); }} className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2"><Label htmlFor="bank-amount">Combined balance (NOK)</Label><Input id="bank-amount" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required /></div>
-        <div className="space-y-2"><Label htmlFor="bank-date">As of date</Label><Input id="bank-date" type="date" value={date} onChange={event => setDate(event.target.value)} required /></div>
+        <div className="space-y-2"><Label htmlFor="bank-amount">Combined balance (NOK)</Label><Input id="bank-amount" autoFocus disabled={saving} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required /></div>
+        <div className="space-y-2"><Label htmlFor="bank-date">As of date</Label><Input id="bank-date" disabled={saving} type="date" value={date} onChange={event => setDate(event.target.value)} required /></div>
         <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving || stale}>Save balance</Button><Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button></div>
-      </form> : <Button variant="outline" disabled={stale} onClick={begin}>Update balance</Button>}
+      </form> : <Button ref={editButton} variant="outline" disabled={stale} onClick={begin}>Update balance</Button>}
     </CardContent>
   </Card>;
 }
