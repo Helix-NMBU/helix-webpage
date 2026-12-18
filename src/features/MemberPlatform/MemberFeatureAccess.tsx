@@ -19,6 +19,9 @@ export type MemberFeatureState = {
   departmentId: string | null;
   roles: PlatformRole[];
   features: string[];
+  modelProviders?: {
+    chatgpt?: { connected: boolean; availableModels: { id: string; name: string }[] };
+  };
   sponsorPages: SponsorPageAccess;
 };
 

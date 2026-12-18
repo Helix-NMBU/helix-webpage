@@ -55,6 +55,7 @@ import {
   SidebarProvider,
 } from "@libs/components/ui/sidebar";
 import { memberGmailRequest } from "./gmail-api";
+import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
 import { EmailHtmlFrame } from "./EmailHtmlFrame";
@@ -526,6 +527,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const boundUserId = useRef<string | null>(null);
   const signatureRequestId = useRef(0);
   const signatureRequest = useRef<{ accountEmail: string; promise: Promise<SignatureSnapshot | null> } | null>(null);
+  const countedVisit = useRef<string | null>(null);
   const listRequestId = useRef(0);
   const lastListContext = useRef<string | null>(null);
   const detailRequestId = useRef(0);
@@ -641,6 +643,10 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
           const body = await response.json().catch(() => null) as { messages?: GmailMessageSummary[]; nextPageToken?: string | null; error?: string } | null;
           if (requestId !== listRequestId.current) return;
           if (!response.ok) throw new Error(body?.error || "Could not load Gmail messages.");
+          if (countedVisit.current !== accountEmail && Array.isArray(body?.messages)) {
+            recordAppVisit(accountEmail, "gmail");
+            countedVisit.current = accountEmail;
+          }
           const loadedMessages = inboxMessages(Array.isArray(body?.messages) ? body.messages : [], activeFolder, unreadOnly);
           for (const message of loadedMessages) {
             const detail = getCachedGmailMessage(accountEmail, message.id);
