@@ -76,7 +76,7 @@ export function NavUser({
           </PopoverTrigger>
           <PopoverContent
             aria-label={uiText("Account menu")}
-            className="w-64 gap-0 rounded-lg p-1"
+            className="w-64 gap-0 p-1"
             side={isMobile ? "top" : "right"}
             align="end"
             sideOffset={4}
