@@ -212,6 +212,7 @@ describe("internal member platform", () => {
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/member-access?action=self")).toHaveLength(1);
 
     await act(async () => router.navigate("/sponsor-pipeline"));
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => expect(sponsorDataRequests()).toEqual(["/api/partner-deals?view=pipeline"]));
   });
 

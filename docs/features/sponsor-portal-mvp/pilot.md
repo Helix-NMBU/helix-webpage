@@ -1,5 +1,7 @@
 # Sponsor portal pilot preparation
 
+The sponsor fixture and deployment notes below describe the October pilot. For the current partner portal, use the [acceptance matrix and host inventory](../../operations/linear-acceptance.md) and [Neon setup](../../neon-setup.md). Use loopback for local validation.
+
 Prepared 25 October 2026 for HELIX-20, HELIX-21 and HELIX-22. This document records the local setup and acceptance procedure. It does not establish that the sponsor portal is deployed or ready for participants.
 
 ## Isolated local verification

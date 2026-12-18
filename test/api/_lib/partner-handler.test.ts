@@ -19,6 +19,7 @@ const services: PartnerServices = {
   authenticate: (token) => verifyNeonSession(token),
   session: vi.fn(async () => session),
   directory: vi.fn(async () => ({ members: [] })),
+  profile: vi.fn(async () => ({} as never)),
   download: vi.fn(async () => ({ url: "https://storage.example.test/signed", expiresIn: 120 })),
   requests: vi.fn(async () => ({ requests: [], administrators: [] })),
   request: vi.fn(async () => ({ request: {} as never })),
@@ -93,7 +94,11 @@ describe("partner endpoint with real signed Neon token verification", () => {
     expect((await request({ action: "directory", organizationId: orgId })).status).toBe(200);
     expect(services.directory).toHaveBeenCalledWith(userId, orgId);
     expect((await request({ action: "download", organizationId: orgId, memberId, path: "forged.pdf" })).status).toBe(200);
-    expect(services.download).toHaveBeenCalledWith(userId, orgId, memberId);
+    expect(services.download).toHaveBeenCalledWith(userId, orgId, memberId, "attachment");
+    expect((await request({ action: "view", organizationId: orgId, memberId })).status).toBe(200);
+    expect(services.download).toHaveBeenLastCalledWith(userId, orgId, memberId, "inline");
+    expect((await request({ action: "profile", organizationId: orgId, memberId })).status).toBe(200);
+    expect(services.profile).toHaveBeenCalledWith(userId, orgId, memberId);
   });
   it("routes partner request reads and writes through the verified user and explicit organization", async () => {
     const requestId = "40000000-0000-4000-8000-000000000001";
@@ -116,6 +121,7 @@ describe("partner endpoint with real signed Neon token verification", () => {
   });
   it.each([
     { action: "directory" }, { action: "directory", organizationId: "bad" },
+    { action: "profile", organizationId: orgId }, { action: "view", memberId },
     { action: "download", organizationId: orgId, memberId: [memberId] }, { action: ["session"] }, { action: "create-partner" },
   ])("rejects malformed actions or identifiers: %j", async (query) => {
     expect((await request(query)).status).toBe(400);
