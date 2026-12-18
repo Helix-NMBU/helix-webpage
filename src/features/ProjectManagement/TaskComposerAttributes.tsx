@@ -1,4 +1,3 @@
-import { canManageTask } from "./permissions";
 import type { ReactNode } from "react";
 import {
   IconCube,
@@ -75,6 +74,7 @@ function AttributeChoice({
 export function TaskComposerAttributes({
   draft,
   workspace,
+  projects,
   busy,
   details,
   onDetails,
@@ -82,6 +82,7 @@ export function TaskComposerAttributes({
 }: {
   draft: TaskInput;
   workspace: ProjectWorkspace;
+  projects: ProjectWorkspace["projects"];
   busy: boolean;
   details: boolean;
   onDetails: () => void;
@@ -142,9 +143,7 @@ export function TaskComposerAttributes({
         disabled={busy}
         options={[
           { value: "none", label: "Choose project" },
-          ...workspace.projects
-            .filter((project) => project.category === draft.category && canManageTask({ projectId: project.id }, workspace))
-            .map((project) => ({ value: project.id, label: project.name })),
+          ...projects.map((project) => ({ value: project.id, label: project.name })),
         ]}
       />
       {draft.kind === "task" && (

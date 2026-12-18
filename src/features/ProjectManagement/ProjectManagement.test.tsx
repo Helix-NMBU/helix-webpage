@@ -62,10 +62,47 @@ describe("project management interface", () => {
     expect(container.textContent).toContain("Confirm material delivery");
     expect(container.textContent).not.toContain("Assemble suspension mounts");
     expect(container.textContent).not.toContain("Department progress");
-    expect(button("New task")).toBeUndefined();
+    expect(button("New task")).toBeDefined();
     expect(button("New project")).toBeUndefined();
     expect(container.querySelector('tbody[aria-label="Completed"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Task completion");
+  });
+  it.each(["list", "board"])("explains creation access on the personal %s for an assignee", async view => {
+    load.mockResolvedValue(departmentWorkspace());
+    await open("overview", true, "?view=" + view);
+    expect(button("New task")).toBeUndefined();
+    expect(container.textContent).toContain("Ask your department lead");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+  it("offers only managed projects on the board and ignores an unauthorized project filter", async () => {
+    const workspace = departmentWorkspace(["Business & Marketing"]);
+    load.mockResolvedValue(workspace);
+    await open("overview", true, "?view=board&project=" + workspace.projects[0].id);
+    await click("New task");
+    await act(async () => document.getElementById("new-task-project")!.click());
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map(item => item.textContent)).not.toContain("Chassis & assembly");
+    await act(async () => options.find(item => item.textContent === "Marketing")!.click());
+    await fill("new-task-title", "Follow up with the media team");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", task: expect.objectContaining({
+      projectId: workspace.projects[1].id, category: "marketing", assigneeIds: [workspace.viewerId], deadline: null,
+    }) }));
+  });
+  it("follows the project filter and resets milestone and partner fields on cross-area changes", async () => {
+    const workspace = initialLocalWorkspace();
+    await open("overview", true, "?project=" + workspace.projects[2].id);
+    await click("New task");
+    await fill("new-task-partner", "Old partner");
+    await fill("new-task-title", "Check shipment");
+    await act(async () => document.getElementById("new-task-project")!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === "Chassis & assembly")!.click());
+    expect(document.getElementById("new-task-partner")).toBeNull();
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ task: expect.objectContaining({
+      title: "Check shipment", category: "production", partnerName: "", projectId: workspace.projects[0].id,
+      milestoneId: workspace.tasks.find(item => item.title === "Chassis ready for assembly")!.id,
+    }) }));
   });
   it("filters Production and its timeline to production work", async () => {
     await open("production");
