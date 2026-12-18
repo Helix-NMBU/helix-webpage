@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconCube, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -19,7 +20,8 @@ import { Badge } from "@libs/components/ui/badge";
 import { TaskStatusControl, type SaveTaskStatus } from "./TaskStatus";
 import { PriorityIndicator } from "./MilestoneTableControls";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "./TaskBoard";
-import { canManageTask } from "./permissions";
+import { TaskComposer } from "./TaskComposer";
+import { canManageProject, canManageTask } from "./permissions";
 import { MilestoneDateControl, MilestonePriorityControl } from "./MilestoneTableControls";
 import { PersonalTaskViewMenu } from "./PersonalTaskViewMenu";
 import {
@@ -27,7 +29,7 @@ import {
   personalTaskGroups,
   personalTaskView,
 } from "./personal-task-view";
-import { type ProjectWorkspace, type Task } from "./types";
+import { type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
 import { formatDate, osloDate } from "./model";
 
 export function PersonalTasks({
@@ -35,6 +37,7 @@ export function PersonalTasks({
   busy,
   loading,
   onRefresh,
+  onCreate,
   onOpen,
   onStatusChange,
   onSaveAssignees,
@@ -44,6 +47,7 @@ export function PersonalTasks({
   busy: boolean;
   loading: boolean;
   onRefresh: () => void;
+  onCreate: (mutation: ProjectMutation) => Promise<boolean>;
   onOpen: (task: Task) => void;
   onStatusChange: SaveTaskStatus;
   onSaveAssignees: SaveBoardAssignees;
@@ -51,6 +55,10 @@ export function PersonalTasks({
 }) {
   const [params, setParams] = useSearchParams();
   const options = personalTaskView(params);
+  const [creating, setCreating] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const manageable = workspace.projects.filter(project => canManageProject(project, workspace));
+  const selected = manageable.find(project => project.id === options.project);
   const today = osloDate();
   const assigned = assignedTasks(workspace);
   const groups = personalTaskGroups(
@@ -92,6 +100,11 @@ export function PersonalTasks({
           My tasks
         </h1>
         <div className="flex items-center gap-2">
+          {manageable.length > 0 && (
+            <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating(true)}>
+              New task
+            </Button>
+          )}
           <PersonalTaskViewMenu
             workspace={workspace}
             assigned={assigned}
@@ -111,6 +124,24 @@ export function PersonalTasks({
           </Button>
         </div>
       </div>
+      {creating && manageable.length > 0 && (
+        <TaskComposer
+          workspace={workspace}
+          projectId={selected?.id ?? null}
+          initialMilestoneId={options.milestone}
+          busy={busy || loading}
+          onSave={onCreate}
+          onClose={() => setCreating(false)}
+          onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}
+        />
+      )}
+      {!manageable.length && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          {workspace.canManage
+            ? "Create a project before adding tasks."
+            : "Ask your department lead or a project manager to create and assign tasks."}
+        </p>
+      )}
       <div
         className={
           options.view === "board"
@@ -278,7 +309,7 @@ export function PersonalTasks({
               <EmptyDescription>
                 {assigned.length
                   ? "Adjust the filters or view settings."
-                  : "Your Department Lead's assignments will appear here."}
+                  : "Tasks assigned to you will appear here."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -287,7 +318,6 @@ export function PersonalTasks({
       {options.view !== "board" && (
         <p className="mt-3 text-xs text-muted-foreground">
           Select a status icon to update a task for all its assignees.
-          Department Leads create and assign tasks within projects.
         </p>
       )}
     </section>
