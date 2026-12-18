@@ -684,8 +684,10 @@ describe("internal member platform", () => {
     expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]') !== null).toBe(state === "empty");
     expect(picker.textContent).toBe("Select model");
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
-    expect(document.querySelector('[role="menu"]')?.textContent).toContain("No models available");
-    await act(async () => document.querySelector<HTMLAnchorElement>('a[href="/settings#model-providers"]')!.click());
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.textContent).toBe("+ Add provider");
+    expect(menu.querySelector('[role="separator"]')).toBeNull();
+    await act(async () => menu.querySelector<HTMLAnchorElement>('a[href="/settings#model-providers"]')!.click());
     expect(router.state.location.hash).toBe("#model-providers");
   });
 
@@ -715,7 +717,7 @@ describe("internal member platform", () => {
     await open("/");
     expect(container.textContent).toContain("Ask about your projects, deadlines, or team updates.");
     expect(container.querySelector("textarea")?.placeholder).toBe("Ask anything about your Helix workspace...");
-    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
     expect(container.querySelectorAll('[aria-label="Helix suggestions"] button svg[aria-hidden="true"]')).toHaveLength(5);
     const prompt = "Draft a Helix sponsor update";
     const suggestion = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === "Draft a sponsor update");
@@ -729,7 +731,7 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Replies use");
     expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"] svg')).not.toBeNull();
     expect(container.querySelector("textarea")?.placeholder).toBe("Reply…");
-    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
     expect(container.querySelector('form [aria-label="App connections"]')).not.toBeNull();
     expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Ask Helix"]')?.value).toBe("");
   });
