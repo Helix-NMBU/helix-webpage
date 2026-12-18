@@ -43,7 +43,11 @@ export function createPartnerHandler(getServices: () => PartnerServices = neonPa
       const action = req.query.action ?? "session";
       if (action === "session") return res.status(200).json(await services.session(userId));
       if (action === "directory") return res.status(200).json(await services.directory(userId, uuid(req.query.organizationId)));
-      if (action === "download") return res.status(200).json(await services.download(userId, uuid(req.query.organizationId), uuid(req.query.memberId)));
+      if (action === "profile") return res.status(200).json(await services.profile(userId, uuid(req.query.organizationId), uuid(req.query.memberId)));
+      if (action === "download" || action === "view") {
+        return res.status(200).json(await services.download(userId, uuid(req.query.organizationId), uuid(req.query.memberId),
+          action === "view" ? "inline" : "attachment"));
+      }
       if (action === "requests" && req.method === "GET") return res.status(200).json(await services.requests(userId, uuid(req.query.organizationId)));
       if (action === "request" && req.method === "GET") return res.status(200).json(await services.request(userId, uuid(req.query.organizationId), uuid(req.query.id)));
       if (action === "requests" && req.method === "POST") {

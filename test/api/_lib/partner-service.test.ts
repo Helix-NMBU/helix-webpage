@@ -19,6 +19,10 @@ let member: string;
 let path: string;
 const sharing = { cv: true, email: false, phone: false };
 const profile = { ...emptyCv("Published member", "private@example.test"), phone: "12345678", fieldOfStudy: "Robotics", graduationYear: "2027",
+  skills: ["CAD", "cad", "Welding"], experience: [
+    { id: "role", organization: "Helix NMBU", title: "Lead", department: "Powertrain", startDate: "", endDate: "", description: "" },
+    { id: "external", organization: "Other", title: "Helix", department: "External", startDate: "", endDate: "", description: "" },
+  ],
   education: [{ id: "one", institution: "NMBU", degree: "MSc", startDate: "2024", endDate: "2027", description: "" }] };
 const presign = vi.fn(async () => "https://storage.example.test/current-signed-cv");
 const sendOtp = vi.fn(async (_email: string, _origin: string) => undefined);
@@ -140,16 +144,19 @@ describe("partner membership and publication authorization against SQL", () => {
     await publish();
     for (const id of [memberAuth, unverifiedUser, bannedUser]) {
       const jwt = await token(id);
-      for (const action of ["session", "directory", "download"]) expect((await call(jwt, action)).status).toBe(403);
+      for (const action of ["session", "directory", "profile", "view", "download"]) expect((await call(jwt, action)).status).toBe(403);
     }
     expect(presign).not.toHaveBeenCalled();
     const jwt = await token(partnerUser);
     expect((await call(jwt, "session")).status).toBe(200);
     expect((await call(jwt, "directory")).status).toBe(200);
+    expect((await call(jwt, "profile")).status).toBe(200);
+    expect((await call(jwt, "view")).status).toBe(200);
+    expect(presign).toHaveBeenCalledWith(path, "inline");
     expect((await call(jwt, "download")).status).toBe(200);
     presign.mockClear();
     await db.exec("update partner.memberships set status = 'revoked', revoked_at = now() where invited_email = 'partner@example.test'");
-    for (const action of ["session", "directory", "download"]) expect((await call(jwt, action)).status).toBe(403);
+    for (const action of ["session", "directory", "profile", "view", "download"]) expect((await call(jwt, action)).status).toBe(403);
     expect(presign).not.toHaveBeenCalled();
   });
 
@@ -240,17 +247,48 @@ describe("partner membership and publication authorization against SQL", () => {
       [member, JSON.stringify({ ...profile, fullName: "Private edit", contactEmail: "secret@example.test" }), JSON.stringify(sharing)]);
     const directory = await services().directory(partnerUser, org);
     expect(directory).toEqual({ members: [{ memberId: member, fullName: "Published member", fieldOfStudy: "Robotics", graduationYear: 2027,
-      contactEmail: null, phone: null, hasPdf: true }] });
+      departments: ["Powertrain"], skills: ["CAD", "Welding"], contactEmail: null, phone: null, hasPdf: true }] });
     expect(JSON.stringify(directory)).not.toMatch(/Private edit|secret@|private@|pdf_path|draft|30000000/);
     expect(await services().download(partnerUser, org, member)).toEqual({ url: "https://storage.example.test/current-signed-cv", expiresIn: 120 });
-    expect(presign).toHaveBeenCalledWith(path);
+    expect(presign).toHaveBeenCalledWith(path, "attachment");
+    const details = await services().profile(partnerUser, org, member);
+    expect(details.profile.fullName).toBe("Published member");
+    expect(JSON.stringify(details)).not.toMatch(/Private edit|secret@|private@|12345678|pdf_path|draft|30000000/);
   });
 
   it("respects contact sharing and profile publication without PDF sharing", async () => {
     await publish(0, { cv: false, email: true, phone: false }, null);
+    const { profile: shared, member: summary } = await services().profile(partnerUser, org, member);
+    expect(shared.contactEmail).toBe("private@example.test");
+    expect(shared.phone).toBeUndefined();
+    expect(summary.canViewCv).toBe(false);
+    await expect(services().download(partnerUser, org, member, "inline")).rejects.toMatchObject({ status: 404 });
     expect((await services().directory(partnerUser, org)).members[0]).toMatchObject({ contactEmail: "private@example.test", phone: null, hasPdf: false });
     await expect(services().download(partnerUser, org, member)).rejects.toMatchObject({ status: 404 });
     expect(presign).not.toHaveBeenCalled();
+  });
+
+  it.each(["bronze", "service"])("blocks direct directory, profile and both CV actions for %s", async tier => {
+    await publish();
+    await db.query("update partner.organizations set agreement_tier = $1", [tier]);
+    await expect(services().directory(partnerUser, org)).rejects.toMatchObject({ status: 403 });
+    await expect(services().profile(partnerUser, org, member)).rejects.toMatchObject({ status: 403 });
+    for (const mode of ["inline", "attachment"] as const) {
+      await expect(services().download(partnerUser, org, member, mode)).rejects.toMatchObject({ status: 403 });
+    }
+    expect(presign).not.toHaveBeenCalled();
+  });
+
+  it.each(["withdraw", "replace", "revoke"])("withholds grants when %s occurs during signing", async change => {
+    await publish();
+    presign.mockImplementationOnce(async () => {
+      if (change === "withdraw") await db.query("select cv.commit_member_cv($1, 'withdraw', 1, null, null, null)", [member]);
+      if (change === "replace") await publish(1, sharing, `${member}/30000000-0000-4000-8000-000000000003.pdf`);
+      if (change === "revoke") await db.exec("update partner.organizations set agreement_tier = 'bronze'");
+      return "https://storage.example.test/stale";
+    });
+    await expect(services().download(partnerUser, org, member, "inline")).rejects.toMatchObject({ status: change === "revoke" ? 403 : 404 });
+    expect(presign).toHaveBeenCalledOnce();
   });
 
   it("hides withdrawn profiles and refuses a stale or forged publication path", async () => {
@@ -271,7 +309,7 @@ describe("partner membership and publication authorization against SQL", () => {
     const currentPath = `${member}/30000000-0000-4000-8000-000000000003.pdf`;
     await publish(1, sharing, currentPath);
     await services().download(partnerUser, org, member);
-    expect(presign).toHaveBeenCalledExactlyOnceWith(currentPath);
+    expect(presign).toHaveBeenCalledExactlyOnceWith(currentPath, "attachment");
   });
 
   it("does not grant browser roles table access, function execution, or self-provisioning", async () => {
