@@ -36,7 +36,8 @@ it("keeps input after a failed save and provides recovery", async () => {
   expect(notify).toHaveBeenCalledWith("Could not save bank balance", "Balance changed", expect.objectContaining({ action: expect.objectContaining({ label: "Reload balance" }) }));
   const failedRequest = session.mutate.mock.calls[0][0].requestId;
   session.bankSnapshot.mockResolvedValueOnce(snapshot("199.00", 2));
-  await act(async () => { notify.mock.calls.at(-1)?.[2].action.onClick(); });
+  const recovery = notify.mock.calls.find(([title]) => title === "Could not save bank balance")!;
+  await act(async () => { recovery[2].action.onClick(); });
   expect(container.textContent).toContain("NOK 199.00");
   expect(amount.value).toBe("123.45");
   expect(date.value).toBe("2026-10-29");
