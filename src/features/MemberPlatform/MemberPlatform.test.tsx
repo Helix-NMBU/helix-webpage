@@ -3,6 +3,7 @@ import { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MemberFeatureState } from "./MemberFeatureAccess";
 import MemberPlatform from "./MemberPlatform";
 import { isMemberPlatform, memberPaths } from "./routes";
 import { googleSignInRequest } from "../MemberCV/session";
@@ -66,7 +67,7 @@ function financeResponse(url: string): Response {
 }
 const signedOut = { phase: "signed-out", token: null, userId: null, status: 401, error: null };
 const signedIn = { phase: "signed-in", token: "test-token", userId: "member", status: 200, error: null, account: { name: "Henrik Engdal", email: "henrik.engdal@helixnmbu.no", role: "Admin" } };
-let selfAccess = {
+let selfAccess: Omit<MemberFeatureState, "sponsorPages"> = {
   memberId: "member", email: signedIn.account.email, name: signedIn.account.name, departmentId: "finance",
   roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
 };
@@ -83,7 +84,9 @@ describe("internal member platform", () => {
   let container: HTMLDivElement;
   let root: Root;
   let router: ReturnType<typeof createMemoryRouter>;
+  let gmailConnected: boolean | null;
   beforeEach(() => {
+    gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
     vi.stubEnv("VITE_MEMBER_PLATFORM", "true");
@@ -105,7 +108,7 @@ describe("internal member platform", () => {
       const url = String(input);
       if (url.startsWith("/api/finance")) return financeResponse(url);
       if (url.startsWith("/api/partner-deals")) return { ok: false, status: 403, json: async () => ({ error: "Access denied" }) } as unknown as Response;
-      const body = url.startsWith("/api/member-access?action=self") ? selfAccess : url === "/api/member-login?__module=workspace" ? workspaceDirectory : url === "/api/gmail-status" ? { connected: false } : {};
+      const body = url.startsWith("/api/member-access?action=self") ? selfAccess : url === "/api/member-login?__module=workspace" ? workspaceDirectory : url === "/api/gmail-status" ? { connected: gmailConnected } : {};
       return { ok: true, status: 200, json: async () => body } as unknown as Response;
     }));
     container = document.createElement("div");
@@ -296,7 +299,7 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
     expect(container.textContent).not.toContain("Private CV editor");
-    expect(container.textContent).not.toContain("What are we working on?");
+    expect(container.textContent).not.toContain("What are we working on");
     expect(container.querySelector('a[href="https://helixnmbu.no"]')).toBeNull();
   });
 
@@ -496,9 +499,9 @@ describe("internal member platform", () => {
     let release!: (landing: typeof signedIn) => void;
     session.landing.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
     await open("/");
-    expect(container.textContent).not.toContain("What are we working on?");
+    expect(container.textContent).not.toContain("What are we working on");
     await act(async () => release(signedIn));
-    expect(container.textContent).toContain("What are we working on?");
+    expect(container.textContent).toContain("What are we working on, Henrik?");
     expect(router.state.location.pathname).toBe("/");
   });
 
@@ -565,11 +568,125 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/profile");
   });
 
+  it.each([true, false, null])("only shows confirmed app badges when Gmail reports %s", async connected => {
+    gmailConnected = connected;
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const input = container.querySelector('[aria-label="Ask Helix"]')!;
+    const apps = container.querySelector('[role="group"][aria-label="App connections"]')!;
+    const suggestions = container.querySelector('[aria-label="Helix suggestions"]')!;
+    expect(input.closest("form")?.textContent).not.toContain("App connections");
+    expect(input.compareDocumentPosition(apps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(apps.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[aria-labelledby="workspace-home-title"] img[src="/Vector.png"]')).toBeNull();
+    const labels = [...apps.querySelectorAll("a")].map(link => link.getAttribute("aria-label"));
+    expect(labels).toEqual(connected ? ["Gmail", "View all app connections"] : ["View all app connections"]);
+    await act(async () => apps.querySelector<HTMLAnchorElement>("a")!.click());
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(router.state.location.hash).toBe("#app-connections");
+  });
+
+  it("separates personal Google apps from model providers for members without admin access", async () => {
+    session.landing.mockResolvedValue({ ...signedIn, account: { ...signedIn.account, role: "Member" } });
+    selfAccess.features = [];
+    await open("/");
+    const apps = container.querySelector('[role="group"][aria-label="App connections"]')!;
+    await act(async () => apps.querySelector<HTMLAnchorElement>('a[aria-label="View all app connections"]')!.click());
+    expect(document.activeElement?.id).toBe("app-connections");
+    expect(container.querySelector("#google-calendar")?.textContent).toContain("Google Calendar");
+    const settings = container.querySelector("#app-connections")!;
+    expect(settings.querySelectorAll('[role="switch"]:disabled')).toHaveLength(3);
+    expect(settings.querySelectorAll('[role="switch"]')).toHaveLength(4);
+    expect(settings.textContent).not.toContain("ChatGPT");
+    expect(container.querySelector("#model-providers #chatgpt")?.textContent).toContain("Connect ChatGPT");
+  });
+
+  it("searches the app list and expands details for upcoming apps", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/settings#app-connections");
+    const card = container.querySelector("#app-connections")!;
+    const search = card.querySelector<HTMLInputElement>('[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "drive");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(card.querySelectorAll('[role="switch"]')).toHaveLength(1);
+    expect(card.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Google Drive");
+    await act(async () => card.querySelector<HTMLButtonElement>('[aria-label="Google Drive details"]')!.click());
+    expect(card.textContent).toContain("separate permission");
+  });
+
+  it("keeps Gmail connected until the member confirms disconnection", async () => {
+    gmailConnected = true;
+    session.landing.mockResolvedValue(signedIn);
+    await open("/settings#app-connections");
+    const toggle = container.querySelector<HTMLButtonElement>('#app-connections [role="switch"][aria-label="Gmail"]')!;
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    const dialogButton = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === name)!;
+    await act(async () => dialogButton("Cancel").click());
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(fetch).not.toHaveBeenCalledWith("/api/gmail-disconnect", expect.anything());
+    await act(async () => toggle.click());
+    await act(async () => dialogButton("Disconnect").click());
+    expect(fetch).toHaveBeenCalledWith("/api/gmail-disconnect", expect.objectContaining({ method: "POST" }));
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle.click());
+    expect(router.state.location.pathname).toBe("/mail");
+  });
+
+  async function openModelPicker() {
+    const picker = container.querySelector<HTMLButtonElement>('button[aria-label^="Select model"]')!;
+    await act(async () => {
+      picker.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    return picker;
+  }
+
+  it.each(["missing", "disconnected", "empty"])("offers provider settings without model choices when access is %s", async state => {
+    session.landing.mockResolvedValue(signedIn);
+    if (state !== "missing") {
+      selfAccess.modelProviders = { chatgpt: {
+        connected: state !== "disconnected",
+        availableModels: state === "empty" ? [] : [{ id: "stale", name: "Stale model" }],
+      } };
+    }
+    await open("/");
+    const picker = await openModelPicker();
+    expect(picker.textContent).toBe("Select model");
+    expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain("No models available");
+    await act(async () => document.querySelector<HTMLAnchorElement>('a[href="/settings#model-providers"]')!.click());
+    expect(router.state.location.hash).toBe("#model-providers");
+  });
+
+  it("only offers the member's models and shows the provider logo beside each choice and the selection", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.modelProviders = { chatgpt: { connected: true, availableModels: [
+      { id: "auto", name: "Auto" },
+      { id: "a", name: "Model A" },
+      { id: "b", name: "Model B" },
+    ] } };
+    await open("/");
+    const picker = await openModelPicker();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(options.map(option => option.textContent)).toEqual(["Model A", "Model B"]);
+    expect(options.every(option => option.querySelector('img[src="/openai-logo.png"][alt="ChatGPT"]'))).toBe(true);
+    expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')).toBeNull();
+    await act(async () => options[1].click());
+    expect(picker.textContent).toBe("Model B");
+    expect(picker.querySelector('img')?.getAttribute("src")).toBe("/openai-logo.png");
+    expect(container.querySelector('[aria-labelledby="workspace-home-title"] [aria-live="polite"]')).toBeNull();
+    await openModelPicker();
+    expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toBe("Model B");
+  });
+
   it("sends the Helix suggestion as the message in one click", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
+    expect(container.querySelectorAll('[aria-label="Helix suggestions"] button svg[aria-hidden="true"]')).toHaveLength(5);
     const prompt = "Draft a Helix sponsor update";
-    const suggestion = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === prompt);
+    const suggestion = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === "Draft a sponsor update");
     expect(suggestion).toBeDefined();
     await act(async () => suggestion?.click());
     const reply = container.querySelector('[aria-live="polite"]');
@@ -593,10 +710,10 @@ describe("internal member platform", () => {
     await open("/");
     expect(router.state.location.pathname).toBe("/");
     expect(container.textContent).toContain("Try again");
-    expect(container.textContent).not.toContain("What are we working on?");
+    expect(container.textContent).not.toContain("What are we working on");
     session.landing.mockResolvedValue(signedIn);
     await act(async () => container.querySelector("button")?.click());
-    expect(container.textContent).toContain("What are we working on?");
+    expect(container.textContent).toContain("What are we working on, Henrik?");
   });
 
   it("changes only the internal host and rejects unsafe internal return URLs", () => {
