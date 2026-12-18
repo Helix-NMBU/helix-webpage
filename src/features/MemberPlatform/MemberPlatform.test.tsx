@@ -294,7 +294,7 @@ describe("internal member platform", () => {
     }
   });
 
-  it.each(["/", "/profile", "/settings", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
+  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
@@ -483,16 +483,44 @@ describe("internal member platform", () => {
     expect(googleSignInRequest("/teams/finance/budget", origin).callbackURL).toBe(`${origin}/teams/finance/budget`);
   });
 
-  it("opens Notifications from below Home and shows an honest empty state", async () => {
+  it("opens Notifications from the compact sidebar header and shows the empty state", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    const home = container.querySelector('[aria-label="Home"]')!;
-    const notifications = container.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
-    expect(home.compareDocumentPosition(notifications) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const header = container.querySelector('[data-sidebar="header"]')!;
+    expect(header.textContent).toBe("Helix NMBU");
+    const notifications = header.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
+    expect(notifications.hasAttribute("aria-description")).toBe(false);
+    expect(container.querySelector('[data-sidebar="content"] [aria-label="Notifications"]')).toBeNull();
     await act(async () => notifications.click());
     expect(router.state.location.pathname).toBe("/notifications");
     expect(container.textContent).toContain("You're all caught up");
     expect(container.querySelector("h1")?.textContent).toBe("Notifications");
+  });
+
+  it("opens documentation, links to support and guards sidebar settings from the editor", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/profile");
+    const footer = container.querySelector('[data-sidebar="footer"]')!;
+    const buttons = [...footer.querySelectorAll("button")];
+    expect(footer.querySelector("a")?.getAttribute("href")).toMatch(/^mailto:post@helixnmbu.no/);
+    await act(async () => buttons.find(button => button.textContent === "Documentation")!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Getting started");
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+    await act(async () => buttons.find(button => button.textContent === "Settings")!.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", expect.any(HTMLButtonElement));
+  });
+
+  it.each([undefined, 0, 25, 100, -1, 101])("shows only reported monthly usage for a connected provider (%s)", async monthlyUsagePercent => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.modelProviders = { chatgpt: { connected: true, availableModels: [], monthlyUsagePercent } };
+    await open("/");
+    const usage = container.querySelector<HTMLButtonElement>('[data-sidebar="footer"] button[aria-label^="Usage"]')!;
+    const valid = monthlyUsagePercent !== undefined && monthlyUsagePercent >= 0 && monthlyUsagePercent <= 100;
+    expect(usage.textContent).toContain(valid ? `${monthlyUsagePercent}%` : "—");
+    expect(usage.querySelector("circle[pathLength]") !== null).toBe(valid);
+    await act(async () => usage.click());
+    expect(router.state.location.hash).toBe("#model-providers");
+    expect(document.activeElement?.id).toBe("model-providers");
   });
 
   it("keeps the root private until membership verification completes", async () => {
@@ -653,6 +681,7 @@ describe("internal member platform", () => {
     }
     await open("/");
     const picker = await openModelPicker();
+    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]') !== null).toBe(state === "empty");
     expect(picker.textContent).toBe("Select model");
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
     expect(document.querySelector('[role="menu"]')?.textContent).toContain("No models available");
@@ -684,6 +713,9 @@ describe("internal member platform", () => {
   it("sends the Helix suggestion as the message in one click", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
+    expect(container.textContent).toContain("Ask about your projects, deadlines, or team updates.");
+    expect(container.querySelector("textarea")?.placeholder).toBe("Ask anything about your Helix workspace...");
+    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
     expect(container.querySelectorAll('[aria-label="Helix suggestions"] button svg[aria-hidden="true"]')).toHaveLength(5);
     const prompt = "Draft a Helix sponsor update";
     const suggestion = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === "Draft a sponsor update");
@@ -691,8 +723,77 @@ describe("internal member platform", () => {
     await act(async () => suggestion?.click());
     const reply = container.querySelector('[aria-live="polite"]');
     expect(reply?.firstElementChild?.textContent).toBe(prompt);
-    expect(reply?.textContent).toContain("Helix assistant");
+    expect(reply?.textContent).toContain("Thanks for supporting Helix NMBU");
+    expect(reply?.textContent).not.toContain("Helix assistant");
+    expect(reply?.querySelector("img")).toBeNull();
+    expect(container.textContent).not.toContain("Replies use");
+    expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"] svg')).not.toBeNull();
+    expect(container.querySelector("textarea")?.placeholder).toBe("Reply…");
+    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="App connections"]')).not.toBeNull();
     expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Ask Helix"]')?.value).toBe("");
+  });
+
+  it("keeps the thread clear and lets the reader return to the latest reply", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const suggestion = [...container.querySelectorAll("button")].find(item => item.textContent === "Team updates")!;
+    await act(async () => suggestion.click());
+    expect(container.querySelector('[aria-label="Follow-up suggestions"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Breadcrumb"]')).toBeNull();
+    const viewport = container.querySelector('[role="log"]')!.parentElement!;
+    Object.defineProperties(viewport, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+    const jump = () => container.querySelector<HTMLButtonElement>('[aria-label="Jump to latest message"]');
+    expect(jump()).toBeNull();
+    await act(async () => { viewport.scrollTop = 120; viewport.dispatchEvent(new Event("scroll")); });
+    await act(async () => jump()!.click());
+    expect(viewport.scrollTop).toBeGreaterThanOrEqual(600);
+    expect(jump()).toBeNull();
+  });
+
+  it("continues a chat, starts a separate chat and restores both turns from the sidebar", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const button = (label: string) => [...container.querySelectorAll("button")].find(el => el.textContent === label)!;
+    const log = () => container.querySelector('[role="log"]')!;
+    await act(async () => button("Team updates").click());
+    const path = router.state.location.pathname;
+    expect(path).toMatch(/^\/chats\//);
+    expect(memberLoginDestination({ from: path })).toBe(path);
+    expect(memberLoginDestination({ from: "/chats/invalid" })).toBe("/");
+    expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"]')?.textContent).toBe("Summarize Helix team updates");
+    const input = container.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "What needs approval?");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.click());
+    expect(router.state.location.pathname).toBe(path);
+    expect(log().textContent).toContain("What needs approval?");
+    const newChat = container.querySelector<HTMLButtonElement>('[data-sidebar="header"] button[aria-label="New chat"]')!;
+    await act(async () => newChat.click());
+    expect(container.querySelector('[role="log"]')).toBeNull();
+    await act(async () => button("Plan a campaign").click());
+    expect(router.state.location.pathname).not.toBe(path);
+    expect(log().textContent).not.toContain("What needs approval?");
+    await act(async () => button("Summarize Helix team updates").click());
+    expect(router.state.location.pathname).toBe(path);
+    expect(log().textContent).toContain("Summarize Helix team updates");
+    expect(log().textContent).toContain("What needs approval?");
+    expect(log().querySelectorAll('[aria-label="Copy message"]')).toHaveLength(2);
+  });
+
+  it("keeps temporary conversations out of persistent storage", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const suggestion = [...container.querySelectorAll("button")].find(item => item.textContent === "Team updates")!;
+    await act(async () => suggestion.click());
+    expect(container.querySelector('[role="log"]')).not.toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await open("/");
+    expect(container.querySelector('[data-sidebar="content"]')?.textContent).not.toContain("Summarize Helix team updates");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("__module=chats"))).toBe(false);
   });
 
   it("preserves the one-time verifier when redirecting old profile links", async () => {

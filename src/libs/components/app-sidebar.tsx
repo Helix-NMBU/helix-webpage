@@ -1,6 +1,10 @@
+import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
   IconBell,
+  IconEdit,
+  IconHelpCircle,
+  IconSettings,
   IconLayoutKanban,
   IconLayoutDashboard,
   IconContract,
@@ -25,8 +29,17 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
   SidebarRail,
+  SidebarSeparator,
+  useSidebar,
 } from "@libs/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
+import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
+import { MemberDocumentation } from "@/features/MemberPlatform/MemberDocumentation";
+import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { getDepartmentIcon } from "@/features/Workspace/department-icons";
@@ -49,8 +62,17 @@ export function AppSidebar({
   disabled,
   ...props
 }: React.ComponentProps<typeof Sidebar> & MemberSidebarActions) {
+  const { t: uiText } = useMemberLanguage();
   const location = useLocation();
-  const notifications = useMemberNotifications();
+  const { state } = useSidebar();
+  const content = React.useRef<HTMLDivElement>(null);
+  function revealCurrentPage() {
+    content.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }
+  const unread = useMemberNotifications()?.unread ?? 0;
+  const notificationLabel = unread === 1
+    ? uiText("1 unread notification")
+    : unread ? uiText("{count} unread notifications", { count: unread }) : uiText("Notifications");
   const recruitment = useRecruitmentAccess();
   const finance = useFinanceAccess();
   const featureAccess = useMemberFeatureAccess();
@@ -121,6 +143,11 @@ export function AppSidebar({
     ...(managementItems.length > 0 && !managementDepartment ? [{ title: "Management", url: managementPath, icon: getDepartmentIcon("Management"), isActive: managementActive, subMenuClassName: "border-l-0", items: managementItems }] : []),
     ...(businessItems.length > 0 && !businessDepartment ? [{ title: "Business & Marketing", url: businessPath, icon: getDepartmentIcon("Business & Marketing"), isActive: businessActive, subMenuClassName: "border-l-0", items: businessItems }] : []),
   ];
+  // Spaces can finish loading after the selected chat has rendered.
+  React.useLayoutEffect(() => {
+    if (state === "expanded") revealCurrentPage();
+    else if (content.current) content.current.scrollTop = 0;
+  }, [state, spaceItems.length]);
   const order = workspace?.spaceOrder ?? [];
   spaceItems.sort((a, b) => {
     const ai = order.indexOf(a.url), bi = order.indexOf(b.url);
@@ -136,11 +163,53 @@ export function AppSidebar({
     finally { setSavingOrder(false); }
   }
   return (
-    <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
+    <Sidebar
+      collapsible="icon"
+      className="member-sidebar"
+      {...props}
+      onTransitionEnd={(event) => {
+        props.onTransitionEnd?.(event);
+        // Section labels regain their height while the sidebar opens.
+        if (event.target === event.currentTarget && event.propertyName === "width" && state === "expanded") {
+          revealCurrentPage();
+        }
+      }}
+    >
+      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2 group-data-[collapsible=icon]:flex-col">
         <TeamSwitcher />
+        <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SidebarMenuButton
+                aria-label={uiText("Notifications")}
+                aria-description={unread ? notificationLabel : undefined}
+                isActive={location.pathname === "/notifications"}
+                className="relative size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
+                disabled={disabled}
+                onClick={event => onNavigate("/notifications", event.currentTarget)}
+              >
+                <IconBell aria-hidden="true" className="size-5!" />
+                {unread > 0 && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
+              </SidebarMenuButton>
+            </TooltipTrigger>
+            <TooltipContent side="right">{notificationLabel}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SidebarMenuButton
+                aria-label={uiText("New chat")}
+                className="size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
+                disabled={disabled}
+                onClick={event => onNavigate("/", event.currentTarget)}
+              >
+                <IconEdit aria-hidden="true" className="size-5!" />
+              </SidebarMenuButton>
+            </TooltipTrigger>
+            <TooltipContent side="right">{uiText("New chat")}</TooltipContent>
+          </Tooltip>
+        </div>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent ref={content} className="gap-1 group-data-[collapsible=icon]:overflow-y-auto">
         <NavMain
           onIntent={preloadMemberPage}
           items={[
@@ -149,13 +218,6 @@ export function AppSidebar({
               url: "/",
               icon: IconSmartHome,
               isActive: location.pathname === "/",
-            },
-            {
-              title: "Notifications",
-              url: "/notifications",
-              icon: IconBell,
-              isActive: location.pathname === "/notifications",
-              badge: notifications?.unread || undefined,
             },
             {
               title: "Mail",
@@ -212,15 +274,42 @@ export function AppSidebar({
           onNavigate={onNavigate}
           disabled={disabled}
         />
+        <ChatSidebar disabled={disabled} onNavigate={onNavigate} />
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="no-scrollbar max-h-[50svh] shrink-0 gap-1.5 overflow-y-auto py-1">
+        <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
+        <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
+          <SidebarMenuItem>
+            <MemberDocumentation />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild tooltip={uiText("Support")}>
+              <a href="mailto:post@helixnmbu.no?subject=Helix%20member%20platform%20support">
+                <IconHelpCircle aria-hidden="true" />
+                <span>{uiText("Support")}</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={uiText("Settings")}
+              isActive={location.pathname === "/settings"}
+              disabled={disabled}
+              onClick={event => onNavigate("/settings", event.currentTarget)}
+            >
+              <IconSettings aria-hidden="true" />
+              <span>{uiText("Settings")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        <SidebarSeparator className="mx-0" />
         <NavUser
           onNavigate={onNavigate}
           onSignOut={onSignOut}
           disabled={disabled}
         />
       </SidebarFooter>
-      <SidebarRail />
+      <SidebarRail aria-label={uiText("Toggle Sidebar")} title={uiText("Toggle Sidebar")} />
     </Sidebar>
   );
 }
