@@ -47,8 +47,8 @@ const topics: readonly GuideTopic[] = [
 ];
 
 /** Resolve visibility before searching or selecting a topic. Callers must supply current grants. */
-export function guideCatalog(language: PlatformLanguage, grants: Partial<GuideAccess>, source = topics) {
-  const articles = source
+export function guideCatalog(language: PlatformLanguage, grants: Partial<GuideAccess>) {
+  const visible = topics
     .filter(topic => !topic.feature || grants[topic.feature] === true)
     .map(topic => {
       const { title, introduction, steps, result, help } = topic[language];
@@ -56,10 +56,10 @@ export function guideCatalog(language: PlatformLanguage, grants: Partial<GuideAc
       return { id: topic.id, group: topic.group, language, href: `/user-guide#${topic.id}`, ...topic[language], text };
     });
   return {
-    find: (id: string) => articles.find(article => article.id === id),
+    find: (id: string) => visible.find(article => article.id === id),
     search(query: string) {
       const words = query.trim().toLocaleLowerCase(language).split(/\s+/);
-      return articles.filter(article => {
+      return visible.filter(article => {
         const text = article.text.toLocaleLowerCase(language);
         return words.every(word => text.includes(word));
       });
