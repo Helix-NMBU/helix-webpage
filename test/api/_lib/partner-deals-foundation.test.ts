@@ -208,6 +208,52 @@ it("persists grant classification and preserves it when older clients omit the f
    expect((await services.load(business,"pipeline")).organizations).toContainEqual({id,revision:2,name:"Partner Ltd",description:"Production",domain:"example.org"});
    expect((await services.load(marketing,"shared")).organizations).toEqual([]);
  });
+ it("requires confirmed, current Pipeline access and preserves linked records and portal access",async()=>{
+  await pg.exec("create table partner.memberships(organization_id uuid references partner.organizations(id) on delete cascade)");
+  await pg.exec(readFileSync(new URL("../../../db/migrations/093_directory_deletion.sql",import.meta.url),"utf8"));
+  const {id}=await services.saveCompany(business,{name:"Standalone",domain:"",description:""});
+  const company={kind:"company",organizationId:id,id,expectedRevision:0,confirmed:true};
+  const handler=createDealHandler(()=>services);
+  const post=async(token:string,body:Record<string,unknown>)=>{
+    const response={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};response.status.mockReturnValue(response);
+    await handler({method:"POST",headers:{authorization:"Bearer "+token},body:{action:"deleteDirectoryRecord",...body}} as never,response as never);
+    return response.status.mock.calls[0][0];
+  };
+  expect(await post("partner-otp",company)).toBe(401);
+  expect(await post(marketing,company)).toBe(403);
+  for(const patch of [{confirmed:false},{confirmed:"true"},{kind:"other"},{id:"bad"},{expectedRevision:null},{expectedRevision:-1}])
+    expect(await post(business,{...company,...patch})).toBe(400);
+  expect(await post(business,{...company,expectedRevision:1})).toBe(409);
+  await pg.query("update partner.organizations set active=true where id=$1",[id]);
+  expect(await post(business,company)).toBe(409);
+  await pg.query("update partner.organizations set active=false where id=$1",[id]);
+  await pg.query("insert into partner.memberships values ($1)",[id]);
+  await expect(services.deleteDirectoryRecord(business,company)).rejects.toMatchObject({status:409,message:expect.stringContaining("portal")});
+  expect((await pg.query("select * from partner.memberships where organization_id=$1",[id])).rows).toHaveLength(1);
+  await pg.query("delete from partner.memberships where organization_id=$1",[id]);
+  const saved=await services.saveContact(business,{organizationId:id,name:"Casey",email:"casey@example.test"});
+  const contact={...company,kind:"contact",id:saved.id};
+  expect(await post(business,company)).toBe(409);
+  expect(await post(marketing,contact)).toBe(403);
+  expect(await post(business,{...contact,organizationId:orgId})).toBe(409);
+  expect(await post(business,{...contact,expectedRevision:1})).toBe(409);
+  const dealOnly=(await services.createOrganization(business,"No contact")).id;
+  await services.save(business,{...input(),organizationId:dealOnly,contactEmail:"",contactName:""});
+  expect(await post(business,{...company,id:dealOnly,organizationId:dealOnly})).toBe(409);
+  const before=await services.load(business,"pipeline");
+  const linked=before.contacts!.find(c=>c.organizationId===orgId && c.email==="new@example.test")!;
+  expect(await post(business,{...contact,id:linked.id,organizationId:orgId,expectedRevision:linked.revision})).toBe(409);
+  expect(await post(business,contact)).toBe(200);
+  expect(await post(business,contact)).toBe(200);
+  expect(await post(business,company)).toBe(200);
+  expect(await post(business,company)).toBe(200);
+  const after=await services.load(business,"pipeline");
+  expect(after.contacts).toEqual(before.contacts!.filter(c=>c.id!==saved.id));
+  expect(after.organizations).toEqual(before.organizations.filter(o=>(o as {id:string}).id!==id));
+  expect(after.deals).toEqual(before.deals);
+  const history=await pg.query("select action from partner_deals.organization_audit where deleted_organization_id=$1 order by id",[id]);
+  expect(history.rows).toEqual([{action:"created"},{action:"profile_updated"},{action:"deleted"}]);
+ });
  it("rechecks account and grant revocation",async()=>{
   await pg.query("update partner_deals.member_grants set active=false where member_id=$1",[marketing]);
   await expect(services.load(marketing,"shared")).rejects.toMatchObject({status:403});

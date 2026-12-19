@@ -1,3 +1,4 @@
+import { DeleteRecord } from "./DeleteRecord";
 import { RecordIcon } from "./RecordIcon";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -306,6 +307,7 @@ export default function PartnerDirectory({
   const [data, setData] = useState<PipelineData>();
   const [editing, setEditing] = useState(false);
   const version = useRef(0);
+  const deletedId = useRef<string | null>(null);
   const [params, setParams] = useSearchParams();
   const contacts = kind === "contact",
     title = contacts ? "Contacts" : "Companies";
@@ -360,7 +362,9 @@ export default function PartnerDirectory({
     setEditing(false);
   }, [selected, kind]);
   useEffect(() => {
-    if (!data || !selected || entry || creating) return;
+    // Removal can render before the router finishes returning to the list.
+    if (!selected) deletedId.current = null;
+    if (!data || !selected || entry || creating || selected === deletedId.current) return;
     notify("Record unavailable", "Choose another record in the directory.", { variant: "error", href: null });
     const next = new URLSearchParams(params);
     next.delete("record");
@@ -373,7 +377,7 @@ export default function PartnerDirectory({
     const button = Array.from(
       grid.current?.querySelectorAll<HTMLButtonElement>("button[data-record-id]") ?? [],
     ).find((b) => b.dataset.recordId === lastRow.current);
-    button?.focus();
+    (button ?? grid.current?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
     lastRow.current = null;
   }, [selected]);
   if (!data) return <section aria-label={title} aria-busy="true" />;
@@ -414,6 +418,20 @@ export default function PartnerDirectory({
   const show = (id?: string) => {
     if (id) lastRow.current = id;
     change({ record: id ?? null }, !!selected);
+  };
+  const returnAfterDelete = () => {
+    const index = rows.findIndex((row) => recordId(row) === selected);
+    const next = rows[index + 1] ?? rows[index - 1];
+    deletedId.current = selected;
+    lastRow.current = next ? recordId(next) : selected;
+    // Discard older in-flight reads so they cannot put a deleted row back.
+    version.current++;
+    setData((current) => {
+      if (!current) return current;
+      if (contacts) return { ...current, contacts: current.contacts?.filter((c) => c.id !== selected) };
+      return { ...current, organizations: current.organizations.filter((o) => o.id !== selected) };
+    });
+    show();
   };
   const editor = (creating || editing) && (
     <DirectoryEditor
@@ -469,6 +487,19 @@ export default function PartnerDirectory({
           seasons={seasons}
           onShow={show}
           onEdit={() => setEditing(true)}
+          deleteAction={
+            <DeleteRecord
+              key={[recordId(entry), (entry.contact ?? entry.company).revision, entry.deals.length, entry.contact ? 0 : entry.people.length].join(":")}
+              entry={entry}
+              repo={repo}
+              onRefresh={refresh}
+              onDenied={() => {
+                version.current++;
+                setData(undefined);
+              }}
+              onDeleted={returnAfterDelete}
+            />
+          }
         />
       ) : (
         <>

@@ -149,8 +149,9 @@ type ProfileProps = {
   seasons: Season[];
   onShow: (id?: string) => void;
   onEdit: () => void;
+  deleteAction: ReactNode;
 };
-export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: ProfileProps) {
+export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit, deleteAction }: ProfileProps) {
   const { contact, company, people, deals } = entry;
   const { status, sponsor, upcoming } = summarize(entry);
   const index = rows.findIndex((row) => recordId(row) === recordId(entry));
@@ -220,6 +221,7 @@ export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: 
             >
               <IconPencil />
             </Button>
+            {deleteAction}
           </div>
           {contact && (
             <div className="mt-4 flex gap-2">
