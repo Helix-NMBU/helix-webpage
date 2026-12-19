@@ -261,6 +261,29 @@ describe("internal member platform", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it.each([false, true])("lists joined departments first and limits entry for manager=%s", async manager => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.canManageProjects = manager;
+    workspaceDirectory.departments = departmentDirectory.map(d => ({
+      ...d, memberIds: d.name === "Finance" ? [workspaceDirectory.viewerId] : [],
+    }));
+    try {
+      await open("/departments");
+      await vi.waitFor(() => expect(container.querySelector('table[aria-label="Departments"]')).not.toBeNull());
+      const table = container.querySelector('table[aria-label="Departments"]')!;
+      expect([...table.querySelectorAll("th")].map(cell => cell.textContent))
+        .toEqual(["Name", "Leads", "Membership", "Members", "Active projects"]);
+      const rows = [...table.querySelectorAll("tbody tr")];
+      expect(rows.map(row => row.querySelector("td")?.textContent))
+        .toEqual(["Finance", "Mechanical & Production", "Business & Marketing"]);
+      expect(rows[0].querySelector("td button")).not.toBeNull();
+      expect(rows[1].textContent).toContain("Not a member");
+      expect(Boolean(rows[1].querySelector("td button"))).toBe(manager);
+    } finally {
+      workspaceDirectory.canManageProjects = false;
+    }
+  });
+
   it("applies member role filters and toggles sortable headings without losing the filter", async () => {
     session.landing.mockResolvedValue(signedIn);
     workspaceDirectory.members = [
