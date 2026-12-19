@@ -10,9 +10,9 @@ Fix the clipped Members list inside the existing shell. Keep the change local to
 
 ## Acceptance criteria
 
-- [ ] Wheel, trackpad and keyboard can reach the last row, focus its link and any allowed edit button and return to the top. The sidebar stays in place.
-- [ ] Keep a single vertical scroll region and constrain horizontal overflow to the table. Editing, search, filters, grouping, ordering, columns and returning from profiles preserve the view.
-- [ ] The individual profile and CV editor retain their current scroll behavior.
+- [x] Wheel, trackpad and keyboard can reach the last row, focus its link and any allowed edit button and return to the top. The sidebar stays in place.
+- [x] Keep a single vertical scroll region and constrain horizontal overflow to the table. Editing, search, filters, grouping, ordering, columns and returning from profiles preserve the view.
+- [x] The individual profile and CV editor retain their current scroll behavior.
 
 ## Shared contracts and change areas
 

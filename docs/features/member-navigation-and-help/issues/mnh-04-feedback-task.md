@@ -10,10 +10,10 @@ Implement the specification's feedback contract through the existing workspace e
 
 ## Acceptance criteria
 
-- [ ] A member outside Software & Autonomous can submit both types. An authorized viewer finds each task after reload with type, text, correct creator, hierarchy, defaults and exactly one initial progress event. Backlog adds to scope only.
-- [ ] Validate the configured current-season pair and department ownership. Reject invalid input, overridden fields, revoked, partner and anonymous actors, closed or missing targets and wrong-season records. No task, event or receipt leaks on failure.
-- [ ] Identical concurrent requests and lost-response retries yield one receipt and task. Changed payload with the same key conflicts. A reporter gains no read or ordinary write rights.
-- [ ] Use server-side identifiers and document how to validate and replace them. Test on isolated data. Never create live projects, milestones or tasks during development.
+- [x] A member outside Software & Autonomous can submit both types. An authorized viewer finds each task after reload with type, text, correct creator, hierarchy, defaults and exactly one initial progress event. Backlog adds to scope only.
+- [x] Validate the configured current-season pair and department ownership. Reject invalid input, overridden fields, revoked, partner and anonymous actors, closed or missing targets and wrong-season records. No task, event or receipt leaks on failure.
+- [x] Identical concurrent requests and lost-response retries yield one receipt and task. Changed payload with the same key conflicts. A reporter gains no read or ordinary write rights.
+- [x] Use server-side identifiers and document how to validate and replace them. Test on isolated data. Never create live projects, milestones or tasks during development.
 
 ## Shared contracts and change areas
 

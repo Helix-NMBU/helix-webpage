@@ -10,9 +10,9 @@ Replace MemberDocumentation with a guarded /user-guide route and a reusable topi
 
 ## Acceptance criteria
 
-- [ ] Find the article through the index or search, clear no results, open a stable direct link, reload, switch language and go Back. Missing or unavailable IDs return safely to the index.
-- [ ] The same catalog returns readable localized text, topic ID and canonical link without a DOM or model call. Filter search, direct articles and links by availability.
-- [ ] Use normal shell navigation and the unsaved editor guard. Preserve the separate CV language setting.
+- [x] Find the article through the index or search, clear no results, open a stable direct link, reload, switch language and go Back. Missing or unavailable IDs return safely to the index.
+- [x] The same catalog returns readable localized text, topic ID and canonical link without a DOM or model call. Filter search, direct articles and links by availability.
+- [x] Use normal shell navigation and the unsaved editor guard. Preserve the separate CV language setting.
 
 ## Shared contracts and change areas
 
@@ -26,4 +26,6 @@ Run route, catalog and language tests including unknown ID, restricted topic, em
 
 Approved revision 1. [HELIX-101](https://linear.app/helixnmbu/issue/HELIX-101/mnh-06-open-and-search-a-bilingual-user-guide). No ticket prerequisites.
 
-Closed on integration. b771e03 integrated at 68ba8dd. 82 tests passed. Verified search, reset, direct reload, Back, unavailable topics, language switching, themes and viewport gate in Chromium. Remaining articles tracked separately.
+Closed on integration. b771e03 integrated at 68ba8dd. 82 tests passed. Verified search, reset, direct reload, Back, unavailable topics, language switching, themes and viewport gate in Chromium. MNH-07 completed the catalog.
+
+da549a7 preserved direct topic links through sign-in. Tested both return paths and the signed-out browser flow.

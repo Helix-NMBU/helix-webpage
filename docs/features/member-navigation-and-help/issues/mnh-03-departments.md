@@ -10,8 +10,8 @@ Align only the appearance of /departments with the existing Members directory.
 
 ## Acceptance criteria
 
-- [ ] Compare heading, spacing, typography, row height, alignment, focus and hover with Members. All five columns, avatars, badges, counts and joined-first order remain.
-- [ ] Preserve loading and empty states, membership and manager access, denied direct links and existing controls. No filters, sorting, search, grouping, column controls or department detail changes.
+- [x] Compare heading, spacing, typography, row height, alignment, focus and hover with Members. All five columns, avatars, badges, counts and joined-first order remain.
+- [x] Preserve loading and empty states, membership and manager access, denied direct links and existing controls. No filters, sorting, search, grouping, column controls or department detail changes.
 
 ## Shared contracts and change areas
 

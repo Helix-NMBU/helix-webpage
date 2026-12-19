@@ -10,9 +10,9 @@ Complete the guide coverage table against the final mounted workflows. Use the s
 
 ## Acceptance criteria
 
-- [ ] Every active member workflow maps to a topic with eligibility, where to begin, steps, outcome and practical recovery. Include conditional workflows, both feedback types and the account menu. Use fictional examples.
-- [ ] English and Bokmål have matching topic IDs, valid links and current copy. Hidden features do not surface through search or direct lookup. Exclude planned AI behavior and inactive routes.
-- [ ] The browser and a non-UI consumer retrieve the same instructions and citation. Record the route-to-topic coverage check for future additions.
+- [x] Every active member workflow maps to a topic with eligibility, where to begin, steps, outcome and practical recovery. Include conditional workflows, both feedback types and the account menu. Use fictional examples.
+- [x] English and Bokmål have matching topic IDs, valid links and current copy. Hidden features do not surface through search or direct lookup. Exclude planned AI behavior and inactive routes.
+- [x] The browser and a non-UI consumer retrieve the same instructions and citation. Record the route-to-topic coverage check for future additions.
 
 ## Shared contracts and change areas
 
@@ -24,4 +24,6 @@ Validate catalog completeness, unique IDs, links and language parity. Walk each 
 
 ## Status
 
-Approved revision 1. [HELIX-103](https://linear.app/helixnmbu/issue/HELIX-103/mnh-07-cover-the-current-member-workflows-in-both-guide-languages). Wait for the listed dependencies to integrate.
+Approved revision 1. [HELIX-103](https://linear.app/helixnmbu/issue/HELIX-103/mnh-07-cover-the-current-member-workflows-in-both-guide-languages). All dependencies verified.
+
+Closed on integration. b390d7d integrated at e956b0a. The catalog maps 29 routes to 35 topics. 6761d25 integrated at d770849. Rechecked both languages for project planning, purchase registration and the role filter. Chromium walked 31 topics per language and blocked 16 restricted links.

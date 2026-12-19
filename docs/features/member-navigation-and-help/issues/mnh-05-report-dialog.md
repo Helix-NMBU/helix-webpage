@@ -10,9 +10,9 @@ Replace the Support mail link with Report a bug. Use the shared dialog, form con
 
 ## Acceptance criteria
 
-- [ ] Offer both report types, title and description, type-specific prompts, recipient and creator disclosure, input limits and accessible validation. Do not gather page contents or attachments.
-- [ ] Opening, cancelling, escaping or completing preserves the current route and underlying work. Return focus to the opener. Respect the viewport gate during resize.
-- [ ] Disable repeat submission. Confirm only on receipt. Preserve input and reuse the submission key on uncertain retry. A missing destination offers recovery without redirect. No restricted task link.
+- [x] Offer both report types, title and description, type-specific prompts, recipient and creator disclosure, input limits and accessible validation. Do not gather page contents or attachments.
+- [x] Opening, cancelling, escaping or completing preserves the current route and underlying work. Return focus to the opener. Respect the viewport gate during resize.
+- [x] Disable repeat submission. Confirm only on receipt. Preserve input and reuse the submission key on uncertain retry. A missing destination offers recovery without redirect. No restricted task link.
 
 ## Shared contracts and change areas
 
@@ -24,6 +24,8 @@ Run mounted dialog tests with deferred responses, errors and retry. In the local
 
 ## Status
 
-Approved revision 1. [HELIX-102](https://linear.app/helixnmbu/issue/HELIX-102/mnh-05-submit-bugs-and-requests-from-the-current-page). Wait for the listed dependencies to integrate.
+Approved revision 1. [HELIX-102](https://linear.app/helixnmbu/issue/HELIX-102/mnh-05-submit-bugs-and-requests-from-the-current-page). All dependencies verified.
 
 Closed on integration. 01b350b integrated at 25da4e3. The 89-test run passed. In Chromium, submissions from Members and Home produced single Backlog tasks after reload. Verified both types, access denial, keyboard focus, receipt, triage and Bokmål at 768 px.
+
+48323ad integrated at 6467a25. Tested the 15-second deadline, restored dismissal, retry focus, retained submission and suppressed referrer.
