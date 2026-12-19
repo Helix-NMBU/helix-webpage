@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkSponsorConfig } from './check-sponsor-config.mjs';
+import { checkPartnerConfig, checkSponsorConfig } from './check-sponsor-config.mjs';
 
 const valid = () => ({
   DATABASE_URL: 'postgresql://fixture:never-print-this-password@db.example.invalid/helix?sslmode=verify-full',
@@ -81,5 +81,24 @@ describe('non-mutating sponsor configuration preflight', () => {
     const output = result.stdout + result.stderr;
     expect(output).toContain('No external service was contacted');
     expect(output).not.toMatch(/never-print|fixture-google-client|example\.invalid/);
+  });
+});
+
+describe('current partner configuration', () => {
+  it('requires a shared relative proxy and leaves live OTP and membership checks open', () => {
+    const env = valid();
+    delete env.SPONSOR_PORTAL_ORIGIN;
+    const result = checkPartnerConfig(env);
+    expect(result.ok).toBe(true);
+    expect(result.remaining.join(' ')).toMatch(/OTP.*organization membership/);
+    expect(result.remaining.join(' ')).not.toContain('Magic Link');
+    expect(checkPartnerConfig({ ...env, VITE_NEON_AUTH_URL: 'https://partner.helixnmbu.no/api/auth' }).ok).toBe(false);
+    expect(checkPartnerConfig({ ...env, VITE_NEON_AUTH_URL: '' }).ok).toBe(false);
+  });
+
+  it('retains server-only checks and does not disclose secrets', () => {
+    const result = checkPartnerConfig({ ...valid(), VITE_DATABASE_URL: 'secret-value', AWS_SECRET_ACCESS_KEY: '' });
+    expect(result.errors).toHaveLength(2);
+    expect(JSON.stringify(result)).not.toContain('secret-value');
   });
 });
