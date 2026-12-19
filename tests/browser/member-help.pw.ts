@@ -1,8 +1,16 @@
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page, baseURL }) => {
+  // Only the dedicated loopback fixture may handle reports. Block API and external requests.
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== baseURL || url.pathname.startsWith("/api/")) return route.abort();
+    return route.continue();
+  });
+});
+
 test("members can recover a guide search and submit feedback without losing their place", async ({ page }) => {
-  // Only the dedicated loopback fixture may handle reports in this test.
-  await page.route("**/api/**", route => route.abort());
   await page.goto("/user-guide?memberRole=project_member");
   const search = page.getByRole("searchbox", { name: "Search the guide" });
   await search.fill("no-results-2718");
@@ -29,3 +37,29 @@ test("members can recover a guide search and submit feedback without losing thei
   await expect(page.getByText("Report submitted", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/user-guide#language$/);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`guide index and article meet accessibility checks in ${theme} mode`, async ({ page }) => {
+    await page.addInitScript((theme) => {
+      localStorage.setItem("helix-member-theme", theme);
+      localStorage.setItem("helix-member-language-v1:alex@example.invalid", theme === "dark" ? "nb" : "en");
+    }, theme);
+    await page.goto("/user-guide?memberRole=project_member");
+    await expect(page.locator("html")).toHaveAttribute("data-member-theme", theme);
+    const link = page.locator('a[href="/user-guide#language"]');
+    await expect(link).toBeVisible();
+
+    async function checkAccessibility(selector: string) {
+      await expect(page.locator(selector)).toBeVisible();
+      const result = await new AxeBuilder({ page }).include(selector)
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(result.violations).toEqual([]);
+    }
+
+    await checkAccessibility("main section > nav");
+    await link.press("Enter");
+    const title = theme === "dark" ? "Bytt språk i arbeidsområdet" : "Change the workspace language";
+    await expect(page.getByRole("article").getByRole("heading", { name: title })).toBeVisible();
+    await checkAccessibility("article");
+  });
+}

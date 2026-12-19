@@ -50,13 +50,13 @@ export default function UserGuide() {
             {article && (
               <>
                 <p>{article.introduction}</p>
-                <ol className="list-decimal space-y-2 pl-5 marker:text-muted-foreground">
+                <ol className="list-decimal space-y-2 pl-5 marker:text-foreground/70 dark:marker:text-muted-foreground">
                   {article.steps.map(step => <li key={step} className="pl-1">{step}</li>)}
                 </ol>
                 <p>{article.result}</p>
                 <section className="space-y-1 border-t pt-4">
                   <h2 className="font-medium">{t("If you need help")}</h2>
-                  <p className="text-muted-foreground">{article.help}</p>
+                  <p className="text-foreground/70 dark:text-muted-foreground">{article.help}</p>
                 </section>
               </>
             )}
@@ -81,16 +81,16 @@ export default function UserGuide() {
             )}
           </div>
           <nav className="space-y-8" aria-label={t("All topics")}>
-            {matches.length === 0 && <p role="status" className="text-sm text-muted-foreground">{t("No matching topics.")}</p>}
+            {matches.length === 0 && <p role="status" className="text-sm text-foreground/70 dark:text-muted-foreground">{t("No matching topics.")}</p>}
             {groups.map(group => (
               <section key={group} className="space-y-1">
-                <h2 className="border-b pb-2 text-sm font-medium text-muted-foreground">{t(group)}</h2>
+                <h2 className="border-b pb-2 text-sm font-medium text-foreground/70 dark:text-muted-foreground">{t(group)}</h2>
                 <ul className="-mx-2 grid gap-x-4 lg:grid-cols-2">
                   {matches.filter(topic => topic.group === group).map(topic => (
                     <li key={topic.id}>
                       <Link to={topic.href} className="block h-full space-y-1 rounded-md px-2 py-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
                         <span className="block font-medium">{topic.title}</span>
-                        <span className="block leading-5 text-muted-foreground">{topic.introduction}</span>
+                        <span className="block leading-5 text-foreground/70 dark:text-muted-foreground">{topic.introduction}</span>
                       </Link>
                     </li>
                   ))}
