@@ -532,6 +532,17 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Applications");
   });
 
+  it.each([
+    ["/user-guide", "/user-guide"],
+    ["/user-guide#language", "/user-guide#language"],
+    ["/user-guide/unknown", "/"],
+    ["/user-guide-other#language", "/"],
+  ])("preserves only the guide route and its topic through login for %s", (from, expected) => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe(expected);
+    expect(googleSignInRequest(from, origin).callbackURL).toBe(origin + expected);
+  });
+
   it("preserves recruitment as a safe member login destination", () => {
     expect(memberLoginDestination({ from: "/recruiting" })).toBe("/recruiting");
     expect(googleSignInRequest("/recruiting", "https://internal.helixnmbu.no").callbackURL).toBe("https://internal.helixnmbu.no/recruiting");
