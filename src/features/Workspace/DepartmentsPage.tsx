@@ -10,7 +10,6 @@ import {
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { useWorkspace } from "./WorkspaceContext";
 import {
-  Directory,
   NoResults,
   LoadDirectory,
 } from "./DirectoryComponents";
@@ -21,8 +20,11 @@ import { ORGANIZATION_DEPARTMENTS } from "../ProjectManagement/types";
 import { getDepartmentIcon } from "./department-icons";
 import { departmentPath } from "./types";
 import { preloadMemberPage } from "../MemberPlatform/member-pages";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import "./people-directory.css";
 
 export function DepartmentsPage() {
+  const { t } = useMemberLanguage();
   const workspace = useWorkspace();
   const data = workspace?.data;
   const navigate = useNavigate();
@@ -37,15 +39,19 @@ export function DepartmentsPage() {
         Number(a.memberIds.includes(data.viewerId)),
     );
   return (
-    <Directory title="Departments">
-      <Table>
+    <section aria-label={t("Departments")} className="people-directory">
+      <header className="people-directory-heading">
+        <h1 className="text-sm font-medium">{t("Departments")}</h1>
+        <span className="ml-2 text-xs text-muted-foreground">{departments.length}</span>
+      </header>
+      <Table aria-label={t("Departments")}>
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-4">Name</TableHead>
-            <TableHead>Leads</TableHead>
-            <TableHead>Membership</TableHead>
-            <TableHead>Members</TableHead>
-            <TableHead>Active projects</TableHead>
+            <TableHead>{t("Name")}</TableHead>
+            <TableHead>{t("Leads")}</TableHead>
+            <TableHead>{t("Membership")}</TableHead>
+            <TableHead>{t("Members")}</TableHead>
+            <TableHead>{t("Active projects")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -58,9 +64,9 @@ export function DepartmentsPage() {
             return (
               <TableRow
                 key={d.id}
-                className={canOpen ? undefined : "opacity-70 grayscale"}
+                className={canOpen ? "focus-within:bg-muted/50" : "opacity-70 grayscale"}
               >
-                <TableCell className="py-4 pl-4 font-medium">
+                <TableCell className="font-medium">
                   <span className="inline-flex items-center gap-2">
                     <DepartmentIcon
                       aria-hidden="true"
@@ -69,7 +75,7 @@ export function DepartmentsPage() {
                     {canOpen ? (
                       <button
                         type="button"
-                        className="hover:underline"
+                        className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                         onFocus={() => preloadMemberPage(departmentPath(d.name))}
                         onPointerEnter={() => preloadMemberPage(departmentPath(d.name))}
                         onClick={() => navigate(departmentPath(d.name))}
@@ -93,10 +99,10 @@ export function DepartmentsPage() {
                   {joined ? (
                     <Badge variant="outline" className="gap-1 font-normal">
                       <IconCheck aria-hidden="true" className="size-3" />
-                      {departmentAccess(d, data.viewerId) === "lead" ? "Lead" : departmentAccess(d, data.viewerId) === "viewer" ? "Viewer" : "Member"}
+                      {t(departmentAccess(d, data.viewerId) === "lead" ? "Lead" : departmentAccess(d, data.viewerId) === "viewer" ? "Viewer" : "Member")}
                     </Badge>
                   ) : (
-                    <span className="text-muted-foreground">Not a member</span>
+                    <span className="text-muted-foreground">{t("Not a member")}</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -130,10 +136,10 @@ export function DepartmentsPage() {
             );
           })}
           {!departments.length && (
-            <NoResults columns={5}>No departments to show.</NoResults>
+            <NoResults columns={5}>{t("No departments to show.")}</NoResults>
           )}
         </TableBody>
       </Table>
-    </Directory>
+    </section>
   );
 }
