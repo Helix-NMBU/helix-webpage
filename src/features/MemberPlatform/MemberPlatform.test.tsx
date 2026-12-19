@@ -393,7 +393,7 @@ describe("internal member platform", () => {
     }
   });
 
-  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
+  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
@@ -597,15 +597,56 @@ describe("internal member platform", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Notifications");
   });
 
-  it("opens documentation and links to support", async () => {
+  it("uses guarded navigation to the User Guide without leaving a cancelled edit", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/profile");
+    await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
+    const button = [...container.querySelectorAll("button")].find(item => item.textContent === "User Guide")!;
+    await act(async () => button.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/user-guide", button);
+    expect(router.state.location.pathname).toBe("/profile");
+  });
+
+  it("searches the guide, follows a topic, goes Back and clears an empty result", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    await act(async () => [...container.querySelectorAll("button")].find(item => item.textContent === "User Guide")!.click());
+    expect(router.state.location.pathname).toBe("/user-guide");
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="breadcrumb"]')?.textContent).toBe("User Guide"));
+    const search = (text: string) => act(async () => {
+      const input = container.querySelector('input[type="search"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await search("settings language");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide#language"]')!.click());
+    expect(router.state.location.hash).toBe("#language");
+    expect(container.querySelector("article")?.textContent).toContain("CV interface language");
+    await act(async () => router.navigate(-1));
+    expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe("settings language");
+    await search("unknown search term");
+    expect(container.textContent).toContain("No matching topics.");
+    expect(container.querySelector('a[href="/user-guide#language"]')).toBeNull();
+    await act(async () => [...container.querySelectorAll("button")].find(item => item.textContent === "Clear search")!.click());
+    expect(container.querySelector('a[href="/user-guide#language"]')).not.toBeNull();
+  });
+
+  it("opens a guide topic directly and returns to the index from an unknown link", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/user-guide#language");
+    await vi.waitFor(() => expect(container.querySelector("article")?.textContent).toContain("CV document stays the same"));
+    await act(async () => router.navigate("/user-guide#missing"));
+    expect(container.querySelector("h1")?.textContent).toBe("This topic is unavailable.");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!.click());
+    expect(router.state.location.hash).toBe("");
+    expect(container.querySelector("h1")?.textContent).toBe("User Guide");
+  });
+
+  it("links to support", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
     const footer = container.querySelector('[data-sidebar="footer"]')!;
-    const buttons = [...footer.querySelectorAll("button")];
     expect(footer.querySelector("a")?.getAttribute("href")).toMatch(/^mailto:post@helixnmbu.no/);
-    await act(async () => buttons.find(button => button.textContent === "Documentation")!.click());
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Getting started");
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
   });
 
   it.each([undefined, 0, 25, 100, -1, 101])("shows only reported monthly usage for a connected provider (%s)", async monthlyUsagePercent => {

@@ -3,6 +3,7 @@ import * as React from "react";
 import {
   IconBell,
   IconEdit,
+  IconFileText,
   IconHelpCircle,
   IconLayoutKanban,
   IconLayoutDashboard,
@@ -39,7 +40,6 @@ import {
 } from "@libs/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
-import { MemberDocumentation } from "@/features/MemberPlatform/MemberDocumentation";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
 import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
@@ -299,7 +299,16 @@ export function AppSidebar({
         <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
           <SidebarMenuItem>
-            <MemberDocumentation />
+            <SidebarMenuButton
+              tooltip={uiText("User Guide")}
+              isActive={location.pathname === "/user-guide"}
+              aria-current={location.pathname === "/user-guide" ? "page" : undefined}
+              disabled={disabled}
+              onClick={event => onNavigate("/user-guide", event.currentTarget)}
+            >
+              <IconFileText aria-hidden="true" />
+              <span>{uiText("User Guide")}</span>
+            </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton asChild tooltip={uiText("Support")}>
