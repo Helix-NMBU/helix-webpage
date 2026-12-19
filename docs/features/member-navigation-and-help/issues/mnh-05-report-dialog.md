@@ -25,3 +25,5 @@ Run mounted dialog tests with deferred responses, errors and retry. In the local
 ## Status
 
 Approved revision 1. [HELIX-102](https://linear.app/helixnmbu/issue/HELIX-102/mnh-05-submit-bugs-and-requests-from-the-current-page). Wait for the listed dependencies to integrate.
+
+Closed on integration. 01b350b integrated at 25da4e3. The 89-test run passed. In Chromium, submissions from Members and Home produced single Backlog tasks after reload. Verified both types, access denial, keyboard focus, receipt, triage and Bokmål at 768 px.

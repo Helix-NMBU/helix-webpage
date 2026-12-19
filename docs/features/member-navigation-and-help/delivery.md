@@ -33,3 +33,13 @@ Helix-NMBU/helix-webpage, main at 75822170eb044db89c52b214eba91853b7fd2411. Inte
 MNH-03 fast-forwarded to 7971b30 to reuse the corrected scroll rule. MNH-06 retained the independent Settings guard and replaced obsolete Documentation checks during conflict resolution. MNH-04 was reopened and retested after discovering a loopback receipt loss. These five tickets are verified. MNH-05 is assigned to /root/sidebar on 05-dialog from 39208fe, port 5215. MNH-07 awaits the integrated report flow.
 
 The first integrated build exceeded 10 MB. Commit 225e4fa losslessly recompressed the existing white logo PNG, saving 75,048 bytes. Both the inflated scanlines and all other chunks were identical. Build passed at 9.93 MB. The repository requires verify on an up-to-date branch. Shared Staging was absent. Target main for the unmerged review PR, with production promotion outside this delivery.
+
+### Report integration and article assignment
+
+- MNH-03. Added joined-first ordering and permission regression coverage in a8ac39b, integrated at 600bfed.
+- MNH-05. 01b350b integrated at 25da4e3. All 89 focused tests passed. In Chromium, a project member submitted a bug and a feature request, kept their draft across the 767/768 px gate and stayed on Members. Escape restored focus. The reporter was denied direct access to the receiving department. After a cold restart of the local Vite server, the authorized profile found exactly one task of each type after reload and moved the bug to Todo. Mounted tests cover double clicks, failed delivery and lost receipts. HELIX-102 closed.
+- MNH-07. Assigned /root/guide on 07-articles at 25da4e3, port 5217. All prerequisites verified. HELIX-103 in progress.
+
+A preliminary run at 851d73c had two Finance scenario timeouts during parallel work. All seven passed separately. The final suite will run without other test jobs. The original checkout has aggregate verification scripts which are absent on the target branch. Use the individual CI commands from the spec.
+
+Additional checks at 25da4e3. At 125% CSS zoom and 960 × 490, the last filtered member and Edit stayed reachable by keyboard. The sidebar remained fixed. Returning from a profile preserved the role filter, grouping, descending order and column selections. Empty search confirmed. At 768 × 620 in the dark theme, a Bokmål feature request from Home reached Backlog with the original title. The build passed at 9.93 MB with 11 functions.
