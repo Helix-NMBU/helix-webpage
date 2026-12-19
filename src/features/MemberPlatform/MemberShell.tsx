@@ -3,6 +3,7 @@ import { MemberRouteSkeleton } from "./LoadingSkeletons";
 import { IconCube, IconReceipt } from "@tabler/icons-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { MemberFeedbackDialog } from "./MemberFeedbackDialog";
 import { AppSidebar } from "@libs/components/app-sidebar";
 import {
   Breadcrumb,
@@ -108,12 +109,14 @@ function Workspace({ children }: { children?: ReactNode }) {
   return (
     <>
       <MemberPagePreferences />
-      <AppSidebar
-        variant="inset"
-        onNavigate={go}
-        onSignOut={() => void logout()}
-        disabled={disabled}
-      />
+      <MemberFeedbackDialog>
+        <AppSidebar
+          variant="inset"
+          onNavigate={go}
+          onSignOut={() => void logout()}
+          disabled={disabled}
+        />
+      </MemberFeedbackDialog>
       <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0 md:peer-data-[state=collapsed]:ml-2">
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
