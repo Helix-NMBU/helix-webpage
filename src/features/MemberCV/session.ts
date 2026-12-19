@@ -490,8 +490,18 @@ export function watchMemberSession(onEnd: () => void, client: MemberClient | nul
       if (failure.status === 401 || failure.status === 403) end();
     });
   };
+  // A page restored from back/forward cache can resume with the previous
+  // account's form even when the browser does not emit another focus event.
+  const onRestore = (event: PageTransitionEvent) => {
+    if (event.persisted) onFocus();
+  };
   window.addEventListener("focus", onFocus);
-  return () => { active = false; window.removeEventListener("focus", onFocus); };
+  window.addEventListener("pageshow", onRestore);
+  return () => {
+    active = false;
+    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("pageshow", onRestore);
+  };
 }
 
 export async function signOutMember(): Promise<void> {
