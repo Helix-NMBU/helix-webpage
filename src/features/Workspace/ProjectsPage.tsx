@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { useSearchParams } from "react-router-dom";
 import { osloDate } from "../ProjectManagement/model";
@@ -32,15 +32,6 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
   const workspace = useWorkspace();
   const data = workspace?.data;
   const [params, setParams] = useSearchParams();
-  // The router may still be rendering the previous click when another setting changes.
-  const pending = useRef(params);
-  useLayoutEffect(() => {
-    pending.current = params;
-  }, [params]);
-  function apply(next: URLSearchParams, replace = false) {
-    pending.current = next;
-    setParams(next, { replace });
-  }
   const notify = useNotify();
   const search = params.get("search") ?? "";
   const createButton = useRef<HTMLButtonElement>(null);
@@ -65,7 +56,8 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
   const groups = projectGroups(projects, data, scopedOptions.group, uiText, options.view === "board");
   function change(key: string, value: string) {
     if (departmentIdScope && key === "department") return;
-    const next = new URLSearchParams(pending.current);
+    // BrowserRouter writes the URL synchronously. A previous render can still be pending between clicks.
+    const next = new URLSearchParams(window.location.search);
     const current = projectView(next);
     const defaults: Record<string, string> = {
       view: "list",
@@ -90,20 +82,21 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
     if (key === "view" && value === "board" && next.get("group") === "none") next.delete("group");
     if (value === defaults[key]) next.delete(key);
     else next.set(key, value);
-    apply(next, key === "search");
+    setParams(next, { replace: key === "search" });
   }
   function sort(key: string) {
-    if (key === options.sort) change("direction", options.descending ? "asc" : "desc");
+    const current = projectView(new URLSearchParams(window.location.search));
+    if (key === current.sort) change("direction", current.descending ? "asc" : "desc");
     else change("sort", key);
   }
   function reset(section: "filters" | "display") {
-    const next = new URLSearchParams(pending.current);
+    const next = new URLSearchParams(window.location.search);
     const keys =
       section === "filters"
         ? ["department", "lead", "priority", "completion", "status", "due"]
         : ["view", "group", "sort", "direction", "columns", "scale"];
     for (const key of keys) next.delete(key);
-    apply(next);
+    setParams(next);
   }
   async function save(change: ProjectMutation) {
     if (change.action !== "save_project" || busy || !workspace) return;

@@ -100,6 +100,14 @@ test("project ordering, filters and layout settings are independent", async ({ p
   await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Lead" })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Target date" })).toHaveAttribute("aria-sort", "ascending");
+  // Undo only the Lead toggle, then apply another change from that history entry.
+  await page.goBack();
+  await expect(page.getByRole("columnheader", { name: "Lead" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
+  await page.getByRole("columnheader", { name: "Tasks" }).getByRole("button").click();
+  await expect(tasks).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByRole("columnheader", { name: "Lead" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
 });
 
 test("project filter search supports keyboard selection, back and dismissal", async ({ page }) => {
