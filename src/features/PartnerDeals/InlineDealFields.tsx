@@ -562,6 +562,7 @@ export function InlineDealFields({
       <DealCard
         {...card}
         deal={deal}
+        companyDomain={data.organizations.find((company) => company.id === deal.organizationId)?.domain}
         members={members}
         busy={busy}
         edit={edit}

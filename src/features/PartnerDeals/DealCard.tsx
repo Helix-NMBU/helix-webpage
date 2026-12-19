@@ -1,3 +1,4 @@
+import { RecordIcon } from "./RecordIcon";
 import { CardContent } from "@libs/components/ui/card";
 import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
@@ -29,6 +30,7 @@ export type CardActions = {
 };
 export function DealCard({
   deal,
+  companyDomain,
   members,
   busy,
   edit,
@@ -39,6 +41,7 @@ export function DealCard({
   onMove,
 }: CardActions & {
   deal: Deal;
+  companyDomain?: string;
   members: { id: string; name: string }[];
   busy: boolean;
   edit: (name: Field, children?: ReactNode) => ReactNode;
@@ -103,13 +106,12 @@ export function DealCard({
   return (
     <>
       <header className="flex h-12 min-w-0 items-center gap-2 px-3.5">
-        <span
-          aria-hidden
-          className="grid size-6 shrink-0 place-items-center rounded-[7px] text-xs font-semibold ring-1 ring-foreground/10"
-          style={avatarFallbackStyle(deal.organizationId)}
-        >
-          {deal.organizationName.trim().charAt(0).toUpperCase()}
-        </span>
+        <RecordIcon
+          size="card"
+          id={deal.organizationId}
+          name={deal.organizationName}
+          domain={companyDomain}
+        />
         <button
           type="button"
           ref={triggerRef}
