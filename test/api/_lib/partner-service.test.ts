@@ -279,15 +279,19 @@ describe("partner membership and publication authorization against SQL", () => {
     expect(presign).not.toHaveBeenCalled();
   });
 
-  it.each(["withdraw", "replace", "revoke"])("withholds grants when %s occurs during signing", async change => {
+  it.each((["inline", "attachment"] as const).flatMap(mode =>
+    ["withdraw", "replace", "revoke", "deactivate"].map(change => ({ mode, change })),
+  ))("withholds $mode grants when $change occurs during signing", async ({ mode, change }) => {
     await publish();
     presign.mockImplementationOnce(async () => {
       if (change === "withdraw") await db.query("select cv.commit_member_cv($1, 'withdraw', 1, null, null, null)", [member]);
       if (change === "replace") await publish(1, sharing, `${member}/30000000-0000-4000-8000-000000000003.pdf`);
+      if (change === "deactivate") await db.query("update partner.organizations set active = false where id = $1", [org]);
       if (change === "revoke") await db.exec("update partner.organizations set agreement_tier = 'bronze'");
       return "https://storage.example.test/stale";
     });
-    await expect(services().download(partnerUser, org, member, "inline")).rejects.toMatchObject({ status: change === "revoke" ? 403 : 404 });
+    await expect(services().download(partnerUser, org, member, mode)).rejects.toMatchObject({ status: change === "revoke" || change === "deactivate" ? 403 : 404 });
+    expect(presign).toHaveBeenCalledWith(path, mode);
     expect(presign).toHaveBeenCalledOnce();
   });
 
