@@ -9,7 +9,7 @@ export function createPartnerInvoiceRunner(deps: { secret(): string | undefined;
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ error: "Method not allowed." }); }
   const secret=deps.secret();
-  if (!secret || secret.length < 32) return res.status(503).json({ error: "Invoice scheduling is not configured." });
+  if (!secret || secret.length < 32 || /[^\x21-\x7e]/.test(secret)) return res.status(503).json({ error: "Invoice scheduling is not configured." });
   const header=typeof req.headers.authorization === "string" ? req.headers.authorization : "";
   const expected=Buffer.from(`Bearer ${secret}`); const actual=Buffer.from(header);
   if (actual.length !== expected.length || !timingSafeEqual(actual,expected)) return res.status(401).json({ error: "Unauthorized." });
