@@ -1,9 +1,8 @@
 .members-directory {
   min-width: 0;
   min-height: calc(100% + 2rem);
-  flex: 1;
+  flex: none;
   margin: -1rem;
-  overflow: hidden;
 }
 .members-directory-heading {
   display: flex;
