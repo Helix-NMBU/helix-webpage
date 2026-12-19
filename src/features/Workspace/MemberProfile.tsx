@@ -18,7 +18,6 @@ import {
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
-import { SidebarTrigger } from "@libs/components/ui/sidebar";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from "@libs/components/ui/command";
 import { Skeleton } from "@libs/components/ui/skeleton";
@@ -194,7 +193,6 @@ function Profile({
       className="member-profile flex min-h-0 flex-1 flex-col text-[13px]"
     >
       <header className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
-        <SidebarTrigger aria-label="Toggle Sidebar" />
         <h1 className="min-w-0">
           <Popover open={switching} onOpenChange={setSwitching}>
             <PopoverTrigger asChild>
