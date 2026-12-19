@@ -14,116 +14,117 @@ import { useWorkspace } from "./WorkspaceContext";
 import { preloadMemberPage } from "../MemberPlatform/member-pages";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import {
-  Directory,
   Search,
   NoResults,
   LoadDirectory,
 } from "./DirectoryComponents";
-import { IconCube, IconDiamonds } from "@tabler/icons-react";
+import { IconCube } from "@tabler/icons-react";
 import {
-  useNavigate,
+  Link,
   useSearchParams,
 } from "react-router-dom";
 import { ProjectViewMenu } from "./ProjectViewMenu";
 import { ProjectTimeline } from "./ProjectTimeline";
-import { PROJECT_COLUMNS, defaultProjectGrouping, projectView, visibleProjects, projectGroups, type ProjectColumn } from "./project-view";
+import { PROJECT_COLUMNS, PROJECT_COMPLETION_OPTIONS, defaultProjectGrouping, projectView, visibleProjects, projectGroups, type ProjectColumn } from "./project-view";
 import { PriorityIndicator, TargetDate, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMutation } from "../ProjectManagement/types";
-import type { WorkspaceDirectory, WorkspaceProject } from "./types";
+import type { WorkspaceDirectory } from "./types";
+import { Choice } from "../ProjectManagement/TaskFields";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import "./people-directory.css";
 
 const loadProjectComposer = () => import("../ProjectManagement/ProjectComposer").then(module => ({ default: module.ProjectComposer }));
 const ProjectComposer = lazy(loadProjectComposer);
 const warmProjectComposer = () => { void loadProjectComposer().catch(() => {}); };
 
-export function ProjectRows({
+function ProjectRows({
   data,
-  projects,
-  columns = PROJECT_COLUMNS.map(([key]) => key),
+  groups,
+  columns,
 }: {
   data: WorkspaceDirectory;
-  projects: WorkspaceProject[];
-  columns?: ProjectColumn[];
+  groups: ReturnType<typeof projectGroups>;
+  columns: ProjectColumn[];
 }) {
-  const navigate = useNavigate();
+  const { t: uiText } = useMemberLanguage();
   const show = (column: ProjectColumn) => columns.includes(column);
+  const headings = PROJECT_COLUMNS.filter(([key]) => key !== "milestones" && show(key));
+  const columnCount = 1 + headings.length;
   return (
-    <Table aria-label="Projects list">
+    <Table aria-label={uiText("Projects list")} className="projects-table">
       <TableHeader>
         <TableRow>
-          <TableHead className="min-w-72 pl-4">Name</TableHead>
-          {show("department") && <TableHead>Department</TableHead>}
-          {show("priority") && <TableHead>Priority</TableHead>}
-          {show("leads") && <TableHead>Leads</TableHead>}
-          {show("start") && <TableHead>Start date</TableHead>}
-          {show("deadline") && <TableHead>Target date</TableHead>}
-          {show("tasks") && <TableHead>Tasks</TableHead>}
-          {show("status") && <TableHead>Status</TableHead>}
+          <TableHead className="min-w-56">{uiText("Name")}</TableHead>
+          {headings.map(([key, label]) => <TableHead key={key}>{uiText(label)}</TableHead>)}
         </TableRow>
       </TableHeader>
-      <TableBody>
-        {projects.map((p) => (
-          <TableRow key={p.id}>
-            <TableCell className="py-4 pl-4">
-              <div className="flex items-center gap-3">
-                <IconCube
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  className="font-medium hover:underline"
-                  onFocus={() => preloadMemberPage(`/projects/${p.id}`)}
-                  onPointerEnter={() => preloadMemberPage(`/projects/${p.id}`)}
-                  onClick={() => navigate(`/projects/${p.id}`)}
-                >
-                  {p.name}
-                </button>
-                {show("milestones") && p.milestones[0] && (
-                  <span
-                    className="inline-flex max-w-52 items-center gap-1 truncate text-xs text-muted-foreground"
-                    title={p.milestones[0].title}
-                  >
-                    <IconDiamonds
-                      aria-hidden="true"
-                      className="size-4 shrink-0"
-                    />
-                    <span className="truncate">{p.milestones[0].title}</span>
-                  </span>
-                )}
-              </div>
-            </TableCell>
-            {show("department") && <TableCell className="max-w-60 whitespace-normal text-muted-foreground">
-              {p.departments.join(", ") || "—"}
-            </TableCell>}
-            {show("priority") && <TableCell>
-              <PriorityIndicator priority={p.priority ?? "normal"} />
-            </TableCell>}
-            {show("leads") && <TableCell>
-              <AssigneeAvatars
-                assigneeIds={p.leadIds ?? []}
-                members={data.members}
-                assignmentRole="lead"
-                showNames
-              />
-            </TableCell>}
-            {show("start") && <TableCell className="whitespace-nowrap">{p.startDate ? <TargetDate deadline={p.startDate} /> : <span className="text-muted-foreground">Not set</span>}</TableCell>}
-            {show("deadline") && <TableCell className="whitespace-nowrap">
-              <TargetDate deadline={p.deadline} />
-            </TableCell>}
-            {show("tasks") && <TableCell className="tabular-nums">{p.total}</TableCell>}
-            {show("status") && <TableCell>
-              <TaskStatusIndicator status={p.status ?? "todo"} />
-            </TableCell>}
-          </TableRow>
-        ))}
-        {!projects.length && (
-          <NoResults columns={1 + columns.filter(column => column !== "milestones").length}><div className="py-4"><EmptyIllustration kind="cube" /><p className="mt-2">No projects to show.</p></div></NoResults>
-        )}
-      </TableBody>
+      {groups.map(group => (
+        <TableBody key={group.id}>
+          {group.name && (
+            <TableRow>
+              <TableCell colSpan={columnCount} className="bg-muted/40 font-medium">
+                <h2>{group.name}<span className="ml-2 text-xs text-muted-foreground">{group.projects.length}</span></h2>
+              </TableCell>
+            </TableRow>
+          )}
+          {group.projects.map(project => (
+            <TableRow key={project.id} className="relative focus-within:bg-muted/50">
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  <IconCube className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <Link
+                      to={`/projects/${project.id}`}
+                      onFocus={() => preloadMemberPage(`/projects/${project.id}`)}
+                      onPointerEnter={() => preloadMemberPage(`/projects/${project.id}`)}
+                      className="font-medium wrap-anywhere whitespace-normal after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      {project.name}
+                    </Link>
+                    {show("milestones") && project.milestones[0] && (
+                      <div className="mt-0.5 max-w-52 truncate text-xs text-muted-foreground" title={project.milestones[0].title}>
+                        {project.milestones[0].title}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </TableCell>
+              {show("department") && <TableCell className="whitespace-normal text-muted-foreground">
+                <div className="min-w-48">{project.departments.join(", ") || "—"}</div>
+              </TableCell>}
+              {show("priority") && <TableCell>
+                <PriorityIndicator priority={project.priority ?? "normal"} />
+              </TableCell>}
+              {show("leads") && <TableCell>
+                <AssigneeAvatars assigneeIds={project.leadIds ?? []} members={data.members} assignmentRole="lead" showNames />
+              </TableCell>}
+              {show("start") && <TableCell className="text-muted-foreground">
+                {project.startDate ? <TargetDate deadline={project.startDate} /> : uiText("Not set")}
+              </TableCell>}
+              {show("deadline") && <TableCell className="text-muted-foreground">
+                <TargetDate deadline={project.deadline} />
+              </TableCell>}
+              {show("tasks") && <TableCell className="tabular-nums">{project.total}</TableCell>}
+              {show("status") && <TableCell>
+                <TaskStatusIndicator status={project.status ?? "todo"} />
+              </TableCell>}
+            </TableRow>
+          ))}
+        </TableBody>
+      ))}
+      {!groups.some(group => group.projects.length) && (
+        <TableBody>
+          <NoResults columns={columnCount}>
+            <div className="py-4"><EmptyIllustration kind="cube" /><p className="mt-2">{uiText("No projects to show.")}</p></div>
+          </NoResults>
+        </TableBody>
+      )}
     </Table>
   );
 }
+
 export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string } = {}) {
+  const { t: uiText } = useMemberLanguage();
   const workspace = useWorkspace();
   const data = workspace?.data;
   const [params, setParams] = useSearchParams();
@@ -188,29 +189,68 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
       setBusy(false);
     }
   }
+  const timeline = scopedOptions.view === "timeline";
   return (
     <>
-      <Directory
-        title="Projects"
-        fill={scopedOptions.view === "timeline"}
-        action={<div className="flex min-w-0 flex-wrap items-center gap-2">
-          {departmentId && <span className="text-sm text-muted-foreground">{department?.name ?? "Unknown department"}</span>}
-          {departmentId && !departmentIdScope && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(params); next.delete("department"); setParams(next); }}>All projects</Button>}
-          <div className="w-48 max-w-full sm:w-64"><Search outside label="Find projects" value={search} onChange={setSearch} /></div>
-          {scopedOptions.view === "timeline" && (
-            <Button variant="outline" size="sm" onClick={() => timelineRef.current?.centerToday()}>Today</Button>
+      <section aria-label={uiText("Projects")} className={timeline ? "people-directory projects-timeline flex flex-col overflow-hidden" : "people-directory"}>
+        <header className="people-directory-heading shrink-0">
+          <h1 className="text-sm font-medium">{uiText("Projects")}</h1>
+          <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+            {projects.length}
+            <span className="sr-only"> {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}</span>
+          </span>
+          {departmentId && (
+            <span className="ml-3 min-w-0 truncate text-sm text-muted-foreground">
+              {department?.name ?? uiText("Unknown department")}
+            </span>
           )}
-          <ProjectViewMenu data={data} options={scopedOptions} onChange={change} onReset={clearFilters} hideDepartmentFilter={Boolean(departmentIdScope)} />
-          {canCreate && <Button ref={createButton} size="sm" disabled={busy} onFocus={warmProjectComposer} onPointerEnter={warmProjectComposer} onClick={() => setEditing(true)}>+ New project</Button>}
-        </div>}
-      >
-        <>
-          {scopedOptions.view === "timeline" ? <ProjectTimeline projects={projects} groups={groups} directory={data} scale={scopedOptions.scale} timelineRef={timelineRef} /> : (groups.length ? groups : [{ id: "all", name: "", projects: [] }]).map(group => <section key={group.id} aria-label={group.name ? `Projects in ${group.name}` : "Projects list view"}>
-            {group.name && <h2 className="border-y bg-muted/40 px-4 py-2 text-sm font-medium">{group.name} <span className="ml-2 text-xs text-muted-foreground">{group.projects.length}</span></h2>}
-            <ProjectRows data={data} projects={group.projects} columns={scopedOptions.columns} />
-          </section>)}
-        </>
-      </Directory>
+          {departmentId && !departmentIdScope && (
+            <Button variant="ghost" size="sm" onClick={() => change("department", "all")}>{uiText("All projects")}</Button>
+          )}
+          {canCreate && (
+            <Button ref={createButton} className="ml-auto" size="sm" disabled={busy} onFocus={warmProjectComposer} onPointerEnter={warmProjectComposer} onClick={() => setEditing(true)}>{uiText("+ New project")}</Button>
+          )}
+        </header>
+        <div className="people-directory-toolbar shrink-0 flex-wrap gap-x-1.5 gap-y-1">
+          <div className="min-w-40 flex-1">
+            <Search label={uiText("Find projects")} value={search} onChange={setSearch} />
+          </div>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            <div role="group" aria-label={uiText("Project layout")} className="flex items-center rounded-full bg-muted p-0.5">
+              {(["list", "timeline"] as const).map(view => (
+                <Button
+                  key={view}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={`h-7 rounded-full px-3 ${scopedOptions.view === view ? "bg-background shadow-sm" : "text-foreground/75"}`}
+                  aria-pressed={scopedOptions.view === view}
+                  onClick={() => change("view", view)}
+                >{uiText(view === "list" ? "List" : "Timeline")}</Button>
+              ))}
+            </div>
+            {timeline && (
+              <>
+                <Choice id="project-timeline-scale" ariaLabel={uiText("Timeline scale")} value={scopedOptions.scale} onChange={value => change("scale", value)} options={[{ value: "month", label: uiText("Month") }, { value: "quarter", label: uiText("Quarter") }, { value: "year", label: uiText("Year") }]} />
+                <Button variant="outline" className="rounded-full" size="sm" onClick={() => timelineRef.current?.centerToday()}>{uiText("Today")}</Button>
+              </>
+            )}
+            <Choice
+              id="project-filter-completion"
+              ariaLabel={uiText("Project completion")}
+              value={scopedOptions.completion}
+              onChange={value => change("completion", value)}
+              options={PROJECT_COMPLETION_OPTIONS.map(option => ({ ...option, label: uiText(option.label) }))}
+            />
+            <ProjectViewMenu data={data} options={scopedOptions} onChange={change} onReset={clearFilters} hideDepartmentFilter={Boolean(departmentIdScope)} />
+          </div>
+        </div>
+        {timeline ? (
+          <ProjectTimeline projects={projects} groups={groups} directory={data} scale={scopedOptions.scale} timelineRef={timelineRef} />
+        ) : (
+          <ProjectRows data={data} groups={groups} columns={scopedOptions.columns} />
+        )}
+      </section>
       {editing && canCreate && (
         <Suspense fallback={null}>
           <ProjectComposer
