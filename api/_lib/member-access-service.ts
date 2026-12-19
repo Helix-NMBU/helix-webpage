@@ -34,6 +34,7 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
         coalesce((select array_agg(f.feature_key order by pf.sort_order) from identity.member_features(m.id) f join identity.platform_features pf on pf.feature_key = f.feature_key), array[]::text[]) as features,
         jsonb_build_object(
           'pipeline', coalesce(sponsor.pipeline, false),
+          'directory', coalesce(sponsor.pipeline, false) and to_regprocedure('partner_deals.save_contact_details(uuid,text,text,uuid,uuid,integer,text,text,text,text)') is not null,
           'agreements', coalesce(sponsor.shared, false),
           'financeReviews', coalesce(partner_deals.finance_reviewer(m.id, $2, $3), false)
         ) as sponsor_pages

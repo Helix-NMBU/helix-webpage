@@ -19,7 +19,7 @@ export function invoiceProgressRepository():InvoiceProgressRepository {
     return body as InvoiceProgress|null;
   }
   return {
-    load:taskId=>isLocalMemberMode()?Promise.resolve(localInvoiceProgress(taskId)):request(taskId),
-    save:input=>isLocalMemberMode()?Promise.resolve(saveLocalInvoiceProgress(input)):request(input.taskId,input),
+    load:taskId=>import.meta.env.DEV && isLocalMemberMode()?Promise.resolve(localInvoiceProgress(taskId)):request(taskId),
+    save:input=>import.meta.env.DEV && isLocalMemberMode()?Promise.resolve(saveLocalInvoiceProgress(input)):request(input.taskId,input),
   };
 }

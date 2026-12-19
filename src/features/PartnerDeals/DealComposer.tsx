@@ -1,3 +1,4 @@
+import { DealContactFields } from "./DealContactFields";
 import {
   useEffect,
   useId,
@@ -135,6 +136,7 @@ function valueChipLabel(value: string) {
 type Props = {
   kind: OpportunityKind;
   defaultStage: DealStage;
+  defaults?: Pick<DealInput, "organizationId" | "contactName" | "contactEmail">;
   data: PipelineData;
   members: { id: string; name: string }[];
   busy: boolean;
@@ -154,6 +156,7 @@ type Props = {
 export function DealComposer({
   kind,
   defaultStage,
+  defaults,
   data,
   members,
   busy,
@@ -172,7 +175,11 @@ export function DealComposer({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [stage, setStage] = useState(defaultStage);
-  const [companyId, setCompanyId] = useState("");
+  const [companyId, setCompanyId] = useState(defaults?.organizationId ?? "");
+  const [contact, setContact] = useState({
+    contactName: defaults?.contactName ?? "",
+    contactEmail: defaults?.contactEmail ?? "",
+  });
   const [newCompany, setNewCompany] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [companyOpen, setCompanyOpen] = useState(false);
@@ -220,6 +227,8 @@ export function DealComposer({
       if (!title.trim()) throw new Error(`Enter a ${kindLabel} name.`);
       if (!companyId && !newCompany)
         throw new Error("Choose or add a company.");
+      if (contact.contactEmail.trim() && !/^[^\s@]+@[^\s@]+$/.test(contact.contactEmail.trim()))
+        throw new Error("Enter a valid contact email.");
       const parsed = parseNokToOre(amount);
       if (amount.trim() && (parsed === null || parsed <= 0n))
         throw new Error("Enter a positive value, or leave it empty.");
@@ -252,8 +261,8 @@ export function DealComposer({
             ownerMemberId: ownerId || null,
             sponsorLevel: grant ? null : sponsorLevel || null,
             probability: confidence ? confidenceValues[confidence] : null,
-            contactName: "",
-            contactEmail: "",
+            contactName: contact.contactName.trim(),
+            contactEmail: contact.contactEmail.trim(),
             startsOn: null,
             endsOn: null,
             agreementLink: "",
@@ -414,6 +423,7 @@ export function DealComposer({
                             value={organization.id}
                             keywords={[organization.name]}
                             onSelect={() => {
+                              if (companyId !== organization.id) setContact({ contactName: "", contactEmail: "" });
                               setCompanyId(organization.id);
                               setCompanyName(organization.name);
                               setNewCompany("");
@@ -428,6 +438,7 @@ export function DealComposer({
                             value="__new_company__"
                             keywords={[searchName]}
                             onSelect={() => {
+                              setContact({ contactName: "", contactEmail: "" });
                               setNewCompany(searchName);
                               setCompanyId("");
                               setCompanyOpen(false);
@@ -554,6 +565,11 @@ export function DealComposer({
                 />
               )}
             </div>
+            {(companyId || newCompany) && (
+              <div className="grid gap-3 px-6 pb-3 sm:grid-cols-2">
+                <DealContactFields data={data} value={{ organizationId: companyId, ...contact }} onChange={setContact} />
+              </div>
+            )}
             <div className="flex items-center justify-end gap-4 px-6 pb-5 pt-3">
               {stage !== "won" && (
                 <div className="flex items-center gap-2">

@@ -67,6 +67,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
         {key: "financials" as const, label: "Head of Finance"},
       ] } : {}),
       sponsorPages: {
+        directory: localMemberHasPartnerSpace("pipeline"),
         pipeline: localMemberHasPartnerSpace("pipeline"),
         agreements: localMemberHasPartnerSpace("partner-agreements"),
         financeReviews: false,
@@ -86,6 +87,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
   return {
     ...body,
     sponsorPages: {
+      directory: body.sponsorPages?.directory === true,
       pipeline: body.sponsorPages?.pipeline === true,
       agreements: body.sponsorPages?.agreements === true,
       financeReviews: body.sponsorPages?.financeReviews === true,

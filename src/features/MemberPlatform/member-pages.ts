@@ -5,6 +5,7 @@ import { vehicleCatalogPath } from "../VehicleCatalog/access";
 // mounts the page or starts its protected data requests.
 export const memberPages = {
   WonDeals: () => import("../PartnerDeals/WonDeals").then(module => ({ default: module.WonDeals })),
+  PartnerDirectory: () => import("../PartnerDeals/PartnerDirectory"),
   SponsorPipeline: () => import("../PartnerDeals/Pipeline"),
   MailWorkspace: () => import("./MailWorkspace").then(module => ({ default: module.MailWorkspace })),
   RecruitmentPortal: () => import("../Recruitment/RecruitmentPortal"),
@@ -28,6 +29,8 @@ const destinations = new Map<string, () => Promise<unknown>>([
   ["/season-overview", memberPages.ProjectManagement],
   ["/mail", memberPages.MailWorkspace],
   ["/recruiting", memberPages.RecruitmentPortal],
+  ["/companies", memberPages.PartnerDirectory],
+  ["/contacts", memberPages.PartnerDirectory],
   ["/sponsor-pipeline", memberPages.SponsorPipeline],
   ["/partner-deals", memberPages.WonDeals],
   [financeRoutes.overview, memberPages.FinanceEntry],

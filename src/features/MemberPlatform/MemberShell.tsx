@@ -50,7 +50,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
-  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/sponsor-pipeline\/?$/.test(location.pathname);
+  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/(sponsor-pipeline|companies|contacts)\/?$/.test(location.pathname);
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
@@ -63,7 +63,7 @@ function Workspace({ children }: { children?: ReactNode }) {
     ? location.pathname.slice(departmentPath(department.name).length + 1).split("/")[0]
     : null;
   const workspaceTitle = location.pathname.startsWith("/members") ? "Members" : location.pathname.startsWith("/projects") ? project?.name ?? "Projects" : location.pathname.startsWith("/departments") ? department ? departmentSubpage ? departmentSubpage[0].toUpperCase() + departmentSubpage.slice(1) : department.name : "Departments" : null;
-  const pageTitle = (location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
+  const pageTitle = (location.pathname === "/companies" ? "Companies" : location.pathname === "/contacts" ? "Contacts" : location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
     ? "Profile"
     : location.pathname === "/settings"
       ? "Settings"

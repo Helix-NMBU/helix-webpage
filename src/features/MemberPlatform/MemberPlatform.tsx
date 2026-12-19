@@ -49,6 +49,7 @@ const loadCvSections = () => import("../MemberCV/MemberCvSections");
 const FundingApplications = lazy(() => import("../Finance/FundingApplications"));
 const FinanceReviews = lazy(() => import("../PartnerDeals/FinanceReviews"));
 const WonDeals = lazy(memberPages.WonDeals);
+const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
@@ -206,6 +207,8 @@ export default function MemberPlatform() {
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="notifications" element={<MemberNotificationsPage />} />
                 <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
+                <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
+                <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
                 <Route path="partner-deals" element={<WonDeals />} />
                 <Route path="finance/funding-applications" element={<FundingApplications />} />

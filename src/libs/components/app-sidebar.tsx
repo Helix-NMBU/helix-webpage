@@ -12,6 +12,8 @@ import {
   IconCube,
   IconUsers,
   IconUserSquare,
+  IconBuilding,
+  IconAddressBook,
   IconCheckbox,
   IconMail,
   IconReceipt,
@@ -86,7 +88,13 @@ export function AppSidebar({
   const businessPath = departmentPath("Business & Marketing");
   const businessDepartment = workspace?.departments?.find(department => departmentPath(department.name) === businessPath);
   const businessItems = [
-    ...(sponsorPages?.pipeline ? [{ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban }] : []),
+    ...(sponsorPages?.pipeline ? [
+      { title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban },
+    ] : []),
+    ...(sponsorPages?.pipeline && sponsorPages.directory ? [
+      { title: "Companies", url: "/companies", icon: IconBuilding },
+      { title: "Contacts", url: "/contacts", icon: IconAddressBook },
+    ] : []),
     ...(sponsorPages?.agreements ? [{ title: "Partner agreements", url: "/partner-deals", icon: IconContract }] : []),
   ];
   const businessActive = businessItems.some(item => item.url === location.pathname);

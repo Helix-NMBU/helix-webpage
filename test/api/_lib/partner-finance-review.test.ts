@@ -50,7 +50,7 @@ it("reports the same sponsor permissions as the protected pages for each member"
     ];
     for (const [index, expected] of cases.entries()) {
       const access = createMemberAccessServices({ db, authenticate: auth(index) });
-      expect((await access.self("test")).sponsorPages).toEqual(expected);
+      expect((await access.self("test")).sponsorPages).toEqual({ ...expected, directory: false });
       const deals = dealService(index);
       const pipeline = deals.load("test", "pipeline");
       if (expected.pipeline) await expect(pipeline).resolves.toMatchObject({ canManage: true });
@@ -220,4 +220,14 @@ it('replaces a rejected won-deal funding link without modifying historical fundi
  expect((await db.query<{status:string}>('select status from finance.funding where id=$1',[previous])).rows[0].status).toBe('rejected');
  const fresh=(await db.query<{id:string;status:string}>("select f.id,f.status from partner_deals.funding_links l join finance.funding f on f.id=l.funding_id where l.contribution_id=$1",[cash])).rows[0];
  expect(fresh.id).not.toBe(previous);expect(fresh.status).toBe('secured');
+});
+
+it("enables the migrated directory for pipeline members only", async () => {
+  await db.exec(read("089_pipeline_contacts"));
+  await db.exec(read("090_partner_directory"));
+  for (const index of [0, 1, 2, 3]) {
+    const access = createMemberAccessServices({ db, authenticate: auth(index) });
+    const { sponsorPages } = await access.self("test");
+    expect(sponsorPages.directory).toBe(index === 0);
+  }
 });

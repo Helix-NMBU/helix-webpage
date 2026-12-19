@@ -1,13 +1,24 @@
+import { companyDomain, validPhone } from "./directory-fields";
 import { isLocalPlatformTester } from "../MemberPlatform/local-platform-profile";
 import { publishFinanceUpdate } from "../Finance/finance-events";
 import { activateLocalDealBudgetLinks, ensureLocalFundingFixtures, localFundingRole } from "../Finance/funding-application-local";
 import { memberSessionToken } from "../MemberCV/session";
 import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
-import type { Deal, DealInput, PipelineData, PipelineRepository } from "./types";
-import { addLocalWonEffects, localPipelineData, readLocalPartnerState, writeLocalPartnerState } from "./local-fixture";
+import type { Deal, DealInput, PipelineData, DirectoryRepository } from "./types";
+import { addLocalWonEffects, localPipelineData, linkLocalContact, readLocalPartnerState, writeLocalPartnerState } from "./local-fixture";
 export class PipelineError extends Error { constructor(message:string,public status:number,public code?:string){super(message);} }
-export function createPipelineRepository(token?:()=>Promise<string>, request:typeof fetch=fetch):PipelineRepository {
+// Drafts display the current directory entry. Signed agreements keep the recorded terms.
+function currentContacts(data:PipelineData):PipelineData {
+ const contacts=new Map(data.contacts?.map(contact=>[contact.id,contact]));
+ if(!contacts.size)return data;
+ return {...data,deals:data.deals.map(deal=>{
+  const contact=deal.contactId && contacts.get(deal.contactId);
+  return contact && deal.stage!=="won" && contact.organizationId===deal.organizationId
+    ? {...deal,contactName:contact.name,contactEmail:contact.email} : deal;
+ })};
+}
+export function createPipelineRepository(token?:()=>Promise<string>, request:typeof fetch=fetch):DirectoryRepository {
  const owner={current:null as string|null};
  async function call(body?:unknown):Promise<unknown> {
   const accessToken=await (token ? token() : memberSessionToken(owner));
@@ -16,21 +27,64 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
   if(!response.ok) throw new PipelineError(typeof data.error === "string" ? data.error : "Please try again.",response.status, typeof data.code === "string" ? data.code : undefined);
   return data;
  }
- return {load:async()=>await call() as PipelineData,save:async deal=>await call({action:"saveDeal",deal}) as {id:string},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
+ return {load:async()=>currentContacts(await call() as PipelineData),
+ saveCompany:async input=>(await call({...input,action:"saveCompany"}) as {id:string}).id,
+ saveContact:async input=>(await call({...input,action:"saveContact"}) as {id:string}).id,
+ save:async deal=>await call({action:"saveDeal",deal}) as {id:string},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
 }
 function assertLocalPipeline() {
  if ((localFundingRole() === "head_of_finance" && !isLocalPlatformTester()) || !localMemberHasPartnerSpace("pipeline")) throw new PipelineError("You do not have access to the pipeline.", 403);
 }
 // Every operation rechecks the dedicated signed-in loopback development mode.
-const localRepository:PipelineRepository={
- async load(){ensureLocalFundingFixtures();const data=localPipelineData();assertLocalPipeline();return data;},
+const localRepository:DirectoryRepository={
+ async load(){ensureLocalFundingFixtures();const data=localPipelineData();assertLocalPipeline();return currentContacts(data);},
+ async saveCompany(input){
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   const domain=companyDomain(input.domain),name=input.name.trim(),description=input.description.trim();
+   if(!name||name.length>200||domain===null||description.length>2000)throw new PipelineError("Check the company name, website and description.",400);
+   const id=input.id??crypto.randomUUID();
+   if(input.id){
+     const company=state.organizations.find(o=>o.id===id);
+     if(!company||company.revision!==input.expectedRevision)throw new PipelineError("This company changed. Reopen it to review the latest details.",409);
+     if(company.name!==name && state.deals.some(d=>d.organizationId===id&&d.stage==="won"&&d.contributions.some(c=>c.kind==="cash")))
+       throw new PipelineError("This partner has linked funding. Ask Finance to reconcile it before changing the partner name.",409);
+     Object.assign(company,{name,domain,description,revision:company.revision+1});
+     for(const deal of state.deals)if(deal.organizationId===id)deal.organizationName=name;
+   }else state.organizations.push({id,name,domain,description,revision:0});
+   writeLocalPartnerState(state);
+   return id;
+ },
+ async saveContact(input){
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   const {organizationId,id,expectedRevision}=input;
+   const email=input.email.trim().toLowerCase(),name=input.name.trim();
+   if(!state.organizations.some(c=>c.id===organizationId)||!name||name.length>160||email.length>254||!/^[^\s@]+@[^\s@]+$/.test(email))
+     throw new PipelineError("Enter a company, contact name and valid email.",400);
+   const fields={jobTitle:input.jobTitle?.trim(),phone:input.phone?.trim()};
+   if(!validPhone(fields.phone??"")||(fields.jobTitle?.length??0)>120)throw new PipelineError("Check the job title and phone number.",400);
+   if(fields.jobTitle===undefined)delete fields.jobTitle;
+   if(fields.phone===undefined)delete fields.phone;
+   const contacts=state.contacts??=[];
+   if(contacts.some(c=>c.organizationId===organizationId&&c.email===email&&c.id!==id))
+     throw new PipelineError("This company already has a contact with that email.",409);
+   const contactId=id??crypto.randomUUID();
+   if(id){
+     const contact=contacts.find(c=>c.id===id&&c.organizationId===organizationId);
+     if(!contact||contact.revision!==expectedRevision)throw new PipelineError("This contact changed. Reopen it to review the latest details.",409);
+     Object.assign(contact,{...fields,name,email,revision:contact.revision+1});
+   } else contacts.push({...fields,id:contactId,organizationId,name,email,revision:0});
+   writeLocalPartnerState(state);
+   return contactId;
+ },
  async createOrganization(name){const state=readLocalPartnerState();assertLocalPipeline();const id=crypto.randomUUID();state.organizations.push({id,name:name.trim(),revision:0});writeLocalPartnerState(state);return id;},
  async renameOrganization(id,revision,name){const state=readLocalPartnerState();assertLocalPipeline();const org=state.organizations.find(o=>o.id===id);if(!org||org.revision!==revision)throw new PipelineError("This partner changed. Reload and try again.",409);if(state.deals.some(d=>d.organizationId===id&&d.stage==='won'&&d.contributions.some(c=>c.kind==='cash')))throw new PipelineError("This partner has linked funding. Ask Finance to reconcile it before changing the partner name.",409);org.name=name.trim();org.revision++;state.deals=state.deals.map(d=>d.organizationId===id?{...d,organizationName:org.name}:d);writeLocalPartnerState(state);},
- async save(input:DealInput){const state=readLocalPartnerState();assertLocalPipeline();const existing=state.deals.find(d=>d.id===input.id);if(existing&&existing.revision!==input.expectedRevision)throw new PipelineError("This deal changed. Reload and try again.",409);if(existing?.stage==='won')throw new PipelineError("This deal has been won. Reload before saving.",409);const org=state.organizations.find(o=>o.id===input.organizationId);if(!org)throw new PipelineError("Choose a partner.",400);const next={...input,id:existing?.id??crypto.randomUUID(),organizationName:org.name,revision:existing?existing.revision+1:0,createdAt:existing?.createdAt??new Date().toISOString(),contributions:input.contributions.map(c=>({...c,id:c.id??crypto.randomUUID()})),deliverables:input.deliverables.map(d=>({...d,id:d.id??crypto.randomUUID()}))} as Deal;if(existing)state.deals[state.deals.indexOf(existing)]=next;else state.deals.push(next);writeLocalPartnerState(state);return {id:next.id};},
+ async save(input:DealInput){const state=readLocalPartnerState();assertLocalPipeline();const existing=state.deals.find(d=>d.id===input.id);if(existing&&existing.revision!==input.expectedRevision)throw new PipelineError("This deal changed. Reload and try again.",409);if(existing?.stage==='won')throw new PipelineError("This deal has been won. Reload before saving.",409);const org=state.organizations.find(o=>o.id===input.organizationId);if(!org)throw new PipelineError("Choose a partner.",400);const next={...input,id:existing?.id??crypto.randomUUID(),organizationName:org.name,revision:existing?existing.revision+1:0,createdAt:existing?.createdAt??new Date().toISOString(),contributions:input.contributions.map(c=>({...c,id:c.id??crypto.randomUUID()})),deliverables:input.deliverables.map(d=>({...d,id:d.id??crypto.randomUUID()}))} as Deal;linkLocalContact(state,next,existing);if(existing)state.deals[state.deals.indexOf(existing)]=next;else state.deals.push(next);writeLocalPartnerState(state);return {id:next.id};},
  async requestFinanceReview(){readLocalPartnerState();throw new PipelineError("Finance review is unavailable. Try again later.",503);},
  async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
 };
-export function pipelineRepository():PipelineRepository{return isLocalMemberMode()?localRepository:createPipelineRepository();}
+export function pipelineRepository():DirectoryRepository{return import.meta.env.DEV && isLocalMemberMode()?localRepository:createPipelineRepository();}
 
 export type FinanceReviewCandidate = {id:string;revision:number;reference:string;status:string;amountOre:string;expectedDate:string|null};
 export type FinanceReview = {id:string;manualFunding?:boolean;partner:string;season:string;amountOre:string;candidates:FinanceReviewCandidate[];linkedFunding:(Omit<FinanceReviewCandidate,"expectedDate"> & {matchesAgreement?:boolean;canUnlink?:boolean})|null};

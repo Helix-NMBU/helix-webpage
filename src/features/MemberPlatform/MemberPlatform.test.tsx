@@ -184,7 +184,7 @@ describe("internal member platform", () => {
     const request = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input) === "/api/member-access?action=self") {
-        return Response.json({ ...selfAccess, sponsorPages: { pipeline: true, agreements: true, financeReviews: true } });
+        return Response.json({ ...selfAccess, sponsorPages: { pipeline: true, directory: true, agreements: true, financeReviews: true } });
       }
       if (String(input) === "/api/partner-deals?view=pipeline") {
         return Response.json({ deals: [], organizations: [], seasons: [], canManage: true });
@@ -201,7 +201,7 @@ describe("internal member platform", () => {
       container.querySelector<HTMLButtonElement>('[aria-label="Toggle Business & Marketing pages"]')?.click();
       container.querySelector<HTMLButtonElement>('[aria-label="Toggle Finance pages"]')?.click();
     });
-    for (const href of ["/sponsor-pipeline", "/partner-deals"]) {
+    for (const href of ["/sponsor-pipeline", "/companies", "/contacts", "/partner-deals"]) {
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
       await act(async () => link.focus());
       expect(router.state.location.pathname).toBe("/");
