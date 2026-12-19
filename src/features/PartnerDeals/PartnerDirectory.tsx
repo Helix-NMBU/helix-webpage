@@ -1,7 +1,8 @@
 import { RecordIcon } from "./RecordIcon";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { IconSearch } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconSearch } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/components/ui/empty";
 import { Input } from "@libs/components/ui/input";
@@ -484,9 +485,7 @@ export default function PartnerDirectory({
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="font-normal">
-                  View settings
-                </Button>
+                <MemberIconButton icon={IconAdjustmentsHorizontal} label="View settings" variant="outline" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">
                 <DropdownMenuLabel>Visible columns</DropdownMenuLabel>

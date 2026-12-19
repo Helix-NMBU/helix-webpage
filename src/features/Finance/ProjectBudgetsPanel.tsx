@@ -1,3 +1,5 @@
+import { IconPencil } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { BudgetDisclosure } from "./BudgetDisclosure";
 import { canReadProjectBudgetDraft } from "./project-budget-visibility";
@@ -1313,18 +1315,16 @@ export function ProjectBudgetsPanel({
                   {canEdit && (
                     <TableCell>
                       <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        <MemberIconButton
+                          icon={IconPencil}
+                          label="Edit {entry}"
+                          values={{ entry: item.description }}
                           disabled={busy}
-                          aria-label={`Edit ${item.description}`}
                           onClick={(event) => {
                             dialogOpener.current = event.currentTarget;
                             setEntry(item);
                           }}
-                        >
-                          Edit
-                        </Button>
+                        />
                         <Button
                           variant="ghost"
                           size="sm"

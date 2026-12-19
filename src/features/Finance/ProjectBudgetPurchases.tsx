@@ -1,3 +1,5 @@
+import { IconX } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { preparedPurchaseInvoiceFiles } from "./prepared-invoice-fixture";
 import { invoiceEvidenceMessage } from "./InvoiceEvidence";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -447,18 +449,17 @@ function PurchaseForm({
               </div>
             </div>
             {purchase.lines.length > 1 && (
-              <Button
-                type="button"
-                variant="ghost"
+              <MemberIconButton
+                icon={IconX}
+                label="Remove line {number}"
+                values={{ number: index + 1 }}
                 onClick={() =>
                   setPurchase((current) => ({
                     ...current,
                     lines: current.lines.filter((_, i) => i !== index),
                   }))
                 }
-              >
-                Remove line {index + 1}
-              </Button>
+              />
             )}
           </fieldset>
         ))}
@@ -497,16 +498,14 @@ function PurchaseForm({
               className="flex items-center justify-between gap-3 text-sm"
             >
               <span className="break-all">{file.name}</span>
-              <Button
-                type="button"
-                variant="ghost"
+              <MemberIconButton
+                icon={IconX}
+                label="Remove {entry}"
+                values={{ entry: file.name }}
                 onClick={() =>
                   setFiles((current) => current.filter((_, i) => i !== index))
                 }
-                aria-label={`Remove ${file.name}`}
-              >
-                Remove
-              </Button>
+              />
             </div>
           ))}
         </div>
