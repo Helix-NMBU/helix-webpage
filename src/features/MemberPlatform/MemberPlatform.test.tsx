@@ -903,6 +903,28 @@ describe("internal member platform", () => {
     expect(card.textContent).toContain("separate permission");
   });
 
+  it.each([
+    ["en", "Open Inbox", "Use Inbox to read, find and send email."],
+    ["nb", "Åpne Innboks", "Bruk Innboks til å lese, finne og sende e-post."],
+  ])("links connected Gmail to Inbox in %s from Settings", async (language, label, description) => {
+    gmailConnected = true;
+    session.landing.mockResolvedValue(signedIn);
+    const key = memberLanguageStorageKey(signedIn.account.email);
+    window.localStorage.setItem(key, language);
+    try {
+      await open("/settings#app-connections");
+      const gmail = container.querySelector("#app-connections #gmail")!;
+      expect(gmail.textContent).toContain(description);
+      await act(async () => gmail.querySelector<HTMLButtonElement>('[aria-label="Gmail details"]')!.click());
+      const link = gmail.querySelector<HTMLAnchorElement>('a[href="/mail"]')!;
+      expect(link.textContent).toBe(label);
+      await act(async () => link.click());
+      expect(router.state.location.pathname).toBe("/mail");
+    } finally {
+      window.localStorage.removeItem(key);
+    }
+  });
+
   it("keeps Gmail connected until the member confirms disconnection", async () => {
     gmailConnected = true;
     session.landing.mockResolvedValue(signedIn);

@@ -39,7 +39,7 @@ export const connectionLabels = {
 };
 
 export const connectionApps = [
-  { id: "gmail", name: "Gmail", description: "Read, search, and send email from Helix Mail." },
+  { id: "gmail", name: "Gmail", description: "Use Inbox to read, find and send email." },
   { id: "google-drive", name: "Google Drive", description: "Find and open files and folders in Google Drive." },
   { id: "google-chat", name: "Google Chat", description: "Follow conversations in your Google Chat spaces." },
   { id: "google-calendar", name: "Google Calendar", description: "View your schedule and upcoming meetings." },

@@ -13,9 +13,11 @@ import { memberGmailRequest } from "./gmail-api";
 import { clearGmailSessionCache, getCachedGmailConnection, setCachedGmailConnection } from "./gmail-session-cache";
 import { GmailLogo } from "./GmailLogo";
 import { useMemberAccount } from "./MemberAccountContext";
+import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 
 export function AppConnectionsSettings() {
+  const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? "";
   const { gmailStatus, setGmailStatus, boundUserId } = useGmailConnection(email, getCachedGmailConnection(email));
   const navigate = useNavigate();
@@ -105,7 +107,7 @@ export function AppConnectionsSettings() {
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="font-medium">{app.name}</p>
-                          <p className="text-[13px] leading-5 text-muted-foreground">{app.description}</p>
+                          <p className="text-[13px] leading-5 text-muted-foreground">{t(app.description)}</p>
                         </div>
                         <Switch
                           ref={gmail ? gmailSwitch : undefined}
@@ -129,7 +131,7 @@ export function AppConnectionsSettings() {
                         <p>{status}{gmail && connected && email ? ` · ${email}` : ""}</p>
                         {gmail ? (
                           <Button asChild size="sm" variant="outline" className="text-foreground">
-                            <Link to="/mail">{connected ? "Open Mail" : "Connect Gmail account"}</Link>
+                            <Link to="/mail">{t(connected ? "Open Inbox" : "Connect Gmail account")}</Link>
                           </Button>
                         ) : (
                           <p>This app will need separate permission to access your Google account.</p>
