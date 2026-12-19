@@ -1,3 +1,5 @@
+import { articles } from "./guide-articles";
+import type { GuideAccess } from "./guide-access";
 import type { PlatformLanguage } from "./MemberLanguage";
 
 export type GuideArticle = {
@@ -10,12 +12,15 @@ export type GuideArticle = {
 
 export type GuideTopic = {
   id: string;
-  feature?: string;
+  group: "Navigation" | "Work" | "People" | "Finances" | "Partnerships and recruitment" | "Account and help";
+  feature?: keyof GuideAccess;
 } & Record<PlatformLanguage, GuideArticle>;
 
 const topics: readonly GuideTopic[] = [
+  ...articles,
   {
     id: "language",
+    group: "Account and help",
     en: {
       title: "Change the workspace language",
       introduction: "All members can choose English or Norwegian Bokmål for this browser.",
@@ -42,13 +47,13 @@ const topics: readonly GuideTopic[] = [
 ];
 
 /** Resolve visibility before searching or selecting a topic. Callers must supply current grants. */
-export function guideCatalog(language: PlatformLanguage, grants: readonly string[], source = topics) {
+export function guideCatalog(language: PlatformLanguage, grants: Partial<GuideAccess>, source = topics) {
   const articles = source
-    .filter(topic => !topic.feature || grants.includes(topic.feature))
+    .filter(topic => !topic.feature || grants[topic.feature] === true)
     .map(topic => {
       const { title, introduction, steps, result, help } = topic[language];
       const text = [title, introduction, ...steps, result, help].join("\n");
-      return { id: topic.id, language, href: `/user-guide#${topic.id}`, ...topic[language], text };
+      return { id: topic.id, group: topic.group, language, href: `/user-guide#${topic.id}`, ...topic[language], text };
     });
   return {
     find: (id: string) => articles.find(article => article.id === id),
