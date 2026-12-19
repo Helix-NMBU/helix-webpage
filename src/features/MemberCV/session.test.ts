@@ -531,6 +531,21 @@ describe("member session claim", () => {
     }
   });
 
+  it("rechecks a restored page before reusing its previous member session", async () => {
+    const listeners = stubFocusWindow();
+    const onEnd = vi.fn();
+    const getSession = vi.fn(async () => ({ data: { user: { id: "member-b" } } }));
+    const stop = watchMemberSession(onEnd, { getSession }, { current: "member-a" });
+    try {
+      listeners.get("pageshow")?.(new Event("pageshow"));
+      expect(getSession).not.toHaveBeenCalled();
+      listeners.get("pageshow")?.(Object.assign(new Event("pageshow"), { persisted: true }));
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+      expect(getSession).toHaveBeenCalledWith({ fetchOptions: { headers: { "X-Force-Fetch": "true" } } });
+    } finally { stop(); }
+    expect(listeners.has("pageshow")).toBe(false);
+  });
+
   it("ignores a focus response after its watcher has been disposed", async () => {
     const listeners = stubFocusWindow();
     const onEnd = vi.fn();
