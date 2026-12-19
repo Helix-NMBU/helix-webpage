@@ -3,6 +3,13 @@ import { norwegianCopy } from "../MemberCV/locale";
 /** Norwegian Bokmål interface copy. Keys also supply the default English text. */
 export const platformNorwegian: Record<string, string> = {
   ...norwegianCopy,
+  "View settings": "Visningsinnstillinger",
+  "Refresh applications": "Oppdater søknader",
+  "Refresh submissions": "Oppdater innsendinger",
+  "Edit {entry}": "Rediger {entry}",
+  "Edit department resources": "Rediger avdelingsressurser",
+  "Remove line {number}": "Fjern linje {number}",
+  "Remove link {number}": "Fjern lenke {number}",
   "Chats": "Samtaler",
   "Inbox": "Innboks",
   "Find and open files and folders in Google Drive.": "Finn og åpne filer og mapper i Google Disk.",

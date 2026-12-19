@@ -1,3 +1,4 @@
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useOptionalFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { isLocalMemberMode, localMemberSignedIn } from "../MemberPlatform/local-mode";
 import { localBudgetRole } from "../Finance/project-budget-local";
@@ -16,6 +17,7 @@ import {
   IconBrandGoogleDrive,
   IconCube,
   IconExternalLink,
+  IconPencil,
   IconSettings,
   IconUserSquare,
 } from "@tabler/icons-react";
@@ -458,13 +460,11 @@ export function DepartmentWorkspace({
                     Department resources
                   </h2>
                   {home?.canEdit && home.driveFolderUrl && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    <MemberIconButton
+                      icon={IconPencil}
+                      label="Edit department resources"
                       onClick={() => setEditing(true)}
-                    >
-                      Edit
-                    </Button>
+                    />
                   )}
                 </div>
                 {loading && !home ? (

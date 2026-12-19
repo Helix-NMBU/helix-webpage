@@ -1,5 +1,6 @@
+import { MemberIconButton } from "./MemberIconButton";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@libs/components/ui/card";
 import { Input } from "@libs/components/ui/input";
@@ -104,7 +105,9 @@ export function EmailSignatureSettings() {
               <p className="text-xs leading-5 text-muted-foreground">Dynamic fields: {"{member.name}"}, {"{member.role}"}, {"{member.phone}"}, {"{member.email}"}. Missing role and phone lines are omitted.</p>
               <div className="space-y-2">{draft.lines.map((line, index) => <SignatureDisclosure key={index} title={line.text || "New text line"} label={`Signature line ${index + 1} settings`} defaultOpen={!line.text} summary={<><span aria-hidden="true" className="size-3 shrink-0 rounded-sm border" style={{ backgroundColor: line.color }} /><span className="whitespace-nowrap">{line.fontSize ?? 14}px{line.fontWeight === 700 ? " · Bold" : ""}</span></>}>
                 <div className="flex items-center gap-2"><Input aria-label={`Signature line ${index + 1}`} value={line.text} maxLength={400} className="h-8" onChange={(event) => patchLine(index, { text: event.target.value })} />
-                  <Button type="button" variant="ghost" size="sm" aria-label={`Remove line ${index + 1}`} onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, i) => i !== index) })}>Remove</Button></div>
+                  <MemberIconButton icon={IconX} label="Remove line {number}" values={{ number: index + 1 }}
+                    onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, i) => i !== index) })}
+                  /></div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <div className="flex items-center gap-2"><Label htmlFor={`signature-line-color-${index}`} className="text-xs">Color</Label><Input id={`signature-line-color-${index}`} aria-label={`Color for line ${index + 1}`} type="color" value={line.color} className="h-8 w-10 p-1" onChange={(event) => patchLine(index, { color: event.target.value })} /></div>
                   <div className="flex items-center gap-2"><Label htmlFor={`signature-line-size-${index}`} className="text-xs">Size (px)</Label><Input id={`signature-line-size-${index}`} aria-label={`Font size for line ${index + 1}`} type="number" min={10} max={40} value={line.fontSize ?? 14} className="h-8 w-20" onChange={(event) => patchLine(index, { fontSize: Number(event.target.value) })} /></div>
@@ -122,7 +125,9 @@ export function EmailSignatureSettings() {
                   <div className="space-y-1.5"><Label htmlFor={`signature-link-label-${index}`} className="text-xs">Label</Label><Input id={`signature-link-label-${index}`} aria-label={`Link ${index + 1} label`} placeholder="LinkedIn" value={link.label} className="h-8" onChange={(event) => setDraft({ ...draft, links: draft.links.map((item, i) => i === index ? { ...item, label: event.target.value } : item) })} /></div>
                   <div className="space-y-1.5"><Label htmlFor={`signature-link-url-${index}`} className="text-xs">URL</Label><Input id={`signature-link-url-${index}`} aria-label={`Link ${index + 1} URL`} type="url" placeholder="https://..." value={link.url} className="h-8" onChange={(event) => setDraft({ ...draft, links: draft.links.map((item, i) => i === index ? { ...item, url: event.target.value } : item) })} /></div>
                 </div>
-                <Button type="button" variant="ghost" size="sm" aria-label={`Remove link ${index + 1}`} onClick={() => setDraft({ ...draft, links: draft.links.filter((_, i) => i !== index) })}>Remove link</Button>
+                <MemberIconButton icon={IconX} label="Remove link {number}" values={{ number: index + 1 }}
+                  onClick={() => setDraft({ ...draft, links: draft.links.filter((_, i) => i !== index) })}
+                />
               </SignatureDisclosure>)}</div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Button type="button" variant="outline" size="sm" disabled={draft.links.length >= 8} onClick={() => setDraft({ ...draft, links: [...draft.links, { label: "", url: "" }] })}>Add link</Button>
