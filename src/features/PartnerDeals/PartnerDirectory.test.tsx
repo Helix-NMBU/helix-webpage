@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -74,7 +75,7 @@ async function render(path: string) {
     ],
     { initialEntries: [path] },
   );
-  await act(async () => root.render(<RouterProvider router={router} />));
+  await act(async () => root.render(<TooltipProvider><RouterProvider router={router} /></TooltipProvider>));
 }
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(

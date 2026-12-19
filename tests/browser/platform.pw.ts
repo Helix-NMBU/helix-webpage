@@ -84,3 +84,20 @@ test("partner sign-in remains accessible on a phone without a member session", a
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(result.violations).toEqual([]);
 });
+
+test("directory view settings have a named icon, a tooltip and keyboard focus recovery", async ({ page }) => {
+  await page.goto("/companies");
+  const settings = page.getByRole("button", { name: "View settings" });
+  await expect(settings.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(settings).toHaveText("");
+  await settings.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("View settings");
+  await page.mouse.move(0, 0);
+  await settings.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("View settings");
+  await settings.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(settings).toBeFocused();
+});

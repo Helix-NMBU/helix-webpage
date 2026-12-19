@@ -1,3 +1,5 @@
+import { IconRefresh } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
@@ -189,14 +191,15 @@ export function FundingApplications({
             mandatory purchases.
           </p>
         </div>
-        <Button
+        <MemberIconButton
+          icon={IconRefresh}
+          label="Refresh applications"
+          size="icon"
           ref={refreshButton}
           variant="outline"
           disabled={busy}
           onClick={() => void load(true)}
-        >
-          Refresh applications
-        </Button>
+        />
       </div>
       {loading && !queue ? (
         <p>Loading funding applications…</p>
