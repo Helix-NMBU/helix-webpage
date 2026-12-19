@@ -2,12 +2,14 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagement/repository";
 import { progressCounts } from "../ProjectManagement/progress";
+import { memberSessionToken } from "../MemberCV/session";
 import { submitMemberFeedback } from "./member-feedback";
 
-vi.mock("../MemberCV/session", () => ({ memberSessionToken: async () => "verified", memberLoadFailure: vi.fn() }));
+vi.mock("../MemberCV/session", () => ({ memberSessionToken: vi.fn(async () => "verified"), memberLoadFailure: vi.fn() }));
 const report = { submissionId: crypto.randomUUID(), type: "bug" as const, title: " Bug ", description: " Example " };
 
 afterEach(() => {
+  vi.useRealTimers();
   clearProjectWorkspaceCache();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -25,9 +27,38 @@ it("uses only the authenticated workspace action and treats missing receipts as 
   expect(await submitMemberFeedback(report)).toEqual({ submissionId: report.submissionId });
   for (const [url, init] of request.mock.calls) {
     expect(url).toBe("/api/member-login?__module=workspace");
-    expect(init).toMatchObject({ cache: "no-store", method: "POST", headers: { Authorization: "Bearer verified" } });
+    expect(init).toMatchObject({ cache: "no-store", referrerPolicy: "no-referrer", method: "POST", headers: { Authorization: "Bearer verified" } });
     expect(JSON.parse(init.body)).toEqual({ action: "submit_member_feedback", ...report, title: "Bug", description: "Example" });
   }
+});
+
+it.each(["token", "request", "receipt"])("bounds a stalled %s and ignores a late result", async stage => {
+  vi.useFakeTimers();
+  let release!: () => void;
+  const stall = new Promise<void>(resolve => { release = resolve; });
+  if (stage === "token") vi.mocked(memberSessionToken).mockImplementationOnce(async () => {
+    await stall;
+    return "late-token";
+  });
+  const request = vi.fn(async (_url: string, _options: RequestInit) => {
+    if (stage === "request") await stall;
+    return { ok: true, status: 200, json: async () => {
+      if (stage === "receipt") await stall;
+      return { submissionId: report.submissionId };
+    } };
+  });
+  vi.stubGlobal("fetch", request);
+  const failed = vi.fn();
+  const pending = submitMemberFeedback(report).catch(failed);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(failed).toHaveBeenCalledWith(expect.objectContaining({ status: 0 }));
+  if (stage !== "token") expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
+  release();
+  await pending;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request).toHaveBeenCalledTimes(stage === "token" ? 0 : 1);
+  expect(await submitMemberFeedback(report)).toEqual({ submissionId: report.submissionId });
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("keeps local receipts and tasks through reload and triage without granting the reporter project access", async () => {
