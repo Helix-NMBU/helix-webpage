@@ -8,6 +8,7 @@ import MemberPlatform from "./MemberPlatform";
 import { isMemberPlatform, memberPaths } from "./routes";
 import { googleSignInRequest } from "../MemberCV/session";
 import { memberLoginDestination } from "../MemberCV/repository";
+import { memberLanguageStorageKey } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import type { WorkspaceMember } from "../Workspace/types";
 
@@ -327,17 +328,60 @@ describe("internal member platform", () => {
   it.each([
     { name: "Henrik Engdal", email: "henrik.engdal@helixnmbu.no", role: "Admin" },
     { name: "Åse Hansen", email: "ase@helixnmbu.no", role: "Member" },
-  ])("shows the signed-in account $name and its role in the sidebar", async (account) => {
+  ])("shows $name without a fallback role when the directory has no position", async (account) => {
     session.landing.mockResolvedValue({ ...signedIn, account });
     await open("/");
     const trigger = container.querySelector('[aria-label="Profile menu"]');
     expect(trigger?.textContent).toContain(account.name);
-    expect(trigger?.textContent).toContain(account.role);
+    expect(trigger?.textContent).not.toContain(account.role);
     expect(trigger?.textContent).not.toContain("Member account");
     await profileMenu();
     const menu = document.querySelector('[aria-label="Account menu"]');
     expect(menu?.textContent).not.toContain(account.name);
     expect(menu?.textContent).not.toContain(account.role);
+  });
+
+  it("shows only the viewer's assigned position and refreshes it without another navigation", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.roles = [
+      { key: "team_member", label: "Team Member" },
+      { key: "platform_administrator", label: "Platform administrator" },
+    ];
+    const viewer = { id: workspaceDirectory.viewerId, name: signedIn.account.name, helixRole: "Engineer", role: "Admin", joinedAt: null, lastSeenAt: null, revision: 1 } as const;
+    workspaceDirectory.members = [{ ...viewer, id: "other", helixRole: "Another position" }, viewer];
+    await open("/");
+    const trigger = container.querySelector('[aria-label="Profile menu"]')!;
+    expect(trigger.getAttribute("aria-description")).toBe("Engineer");
+    expect(trigger.textContent).toContain("Engineer");
+    expect(trigger.textContent).not.toMatch(/Another position|Admin|Team Member|Platform administrator/);
+    const updated = "Vehicle Dynamics Lead, Deputy Project Manager";
+    workspaceDirectory.members = [{ ...viewer, helixRole: updated }];
+    await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+    expect(trigger.querySelector('[title="' + updated + '"]')?.textContent).toBe(updated);
+    workspaceDirectory.members = [{ ...viewer, helixRole: "   " }];
+    await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+    expect(trigger.hasAttribute("aria-description")).toBe(false);
+    expect(trigger.textContent).not.toContain(updated);
+  });
+
+  it("opens Inbox using the existing mail route and translates the active destination", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const inbox = container.querySelector<HTMLButtonElement>('[data-sidebar="content"] [aria-label="Inbox"]')!;
+    expect(inbox.querySelector(".tabler-icon-inbox")).not.toBeNull();
+    await act(async () => inbox.click());
+    expect(router.state.location.pathname).toBe("/mail");
+    expect(inbox.getAttribute("data-active")).toBe("true");
+    const key = memberLanguageStorageKey(signedIn.account.email);
+    try {
+      window.localStorage.setItem(key, "nb");
+      await act(async () => window.dispatchEvent(new StorageEvent("storage", { key })));
+      expect(container.querySelector('[aria-label="Innboks"]')?.getAttribute("data-active")).toBe("true");
+      expect(container.querySelector('[aria-label="Ny samtale"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Varsler"]')).not.toBeNull();
+    } finally {
+      window.localStorage.removeItem(key);
+    }
   });
 
   it.each(["/", "/settings", "/teams/business-marketing/campaigns"])("removes preview notices from %s", async (path) => {
@@ -553,7 +597,7 @@ describe("internal member platform", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Notifications");
   });
 
-  it("opens documentation, links to support and guards sidebar settings from the editor", async () => {
+  it("opens documentation and links to support", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
     const footer = container.querySelector('[data-sidebar="footer"]')!;
@@ -562,8 +606,6 @@ describe("internal member platform", () => {
     await act(async () => buttons.find(button => button.textContent === "Documentation")!.click());
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Getting started");
     await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
-    await act(async () => buttons.find(button => button.textContent === "Settings")!.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", expect.any(HTMLButtonElement));
   });
 
   it.each([undefined, 0, 25, 100, -1, 101])("shows only reported monthly usage for a connected provider (%s)", async monthlyUsagePercent => {
@@ -639,6 +681,7 @@ describe("internal member platform", () => {
     expect(container.textContent).toContain("Mechanical & Production");
     expect(container.querySelector('a[href^="/profile"]')).toBeNull();
     expect(container.querySelector('[aria-label="Profile"]')).toBeNull();
+    expect(container.querySelector('[data-sidebar="footer"]')?.textContent).not.toContain("Settings");
     await profileMenu();
     const profile = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === "Profile");
     expect(profile).toBeDefined();
@@ -648,7 +691,7 @@ describe("internal member platform", () => {
     await profileMenu();
     const settings = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === "Settings");
     await act(async () => settings?.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", expect.any(HTMLButtonElement));
+    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", container.querySelector('[aria-label="Profile menu"]'));
     expect(router.state.location.pathname).toBe("/profile");
   });
 

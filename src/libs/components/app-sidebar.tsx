@@ -4,7 +4,6 @@ import {
   IconBell,
   IconEdit,
   IconHelpCircle,
-  IconSettings,
   IconLayoutKanban,
   IconLayoutDashboard,
   IconContract,
@@ -15,7 +14,7 @@ import {
   IconBuilding,
   IconAddressBook,
   IconCheckbox,
-  IconMail,
+  IconInbox,
   IconReceipt,
   IconWallet,
   IconUsersGroup,
@@ -81,6 +80,8 @@ export function AppSidebar({
   const featureAccess = useMemberFeatureAccess();
   const workspaceSession = useWorkspace();
   const workspace = workspaceSession?.data;
+  const position = workspaceSession?.loading ? null
+    : workspace?.members.find(member => member.id === workspace.viewerId)?.helixRole;
   const notify = useNotify();
   const [savingOrder, setSavingOrder] = React.useState(false);
   const favorites = useProfileFavorites(workspace);
@@ -198,7 +199,7 @@ export function AppSidebar({
                 disabled={disabled}
                 onClick={event => onNavigate("/notifications", event.currentTarget)}
               >
-                <IconBell aria-hidden="true" className="size-5!" />
+                <IconBell aria-hidden="true" className="size-4!" />
                 {unread > 0 && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
               </SidebarMenuButton>
             </TooltipTrigger>
@@ -212,7 +213,7 @@ export function AppSidebar({
                 disabled={disabled}
                 onClick={event => onNavigate("/", event.currentTarget)}
               >
-                <IconEdit aria-hidden="true" className="size-5!" />
+                <IconEdit aria-hidden="true" className="size-4!" />
               </SidebarMenuButton>
             </TooltipTrigger>
             <TooltipContent side="right">{uiText("New chat")}</TooltipContent>
@@ -230,9 +231,9 @@ export function AppSidebar({
               isActive: location.pathname === "/",
             },
             {
-              title: "Mail",
+              title: uiText("Inbox"),
               url: "/mail",
-              icon: IconMail,
+              icon: IconInbox,
               isActive: location.pathname.startsWith("/mail"),
             },
             {
@@ -308,20 +309,10 @@ export function AppSidebar({
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={uiText("Settings")}
-              isActive={location.pathname === "/settings"}
-              disabled={disabled}
-              onClick={event => onNavigate("/settings", event.currentTarget)}
-            >
-              <IconSettings aria-hidden="true" />
-              <span>{uiText("Settings")}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />
         <NavUser
+          position={position}
           onNavigate={onNavigate}
           onSignOut={onSignOut}
           disabled={disabled}

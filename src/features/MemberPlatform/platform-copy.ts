@@ -4,6 +4,13 @@ import { norwegianCopy } from "../MemberCV/locale";
 export const platformNorwegian: Record<string, string> = {
   ...norwegianCopy,
   "Chats": "Samtaler",
+  "Inbox": "Innboks",
+  "Notifications": "Varsler",
+  "Profile menu": "Profilmeny",
+  "Account menu": "Kontomeny",
+  "Appearance": "Utseende",
+  "Light": "Lyst",
+  "Dark": "Mørkt",
   "New chat": "Ny samtale",
   "Chat options": "Samtalevalg",
   "Rename chat": "Endre navn på samtalen",
