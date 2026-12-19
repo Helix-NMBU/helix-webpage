@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { IconChevronDown, IconDots, IconLogout, IconSettings, IconBrightness, IconUser } from "@tabler/icons-react";
 import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
 import { Button } from "@libs/components/ui/button";
@@ -30,13 +30,14 @@ import {
 import { useMemberAccount } from "@/features/MemberPlatform/MemberAccountContext";
 import { accountInitials } from "@/features/MemberPlatform/account";
 import { avatarFallbackStyle } from "./avatar-colors";
-import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
 
 export function NavUser({
+  position,
   onNavigate,
   onSignOut,
   disabled,
 }: {
+  position: string | null | undefined;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   onSignOut: () => void;
   disabled: boolean;
@@ -45,9 +46,9 @@ export function NavUser({
   const { isMobile } = useSidebar();
   const { theme, setTheme } = useMemberTheme();
   const account = useMemberAccount();
-  const featureAccess = useMemberFeatureAccess();
+  const trigger = useRef<HTMLButtonElement>(null);
   const name = account?.name || account?.email || uiText("Helix member");
-  const role = featureAccess.member?.roles.map(item => uiText(item.label)).join(", ") || uiText(account?.role || "Member");
+  const assignedPosition = position?.trim() ? position : undefined;
   const initials = accountInitials(name);
   const [open, setOpen] = useState(false);
   return (
@@ -56,7 +57,9 @@ export function NavUser({
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <SidebarMenuButton
+              ref={trigger}
               size="lg"
+              aria-description={assignedPosition}
               aria-label={uiText("Profile menu")}
               className="h-10 py-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
@@ -69,7 +72,9 @@ export function NavUser({
                 <span className="truncate font-medium" title={account?.email}>
                   {name}
                 </span>
-                <span className="truncate text-xs text-muted-foreground" title={role}>{role}</span>
+                {assignedPosition && (
+                  <span className="truncate text-xs text-muted-foreground" title={assignedPosition}>{assignedPosition}</span>
+                )}
               </div>
               <IconDots aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
@@ -101,7 +106,7 @@ export function NavUser({
               disabled={disabled}
               onClick={(event) => {
                 setOpen(false);
-                onNavigate("/settings", event.currentTarget);
+                onNavigate("/settings", trigger.current ?? event.currentTarget);
               }}
             >
               <IconSettings aria-hidden="true" />
