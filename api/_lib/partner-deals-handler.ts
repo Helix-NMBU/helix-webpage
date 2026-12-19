@@ -31,6 +31,8 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
    if (req.body.action === "acknowledgeManualFunding") return res.status(200).json(await service.acknowledgeManualFunding(token,req.body.dealId,req.body.expectedRevision,req.body.contributionId,req.body.reviewToken,req.body.note,req.body.confirmed));
    if (req.body.action === "requestFinanceReview") return res.status(200).json(await service.requestFinanceReview(token,req.body.dealId,req.body.expectedRevision));
    if (req.body.action === "resolveFinanceReview") return res.status(200).json(await service.resolveFinanceReview(token,req.body.reviewId,req.body.resolution,req.body.fundingId,req.body.expectedRevision,req.body.snapshot,req.body.confirmed));
+   if (req.body.action === "saveCompany") return res.status(200).json(await service.saveCompany(token,req.body));
+   if (req.body.action === "saveContact") return res.status(200).json(await service.saveContact(token,req.body));
    if (req.body.action === "createOrganization") return res.status(200).json(await service.createOrganization(token,req.body.name));
    if (req.body.action === "renameOrganization") return res.status(200).json(await service.renameOrganization(token,req.body.id,req.body.expectedRevision,req.body.name));
    if (req.body.action === "approveSeparateFunding") return res.status(200).json(await service.approveSeparateFunding(token,req.body.contributionId,req.body.snapshot,req.body.confirmed));

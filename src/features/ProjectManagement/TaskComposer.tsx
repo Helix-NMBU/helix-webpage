@@ -40,6 +40,9 @@ export function TaskComposer({
   onSave,
   onClose,
   onCloseAutoFocus,
+  initialAssigneeIds,
+  initialStatus = "todo",
+  initialPriority = "normal",
   initialKind = "task",
   initialMilestoneId = null,
 }: {
@@ -47,6 +50,9 @@ export function TaskComposer({
   category?: TaskCategory;
   projectId: string | null;
   busy: boolean;
+  initialAssigneeIds?: string[];
+  initialStatus?: TaskInput["status"];
+  initialPriority?: TaskInput["priority"];
   initialKind?: TaskInput["kind"];
   initialMilestoneId?: string | null;
   onSave: (mutation: ProjectMutation) => Promise<boolean>;
@@ -79,11 +85,11 @@ export function TaskComposer({
             ?.id ??
           (initialMilestones.length === 1 ? initialMilestones[0].id : null))
         : null,
-    assigneeIds: !category && workspace.members.some(member => member.id === workspace.viewerId) ? [workspace.viewerId] : [],
+    assigneeIds: initialAssigneeIds ?? (!category && workspace.members.some(member => member.id === workspace.viewerId) ? [workspace.viewerId] : []),
     deadline: null,
     startDate: null,
-    status: "todo",
-    priority: "normal",
+    status: initialStatus,
+    priority: initialPriority,
     kind: initialKind,
     partnerName: "",
     blockedReason: "",

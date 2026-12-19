@@ -1,3 +1,4 @@
+import { companyDomain, validPhone } from "../../src/features/PartnerDeals/directory-fields.js";
 import { loadDealBudgetLinks, saveDealBudgetLinks } from "./partner-budget-links.js";
 import type { DealBudgetLinks } from "../../src/features/PartnerDeals/deal-budget-links-types.js";
 import type { InvoiceProgress, InvoiceProgressInput } from "../../src/features/PartnerDeals/invoice-progress-types.js";
@@ -14,7 +15,7 @@ type DealView = "pipeline" | "shared";
 export class DuplicateFundingError extends MemberCvError { readonly code = "funding_possible_duplicate"; }
 export class FundingMismatchError extends MemberCvError { readonly code = "funding_mismatch"; }
 export class FundingReviewNoMatchesError extends MemberCvError { readonly code = "funding_no_matches"; }
-export type DealWorkspace = { canManage: boolean; canReviewFunding: boolean; canViewFinance: boolean; deals: unknown[]; organizations: unknown[]; seasons: unknown[] };
+export type DealWorkspace = { canManage: boolean; canReviewFunding: boolean; canViewFinance: boolean; deals: unknown[]; contacts?: {id:string; organizationId:string; name:string; email:string; revision:number; phone?:string; jobTitle?:string}[]; organizations: unknown[]; seasons: unknown[] };
 export type FundingCandidate = { id: string; revision: number; reference: string; status: string; amountOre: string; expectedDate: string | null };
 export type FundingCandidates = { contributionId: string; amountOre: string; linkedFundingId: string | null; candidates: FundingCandidate[] };
 export interface DealServices {
@@ -35,6 +36,8 @@ export interface DealServices {
   financeReviewQueue(token: string): Promise<unknown[]>;
   resolveFinanceReview(token: string, reviewId: unknown, action: unknown, fundingId: unknown, revision: unknown, snapshot: unknown, confirmed: unknown): Promise<{ ok: true }>;
   taskDeal(token: string, taskId: unknown): Promise<{ dealId: string | null }>;
+  saveCompany(token:string, body:Record<string,unknown>):Promise<{id:string}>;
+  saveContact(token:string, body:Record<string,unknown>):Promise<{id:string}>;
   createOrganization(token: string, name: unknown): Promise<{ id: string }>;
   renameOrganization(token: string, id: unknown, revision: unknown, name: unknown): Promise<{ id: string }>;
   save(token: string, body: unknown): Promise<{ id: string }>;
@@ -48,6 +51,7 @@ export interface DealServices {
 // One SQL statement binds the projection to the current grant and linked Google identity.
 // The shared view never includes pre-won deals or private negotiation notes.
 const readSql = `select caps.pipeline as "canManage",
+ ($4='pipeline' and to_regprocedure('partner_deals.save_contact_details(uuid,text,text,uuid,uuid,integer,text,text,text,text)') is not null) as "hasContacts",
  coalesce((select jsonb_agg(jsonb_build_object(
   'id',d.id,'opportunityKind',coalesce(to_jsonb(d)->>'opportunity_kind','deal'),'organizationId',d.organization_id,'organizationName',o.name,'title',d.title,'stage',d.stage,
   'ownerMemberId',d.owner_member_id,'seasonId',d.primary_season_id,'seasonCode',(select s.code from finance.seasons s where s.id=d.primary_season_id),'sponsorLevel',d.sponsor_level,'probability',d.probability,'followUpOn',d.follow_up_on,'createdAt',d.created_at,'contactName',d.contact_name,'contactEmail',d.contact_email,
@@ -55,7 +59,7 @@ const readSql = `select caps.pipeline as "canManage",
   'wonAt',d.won_at,'wonByMemberId',d.won_by_member_id,'cancelledAt',d.cancelled_at,
   'changes',coalesce((select jsonb_agg(jsonb_build_object('id',ac.id,'kind',ac.kind,'reason',ac.reason,'beforeTerms',ac.before_terms,'proposedTerms',ac.proposed_terms,'status',ac.status,'createdAt',ac.created_at,'resolvedAt',ac.resolved_at,'withdrawnAt',ac.withdrawn_at,'resolutionNote',ac.resolution_note,'manualItems',coalesce((select jsonb_agg(jsonb_build_object('kind',mr.kind,'itemId',mr.item_id)) from partner_deals.manual_reconciliation_items mr where mr.change_id=ac.id),'[]'::jsonb)) order by ac.created_at,ac.id) from partner_deals.agreement_changes ac where ac.deal_id=d.id),'[]'::jsonb),
   'tasks',coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'status',t.status,'kind',l.kind,'deliverableId',l.deliverable_id,'seasonId',l.season_id,'contributionId',l.contribution_id,'canOpen',project_management.can_access_task($1::uuid,t.id)) order by l.kind,t.title) from partner_deals.task_links l join project_management.tasks t on t.id=l.task_id where l.deal_id=d.id),'[]'::jsonb),
-  'contributions',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'seasonId',c.season_id,'seasonCode',s.code,'seasonName',s.name,'kind',c.kind,'retiredAt',c.retired_at,'description',c.description,'amountOre',c.amount_ore::text,'invoiceDate',c.invoice_date,
+  'contributions',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'seasonId',c.season_id,'seasonCode',s.code,'seasonName',s.name,'fundingOrganizationId',case when $4='pipeline' then to_jsonb(c)->>'organization_id' end,'kind',c.kind,'retiredAt',c.retired_at,'description',c.description,'amountOre',c.amount_ore::text,'invoiceDate',c.invoice_date,
    'manualHandling',exists(select 1 from partner_deals.manual_reconciliation_items mr where mr.kind='cash' and mr.item_id=c.id),
    'fundingStatus',case when coalesce((finance.capability_flags($1::uuid)->>'financing')::boolean,false) then (select f.status from partner_deals.funding_links l join finance.funding f on f.id=l.funding_id where l.contribution_id=c.id) else null end,
    'sponsorReceipt',case when $4='pipeline' and d.stage='won' and d.cancelled_at is null and c.kind='cash' and c.retired_at is null and c.pending_change_id is null and s.status<>'closed'
@@ -71,13 +75,13 @@ const readSql = `select caps.pipeline as "canManage",
    'manualReviewToken',case when caps.pipeline and partner_deals.manual_finance_review_ready(c.id) and partner_deals.manual_funding_needs_review(c.id) then partner_deals.manual_funding_review_token(c.id) else null end,
    'fundingNeedsReview',case when caps.pipeline or coalesce((finance.capability_flags($1::uuid)->>'financing')::boolean,false) then c.kind='cash' and c.retired_at is null and case when exists(select 1 from partner_deals.manual_reconciliation_items mr where mr.kind='cash' and mr.item_id=c.id) then partner_deals.manual_funding_needs_review(c.id) else (not exists(select 1 from partner_deals.funding_links fl where fl.contribution_id=c.id) or partner_deals.linked_funding_mismatch(c.id)) end else false end) order by c.id) from partner_deals.contributions c join finance.seasons s on s.id=c.season_id where c.deal_id=d.id and c.pending_change_id is null),'[]'::jsonb),
   'deliverables',coalesce((select jsonb_agg(jsonb_build_object('id',v.id,'title',v.title,'retiredAt',v.retired_at,'description',v.description,'dueDate',v.due_date,'ownerMemberId',v.owner_member_id) order by v.id) from partner_deals.deliverables v where v.deal_id=d.id and v.pending_change_id is null),'[]'::jsonb)
- ) || case when $4='pipeline' then jsonb_build_object('negotiationNotes',d.negotiation_notes,'partnerNotes',coalesce(to_jsonb(d)->>'partner_notes',(select string_agg('- '||c.description,chr(10) order by c.id) from partner_deals.contributions c where c.deal_id=d.id and c.retired_at is null and btrim(c.description)<>''),'')) else '{}'::jsonb end || case when caps.pipeline then jsonb_build_object(
+ ) || case when $4='pipeline' then jsonb_build_object('contactId',to_jsonb(d)->>'contact_id','negotiationNotes',d.negotiation_notes,'partnerNotes',coalesce(to_jsonb(d)->>'partner_notes',(select string_agg('- '||c.description,chr(10) order by c.id) from partner_deals.contributions c where c.deal_id=d.id and c.retired_at is null and btrim(c.description)<>''),'')) else '{}'::jsonb end || case when caps.pipeline then jsonb_build_object(
  'financeReviews',coalesce((select jsonb_agg(jsonb_build_object('contributionId',r.contribution_id,'status',case when r.status='linked' and partner_deals.linked_funding_mismatch(c.id) then 'stale' when r.status='separate' and (select a.candidate_snapshot from partner_deals.separate_funding_approvals a where a.contribution_id=c.id) is distinct from partner_deals.funding_candidate_snapshot(c.id) then 'stale' else r.status end))
   from partner_deals.finance_reviews r join partner_deals.contributions c on c.id=r.contribution_id
   where c.deal_id=d.id and (r.organization_name,r.season_id,r.amount_ore)=(o.name,c.season_id,c.amount_ore)),'[]'::jsonb)) else '{}'::jsonb end order by d.updated_at desc,d.id)
  from partner_deals.deals d join partner.organizations o on o.id=d.organization_id
  where ($4='pipeline' or d.stage='won')),'[]'::jsonb) as deals,
- case when $4='pipeline' then coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'revision',coalesce(v.revision,0)) order by lower(o.name),o.id) from partner.organizations o left join partner_deals.organization_versions v on v.organization_id=o.id),'[]'::jsonb) else '[]'::jsonb end as organizations,
+ case when $4='pipeline' then coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'revision',coalesce(v.revision,0)) || jsonb_strip_nulls(jsonb_build_object('domain',to_jsonb(v)->>'domain','description',to_jsonb(v)->>'description')) order by lower(o.name),o.id) from partner.organizations o left join partner_deals.organization_versions v on v.organization_id=o.id),'[]'::jsonb) else '[]'::jsonb end as organizations,
  coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'code',s.code,'name',s.name,'startDate',s.start_date,'endDate',s.end_date,'status',s.status) order by s.start_date) from finance.seasons s where $4='pipeline' or caps.pipeline or exists(select 1 from partner_deals.contributions sc join partner_deals.deals sd on sd.id=sc.deal_id where sd.stage='won' and sc.season_id=s.id)),'[]'::jsonb) as seasons
  from partner_deals.capabilities($1::uuid,$2,$3) caps where case when $4='pipeline' then caps.pipeline else caps.shared end`;
 
@@ -94,6 +98,8 @@ function checkSave(value: unknown): Record<string, unknown> {
     throw new MemberCvError(400, "Check the deal details and try again.");
   }
   if (data.opportunityKind !== undefined && !["deal", "grant"].includes(String(data.opportunityKind))) throw new MemberCvError(400, "Choose Deals or Grants.");
+  if (data.contactName !== undefined && (typeof data.contactName !== "string" || data.contactName.length > 160)) throw new MemberCvError(400, "Keep the contact name within 160 characters.");
+  if (data.contactEmail !== undefined && (typeof data.contactEmail !== "string" || data.contactEmail.length > 254)) throw new MemberCvError(400, "Keep the contact email within 254 characters.");
   if (data.partnerNotes !== undefined && (typeof data.partnerNotes !== "string" || data.partnerNotes.length > 8000)) throw new MemberCvError(400, "Keep partner contribution notes within 8,000 characters.");
   if (data.seasonId != null && typeof data.seasonId !== "string") throw new MemberCvError(400, "Choose a valid season.");
   if (data.probability != null && (typeof data.probability !== "number" || !Number.isInteger(data.probability) || data.probability < 0 || data.probability > 100)) throw new MemberCvError(400, "Enter a probability between 0 and 100.");
@@ -154,6 +160,8 @@ function errorFor(error: unknown): never {
   if (message.includes("deal_review_changed")) throw new MemberCvError(409, "The review or deal changed. Reload before continuing.");
   if (message.includes("deal_review_no_matches")) throw new FundingReviewNoMatchesError(409, "No matching funding currently needs review.");
   if (message.includes("deal_funding_candidates_changed")) throw new MemberCvError(409, "Funding changed. Reload the candidates before continuing.");
+  if (message.includes("contact_conflict")) throw new MemberCvError(409, "This contact changed. Reopen it to review the latest details.");
+  if (message.includes("contact_duplicate")) throw new MemberCvError(409, "This company already has a contact with that email.");
   if (message.includes("deal_linked_organization")) throw new MemberCvError(409, "This partner has linked funding. Ask Finance to reconcile it before changing the partner name.");
   if (message.includes("deal_funding_stale_link")) throw new MemberCvError(409, "This funding record changed. Reload funding and review it before linking.");
   if (message.includes("deal_funding_possible_duplicate")) throw new DuplicateFundingError(409, "Existing funding may match this partner and season. Review it before confirming the deal.");
@@ -214,8 +222,19 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
       try {
         if (view !== "pipeline" && view !== "shared") throw new MemberCvError(400, "Choose a valid deal view.");
         const actor = await identity(token);
-        const result = await deps.db.query<DealWorkspace>(readSql, [actor.userId,actor.googleSub,actor.email,view]);
+        const result = await deps.db.query<DealWorkspace & {hasContacts?: boolean}>(readSql, [actor.userId,actor.googleSub,actor.email,view]);
         if (!result.rows[0]) throw new MemberCvError(403, "You do not have access to sponsor deals.");
+        const {hasContacts, ...workspace} = result.rows[0];
+        if (view === "pipeline" && hasContacts) {
+          workspace.contacts = (await deps.db.query<NonNullable<DealWorkspace["contacts"]>[number]>(
+            `select c.id, c.organization_id as "organizationId", c.name, c.email, c.revision,
+                    coalesce(to_jsonb(c)->>'phone','') as phone, coalesce(to_jsonb(c)->>'job_title','') as "jobTitle"
+             from partner_deals.contacts c
+             where exists (select 1 from partner_deals.capabilities($1::uuid,$2,$3) caps where caps.pipeline)
+             order by lower(c.name), c.email`,
+            [actor.userId, actor.googleSub, actor.email],
+          )).rows;
+        }
         // Recheck after reading so a revoked grant or disabled account cannot
         // receive data captured by the earlier statement snapshot.
         const access = await deps.db.query<{ pipeline: boolean; shared: boolean; can_review_funding: boolean; can_view_finance: boolean }>(
@@ -226,7 +245,6 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
         if (!current || (view === "pipeline" ? !current.pipeline : !current.shared)) {
           throw new MemberCvError(403, "You do not have access to sponsor deals.");
         }
-        const workspace=result.rows[0];
         if (!current.can_view_finance || (view === "pipeline" && !current.can_review_funding)) workspace.deals=workspace.deals.map(value => {
           const deal=value as Record<string,unknown>;
           return {...deal,contributions:Array.isArray(deal.contributions) ? deal.contributions.map(value => {
@@ -342,6 +360,49 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
           [actor.userId, actor.googleSub, actor.email, taskId],
         );
         return { dealId: access.rows[0]?.allowed ? result.rows[0].dealId : null };
+      } catch (error) { return errorFor(error); }
+    },
+    async saveCompany(token, body) {
+      const {id, expectedRevision, name, description} = body;
+      const domain = typeof body.domain === "string" ? companyDomain(body.domain) : null;
+      if (typeof name !== "string" || !name.trim() || name.length > 200 || domain === null ||
+          typeof description !== "string" || description.length > 2000 ||
+          (id !== undefined && (typeof id !== "string" || !id || !Number.isSafeInteger(expectedRevision) || Number(expectedRevision)<0))) {
+        throw new MemberCvError(400, "Check the company name, website and description.");
+      }
+      const actor = await identity(token);
+      try {
+        const result = await deps.db.query<{id:string}>(
+          "select partner_deals.save_company($1::uuid,$2,$3,$4::uuid,$5::integer,$6,$7,$8) as id",
+          [actor.userId,actor.googleSub,actor.email,id??null,expectedRevision??null,name.trim(),domain,description.trim()],
+        );
+        if (!result.rows[0]?.id) throw new Error("Missing identifier");
+        return result.rows[0];
+      } catch (error) {
+        if ((error as {code?:string})?.code==="40001") throw new MemberCvError(409,"This company changed. Reopen it to review the latest details.");
+        return errorFor(error);
+      }
+    },
+    async saveContact(token, body) {
+      const { id, expectedRevision, organizationId, name, email, jobTitle, phone } = body;
+      if ((jobTitle !== undefined && (typeof jobTitle!=="string" || jobTitle.length>120)) ||
+          (phone !== undefined && (typeof phone!=="string" || !validPhone(phone.trim())))) {
+        throw new MemberCvError(400,"Check the job title and phone number.");
+      }
+      if (typeof organizationId !== "string" || !organizationId ||
+          typeof name !== "string" || !name.trim() || name.trim().length > 160 ||
+          typeof email !== "string" || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email.trim()) ||
+          (id !== undefined && (typeof id !== "string" || !id || !Number.isSafeInteger(expectedRevision) || Number(expectedRevision) < 0))) {
+        throw new MemberCvError(400, "Enter a company, contact name and valid email.");
+      }
+      try {
+        const actor = await identity(token);
+        const result = await deps.db.query<{id:string}>(
+          "select partner_deals.save_contact_details($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::integer,$7,$8,$9,$10) as id",
+          [actor.userId, actor.googleSub, actor.email, organizationId, id ?? null, expectedRevision ?? null, name.trim(), email.trim(),jobTitle?.trim()??null,phone?.trim()??null],
+        );
+        if (!result.rows[0]?.id) throw new Error("Missing identifier");
+        return result.rows[0];
       } catch (error) { return errorFor(error); }
     },
     async createOrganization(token, name) {

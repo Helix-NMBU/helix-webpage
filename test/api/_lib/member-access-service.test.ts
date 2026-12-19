@@ -51,7 +51,7 @@ describe("member role and feature access", () => {
     await db.query("insert into identity.member_roles (member_id, role_key) values ($1, 'team_member')", [memberId]);
     await expect(services.self("member")).resolves.toMatchObject({
       email: "member@example.test", departmentId: "electrical", roles: [{ key: "team_member", label: "Team Member" }], features: ["team.electrical"],
-      sponsorPages: { pipeline: false, agreements: false, financeReviews: false },
+      sponsorPages: { pipeline: false, directory: false, agreements: false, financeReviews: false },
     });
   });
 

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconPlus } from "@tabler/icons-react";
 import { ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from "@ui-sdk/react/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { Button } from "@libs/components/ui/button";
-import { Card, CardContent } from "@libs/components/ui/card";
+import { Card } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { formatOre, formatOreNb } from "../Finance/money";
-import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
+import { InlineDealFields } from "./InlineDealFields";
 import { usePipelineScrolling } from "./use-pipeline-scrolling";
 import { PipelineFilters } from "./PipelineFilters";
 import { defaultPipelineFilters, matchesPipelineFilters } from "./pipeline-filters";
@@ -18,12 +18,10 @@ import { DealComposer } from "./DealComposer";
 import { WonBudgetReview } from "./WonBudgetReview";
 import { FundingRecovery } from "./FundingRecovery";
 import { DealPanel } from "./DealPanel";
-import { dealCashOre, dealPresentation } from "./deal-presentation";
-import { confidencePillColor, sponsorPillColor } from "./deal-pill-styles";
-import { Badge } from "@libs/components/ui/badge";
+import { dealCashOre } from "./deal-presentation";
 import { Sheet, SheetContent } from "@libs/components/ui/sheet";
 import { pipelineRepository, PipelineError } from "./repository";
-import { editableDeal, sponsorLevelLabels, stageLabels, stages, type Deal, type DealInput, type DealStage, type PipelineData, type PipelineRepository, type OpportunityKind } from "./types";
+import { editableDeal, stageLabels, stages, type Deal, type DealInput, type DealStage, type PipelineData, type PipelineRepository, type OpportunityKind } from "./types";
 
 export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
  const pipelineRoot = useRef<HTMLElement>(null);
@@ -50,6 +48,32 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
  const report=useCallback((error:unknown,title:string)=>{const denied=error instanceof PipelineError&&[401,403].includes(error.status);if(denied){setData(null);setEditor(undefined);setConfirm(null);setSelectedId(null);setLatestConflict(null);setPendingWonInput(null);}notify(title,error instanceof Error?error.message:"Please try again.",{variant:"error",href:null,...(error instanceof PipelineError&&error.status===401?{action:{label:"Sign in",onClick:()=>navigate("/login")}}:{})});},[navigate,notify]);
  const refresh=useCallback(async()=>{const version=++requestVersion.current;try{const result=await repo.load();if(version===requestVersion.current){setData(result);return result;}}catch(error){if(version===requestVersion.current)report(error,"Could not load pipeline");}},[repo,report]);
  useEffect(()=>{void refresh();const load=()=>void refresh();window.addEventListener("focus",load);return()=>{requestVersion.current++;window.removeEventListener("focus",load);};},[refresh]);
+ const [search,setSearch]=useSearchParams();
+ const [defaults,setDefaults]=useState<Pick<DealInput,"organizationId"|"contactName"|"contactEmail">>();
+ useEffect(()=>{
+   if(!data)return;
+   const id=search.get("deal"), organizationId=search.get("company"), contactId=search.get("contact");
+   if(!id&&!organizationId)return;
+   const deal=data.deals.find(d=>d.id===id);
+   if(deal?.stage==="won"){
+     navigate(`/partner-deals?deal=${encodeURIComponent(deal.id)}`,{replace:true});
+     return;
+   }
+   const contact=data.contacts?.find(c=>c.id===contactId&&c.organizationId===organizationId);
+   if(deal){
+     setKind(deal.opportunityKind??"deal");
+     detailTriggerId.current=deal.id;
+     setSelectedId(deal.id);
+   }
+   else if(!id&&organizationId&&data.organizations.some(org=>org.id===organizationId)&&(!contactId||contact)){
+     setCreateStage("lead");
+     setDefaults({organizationId,contactName:contact?.name??"",contactEmail:contact?.email??""});
+     setEditor(null);
+   } else notify("Record unavailable","Return to the directory and choose a current record.",{variant:"error",href:null});
+   const next=new URLSearchParams(search);
+   for(const key of ["deal","company","contact"])next.delete(key);
+   setSearch(next,{replace:true});
+ },[data,search,setSearch,navigate,notify]);
  async function reviewLatest(id:string,edit:boolean){
   const version=++requestVersion.current;
   try {const next=await repo.load();if(version!==requestVersion.current)return;setData(next);const latest=next.deals.find(item=>item.id===id);
@@ -68,6 +92,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
   return save(input, createMore);
  }
  function addToColumn(stage: DealStage, trigger: HTMLButtonElement) {
+  setDefaults(undefined);
   editorOpener.current = trigger;
   setCreateStage(stage);
   setEditor(null);
@@ -149,7 +174,6 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
          <ScrollAreaViewport data-pipeline-cards="" tabIndex={0} role="region" aria-label={`${kind === "grant" && stage === "won" ? "Approved" : stageLabels[stage]} cards`} className="h-full w-full overscroll-y-contain rounded-md focus-visible:outline-2 focus-visible:outline-ring">
            <ScrollAreaContent className="flex min-h-full flex-col gap-2 px-0.5 py-1 pr-2">
          {deals.map(deal => {
-           const summary = dealPresentation(deal, data, members);
            return (
            <BoardTransferCard
              key={deal.id}
@@ -159,13 +183,19 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
              data-slot="card"
              role="article"
              aria-label={deal.title}
-             className="h-32 shrink-0 gap-0 rounded-xl border-border/80 py-0 shadow-none data-movable:touch-pan-y data-movable:cursor-grab data-movable:active:cursor-grabbing data-dragging:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+             className="min-w-0 shrink-0 gap-0 rounded-2xl bg-[color-mix(in_oklab,var(--card)_62%,var(--muted))] py-0 ring-foreground/10 transition-[box-shadow] hover:ring-foreground/20 dark:shadow-sm data-movable:touch-pan-y data-movable:cursor-grab data-movable:active:cursor-grabbing data-dragging:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
            >
-             <CardContent className="min-h-0 flex-1 p-0"><button type="button" data-board-drag-handle aria-label={`Open ${deal.opportunityKind === "grant" ? "grant" : "deal"} ${deal.title}`} className="grid h-full w-full grid-rows-[minmax(0,1fr)_auto_auto] gap-1.5 rounded-xl p-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring" ref={node => { if (node) cardTriggers.current.set(deal.id, node); else cardTriggers.current.delete(deal.id); }} onClick={() => { detailTriggerId.current = deal.id; setLatestConflict(null); setSelectedId(deal.id); }}>
-               <div className="flex min-h-0 items-start gap-2"><div className="min-h-0 min-w-0 flex-1 space-y-0.5 overflow-hidden"><p className="line-clamp-2 text-sm font-medium leading-4">{deal.title}</p><p className="truncate text-xs leading-4 text-muted-foreground">{deal.organizationName}</p></div>{deal.ownerMemberId && <div className="shrink-0"><AssigneeAvatars assigneeIds={[deal.ownerMemberId]} members={members} /></div>}</div>
-               <div className="truncate text-sm font-semibold tabular-nums">{!summary.cash && summary.inKind && <span className="mr-1 text-xs font-normal text-muted-foreground">In-kind</span>}{summary.cash ?? summary.inKind ?? "Value not set"}</div>
-               <div className="flex min-w-0 items-center gap-1.5 overflow-hidden [&_[data-slot=badge]]:shrink-0">{deal.sponsorLevel && kind !== "grant" && <Badge variant="outline" className={sponsorPillColor(deal.sponsorLevel)}>{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge>}{summary.confidence && <Badge variant="outline" className={confidencePillColor(deal.probability)}>{summary.confidence}</Badge>}{summary.seasons && <span title={summary.seasons} className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{summary.seasons}</span>}{deal.cancelledAt && <Badge variant="outline">Cancelled</Badge>}</div>
-             </button></CardContent>
+             <InlineDealFields
+               key={deal.revision}
+               deal={deal} data={data} members={members} busy={busy || !data.canManage} onSave={save}
+               onWonEdit={() => navigate(`/partner-deals?deal=${encodeURIComponent(deal.id)}`)}
+               onInvalid={message => notify("Check deal details", message, {variant:"error", href:null})}
+               card={{
+                 triggerRef:node => { if (node) cardTriggers.current.set(deal.id, node); else cardTriggers.current.delete(deal.id); },
+                 onOpen:() => { detailTriggerId.current = deal.id; setLatestConflict(null); setSelectedId(deal.id); },
+                 onMove:stage => void move(deal,stage),
+               }}
+             />
            </BoardTransferCard>
            );
          })}
@@ -193,7 +223,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
      {selectedDeal && <DealPanel key={selectedDeal.id} deal={selectedDeal} data={data} members={members} busy={busy} onSave={save} onMove={stage => void move(selectedDeal, stage)} stageControlRef={detailStageControl} latestConflict={latestConflict} onDismissConflict={() => setLatestConflict(null)} onWonEdit={() => notify("Review agreement changes", "Changes to a won deal need review.", { variant: "warning", href: null, action: { label: "Open agreement", onClick: () => navigate(`/partner-deals?deal=${encodeURIComponent(selectedDeal.id)}`) } })} onInvalid={message => notify("Check deal details", message, { variant: "error", href: null })} onChanged={async () => { await refresh(); }} />}
    </SheetContent>
  </Sheet>
- {editor===null&&<DealComposer kind={kind} defaultStage={createStage} data={data} members={members} busy={busy} submitRef={editorSubmit} onReturnFocus={() => { if (!confirmRef.current) {if(busyRef.current)pendingEditorFocus.current=true;else editorOpener.current?.focus();} }} onClose={() => setEditor(undefined)} onSave={createOpportunity} onCreatePartner={createPartner} onInvalid={message => notify("Check deal details", message, { variant: "error", href: null })} />}
+ {editor===null&&<DealComposer defaults={defaults} kind={kind} defaultStage={createStage} data={data} members={members} busy={busy} submitRef={editorSubmit} onReturnFocus={() => { if (!confirmRef.current) {if(busyRef.current)pendingEditorFocus.current=true;else editorOpener.current?.focus();} }} onClose={() => setEditor(undefined)} onSave={createOpportunity} onCreatePartner={createPartner} onInvalid={message => notify("Check deal details", message, { variant: "error", href: null })} />}
 
  {confirm&&<Dialog open onOpenChange={open=>{if(!open&&!busy){setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={event => { event.preventDefault(); const target = editorSubmit.current ?? detailStageControl.current ?? editorOpener.current ?? cardTriggers.current.get(detailTriggerId.current ?? ""); target?.focus(); }}><DialogHeader><DialogTitle>{confirm.opportunityKind==="grant"?"Confirm grant as approved":"Confirm deal as won"}</DialogTitle><DialogDescription>{confirm.opportunityKind==="grant"?`Confirm that ${confirm.organizationName} has awarded this funding. No invoicing task will be created.`:`Confirm that ${confirm.organizationName} has agreed to this deal. The agreed work and financing will be prepared for the relevant teams.`}</DialogDescription></DialogHeader><div className="grid gap-3 text-sm"><p className="font-medium">{confirm.title}</p><div><span className="font-medium">Contributions</span>{confirm.contributions.length?<ul className="mt-1 list-disc pl-5">{confirm.contributions.map((c,i)=><li key={i}>{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}: {c.kind}{c.amountOre?` · NOK ${formatOre(BigInt(c.amountOre))}`:""}{c.description?` · ${c.description}`:""}{c.invoiceDate?` · Invoice date: ${c.invoiceDate}`:""}</li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div><div><span className="font-medium">Deliverables</span>{confirm.deliverables.length?<ul className="mt-1 list-disc pl-5">{confirm.deliverables.map((d,i)=><li key={i}><span>{d.title}</span>{d.description&&<p>{d.description}</p>}<p>Owner: {d.ownerMemberId?(members.find(m=>m.id===d.ownerMemberId)?.name??"Member not available"):"Unassigned"} · Due: {d.dueDate??"Not specified"}</p></li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div>{data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <div className="space-y-4"><Button type="button" variant="outline" onClick={()=>setReviewFunding(!reviewFunding)}>{reviewFunding?"Hide funding review":"Review existing funding"}</Button>{reviewFunding&&confirm.contributions.filter(c=>c.kind==="cash"&&c.id).map(c=><div key={c.id} className="rounded-md border p-3"><p className="mb-3 text-sm font-medium">{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}</p><FundingRecovery contributionId={c.id!}/></div>)}</div>}</div><WonBudgetReview key={`${confirm.id}:${confirm.revision}`} deal={confirm} isNew={!!pendingWonInput} busy={busy} onConfirm={()=>void win()} onReviewLatest={()=>void reviewLatest(confirm.id,false)}>{!data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <Button type="button" variant="outline" disabled={busy} onClick={()=>void requestFinanceReview()}>Request Finance review</Button>}<Button variant="outline" disabled={busy} onClick={()=>{setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}>Cancel</Button></WonBudgetReview></DialogContent></Dialog>}
  </main>;

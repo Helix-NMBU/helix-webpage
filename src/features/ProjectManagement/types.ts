@@ -45,6 +45,7 @@ export interface TaskInput {
   blockedReason: string;
 }
 export interface Task extends TaskInput {
+  creatorId?: string | null;
   id: string;
   season: string;
   revision: number;

@@ -147,6 +147,67 @@ it("persists grant classification and preserves it when older clients omit the f
   expect(shared).not.toHaveProperty("partnerNotes");
   expect(JSON.stringify(shared)).not.toContain("Updated commitments");
  });
+ it("links existing deals by company and email without changing signed contact details or portal access",async()=>{
+  await pg.exec(readFileSync(new URL("../../../db/migrations/089_pipeline_contacts.sql",import.meta.url),"utf8"));
+  expect(await services.load(business,"pipeline")).not.toHaveProperty("contacts");
+  await pg.exec(readFileSync(new URL("../../../db/migrations/090_partner_directory.sql",import.meta.url),"utf8"));
+  const backfilled=await services.load(business,"pipeline");
+  expect(backfilled.contacts).toHaveLength(2); // Same email at the grant source is a separate contact.
+  const contactId=backfilled.contacts!.find(c=>c.organizationId===orgId)!.id;
+  for(const deal of backfilled.deals as {organizationId:string;contactId:string}[]) {
+    expect(deal.contactId).toBe(backfilled.contacts!.find(c=>c.organizationId===deal.organizationId)!.id);
+  }
+  const anotherCompany=(await services.createOrganization(business,"Another company")).id;
+  const updated=await services.save(business,{...input(),contactEmail:"PERSON@EXAMPLE.TEST",contactName:"New name"});
+  const other=await services.save(business,{...input(),organizationId:anotherCompany});
+  const nameOnly=await services.save(business,{...input(),contactEmail:""});
+  // Editing an older deal's unrelated fields must not revert the directory name.
+  const original=backfilled.deals.find(value=>(value as {title:string}).title==="Second agreement") as {id:string;revision:number};
+  await services.save(business,{...input(),id:original.id,expectedRevision:original.revision,title:"Revised title"});
+  const pipeline=await services.load(business,"pipeline");
+  expect(pipeline.contacts).toHaveLength(3);
+  expect(pipeline.contacts).toContainEqual({id:contactId,organizationId:orgId,name:"New name",email:"person@example.test",revision:1,jobTitle:"",phone:""});
+  expect(pipeline.deals).toContainEqual(expect.objectContaining({id:updated.id,contactId}));
+  expect(pipeline.deals).toContainEqual(expect.objectContaining({id:other.id,contactId:pipeline.contacts!.find(c=>c.organizationId===anotherCompany)!.id}));
+  expect(pipeline.deals).toContainEqual(expect.objectContaining({id:nameOnly.id,contactId:null}));
+  await services.save(business,{...input(),id:updated.id,expectedRevision:0,contactEmail:""});
+  expect((await services.load(business,"pipeline")).deals).toContainEqual(expect.objectContaining({id:updated.id,contactId:null}));
+  const shared=await services.load(marketing,"shared");
+  expect(shared).not.toHaveProperty("contacts");
+  expect(shared.deals[0]).not.toHaveProperty("contactId");
+  expect(shared.deals[0]).toMatchObject({contactName:"Contact",contactEmail:"person@example.test"});
+  expect((await pg.query("select id from partner.organizations where active")).rows).toEqual([]);
+ });
+ it("manages company contacts without requiring a deal or granting partner access",async()=>{
+  const contact={organizationId:orgId,name:"Lee",email:"LEE@example.test",phone:"+47 12345678",jobTitle:"Director"};
+  await expect(services.saveContact(marketing,contact)).rejects.toMatchObject({status:403});
+  await expect(services.saveContact(business,{...contact,email:"bad address"})).rejects.toMatchObject({status:400});
+  const {id}=await services.saveContact(business,contact);
+  await expect(services.saveContact(business,{...contact,email:"lee@example.test"})).rejects.toMatchObject({status:409});
+  const data=await services.load(business,"pipeline");
+  expect(data.contacts).toContainEqual({...contact,email:"lee@example.test",revision:0,id});
+  const linked=data.contacts!.find(c=>c.organizationId===orgId&&c.email==="person@example.test")!;
+  const edit={...linked,email:"new@example.test",expectedRevision:linked.revision};
+  await services.saveContact(business,edit);
+  await expect(services.saveContact(business,edit)).rejects.toMatchObject({status:409});
+  const after=await services.load(business,"pipeline");
+  expect(after.contacts).toContainEqual({...linked,email:edit.email,revision:linked.revision+1});
+  expect(after.deals).toContainEqual(expect.objectContaining({id:dealId,contactId:linked.id,contactEmail:"person@example.test"}));
+  expect((await services.load(marketing,"shared")).deals[0]).toMatchObject({contactEmail:"person@example.test"});
+  expect((await pg.query("select id from partner.organizations where active")).rows).toEqual([]);
+ });
+ it("keeps company profiles private and enforces revisions and pipeline permissions",async()=>{
+   const profile={name:"Partner AS",domain:"https://EXAMPLE.org/team",description:"Manufacturing"};
+   await expect(services.saveCompany(marketing,profile)).rejects.toMatchObject({status:403});
+   await expect(services.saveCompany(business,{...profile,domain:"javascript:alert(1)"})).rejects.toMatchObject({status:400});
+   const {id}=await services.saveCompany(business,profile);
+   const update={...profile,id,expectedRevision:0,description:"Production"};
+   await services.saveCompany(business,update);
+   await expect(services.saveCompany(business,update)).rejects.toMatchObject({status:409});
+   await services.saveCompany(business,{...update,expectedRevision:1,name:"Partner Ltd"});
+   expect((await services.load(business,"pipeline")).organizations).toContainEqual({id,revision:2,name:"Partner Ltd",description:"Production",domain:"example.org"});
+   expect((await services.load(marketing,"shared")).organizations).toEqual([]);
+ });
  it("rechecks account and grant revocation",async()=>{
   await pg.query("update partner_deals.member_grants set active=false where member_id=$1",[marketing]);
   await expect(services.load(marketing,"shared")).rejects.toMatchObject({status:403});

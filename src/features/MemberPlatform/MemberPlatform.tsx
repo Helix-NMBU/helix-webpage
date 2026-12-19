@@ -49,11 +49,13 @@ const loadCvSections = () => import("../MemberCV/MemberCvSections");
 const FundingApplications = lazy(() => import("../Finance/FundingApplications"));
 const FinanceReviews = lazy(() => import("../PartnerDeals/FinanceReviews"));
 const WonDeals = lazy(memberPages.WonDeals);
+const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
 const FinanceEntry = lazy(memberPages.FinanceEntry);
+const MemberProfile = lazy(() => import("../Workspace/MemberProfile"));
 const MembersPage = lazy(memberPages.MembersPage);
 const ProjectDetailPage = lazy(memberPages.ProjectDetailPage);
 const DepartmentHomePage = lazy(memberPages.DepartmentHomePage);
@@ -205,6 +207,8 @@ export default function MemberPlatform() {
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="notifications" element={<MemberNotificationsPage />} />
                 <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
+                <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
+                <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
                 <Route path="partner-deals" element={<WonDeals />} />
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
@@ -222,6 +226,7 @@ export default function MemberPlatform() {
                 <Route path="teams/finance/*" element={<LegacyMemberRedirect to="/finance" />} />
                 <Route path="admin/access" element={<LegacyMemberRedirect to="/members" />} />
                 <Route path="mail" element={<MailWorkspace />} />
+                <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
