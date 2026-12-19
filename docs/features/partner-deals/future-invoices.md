@@ -22,3 +22,7 @@ Apply `088_partner_project_leads.sql` through the reviewed migration process bef
 New invoice and deliverable projects use a verified lead from the working season's Finance or Business & Marketing department respectively. The function uses the lowest eligible member UUID if several leads qualify. Assigning a deliverable to a member does not make that person a project lead. Ensure Business & Marketing has a lead even when every task already has an owner. The migration preserves existing assignments and task history.
 
 For a local rehearsal, set `FINANCE_TEST_POSTGRES_URL` to a disposable loopback PostgreSQL 17 maintenance database named `postgres` and run `npx vitest run test/api/_lib/partner-invoice-rollover.postgres.test.ts`. The test creates a separate database, runs the repository migrations and drops the database after the checks. It never invokes the hosted scheduler.
+
+### Credential check before activation
+
+Use the same randomly generated secret in both server settings. Use at least 32 printable ASCII characters without spaces or line breaks. A pasted newline or a whitespace-only value fails configuration checks before a request or database call. Replace malformed values in both locations together. Never paste the secret in a workflow input, support ticket or log.
