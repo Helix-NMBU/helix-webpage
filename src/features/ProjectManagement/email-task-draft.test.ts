@@ -44,3 +44,14 @@ describe("email follow-up drafts", () => {
     expect(() => emailTaskDraft({ ...empty, description: "Existing" }, "x".repeat(2000), "", "")).toThrow("Shorten");
   });
 });
+
+it("keeps wrapped recipient addresses and Norwegian reply history out of the draft", () => {
+  const pasted = [
+    "From: Seal <seal@example.test>", "Cc: one@example.test,",
+    "  Two <two@example.test>", "Subject: Delivery", "",
+    "Ring meg på +47 111 22 333", "Den 4. mai skrev Someone:", "earlier private text",
+  ].join("\n");
+  expect(emailTaskDraft(empty, pasted, "", "")).toEqual({
+    title: "Call Seal", description: "Email from Seal\nRing meg på +47 111 22 333",
+  });
+});
