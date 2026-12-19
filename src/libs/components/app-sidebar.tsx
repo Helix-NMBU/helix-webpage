@@ -33,9 +33,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarSeparator,
-  useSidebar,
 } from "@libs/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
@@ -66,7 +64,6 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & MemberSidebarActions) {
   const { t: uiText } = useMemberLanguage();
   const location = useLocation();
-  const { state } = useSidebar();
   const content = React.useRef<HTMLDivElement>(null);
   function revealCurrentPage() {
     content.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
@@ -156,9 +153,8 @@ export function AppSidebar({
   ];
   // Spaces can finish loading after the selected chat has rendered.
   React.useLayoutEffect(() => {
-    if (state === "expanded") revealCurrentPage();
-    else if (content.current) content.current.scrollTop = 0;
-  }, [state, spaceItems.length]);
+    revealCurrentPage();
+  }, [spaceItems.length]);
   const order = workspace?.spaceOrder ?? [];
   spaceItems.sort((a, b) => {
     const ai = order.indexOf(a.url), bi = order.indexOf(b.url);
@@ -174,21 +170,10 @@ export function AppSidebar({
     finally { setSavingOrder(false); }
   }
   return (
-    <Sidebar
-      collapsible="icon"
-      className="member-sidebar"
-      {...props}
-      onTransitionEnd={(event) => {
-        props.onTransitionEnd?.(event);
-        // Section labels regain their height while the sidebar opens.
-        if (event.target === event.currentTarget && event.propertyName === "width" && state === "expanded") {
-          revealCurrentPage();
-        }
-      }}
-    >
-      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2 group-data-[collapsible=icon]:flex-col">
+    <Sidebar className="member-sidebar" {...props}>
+      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2">
         <TeamSwitcher />
-        <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <SidebarMenuButton
@@ -220,7 +205,7 @@ export function AppSidebar({
           </Tooltip>
         </div>
       </SidebarHeader>
-      <SidebarContent ref={content} className="gap-1 group-data-[collapsible=icon]:overflow-y-auto">
+      <SidebarContent ref={content} className="gap-1">
         <NavMain
           onIntent={preloadMemberPage}
           items={[
@@ -331,7 +316,6 @@ export function AppSidebar({
           disabled={disabled}
         />
       </SidebarFooter>
-      <SidebarRail aria-label={uiText("Toggle Sidebar")} title={uiText("Toggle Sidebar")} />
     </Sidebar>
   );
 }

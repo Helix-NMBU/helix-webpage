@@ -11,6 +11,25 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
+test("member directories have a single title and keep the sidebar expanded", async ({ page }) => {
+  for (const title of ["Members", "Projects", "Departments"]) {
+    await page.goto("/" + title.toLowerCase());
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(main.getByText(title, { exact: true })).toHaveCount(1);
+    await expect(main.locator('[aria-label="breadcrumb"]')).toHaveCount(0);
+    await expect(page.locator('[data-slot="sidebar-trigger"], [data-slot="sidebar-rail"]')).toHaveCount(0);
+    const sidebar = page.locator('[data-slot="sidebar"]');
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
+    await page.keyboard.press("Control+b");
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
+    await page.keyboard.press("Meta+b");
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  }
+  await page.goto("/departments/mechanical-and-production/projects");
+  await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("button", { name: "Mechanical & Production" })).toBeVisible();
+});
+
 test("members can search projects and recover from empty results", async ({ page }) => {
   await page.goto("/projects");
   const rows = page.getByRole("table", { name: "Projects list" }).getByRole("row");
@@ -32,14 +51,119 @@ test("grouped projects share a header and count each project once across layouts
   await expect(links).toHaveCount(2);
   await projects.getByTitle("Chassis ready for assembly").first().hover();
   await expect(projects.getByText("1 project in current view", { exact: true })).toBeVisible();
-  await projects.getByRole("button", { name: "Timeline", exact: true }).click();
+  await projects.getByRole("button", { name: "Project display settings" }).click();
+  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(projects.getByRole("region", { name: "Project timeline calendar" })).toBeVisible();
   await expect(search).toHaveValue("Chassis & assembly");
-  await projects.getByRole("button", { name: "List", exact: true }).click();
+  await projects.getByRole("button", { name: "Project display settings" }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(links).toHaveCount(2);
   await links.first().press("Enter");
   await expect(page).toHaveURL(/\/projects\/[^/?]+/);
 });
+
+test("project ordering, filters and layout settings are independent", async ({ page }) => {
+  await page.goto("/projects");
+  const display = page.getByRole("button", { name: "Project display settings" });
+  const filter = page.getByRole("button", { name: "Filter projects" });
+  const tasks = page.getByRole("columnheader", { name: "Tasks" });
+  await tasks.getByRole("button").click();
+  await expect(tasks).toHaveAttribute("aria-sort", "ascending");
+  await tasks.getByRole("button").press("Enter");
+  await expect(tasks).toHaveAttribute("aria-sort", "descending");
+  await filter.click();
+  await page.getByRole("option", { name: "Completion" }).click();
+  await page.getByRole("option", { name: "No tasks yet" }).click();
+  await expect(filter).toHaveAttribute("data-active", "true");
+  await expect(filter).toBeFocused();
+  await display.click();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const board = page.getByRole("region", { name: "Project board" });
+  await expect(board.getByRole("link")).toHaveCount(1);
+  await expect(board.getByRole("link", { name: "Operations" })).toBeVisible();
+  await page.reload();
+  await expect(board.getByRole("link")).toHaveCount(1);
+  await filter.click();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await page.keyboard.press("Escape");
+  await expect(board.getByRole("link")).toHaveCount(4);
+  await display.click();
+  await page.getByRole("button", { name: "Reset view settings" }).click();
+  const properties = page.getByRole("group", { name: "Project display properties" });
+  await properties.getByRole("button", { name: "Start date", exact: true }).click();
+  await properties.getByRole("button", { name: "Lead", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Lead" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Target date" })).toHaveAttribute("aria-sort", "ascending");
+  // Undo only the Lead toggle, then apply another change from that history entry.
+  await page.goBack();
+  await expect(page.getByRole("columnheader", { name: "Lead" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
+  await page.getByRole("columnheader", { name: "Tasks" }).getByRole("button").click();
+  await expect(tasks).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByRole("columnheader", { name: "Lead" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Start date" })).toBeVisible();
+});
+
+test("project filter search supports keyboard selection, back and dismissal", async ({ page }) => {
+  await page.goto("/projects");
+  const filter = page.getByRole("button", { name: "Filter projects" });
+  await expect(filter).toBeVisible();
+  await page.keyboard.press("f");
+  const picker = page.getByRole("dialog", { name: "Filter projects" });
+  const input = picker.getByRole("combobox");
+  await expect(input).toBeFocused();
+  await input.fill("prio");
+  await input.press("Enter");
+  await expect(picker.getByRole("option", { name: "Medium" })).toBeVisible();
+  await picker.getByRole("button", { name: "Back to filters" }).click();
+  await expect(input).toBeFocused();
+  await input.fill("status");
+  await input.press("Enter");
+  await expect(picker.getByRole("option", { name: "Blocked" })).toBeVisible();
+  await input.fill("blocked");
+  await input.press("Enter");
+  await expect(page.getByText("No projects to show.")).toBeVisible();
+  await expect(filter).toBeFocused();
+  await filter.click();
+  await picker.getByRole("button", { name: "Reset filters" }).click();
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveAttribute("data-active", "false");
+  await expect(page.getByRole("table", { name: "Projects list" })).toBeVisible();
+  const search = page.getByRole("textbox", { name: "Find projects" });
+  await search.press("f");
+  await expect(search).toHaveValue("f");
+  await expect(picker).toHaveCount(0);
+});
+
+test("project details follow the filtered list and return focus on dismissal", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByRole("textbox", { name: "Find projects" }).fill("Chassis & assembly");
+  const details = page.getByRole("button", { name: "Project details" });
+  await details.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Project details" });
+  await expect(sheet.getByRole("combobox", { name: "Name" })).toBeFocused();
+  await expect(sheet.getByText("Chassis ready for assembly")).toBeVisible();
+  await expect(sheet.getByText("1 / 3")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Open project" })).toHaveAttribute("href", /\/projects\/.+/);
+  await page.keyboard.press("Escape");
+  await expect(details).toBeFocused();
+});
+
+for (const view of ["list", "board", "timeline"]) {
+  test(`the projects ${view} has readable text and accessible labels`, async ({ page }) => {
+    await page.goto(`/projects?view=${view}`);
+    await expect(page.getByRole("link", { name: "Chassis & assembly", exact: true }).first()).toBeVisible();
+    const result = await new AxeBuilder({ page }).include(".project-directory").analyze();
+    expect(result.violations).toEqual([]);
+  });
+}
 
 test("the timeline scrolls inside a short member window", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 480 });

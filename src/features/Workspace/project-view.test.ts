@@ -44,14 +44,14 @@ describe("project views", () => {
     params.set("completion", "open");
     expect(visibleProjects(data, projectView(params), "chassis")).toEqual([]);
   });
-  it("hides projects marked done even when they have no tasks, in List and Timeline", () => {
+  it("hides projects marked done even when they have no tasks, in all layouts", () => {
     const data = directoryFixture();
     const [closed, active] = data.projects;
     data.projects = [
       { ...closed, status: "done", total: 0, done: 0 },
       { ...active, status: "in_progress", total: 2, done: 1 },
     ];
-    for (const view of ["list", "timeline"]) {
+    for (const view of ["list", "board", "timeline"]) {
       const params = new URLSearchParams({ view, completion: "open" });
       expect(visibleProjects(data, projectView(params), "").map(project => project.id)).toEqual([active.id]);
       params.set("completion", "completed");
@@ -65,6 +65,47 @@ describe("project views", () => {
     data.projects[1].deadline = "2026-11-01";
     expect(visibleProjects(data, projectView(new URLSearchParams()), "").map(item => item.id)).toEqual([data.projects[1].id, data.projects[0].id]);
     expect(visibleProjects(data, projectView(new URLSearchParams("lead=none&completion=empty")), "").map(item => item.id)).toEqual([data.projects[0].id]);
+  });
+  it("defaults to a compact list and groups the board by actual workflow status", () => {
+    const data = directoryFixture();
+    const [first, second] = data.projects;
+    expect(projectView(new URLSearchParams()).columns).not.toContain("start");
+    expect(projectView(new URLSearchParams("columns=start")).columns).toEqual(["start"]);
+    const options = projectView(new URLSearchParams("view=board"));
+    expect(options.group).toBe("status");
+    const groups = projectGroups([{ ...first, status: "blocked" }, { ...second, status: "todo" }], data, options.group);
+    expect(groups.map(group => [group.id, group.projects[0].id])).toEqual([["todo", second.id], ["blocked", first.id]]);
+  });
+  it("combines status and target filters without marking closed work overdue", () => {
+    const data = directoryFixture();
+    const project = data.projects[0];
+    data.projects = [
+      { ...project, id: "late", deadline: "2026-11-01", status: "blocked" },
+      { ...project, id: "closed", deadline: "2026-11-01", status: "done" },
+      { ...project, id: "today", deadline: "2026-11-02", status: "todo" },
+      { ...project, id: "week", deadline: "2026-11-09", status: "blocked" },
+      { ...project, id: "later", deadline: "2026-11-10" },
+      { ...project, id: "undated", deadline: null },
+    ];
+    const ids = (params: string) => visibleProjects(data, projectView(new URLSearchParams(params)), "", "2026-11-02").map(item => item.id);
+    expect(ids("due=overdue")).toEqual(["late"]);
+    expect(ids("due=week")).toEqual(["today", "week"]);
+    expect(ids("due=week&status=blocked")).toEqual(["week"]);
+    expect(ids("due=none")).toEqual(["undated"]);
+    expect(ids("direction=desc").slice(-1)).toEqual(["undated"]);
+  });
+  it("sorts task counts numerically and distinguishes zero progress from missing progress", () => {
+    const data = directoryFixture();
+    const project = data.projects[0];
+    data.projects = [
+      { ...project, id: "large", done: 1, total: 10 },
+      { ...project, id: "small", done: 0, total: 2 },
+      { ...project, id: "empty", done: 0, total: 0 },
+    ];
+    const ids = (params: string) => visibleProjects(data, projectView(new URLSearchParams(params)), "").map(item => item.id);
+    expect(ids("sort=tasks")).toEqual(["empty", "small", "large"]);
+    expect(ids("sort=tasks&direction=desc")).toEqual(["large", "small", "empty"]);
+    expect(ids("sort=progress&direction=asc")).toEqual(["small", "large", "empty"]);
   });
   it("defaults to department grouping in the timeline and honors a saved grouping choice", () => {
     expect(projectView(new URLSearchParams()).group).toBe("none");
