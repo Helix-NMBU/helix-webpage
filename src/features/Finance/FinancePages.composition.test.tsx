@@ -93,3 +93,30 @@ it.each([false, true])("limits the income register and source details to Finance
   expect(container.textContent?.includes("Member payment batch")).toBe(purchaseRegister);
   expect([...container.querySelectorAll("button")].some(button => button.textContent === "Register income")).toBe(purchaseRegister);
 });
+
+it("restricts bank editing to the mutation capability and removes an open draft on revocation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  document.body.append(container);
+  root = createRoot(container);
+  const bankSnapshot = vi.fn(async () => ({ amountNok: "0.00", asOfDate: "2026-10-29", revision: 1 }));
+  const setFormDirty = vi.fn();
+  const render = async (canWrite: boolean) => {
+    mocks.session = {
+      access: "allowed", capabilities: { financing: true, draftBudgetItems: canWrite }, profiles: [], viewVersion: 1,
+      overview: { viewVersion: 1, budgetStatus: "absent", departments: [], publicEarmarks: [] },
+      loadPage: mocks.loadPage, bankSnapshot, setFormDirty,
+    };
+    await act(async () => root.render(<MemoryRouter><FinanceEntry page="overview" /></MemoryRouter>));
+  };
+  await render(false);
+  expect(bankSnapshot).not.toHaveBeenCalled();
+  expect(container.textContent).not.toContain("Update balance");
+  await render(true);
+  expect(container.textContent).toContain("NOK 0.00");
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Update balance")!.click());
+  expect(container.querySelector("#bank-amount")).toBe(document.activeElement);
+  await render(false);
+  expect(container.querySelector("#bank-amount")).toBeNull();
+  expect(container.textContent).not.toContain("Combined bank balance");
+  expect(setFormDirty).toHaveBeenLastCalledWith("bank-snapshot", false);
+});

@@ -62,10 +62,47 @@ describe("project management interface", () => {
     expect(container.textContent).toContain("Confirm material delivery");
     expect(container.textContent).not.toContain("Assemble suspension mounts");
     expect(container.textContent).not.toContain("Department progress");
-    expect(button("New task")).toBeUndefined();
+    expect(button("New task")).toBeDefined();
     expect(button("New project")).toBeUndefined();
     expect(container.querySelector('tbody[aria-label="Completed"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Task completion");
+  });
+  it.each(["list", "board"])("explains creation access on the personal %s for an assignee", async view => {
+    load.mockResolvedValue(departmentWorkspace());
+    await open("overview", true, "?view=" + view);
+    expect(button("New task")).toBeUndefined();
+    expect(container.textContent).toContain("Ask your department lead");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+  it("offers only managed projects on the board and ignores an unauthorized project filter", async () => {
+    const workspace = departmentWorkspace(["Business & Marketing"]);
+    load.mockResolvedValue(workspace);
+    await open("overview", true, "?view=board&project=" + workspace.projects[0].id);
+    await click("New task");
+    await act(async () => document.getElementById("new-task-project")!.click());
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map(item => item.textContent)).not.toContain("Chassis & assembly");
+    await act(async () => options.find(item => item.textContent === "Marketing")!.click());
+    await fill("new-task-title", "Follow up with the media team");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", task: expect.objectContaining({
+      projectId: workspace.projects[1].id, category: "marketing", assigneeIds: [workspace.viewerId], deadline: null,
+    }) }));
+  });
+  it("follows the project filter and resets milestone and partner fields on cross-area changes", async () => {
+    const workspace = initialLocalWorkspace();
+    await open("overview", true, "?project=" + workspace.projects[2].id);
+    await click("New task");
+    await fill("new-task-partner", "Old partner");
+    await fill("new-task-title", "Check shipment");
+    await act(async () => document.getElementById("new-task-project")!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === "Chassis & assembly")!.click());
+    expect(document.getElementById("new-task-partner")).toBeNull();
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ task: expect.objectContaining({
+      title: "Check shipment", category: "production", partnerName: "", projectId: workspace.projects[0].id,
+      milestoneId: workspace.tasks.find(item => item.title === "Chassis ready for assembly")!.id,
+    }) }));
   });
   it("filters Production and its timeline to production work", async () => {
     await open("production");
@@ -81,6 +118,40 @@ describe("project management interface", () => {
     await click("Create task");
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", expectedRevision: 0, task: expect.objectContaining({ title: "Publish sponsor interview", description: "Share the approved partner interview with the team.", category: "marketing" }) }));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("prepares an editable follow-up and only saves the reviewed project task", async () => {
+    await open("marketing");
+    await click("New task");
+    await click("From email");
+    await fill("email-excerpt", "call me +47 12345678 about the event");
+    await fill("email-sender", "Seal");
+    await click("Use in draft");
+    expect(mutate).not.toHaveBeenCalled();
+    expect(document.getElementById("new-task-title")).toHaveProperty("value", "Call Seal");
+    expect(document.getElementById("new-task-description")).toHaveProperty("value", "Email from Seal\ncall me +47 12345678 about the event");
+    await fill("new-task-title", "Call Seal about the event");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({
+      action: "save_task", expectedRevision: 0, task: expect.objectContaining({
+        title: "Call Seal about the event", description: expect.stringContaining("+47 12345678"),
+        projectId: initialLocalWorkspace().projects[1].id, category: "marketing", deadline: null, assigneeIds: [],
+      }),
+    }));
+  });
+  it("discards a cancelled excerpt and never offers email import for milestones", async () => {
+    await open("marketing");
+    await click("New task");
+    await click("From email");
+    await fill("email-excerpt", "private context");
+    const dialog = document.getElementById("email-excerpt")!.closest('[role="dialog"]')!;
+    await act(async () => [...dialog.querySelectorAll("button")].find(item => item.textContent === "Cancel")!.click());
+    await click("From email");
+    expect(document.getElementById("email-excerpt")).toHaveProperty("value", "");
+    expect(mutate).not.toHaveBeenCalled();
+    await open("production");
+    await click("New milestone");
+    expect(button("From email")).toBeUndefined();
   });
   it("creates a task with its visible description, status, priority and blocked reason",async()=>{
     await open("marketing");await click("New task");await fill("new-task-title","Prepare launch assets");await fill("new-task-description","Use the approved partner photographs.");

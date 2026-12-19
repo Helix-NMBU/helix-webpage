@@ -25,7 +25,7 @@ function money(value: string): string {
 function snapshotDate(value: string): string {
   const date = new Date(`${value}T12:00:00Z`);
   const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).formatToParts(date);
-  return `${parts.find(part => part.type === "day")?.value}. ${parts.find(part => part.type === "month")?.value}`;
+  return `${parts.find(part => part.type === "day")?.value}. ${parts.find(part => part.type === "month")?.value} ${date.getUTCFullYear()}`;
 }
 
 function SpendingComparison({ item }: { item: SeasonFinancialDepartment | SeasonFinancialSystem }) {
@@ -174,7 +174,7 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
         </>}
         <p className="text-xs text-muted-foreground">Money in uses the date each sponsor payment was received. Money out uses the date of each registered purchase.</p>
       </CardContent></Card>
-      <Card className="min-h-56 gap-2 py-5"><CardHeader className="px-5"><CardTitle className="text-base font-medium">Bank balance</CardTitle><CardDescription>{snapshot ? <span>As of <time dateTime={snapshot.asOfDate}>{snapshotDate(snapshot.asOfDate)}</time>{stale ? " · Last loaded value" : ""}</span> : bank?.status === "available" ? stale ? "Last checked: no balance entered." : "No balance entered yet." : "Balance unavailable."}</CardDescription></CardHeader><CardContent className="flex flex-1 flex-col justify-end px-5">
+      <Card className="min-h-56 gap-2 py-5"><CardHeader className="px-5"><CardTitle className="text-base font-medium">Bank balance</CardTitle><CardDescription>{snapshot ? <span>Manually entered · As of <time dateTime={snapshot.asOfDate}>{snapshotDate(snapshot.asOfDate)}</time>{stale ? " · Last loaded value" : ""}</span> : bank?.status === "available" ? stale ? "Last checked: no balance entered." : "No balance entered yet." : "Balance unavailable."}</CardDescription></CardHeader><CardContent className="flex flex-1 flex-col justify-end px-5">
         <CardTitle className="self-end break-words text-right text-[clamp(1.5rem,3vw,3rem)] font-medium tabular-nums">{loading && !summary ? <Skeleton className="h-12 w-48" /> : snapshot ? money(snapshot.amountNok) : "—"}</CardTitle>
       </CardContent></Card>
       <Card className="gap-4 py-5 md:col-span-2"><CardContent className="space-y-4 px-5">

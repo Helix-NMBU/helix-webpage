@@ -49,6 +49,25 @@ describe('local sponsor workflow',()=>{
   expect(localSponsorFunding()).toMatchObject([{fundingType:'grant',status:'secured',amountNok:'20000.00'}]);
   expect((await createFinanceApi({current:null}).financing()).wonIncome).toMatchObject([{opportunityKind:'grant',invoiceSent:false}]);
  });
+ it('keeps standalone contacts and resolves open deals by id after directory edits',async()=>{
+  const repo=pipelineRepository();
+  const organizationId=await repo.createOrganization("Contact company");
+  const input={organizationId,name:"Morgan",email:"Morgan@example.test"};
+  const id=await repo.saveContact(input);
+  expect((await repo.load()).contacts).toContainEqual({...input,id,revision:0,email:"morgan@example.test"});
+  await expect(repo.saveContact({...input,email:"morgan@example.test"})).rejects.toMatchObject({status:409});
+  await repo.save({organizationId,title:"Parts",stage:"lead",ownerMemberId:null,contactName:input.name,contactEmail:input.email,startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"",contributions:[],deliverables:[]});
+  await repo.saveContact({...input,id,expectedRevision:0,email:"new@example.test"});
+  await expect(repo.saveContact({...input,id,expectedRevision:0})).rejects.toMatchObject({status:409});
+  const open=(await repo.load()).deals[0];
+  expect(open).toMatchObject({contactId:id,contactEmail:"new@example.test"});
+  await repo.save({...editableDeal(open),contactEmail:"",contactName:""});
+  const cleared=await repo.load();
+  expect(cleared.deals[0].contactId).toBeNull();
+  expect(cleared.contacts).toHaveLength(1);
+  env.signedIn=false;
+  await expect(repo.saveContact(input)).rejects.toThrow("signed-in member");
+ });
  it('denies local fixture reads and writes when signed out or outside development mode',async()=>{
   const repo=pipelineRepository();env.signedIn=false;
   await expect(repo.load()).rejects.toThrow('signed-in member');

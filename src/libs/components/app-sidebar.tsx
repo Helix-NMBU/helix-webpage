@@ -12,6 +12,8 @@ import {
   IconCube,
   IconUsers,
   IconUserSquare,
+  IconBuilding,
+  IconAddressBook,
   IconCheckbox,
   IconMail,
   IconReceipt,
@@ -41,6 +43,7 @@ import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberDocumentation } from "@/features/MemberPlatform/MemberDocumentation";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
+import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { getDepartmentIcon } from "@/features/Workspace/department-icons";
 import { departmentPath } from "@/features/Workspace/types";
@@ -80,11 +83,18 @@ export function AppSidebar({
   const workspace = workspaceSession?.data;
   const notify = useNotify();
   const [savingOrder, setSavingOrder] = React.useState(false);
+  const favorites = useProfileFavorites(workspace);
   const sponsorPages = featureAccess.member?.sponsorPages;
   const businessPath = departmentPath("Business & Marketing");
   const businessDepartment = workspace?.departments?.find(department => departmentPath(department.name) === businessPath);
   const businessItems = [
-    ...(sponsorPages?.pipeline ? [{ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban }] : []),
+    ...(sponsorPages?.pipeline ? [
+      { title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban },
+    ] : []),
+    ...(sponsorPages?.pipeline && sponsorPages.directory ? [
+      { title: "Companies", url: "/companies", icon: IconBuilding },
+      { title: "Contacts", url: "/contacts", icon: IconAddressBook },
+    ] : []),
     ...(sponsorPages?.agreements ? [{ title: "Partner agreements", url: "/partner-deals", icon: IconContract }] : []),
   ];
   const businessActive = businessItems.some(item => item.url === location.pathname);
@@ -236,6 +246,14 @@ export function AppSidebar({
           onNavigate={onNavigate}
           disabled={disabled}
         />
+        {favorites.length > 0 && <NavMain
+          title="Favorites"
+          collapsible
+          items={favorites.map(member => ({ title: member.name, url: `/members/${member.id}`, icon: IconUserSquare, isActive: location.pathname.startsWith(`/members/${member.id}`) }))}
+          activeUrl={location.pathname}
+          onNavigate={onNavigate}
+          disabled={disabled}
+        />}
         <NavMain
           onIntent={preloadMemberPage}
           title="Workspace"

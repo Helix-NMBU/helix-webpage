@@ -69,6 +69,7 @@ export function BoardAssignees({ task, workspace, busy, onSave, onOpen }: { task
 
 export function TaskBoard({
   tasks,
+  populatedFirst = false,
   kind = "task",
   workspace,
   busy,
@@ -79,6 +80,7 @@ export function TaskBoard({
   onSaveProperties,
 }: {
   tasks: Task[];
+  populatedFirst?: boolean;
   kind?: Task["kind"];
   workspace: ProjectWorkspace;
   busy: boolean;
@@ -95,6 +97,7 @@ export function TaskBoard({
     (status) => status !== "cancelled" || records.some((task) => task.status === status),
   );
   const groups = statuses.map(status => [status, records.filter(task => task.status === status)] as const);
+  if (populatedFirst) groups.sort((a, b) => Number(!a[1].length) - Number(!b[1].length));
   const lists = Object.fromEntries(groups.map(([status, group]) => [status, group.map(task => task.id)]));
   const instructionsId = useId();
   const projects = new Map(

@@ -50,7 +50,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
-  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/sponsor-pipeline\/?$/.test(location.pathname);
+  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/(sponsor-pipeline|companies|contacts)\/?$/.test(location.pathname);
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
@@ -63,7 +63,7 @@ function Workspace({ children }: { children?: ReactNode }) {
     ? location.pathname.slice(departmentPath(department.name).length + 1).split("/")[0]
     : null;
   const workspaceTitle = location.pathname.startsWith("/members") ? "Members" : location.pathname.startsWith("/projects") ? project?.name ?? "Projects" : location.pathname.startsWith("/departments") ? department ? departmentSubpage ? departmentSubpage[0].toUpperCase() + departmentSubpage.slice(1) : department.name : "Departments" : null;
-  const pageTitle = (location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
+  const pageTitle = (location.pathname === "/companies" ? "Companies" : location.pathname === "/contacts" ? "Contacts" : location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
     ? "Profile"
     : location.pathname === "/settings"
       ? "Settings"
@@ -112,7 +112,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       />
       <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0 md:peer-data-[state=collapsed]:ml-2">
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
-        {mail ? (
+        {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
           </div>
@@ -133,18 +133,6 @@ function Workspace({ children }: { children?: ReactNode }) {
                 <Separator orientation="vertical" className="mr-2 h-4 data-vertical:self-center" />
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList className="min-w-0 flex-nowrap">
-                    <BreadcrumbItem className="hidden md:block">
-                      <BreadcrumbLink asChild>
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={(event) => go("/", event.currentTarget)}
-                        >
-                          Helix NMBU
-                        </button>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator className="hidden md:block" />
                     {page && (
                       <>
                         <BreadcrumbItem className="hidden lg:block">

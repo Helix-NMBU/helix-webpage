@@ -15,7 +15,7 @@ const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStar
 export function initialLocalWorkspace(): ProjectWorkspace {
   const today = osloDate();
   const task = (number: number, title: string, category: TaskCategory, offset: number, extra: Partial<Task> = {}): Task => ({
-    id: id(number), season: "S27", title, category, description: "", projectId: category === "production" ? id(100) : category === "marketing" ? id(101) : category === "partnership-deliverables" ? id(102) : id(103), milestoneId: null,
+    id: id(number), creatorId: number === 11 ? id(2) : id(1), season: "S27", title, category, description: "", projectId: category === "production" ? id(100) : category === "marketing" ? id(101) : category === "partnership-deliverables" ? id(102) : id(103), milestoneId: null,
     assigneeIds: [id(1)], deadline: addDays(today, offset), startDate: addDays(today, -7), status: "todo", priority: "normal", kind: "task", partnerName: "", blockedReason: "", revision: 1, createdAt: `${addDays(today, -7)}T10:00:00.000Z`, updatedAt: new Date().toISOString(), completedAt: null, ...extra,
   });
   const tasks = [
@@ -48,7 +48,14 @@ export function createLocalProjectRepository(): ProjectRepository {
   function read(): ProjectWorkspace {
     const saved = localStorage.getItem(KEY);
     const workspace = saved ? JSON.parse(saved) as ProjectWorkspace : initialLocalWorkspace();
-    if (workspace.season === "S27" && !workspace.seasonSchedule) workspace.seasonSchedule = initialLocalWorkspace().seasonSchedule;
+    if (saved && workspace.season === "S27" && (!workspace.seasonSchedule || workspace.tasks.some(task => task.creatorId === undefined))) {
+      const seed = initialLocalWorkspace();
+      workspace.seasonSchedule ??= seed.seasonSchedule;
+      const authors = new Map(seed.tasks.map(task => [task.id, task.creatorId]));
+      for (const task of workspace.tasks) {
+        if (task.creatorId === undefined) task.creatorId = authors.get(task.id) ?? null;
+      }
+    }
     // Upgrade permissions and older single-person assignments only in dedicated local fixtures.
     const tasks = workspace.tasks.map(item => {
       const { assigneeId: legacy, ...task } = item as Task & { assigneeId?: string | null };
@@ -151,7 +158,7 @@ export function createLocalProjectRepository(): ProjectRepository {
           if (task.milestoneId && (task.kind !== "task" || task.milestoneId === mutation.id || !milestone || milestone.kind !== "milestone" || milestone.category !== task.category || (!milestone.projectId || milestone.projectId !== task.projectId) || (milestone.status === "cancelled" && previous?.milestoneId !== milestone.id))) throw new Error("Choose an available milestone in the same area and project.");
           if (workspace.tasks.some(item => item.milestoneId === mutation.id && (task.kind !== "milestone" || item.category !== task.category || (task.projectId && task.projectId !== item.projectId)))) throw new Error("Unlink this milestone's tasks before changing its type, area or project.");
         }
-        workspace.tasks = [...workspace.tasks.filter(item => item.id !== mutation.id), { ...task, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1, createdAt: previous?.createdAt ?? now, updatedAt: now, completedAt: task.status === "done" ? previous?.completedAt ?? now : null }];
+        workspace.tasks = [...workspace.tasks.filter(item => item.id !== mutation.id), { ...task, creatorId: previous ? previous.creatorId : workspace.viewerId, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1, createdAt: previous?.createdAt ?? now, updatedAt: now, completedAt: task.status === "done" ? previous?.completedAt ?? now : null }];
       }
       if (mutation.action !== "save_project" && mutation.action !== "save_department" && mutation.action !== "delete_project" && mutation.action !== "delete_task") {
         const saved = workspace.tasks.find(item => item.id === mutation.id)!;

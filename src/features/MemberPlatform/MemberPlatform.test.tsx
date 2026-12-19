@@ -184,7 +184,7 @@ describe("internal member platform", () => {
     const request = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input) === "/api/member-access?action=self") {
-        return Response.json({ ...selfAccess, sponsorPages: { pipeline: true, agreements: true, financeReviews: true } });
+        return Response.json({ ...selfAccess, sponsorPages: { pipeline: true, directory: true, agreements: true, financeReviews: true } });
       }
       if (String(input) === "/api/partner-deals?view=pipeline") {
         return Response.json({ deals: [], organizations: [], seasons: [], canManage: true });
@@ -201,7 +201,7 @@ describe("internal member platform", () => {
       container.querySelector<HTMLButtonElement>('[aria-label="Toggle Business & Marketing pages"]')?.click();
       container.querySelector<HTMLButtonElement>('[aria-label="Toggle Finance pages"]')?.click();
     });
-    for (const href of ["/sponsor-pipeline", "/partner-deals"]) {
+    for (const href of ["/sponsor-pipeline", "/companies", "/contacts", "/partner-deals"]) {
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
       await act(async () => link.focus());
       expect(router.state.location.pathname).toBe("/");
@@ -259,6 +259,61 @@ describe("internal member platform", () => {
       method: "POST", body: JSON.stringify({ action: "save_workspace_access", memberId: "other", expectedRevision: 1, departments: departmentDirectory.map(d => ({ id: d.id, revision: d.revision, member: false, lead: false, access: null })), spaceKeys: ["financials"], partnerSpacesConfigured: true }),
     }));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("applies member role filters and toggles sortable headings without losing the filter", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.members = [
+      { id: "admin", name: "Alex Admin", helixRole: null, role: "Admin", joinedAt: null, lastSeenAt: null, revision: 1 },
+      { id: "other", name: "Sam Member", helixRole: null, role: "Member", joinedAt: null, lastSeenAt: null, revision: 1 },
+    ];
+    await open("/members?roles=Admin");
+    expect(container.querySelector('[aria-label="1 member in current view"]')).not.toBeNull();
+    expect(container.textContent).toContain("Alex Admin");
+    expect(container.textContent).not.toContain("Sam Member");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Order by Name"]')!.click());
+    expect(router.state.location.search).toContain("direction=desc");
+    expect(router.state.location.search).toContain("roles=Admin");
+    expect(container.querySelector('th[aria-sort="descending"]')?.textContent).toBe("Name");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Clear role filter"]')!.click());
+    expect(container.querySelector('[aria-label="2 members in current view"]')).not.toBeNull();
+  });
+
+  it("lets an ordinary member read a directory profile without access controls", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess = { ...selfAccess, features: [] };
+    const { initialLocalWorkspace } = await import("../ProjectManagement/local-repository");
+    const work = initialLocalWorkspace();
+    const task = work.tasks.find(item => item.kind === "task")!;
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input) !== "/api/projects") return request(input, init);
+      return new Response(JSON.stringify({ ...work, viewerId: "member", canManage: false, tasks: [
+        { ...task, title: "Assigned review", assigneeIds: ["other"], creatorId: "member" },
+        { ...task, id: "created", title: "Created review", assigneeIds: [], creatorId: "other" },
+      ] }));
+    });
+    workspaceDirectory.members = [{ id: "other", name: "Other Member", helixRole: "Engineer", role: "Member", joinedAt: null, lastSeenAt: null, revision: 1 }];
+    await open("/members");
+    const name = container.querySelector<HTMLAnchorElement>('a[href="/members/other"]')!;
+    await act(async () => name.click());
+    expect(router.state.location.pathname).toBe("/members/other");
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Open details"]')).not.toBeNull());
+    await vi.waitFor(() => expect(container.textContent).toContain("Assigned review"));
+    expect(container.textContent).not.toContain("Created review");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/members/other/created"]')!.click());
+    expect(container.textContent).toContain("Created review");
+    expect(container.textContent).not.toContain("Assigned review");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Open details"]')!.click());
+    const details = container.querySelector('[aria-label="Member details"]')!;
+    expect(details.textContent).toContain("Engineer");
+    expect(details.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(details.textContent).not.toContain("Save access");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=members"))).toBe(false);
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/members/other/projects"]')!.click());
+    expect(router.state.location.pathname).toBe("/members/other/projects");
+    expect(container.querySelector('[aria-label="Member details"]')).toBeNull();
   });
 
   it("hides member editing from members without an administrator grant", async () => {
@@ -494,6 +549,7 @@ describe("internal member platform", () => {
     expect(container.querySelector('[data-sidebar="content"] [aria-label="Notifications"]')).toBeNull();
     await act(async () => notifications.click());
     expect(router.state.location.pathname).toBe("/notifications");
+    expect(container.querySelector('[aria-label="breadcrumb"]')?.textContent).toBe("Notifications");
     expect(container.textContent).toContain("You're all caught up");
     expect(container.querySelector("h1")?.textContent).toBe("Notifications");
   });
@@ -685,8 +741,10 @@ describe("internal member platform", () => {
     expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]') !== null).toBe(state === "empty");
     expect(picker.textContent).toBe("Select model");
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
-    expect(document.querySelector('[role="menu"]')?.textContent).toContain("No models available");
-    await act(async () => document.querySelector<HTMLAnchorElement>('a[href="/settings#model-providers"]')!.click());
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.textContent).toBe("+ Add provider");
+    expect(menu.querySelector('[role="separator"]')).toBeNull();
+    await act(async () => menu.querySelector<HTMLAnchorElement>('a[href="/settings#model-providers"]')!.click());
     expect(router.state.location.hash).toBe("#model-providers");
   });
 
@@ -716,7 +774,7 @@ describe("internal member platform", () => {
     await open("/");
     expect(container.textContent).toContain("Ask about your projects, deadlines, or team updates.");
     expect(container.querySelector("textarea")?.placeholder).toBe("Ask anything about your Helix workspace...");
-    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
     expect(container.querySelectorAll('[aria-label="Helix suggestions"] button svg[aria-hidden="true"]')).toHaveLength(5);
     const prompt = "Draft a Helix sponsor update";
     const suggestion = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === "Draft a sponsor update");
@@ -730,7 +788,7 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Replies use");
     expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"] svg')).not.toBeNull();
     expect(container.querySelector("textarea")?.placeholder).toBe("Reply…");
-    expect(container.querySelector('form [aria-label="Workspace context"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
     expect(container.querySelector('form [aria-label="App connections"]')).not.toBeNull();
     expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Ask Helix"]')?.value).toBe("");
   });

@@ -24,7 +24,7 @@ describe("Pipeline",()=>{
  const load=vi.fn(),save=vi.fn(),createOrganization=vi.fn(),renameOrganization=vi.fn(),requestFinanceReview=vi.fn(),confirmWon=vi.fn();
  beforeEach(()=>{vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);container=document.createElement("div");document.body.append(container);root=createRoot(container);budgetLoad.mockReset().mockImplementation(async (id:string) => ({dealId:id,dealRevision:id==="one"?3:0,applicationRevision:0,seasonCode:"S27",locked:false,entries:[]}));load.mockReset().mockResolvedValue(structuredClone(data));save.mockReset().mockResolvedValue(undefined);requestFinanceReview.mockReset().mockResolvedValue(undefined);confirmWon.mockReset().mockResolvedValue(undefined);});
  afterEach(async()=>{await act(async()=>root.unmount());container.remove();vi.unstubAllGlobals();});
- async function render(){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberNotificationsProvider reviewApi={reviewApi}><SponsorPipeline repository={{load,save,createOrganization,renameOrganization,requestFinanceReview,confirmWon}}/><Probe/></MemberNotificationsProvider></MemberThemeProvider>}],{initialEntries:["/sponsor-pipeline"]});await act(async()=>root.render(<RouterProvider router={router}/>));}
+ async function render(path="/sponsor-pipeline"){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberNotificationsProvider reviewApi={reviewApi}><SponsorPipeline repository={{load,save,createOrganization,renameOrganization,requestFinanceReview,confirmWon}}/><Probe/></MemberNotificationsProvider></MemberThemeProvider>}],{initialEntries:[path]});await act(async()=>root.render(<RouterProvider router={router}/>));}
  async function openDetail(){await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Open deal Engine deal"]')!.click());}
  async function select(stage:string){if(!document.querySelector('[data-slot="sheet-content"]'))await openDetail();const element=document.querySelector<HTMLButtonElement>('[aria-label="Stage for Engine deal"]')!;await act(async()=>element.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));const label=stage==="won"?"Won":"Lost";const option=[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent===label)!;await act(async()=>option.click());}
  const button=(name:string)=>[...document.querySelectorAll<HTMLButtonElement>("button")].find(el=>el.textContent===name||el.getAttribute("aria-label")===name)!;
@@ -75,16 +75,66 @@ describe("Pipeline",()=>{
    expect(scrollbar.hasAttribute("data-visible")).toBe(false);
   } finally {vi.useRealTimers();}
  });
+ it("opens a linked opportunity in its correct pipeline",async()=>{
+  load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:"grant"}]});
+  await render("/sponsor-pipeline?deal=one");
+  expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain("Engine deal");
+  expect(container.querySelector('[aria-label="Grants pipeline board"]')).not.toBeNull();
+ });
+ it("prefills a new deal for the chosen company and contact",async()=>{
+  load.mockResolvedValueOnce({...data,contacts:[{id:"person",organizationId:"org",name:"Robin",email:"robin@example.test",revision:0}]});
+  await render("/sponsor-pipeline?company=org&contact=person");
+  expect(document.querySelector('[aria-label="Company"]')?.textContent).toContain("Partner");
+  expect(document.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("robin@example.test");
+  await input("#new-opportunity-title","New project");
+  await act(async()=>button("Create deal").click());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({organizationId:"org",contactName:"Robin",contactEmail:"robin@example.test"}));
+ });
+ it("reuses a saved contact only within the deal company from the card",async()=>{
+  load.mockResolvedValueOnce({...data, contacts:[
+    {id:"1",organizationId:"org",name:"Chris",email:"chris@example.test",revision:0},
+    {id:"2",organizationId:"elsewhere",name:"Alex",email:"alex@example.test",revision:0}
+  ]});
+  await render();
+  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Edit Contact for Engine deal"]')!.click());
+  const selector=document.querySelector<HTMLButtonElement>('[aria-label="Saved contact"]')!;
+  await act(async()=>selector.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
+  const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map(item=>item.textContent)).toEqual(["New contact","Chris · chris@example.test"]);
+  await act(async()=>options[1].click());
+  await act(async()=>button("Save").click());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",expectedRevision:3,contactName:"Chris",contactEmail:"chris@example.test"}));
+ });
+ it("clears the previous company contact and offers matching local deals before saving",async()=>{
+  const local={...deal,id:"two",organizationId:"other",organizationName:"Other",title:"Other deal",contactName:"Robin",contactEmail:"robin@example.test"};
+  load.mockResolvedValueOnce({...data,organizations:[...data.organizations,{id:"other",name:"Other",revision:0}],deals:[{...deal,contactEmail:"old@example.test"},local]});
+  await render();
+  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Edit Company for Engine deal"]')!.click());
+  const company=document.querySelector<HTMLButtonElement>('[aria-label="Company"]')!;
+  await act(async()=>company.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
+  const other=[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="Other")!;
+  await act(async()=>other.click());
+  expect(document.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe("");
+  const contacts=document.querySelector<HTMLButtonElement>('[aria-label="Saved contact"]')!;
+  await act(async()=>contacts.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
+  const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map(item=>item.textContent)).toEqual(["New contact","Robin · robin@example.test"]);
+  await act(async()=>options[1].click());
+  await act(async()=>button("Save").click());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",organizationId:"other",contactName:"Robin",contactEmail:"robin@example.test"}));
+ });
  it("shows the requested deal card details and totals across seasons",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,ownerMemberId:"m1",sponsorLevel:"silver",probability:75,followUpOn:"2026-11-30",contributions:[...deal.contributions,{seasonId:"s28",kind:"product",description:"Components",amountOre:"50000",invoiceDate:null},{seasonId:"s28",kind:"service",description:"Support",amountOre:null,invoiceDate:null}]}],seasons:[...data.seasons,{id:"s28",code:"S28",name:"2028",startDate:"2027-08-01",endDate:"2028-07-31",status:"planning"}]});
   await render();const text=container.querySelector('[aria-label="Lead"]')!.textContent!;
   for(const value of ["Partner", "Silver", "S27, S28", "NOK 1\u00a0200,00"]) expect(text).toContain(value);
-  expect(container.querySelector('[aria-label="Edit Sponsor level for Engine deal"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Edit Sponsor level for Engine deal"]')).not.toBeNull();
   const badges = [...container.querySelectorAll('[data-slot="badge"]')];
   expect(badges.find(badge=>badge.textContent === "Medium")?.className).toContain("amber");
   expect(badges.find(badge=>badge.textContent === "Silver")?.className).toContain("slate");
   expect(container.textContent).not.toContain("Medium confidence");
-  expect(text).not.toContain("Follow up");
+  expect(text).toContain("Follow-up");
+  expect(text).toContain("30 Nov 2026");
+  expect(text).toContain("Contact");
   expect(text).not.toContain("2026-11-30");
   const card=container.querySelector('[role="article"][aria-label="Engine deal"]')!;
   expect(card.textContent).not.toContain("Morgan");
