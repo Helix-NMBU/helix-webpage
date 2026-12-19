@@ -130,3 +130,27 @@ it("does not adopt a newer revision in a different edit through an old notificat
   expect(session.mutate).toHaveBeenLastCalledWith(expect.objectContaining({ expectedRevision: 1 }));
   container.remove();
 });
+
+it("can recover a failed balance read after cancelling the conflicting edit", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  session.bankSnapshot.mockResolvedValueOnce(snapshot("100.00", 1))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(snapshot("120.00", 2));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<BankSnapshotEditor />); });
+  await act(async () => { container.querySelector("button")!.click(); });
+  await act(async () => {
+    container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  const retry = (title: string) => notify.mock.calls.find(([name]) => name === title)![2].action.onClick();
+  await act(async () => { retry("Could not save bank balance"); });
+  await act(async () => { container.querySelector<HTMLButtonElement>('button[type="button"]')!.click(); });
+  expect(container.querySelector("button")!.disabled).toBe(true);
+  await act(async () => { retry("Could not load bank balance"); });
+  expect(container.querySelector("button")!.disabled).toBe(false);
+  expect(container.textContent).toContain("120.00");
+  expect(session.mutate).toHaveBeenCalledOnce();
+  container.remove();
+});

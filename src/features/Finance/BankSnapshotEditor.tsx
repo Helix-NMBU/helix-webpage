@@ -48,7 +48,15 @@ export function BankSnapshotEditor() {
       if (!active.current || generation !== loadGeneration.current) return;
       setStale(true);
       notify("Could not load bank balance", error instanceof Error ? error.message : "Please try again.", {
-        id: "bank-snapshot-load", variant: "error", href: null, action: { label: "Try again", onClick: () => { if (generation === loadGeneration.current) void load(failedSave); } },
+        id: "bank-snapshot-load", variant: "error", href: null,
+        action: {
+          label: "Try again",
+          onClick: () => {
+            if (generation !== loadGeneration.current) return;
+            // Cancellation invalidates the save, but a failed read still needs recovery.
+            void load(request.current === failedSave ? failedSave : undefined);
+          },
+        },
       });
     }
   }, [session.bankSnapshot, notify]);
