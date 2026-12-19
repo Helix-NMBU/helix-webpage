@@ -117,7 +117,9 @@ Contact messages are saved before optional notification delivery. Application su
 
 Run `npm run typecheck`, `npm run typecheck:api:runtime`, `npm run typecheck:api`, the relevant Vitest tests, and `npm run build`. Verify the affected UI locally. Before production release, verify real Google sign-in, an approved partner's OTP delivery, ordinary-member recruitment denial, approved-recruiter access, revocation, and private file downloads against the chosen Neon services.
 
-Attach `partner.helixnmbu.no` to the production Vercel project and configure its DNS before publishing the partner portal. Set the production bucket/email variables and confirm dedicated Neon SMTP. Code changes remain local until publishing is authorized.
+Run `node --env-file=.env.local scripts/check-sponsor-config.mjs --partner` for a read-only shape check of the shared member and partner build. Use the relative `/api/auth` proxy on both sites. The default legacy sponsor check covers a separate Magic Link workflow.
+
+On 19 December 2026 the connected Helix project showed verified member and partner aliases on [the same ready deployment](https://vercel.com/helix-nmbu/helix-webpage/3F6wZ7V9c3bfnxWUXDsC8XkYGbsu) at `828b064`. Neon production listed both trusted origins and private member CV and application buckets. Before accepting the pilot, confirm live sign-in, SMTP delivery, membership and storage behavior with approved participants. The configuration check makes no service calls.
 
 ## Member access production release, 28 October 2026
 

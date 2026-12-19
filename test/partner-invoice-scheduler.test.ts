@@ -51,7 +51,7 @@ it('reports a transport failure without exposing request data', async () => {
   await expect(run).rejects.not.toThrow(secret);
 });
 
-it.each([undefined, 'short'])('fails before contacting the runner with an invalid credential', async credential => {
+it.each([undefined, 'short', ' '.repeat(32), secret + '\n', ' ' + secret])('fails before contacting the runner with an invalid credential', async credential => {
   const request = vi.fn();
 
   await expect(runPartnerInvoices(credential, request)).rejects.toThrow('Set the 32+ character');

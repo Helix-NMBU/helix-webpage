@@ -31,7 +31,8 @@ export function BankSnapshotEditor() {
     active.current = true;
     return () => { active.current = false; loadGeneration.current += 1; };
   }, []);
-  const load = useCallback(async (adoptRevision = false) => {
+  const load = useCallback(async (failedSave?: { key: string; id: string }) => {
+    if (failedSave && request.current !== failedSave) return;
     const generation = ++loadGeneration.current;
     try {
       const value = await session.bankSnapshot();
@@ -39,12 +40,23 @@ export function BankSnapshotEditor() {
       setSnapshot(value);
       setLoaded(true);
       setStale(false);
-      if (adoptRevision) setBaseRevision(value?.revision ?? 0);
+      if (failedSave && request.current === failedSave) {
+        request.current = null;
+        setBaseRevision(value?.revision ?? 0);
+      }
     } catch (error) {
       if (!active.current || generation !== loadGeneration.current) return;
       setStale(true);
       notify("Could not load bank balance", error instanceof Error ? error.message : "Please try again.", {
-        id: "bank-snapshot-load", variant: "error", href: null, action: { label: "Try again", onClick: () => { void load(adoptRevision); } },
+        id: "bank-snapshot-load", variant: "error", href: null,
+        action: {
+          label: "Try again",
+          onClick: () => {
+            if (generation !== loadGeneration.current) return;
+            // Cancellation invalidates the save, but a failed read still needs recovery.
+            void load(request.current === failedSave ? failedSave : undefined);
+          },
+        },
       });
     }
   }, [session.bankSnapshot, notify]);
@@ -62,9 +74,10 @@ export function BankSnapshotEditor() {
     if (saving || !loaded || stale) return;
     const key = JSON.stringify([amount, date, baseRevision]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    const attempt = request.current;
     setSaving(true);
     try {
-      await session.mutate({ action: "setBankSnapshot", amountNok: amount, asOfDate: date, expectedRevision: baseRevision, requestId: request.current.id });
+      await session.mutate({ action: "setBankSnapshot", amountNok: amount, asOfDate: date, expectedRevision: baseRevision, requestId: attempt.id });
       if (!active.current) return;
       request.current = null;
       setEditing(false);
@@ -74,7 +87,7 @@ export function BankSnapshotEditor() {
     } catch (error) {
       if (!active.current) return;
       notify("Could not save bank balance", error instanceof Error ? error.message : "Please try again.", {
-        variant: "error", href: null, action: { label: "Reload balance", onClick: () => { request.current = null; void load(true); } },
+        variant: "error", href: null, action: { label: "Reload balance", onClick: () => { void load(attempt); } },
       });
     } finally { if (active.current) setSaving(false); }
   }
@@ -86,7 +99,7 @@ export function BankSnapshotEditor() {
       {editing ? <form onSubmit={event => { void save(event); }} className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2"><Label htmlFor="bank-amount">Combined balance (NOK)</Label><Input id="bank-amount" autoFocus disabled={saving} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required /></div>
         <div className="space-y-2"><Label htmlFor="bank-date">As of date</Label><Input id="bank-date" disabled={saving} type="date" value={date} onChange={event => setDate(event.target.value)} required /></div>
-        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving || stale}>Save balance</Button><Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button></div>
+        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={saving || stale}>Save balance</Button><Button type="button" variant="outline" disabled={saving} onClick={() => { request.current = null; setEditing(false); }}>Cancel</Button></div>
       </form> : <Button ref={editButton} variant="outline" disabled={stale} onClick={begin}>Update balance</Button>}
     </CardContent>
   </Card>;
