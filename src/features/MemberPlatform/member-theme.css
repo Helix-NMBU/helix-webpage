@@ -18,6 +18,10 @@ html[data-member-theme="light"] { color-scheme: light; background: oklch(1 0 0);
 html[data-member-theme="dark"] { color-scheme: dark; background: oklch(0.145 0 0); }
 html[data-member-theme] body,
 html[data-member-theme] .portal-root { font-family: var(--font-sans); }
+html[data-member-theme] body:has(.member-platform.portal-root) {
+  --font-weight-semibold: 520;
+  --font-weight-bold: 560;
+}
 html[data-member-theme] .portal-root,
 html[data-member-theme] body:has(.member-platform) {
   --background: oklch(1 0 0);
