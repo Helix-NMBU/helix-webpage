@@ -59,3 +59,35 @@ it("keeps local receipts and tasks through reload and triage without granting th
   expect((await repo.load()).tasks.filter(t => t.title === "[Bug] Bug")).toMatchObject([{ status: "todo" }]);
   expect(request).not.toHaveBeenCalled();
 });
+
+it("retains feedback receipts through position edits and local scenario setup", async () => {
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("MODE", "member-local");
+  await submitMemberFeedback(report);
+  const { createLocalWorkspaceRepository } = await import("../Workspace/local-repository");
+  const directory = createLocalWorkspaceRepository();
+  const data = await directory.load();
+  const member = data.members.find(item => item.id === data.viewerId)!;
+  await directory.saveMember({
+    action: "save_member", id: member.id, name: member.name, helixRole: "Engineer",
+    expectedRevision: member.revision,
+    departments: data.departments.map(d => ({
+      id: d.id, revision: d.revision, member: d.memberIds.includes(member.id), lead: d.leadId === member.id,
+    })),
+  });
+  expect((await directory.load()).members.find(item => item.id === member.id)?.helixRole).toBe("Engineer");
+  await submitMemberFeedback(report);
+  const second = { ...report, submissionId: crypto.randomUUID(), title: "Second" };
+  await submitMemberFeedback(second);
+
+  localStorage.setItem("helix-member-local-profile-v1", "platform_tester");
+  const { prepareLocalPlatformScenario } = await import("./local-platform-scenario");
+  await prepareLocalPlatformScenario();
+  await submitMemberFeedback(report);
+  await submitMemberFeedback(second);
+  await submitMemberFeedback({ ...report, submissionId: crypto.randomUUID(), title: "Third" });
+  const loaded = await (await projectRepository()).load();
+  expect(loaded).not.toHaveProperty("feedbackReceipts");
+  expect(loaded.tasks.filter(t => t.title.startsWith("[Bug] ")).map(t => t.title).sort())
+    .toEqual(["[Bug] Bug", "[Bug] Second", "[Bug] Third"]);
+});
