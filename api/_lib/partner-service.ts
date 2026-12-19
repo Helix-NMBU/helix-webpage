@@ -1,4 +1,6 @@
 import pg from "pg";
+import { publication, type PublishedRow } from "./published-cv.js";
+import type { SponsorProfileResponse } from "../../src/features/SponsorWorkspace/directory-types.js";
 import { createAuthClient } from "@neondatabase/neon-js/auth";
 import { BetterAuthVanillaAdapter } from "@neondatabase/neon-js/auth/vanilla/adapters";
 import type { PartnerDirectory, PartnerDownload, PartnerSession } from "../../src/features/PartnerPortal/types.js";
@@ -15,17 +17,24 @@ export interface PartnerServices {
   authenticate(token: string): Promise<{ userId: string }>;
   session(userId: string): Promise<PartnerSession>;
   directory(userId: string, organizationId: string): Promise<PartnerDirectory>;
-  download(userId: string, organizationId: string, memberId: string): Promise<PartnerDownload>;
+  profile(userId: string, organizationId: string, memberId: string): Promise<SponsorProfileResponse>;
+  download(userId: string, organizationId: string, memberId: string, disposition?: "inline" | "attachment"): Promise<PartnerDownload>;
   requests(userId: string, organizationId: string): Promise<RequestList>;
   request(userId: string, organizationId: string, requestId: string): Promise<{ request: RequestDetail }>;
   createRequest(userId: string, organizationId: string, draft: unknown): Promise<{ request: RequestDetail }>;
   mutateRequest(userId: string, organizationId: string, requestId: string, body: unknown): Promise<{ request: RequestDetail }>;
 }
 type MembershipRow = { organization_id: string; organization_name: string; email: string; full_name: string; agreement_tier: string | null };
-type CvRow = {
-  member_id: string; full_name: string; field_of_study: string | null; graduation_year: number | null;
-  contact_email: string | null; phone: string | null; has_pdf: boolean;
-};
+// Keep the partner membership and current document checks in the same read as
+// the snapshot. Only the shared projection may cross the API boundary.
+const partnerPublications = `select c.member_id, p.snapshot, p.sharing as publication_sharing,
+    p.path, c.pdf_path as cv_path, c.pdf_path is not null as share_cv,
+    c.contact_email is not null as share_email, c.phone is not null as share_phone
+  from partner.published_cvs($1::uuid, $2::uuid) c
+  join cv.directory_entries d on d.member_id = c.member_id
+  join cv.publications p on p.member_id = d.member_id and p.revision = d.published_revision
+  where partner.can_access_directory($1::uuid, $2::uuid)`;
+
 type RequestRow = Record<string, unknown> & {
   id: string; partner_organization_id: string; organization_id: string | null;
   organization_name: string; type: string; title: string; status: RequestStatus; revision: number;
@@ -63,6 +72,22 @@ export function createPartnerServices(options: {
   sendOtp?: (email: string, origin: string) => Promise<void>;
 }): PartnerServices {
   const { db } = options;
+  async function requireDirectory(userId: string, organizationId: string) {
+    const { rows } = await db.query<{ allowed: boolean }>("select partner.can_access_directory($1::uuid, $2::uuid) as allowed", [userId, organizationId]);
+    if (!rows[0]?.allowed) throw new MemberCvError(403, "Your current agreement does not include the Talent Directory.");
+  }
+
+  async function sharedPath(userId: string, organizationId: string, memberId: string) {
+    await requireDirectory(userId, organizationId);
+    const { rows } = await partnerQuery<{ pdf_path: string | null }>(db, `
+      select pdf_path from partner.published_cvs($1::uuid, $2::uuid)
+      where member_id = $3::uuid and partner.can_access_directory($1::uuid, $2::uuid)`,
+    [userId, organizationId, memberId]);
+    const path = rows[0]?.pdf_path;
+    if (!path || !isOwnedPdfPath(memberId, path)) throw new MemberCvError(404, "No shared CV is available.");
+    return path;
+  }
+
   return {
     async requestOtp(email, origin) {
       const { rows } = await db.query<{ allowed: boolean }>("select partner.can_request_otp($1) as allowed", [email]);
@@ -94,25 +119,33 @@ export function createPartnerServices(options: {
       };
     },
     async directory(userId, organizationId) {
-      const entitlement = await db.query<{ allowed: boolean }>("select partner.can_access_directory($1::uuid, $2::uuid) as allowed", [userId, organizationId]);
-      if (!entitlement.rows[0]?.allowed) throw new MemberCvError(403, "Your current agreement does not include the Talent Directory.");
-      const { rows } = await partnerQuery<CvRow>(db, `
-        select member_id, full_name, field_of_study, graduation_year, contact_email, phone, pdf_path is not null as has_pdf
-        from partner.published_cvs($1::uuid, $2::uuid)`, [userId, organizationId]);
-      return { members: rows.map((row) => ({
-        memberId: row.member_id, fullName: row.full_name, fieldOfStudy: row.field_of_study,
-        graduationYear: row.graduation_year, contactEmail: row.contact_email, phone: row.phone, hasPdf: row.has_pdf,
-      })) };
+      await requireDirectory(userId, organizationId);
+      const { rows } = await partnerQuery<PublishedRow>(db, `${partnerPublications} order by c.full_name, c.member_id`, [userId, organizationId]);
+      return { members: rows.map((row) => {
+        const { member } = publication(row);
+        return {
+          memberId: member.id, fullName: member.fullName, fieldOfStudy: member.programme,
+          graduationYear: member.graduationYear ? Number(member.graduationYear) : null,
+          contactEmail: member.contactEmail ?? null, phone: member.phone ?? null, hasPdf: member.canViewCv,
+          departments: member.departments, skills: member.skills,
+        };
+      }) };
     },
-    async download(userId, organizationId, memberId) {
-      const entitlement = await db.query<{ allowed: boolean }>("select partner.can_access_directory($1::uuid, $2::uuid) as allowed", [userId, organizationId]);
-      if (!entitlement.rows[0]?.allowed) throw new MemberCvError(403, "Your current agreement does not include the Talent Directory.");
-      const { rows } = await partnerQuery<{ pdf_path: string }>(db, `
-        select pdf_path from partner.published_cvs($1::uuid, $2::uuid) where member_id = $3::uuid`,
-      [userId, organizationId, memberId]);
-      const path = rows[0]?.pdf_path;
-      if (!path || !isOwnedPdfPath(memberId, path)) throw new MemberCvError(404, "No published CV is available to download.");
-      return { url: await options.storage().presign(path), expiresIn: PRESIGN_SECONDS };
+    async profile(userId, organizationId, memberId) {
+      await requireDirectory(userId, organizationId);
+      const { rows } = await partnerQuery<PublishedRow>(db, `${partnerPublications} and c.member_id = $3::uuid`, [userId, organizationId, memberId]);
+      if (!rows[0]) throw new MemberCvError(404, "This published profile is no longer available.");
+      const { member, profile } = publication(rows[0]);
+      return { member, profile };
+    },
+    async download(userId, organizationId, memberId, disposition = "attachment") {
+      const path = await sharedPath(userId, organizationId, memberId);
+      const url = await options.storage().presign(path, disposition);
+      // A withdrawal, replacement or revocation can race the asynchronous signer.
+      if (await sharedPath(userId, organizationId, memberId) !== path) {
+        throw new MemberCvError(404, "The shared CV changed. Refresh members and try again.");
+      }
+      return { url, expiresIn: PRESIGN_SECONDS };
     },
     async requests(userId, organizationId) {
       const allowed = await db.query<{ allowed: boolean }>("select partner.can_manage_requests($1::uuid, $2::uuid) as allowed", [userId, organizationId]);

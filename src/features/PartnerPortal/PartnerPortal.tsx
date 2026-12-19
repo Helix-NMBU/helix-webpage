@@ -203,7 +203,7 @@ function PartnerPortalContent() {
           {page === "requests" && organization.entitlements.requests ? <RequestsPanel key={`${session.user.email}:${organization.id}`} context={{
             authUserId: session.user.email, email: session.user.email, contactId: null, organizationId: organization.id,
             organizationName: organization.name, role: "sponsor", portal: organization.entitlements.requests, directory: organization.entitlements.directory,
-          }} request={request} heading="Engagement Requests" /> : organization.entitlements.directory ? <PartnerDirectoryView key={`${session.user.email}:${organization.id}`} session={session} selectedOrganizationId={organization.id} onOrganizationChange={setOrganizationId} onAccessLost={accessLost} /> : <div aria-busy="true" className="min-h-32" />}
+          }} request={request} heading="Engagement Requests" /> : organization.entitlements.directory ? <PartnerDirectoryView key={`${session.user.email}:${organization.id}`} organization={organization} onAccessLost={accessLost} /> : <div aria-busy="true" className="min-h-32" />}
         </SponsorShell>
       : <main className="partner-login-main">
         {hasSession && <Button className="fixed right-5 top-5 z-10" variant="outline" disabled={busy} onClick={() => { void signOut(); }}>Sign out</Button>}

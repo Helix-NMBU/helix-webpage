@@ -14,3 +14,11 @@ The migration rejects overlapping existing season date ranges, so an operator mu
 The migration changes project-management reads, mutations and authorization to use the configured current season. Historical task rows remain stored; the normal workspace shows the current working season. No member roster is copied automatically, and the scheduler will not create inaccessible tasks when the current season or Finance department is missing.
 
 A due invoice paused by a pending agreement change is returned as a failed item with code `agreement_change_pending`, so monitoring does not mistake it for a successful empty run. After the change is reconciled, a later run creates the task. A contribution explicitly recorded as handled manually is not treated as an automatic task failure.
+
+## Project ownership from migration 088
+
+Apply `088_partner_project_leads.sql` through the reviewed migration process before activating invoice catch-up. Migration 023 requires every new project to have a lead. The original partner functions omitted that field, so an otherwise eligible invoice could fail even with a staffed Finance department.
+
+New invoice and deliverable projects use a verified lead from the working season's Finance or Business & Marketing department respectively. The function uses the lowest eligible member UUID if several leads qualify. Assigning a deliverable to a member does not make that person a project lead. Ensure Business & Marketing has a lead even when every task already has an owner. The migration preserves existing assignments and task history.
+
+For a local rehearsal, set `FINANCE_TEST_POSTGRES_URL` to a disposable loopback PostgreSQL 17 maintenance database named `postgres` and run `npx vitest run test/api/_lib/partner-invoice-rollover.postgres.test.ts`. The test creates a separate database, runs the repository migrations and drops the database after the checks. It never invokes the hosted scheduler.

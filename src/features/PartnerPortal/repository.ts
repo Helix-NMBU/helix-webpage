@@ -1,5 +1,6 @@
 import { PartnerRequestError, partnerSessionToken } from "./session";
 import type { PartnerDirectory, PartnerDownload, PartnerSession } from "./types";
+import type { SponsorProfileResponse } from "../SponsorWorkspace/directory-types";
 import type { RequestDetail, RequestList } from "../SponsorWorkspace/request-types";
 
 export function createPartnerRepository(token = partnerSessionToken, fetchImpl: typeof fetch = fetch) {
@@ -22,6 +23,8 @@ export function createPartnerRepository(token = partnerSessionToken, fetchImpl: 
   return {
     session: () => callApi<PartnerSession>({ action: "session" }),
     directory: (organizationId: string) => callApi<PartnerDirectory>({ action: "directory", organizationId }),
+    profile: (organizationId: string, memberId: string) => callApi<SponsorProfileResponse>({ action: "profile", organizationId, memberId }),
+    view: (organizationId: string, memberId: string) => callApi<PartnerDownload>({ action: "view", organizationId, memberId }),
     download: (organizationId: string, memberId: string) => callApi<PartnerDownload>({ action: "download", organizationId, memberId }),
     requests: (organizationId: string) => callApi<RequestList>({ action: "requests", organizationId }),
     request: (organizationId: string, id: string) => callApi<{ request: RequestDetail }>({ action: "request", organizationId, id }),
