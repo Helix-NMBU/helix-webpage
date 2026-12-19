@@ -3,6 +3,12 @@ import { Link, useLocation } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { Input } from "@libs/components/ui/input";
 import { useMemberFeatureAccess } from "./MemberFeatureAccess";
+import { useWorkspace } from "../Workspace/WorkspaceContext";
+import { localBudgetRole } from "../Finance/project-budget-local";
+import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
+import { useFinanceAccess } from "./FinanceAccess";
+import { useRecruitmentAccess } from "./RecruitmentAccess";
+import { guideAccess } from "./guide-access";
 import { useMemberLanguage } from "./MemberLanguage";
 import { guideCatalog } from "./user-guide";
 
@@ -13,9 +19,17 @@ export default function UserGuide() {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const catalog = guideCatalog(language, member?.features ?? []);
+  const grants = guideAccess({
+    member,
+    budgetRole: import.meta.env.DEV && isLocalMemberMode() && localMemberSignedIn() ? localBudgetRole() : undefined,
+    workspace: useWorkspace()?.data,
+    finance: useFinanceAccess(),
+    recruiter: useRecruitmentAccess().access === "allowed",
+  });
+  const catalog = guideCatalog(language, grants);
   const article = catalog.find(hash.slice(1));
-  const matches = catalog.search(query);
+  const matches = hash ? [] : catalog.search(query);
+  const groups = [...new Set(matches.map(topic => topic.group))];
 
   useEffect(() => {
     // Hash navigation changes the page contents inside the same scrolling shell.
@@ -66,18 +80,23 @@ export default function UserGuide() {
               </Button>
             )}
           </div>
-          <nav aria-label={t("All topics")}>
+          <nav className="space-y-8" aria-label={t("All topics")}>
             {matches.length === 0 && <p role="status" className="text-sm text-muted-foreground">{t("No matching topics.")}</p>}
-            <ul className="divide-y">
-              {matches.map(topic => (
-                <li key={topic.id}>
-                  <Link to={topic.href} className="block space-y-1 rounded-md px-3 py-4 text-sm hover:bg-accent focus-visible:outline-ring">
-                    <span className="block font-medium">{topic.title}</span>
-                    <span className="block leading-5 text-muted-foreground">{topic.introduction}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {groups.map(group => (
+              <section key={group} className="space-y-1">
+                <h2 className="border-b pb-2 text-sm font-medium text-muted-foreground">{t(group)}</h2>
+                <ul className="-mx-2 grid gap-x-4 lg:grid-cols-2">
+                  {matches.filter(topic => topic.group === group).map(topic => (
+                    <li key={topic.id}>
+                      <Link to={topic.href} className="block h-full space-y-1 rounded-md px-2 py-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+                        <span className="block font-medium">{topic.title}</span>
+                        <span className="block leading-5 text-muted-foreground">{topic.introduction}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </nav>
         </>
       )}

@@ -665,6 +665,20 @@ describe("internal member platform", () => {
     expect(container.querySelector("h1")?.textContent).toBe("User Guide");
   });
 
+  it("uses effective permissions for the guide index and direct topic links", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    await open("/user-guide");
+    const topic = (id: string) => container.querySelector<HTMLAnchorElement>(`a[href="/user-guide#${id}"]`);
+    await vi.waitFor(() => expect(topic("membership")).not.toBeNull());
+    expect(topic("position")).toBeNull();
+    expect(topic("finance")).toBeNull();
+    expect(topic("recruiting")).toBeNull();
+    await act(async () => router.navigate("/user-guide#recruiting"));
+    expect(container.querySelector("h1")?.textContent).toBe("This topic is unavailable.");
+    expect(container.querySelector("article ol")).toBeNull();
+  });
+
   async function reportDialog() {
     const footer = container.querySelector('[data-sidebar="footer"]')!;
     expect(footer.querySelector('a[href^="mailto:"]')).toBeNull();
