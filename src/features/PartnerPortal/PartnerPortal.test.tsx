@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCv } from "../MemberCV/model";
+import { reconcileDirectoryFilters } from "./PartnerDirectoryView";
 import PartnerPortal from "./PartnerPortal";
 import { partnerRepository } from "./repository";
 import { hasPartnerAuthSession, PartnerRequestError, sendPartnerOtp, signOutPartner, verifyPartnerOtp, watchPartnerAuthSession } from "./session";
@@ -76,6 +77,14 @@ describe("partner portal recovery and identity isolation", () => {
     const calls = vi.mocked(toast.error).mock.calls;
     return calls[calls.length - 1][1]!;
   }
+
+  it("drops withdrawn filter options and keeps the current spelling on refresh", () => {
+    expect(reconcileDirectoryFilters({
+      skill: "Welding", department: " powertrain ", field: "ROBOTICS", year: "2027",
+    }, [member])).toEqual({
+      skill: "", department: "Powertrain", field: "Robotics", year: "2027",
+    });
+  });
 
   it("uses the shared theme and directory UI without inline status banners", async () => {
     await open();

@@ -99,6 +99,23 @@ function matches(filter: string, values: string[]) {
   return !filter || values.some(value => normalizeDirectoryValue(value) === normalizeDirectoryValue(filter));
 }
 
+function directoryFields(members: PartnerCv[]) {
+  return [
+    { key: "field", label: "Study programme", values: distinctDirectoryValues(members.map(member => member.fieldOfStudy ?? "")) },
+    { key: "year", label: "Graduation year", values: distinctDirectoryValues(members.map(member => String(member.graduationYear ?? ""))) },
+    { key: "department", label: "Helix department", values: distinctDirectoryValues(members.flatMap(member => member.departments)) },
+    { key: "skill", label: "Skill", values: distinctDirectoryValues(members.flatMap(member => member.skills)) },
+  ] as const;
+}
+
+export function reconcileDirectoryFilters(filters: typeof emptyFilters, members: PartnerCv[]) {
+  const next = { ...filters };
+  for (const { key, values } of directoryFields(members)) {
+    if (filters[key]) next[key] = values.find(value => matches(filters[key], [value])) ?? "";
+  }
+  return next;
+}
+
 export function PartnerDirectoryView({ organization, onAccessLost }: DirectoryProps) {
   const notify = useNotify();
   const organizationId = organization.id;
@@ -119,7 +136,11 @@ export function PartnerDirectoryView({ organization, onAccessLost }: DirectoryPr
     setLoading(true);
     setDownloading(null);
     void partnerRepository.directory(organizationId).then((result) => {
-      if (active) { setMembers(result.members); setLoaded(true); }
+      if (active) {
+        setMembers(result.members);
+        setFilters(current => reconcileDirectoryFilters(current, result.members));
+        setLoaded(true);
+      }
     }).catch((error: unknown) => {
       if (!active) return;
       if (error instanceof PartnerRequestError && (error.status === 401 || error.status === 403)) return onAccessLost(error);
@@ -156,12 +177,7 @@ export function PartnerDirectoryView({ organization, onAccessLost }: DirectoryPr
     } finally { if (current === requestGeneration.current) setDownloading(null); }
   }
 
-  const fields = [
-    { key: "field", label: "Study programme", values: distinctDirectoryValues(members.map(member => member.fieldOfStudy ?? "")) },
-    { key: "year", label: "Graduation year", values: distinctDirectoryValues(members.map(member => String(member.graduationYear ?? ""))) },
-    { key: "department", label: "Helix department", values: distinctDirectoryValues(members.flatMap(member => member.departments)) },
-    { key: "skill", label: "Skill", values: distinctDirectoryValues(members.flatMap(member => member.skills)) },
-  ] as const;
+  const fields = directoryFields(members);
   const filtered = members.filter(member => normalizeDirectoryValue(member.fullName).includes(normalizeDirectoryValue(search))
     && matches(filters.field, [member.fieldOfStudy ?? ""]) && matches(filters.year, [String(member.graduationYear ?? "")])
     && matches(filters.department, member.departments) && matches(filters.skill, member.skills));
