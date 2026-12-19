@@ -400,6 +400,8 @@ describe("internal member platform", () => {
       window.localStorage.setItem(key, "nb");
       await act(async () => window.dispatchEvent(new StorageEvent("storage", { key })));
       expect(container.querySelector('[aria-label="Innboks"]')?.getAttribute("data-active")).toBe("true");
+      expect(container.querySelector('[aria-label="Avdelinger"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/user-guide"]')?.textContent).toBe("Brukerveiledning");
       expect(container.querySelector('[aria-label="Ny samtale"]')).not.toBeNull();
       expect(container.querySelector('[aria-label="Varsler"]')).not.toBeNull();
     } finally {
@@ -635,16 +637,17 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
     await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
-    const button = [...container.querySelectorAll("button")].find(item => item.textContent === "User Guide")!;
-    await act(async () => button.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/user-guide", button);
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!;
+    expect(link.textContent).toBe("User Guide");
+    await act(async () => link.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/user-guide", link);
     expect(router.state.location.pathname).toBe("/profile");
   });
 
   it("searches the guide, follows a topic, goes Back and clears an empty result", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    await act(async () => [...container.querySelectorAll("button")].find(item => item.textContent === "User Guide")!.click());
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!.click());
     expect(router.state.location.pathname).toBe("/user-guide");
     await vi.waitFor(() => expect(container.querySelector('[aria-label="breadcrumb"]')?.textContent).toBe("User Guide"));
     const search = (text: string) => act(async () => {

@@ -273,7 +273,7 @@ export function AppSidebar({
               isActive: location.pathname.startsWith("/projects"),
             },
             {
-              title: "Departments",
+              title: uiText("Departments"),
               url: "/departments",
               icon: IconUserSquare,
               isActive: location.pathname === "/departments",
@@ -303,11 +303,20 @@ export function AppSidebar({
               tooltip={uiText("User Guide")}
               isActive={location.pathname === "/user-guide"}
               aria-current={location.pathname === "/user-guide" ? "page" : undefined}
-              disabled={disabled}
-              onClick={event => onNavigate("/user-guide", event.currentTarget)}
+              asChild
             >
-              <IconFileText aria-hidden="true" />
-              <span>{uiText("User Guide")}</span>
+              <a
+                href={disabled ? undefined : "/user-guide"}
+                aria-disabled={disabled}
+                onClick={event => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  if (!disabled) onNavigate("/user-guide", event.currentTarget);
+                }}
+              >
+                <IconFileText aria-hidden="true" />
+                <span>{uiText("User Guide")}</span>
+              </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
