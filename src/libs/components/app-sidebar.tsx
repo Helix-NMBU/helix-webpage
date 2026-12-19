@@ -4,7 +4,6 @@ import {
   IconBell,
   IconEdit,
   IconFileText,
-  IconHelpCircle,
   IconLayoutKanban,
   IconLayoutDashboard,
   IconContract,
@@ -40,6 +39,7 @@ import {
 } from "@libs/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
+import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
 import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
@@ -311,12 +311,7 @@ export function AppSidebar({
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip={uiText("Support")}>
-              <a href="mailto:post@helixnmbu.no?subject=Helix%20member%20platform%20support">
-                <IconHelpCircle aria-hidden="true" />
-                <span>{uiText("Support")}</span>
-              </a>
-            </SidebarMenuButton>
+            <MemberFeedbackTrigger disabled={disabled} />
           </SidebarMenuItem>
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />

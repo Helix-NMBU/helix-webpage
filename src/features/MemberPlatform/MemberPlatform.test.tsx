@@ -642,11 +642,107 @@ describe("internal member platform", () => {
     expect(container.querySelector("h1")?.textContent).toBe("User Guide");
   });
 
-  it("links to support", async () => {
+  async function reportDialog() {
+    const footer = container.querySelector('[data-sidebar="footer"]')!;
+    expect(footer.querySelector('a[href^="mailto:"]')).toBeNull();
+    const trigger = [...footer.querySelectorAll("button")].find(item => item.textContent === "Report a bug")!;
+    await act(async () => trigger.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const title = dialog.querySelector<HTMLInputElement>("#report-title")!;
+    const description = dialog.querySelector<HTMLTextAreaElement>("#report-description")!;
+    const send = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const fill = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    return { dialog, title, description, send, fill };
+  }
+
+  it("validates feedback in place and cancels without leaving the editor or posting", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
-    const footer = container.querySelector('[data-sidebar="footer"]')!;
-    expect(footer.querySelector("a")?.getAttribute("href")).toMatch(/^mailto:post@helixnmbu.no/);
+    const { dialog, title, description, send, fill } = await reportDialog();
+    expect(dialog.textContent).toContain("Software & Autonomous");
+    expect(dialog.textContent).toContain("your name");
+    expect(title.maxLength).toBe(180);
+    expect(description.maxLength).toBe(2000);
+    await fill(title, "   ");
+    await act(async () => send.click());
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(description.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(title);
+    await act(async () => [...dialog.querySelectorAll("button")].find(button => button.textContent === "Cancel")!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(session.editorNavigate).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("submit_member_feedback"))).toBe(false);
+  });
+
+  it("keeps an open report scoped to the member viewport across a resize", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const { dialog, title, fill } = await reportDialog();
+    await fill(title, "Still editing");
+    const gate = dialog.closest("[data-member-viewport-content]")!;
+    const width = window.innerWidth;
+    const resize = async (value: number) => act(async () => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    });
+    try {
+      await resize(767);
+      expect(gate.hasAttribute("inert")).toBe(true);
+      await resize(768);
+      expect(gate.hasAttribute("inert")).toBe(false);
+      expect(document.querySelector<HTMLInputElement>("#report-title")?.value).toBe("Still editing");
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("preserves a rejected report and retries a lost receipt with the exact original submission", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const attempts: string[] = [];
+    let release!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(init?.body).includes("submit_member_feedback")) return request(input, init);
+      attempts.push(String(init!.body));
+      if (attempts.length === 1) return Response.json({ code: "feedback_unavailable" }, { status: 503 });
+      if (attempts.length === 2) return Response.json({});
+      return new Promise(resolve => { release = resolve; });
+    });
+    const { dialog, title, description, send, fill } = await reportDialog();
+    await fill(title, "  Inbox  ");
+    await fill(description, "  A message disappeared.  ");
+    await act(async () => send.click());
+    expect(title.value).toBe("  Inbox  ");
+    expect(description.value).toBe("  A message disappeared.  ");
+    expect(title.readOnly).toBe(false);
+    await act(async () => send.click());
+    expect(send.textContent).toBe("Retry submission");
+    expect(title.readOnly).toBe(true);
+    expect(description.readOnly).toBe(true);
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+    const retry = await reportDialog();
+    expect(retry.description.value).toBe(description.value);
+    await act(async () => { retry.send.click(); retry.send.click(); });
+    expect(retry.send.disabled).toBe(true);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[2]).toBe(attempts[1]);
+    expect(attempts[1]).toBe(attempts[0]);
+    const report = JSON.parse(attempts[2]);
+    expect(report).toEqual({ action: "submit_member_feedback", submissionId: expect.any(String), type: "bug",
+      title: "Inbox", description: "A message disappeared." });
+    await act(async () => release(Response.json({ submissionId: report.submissionId })));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate("/notifications"));
+    expect(container.textContent).toContain("Report submitted");
+    expect(container.querySelector('a[href^="/tasks/"]')).toBeNull();
   });
 
   it.each([undefined, 0, 25, 100, -1, 101])("shows only reported monthly usage for a connected provider (%s)", async monthlyUsagePercent => {
