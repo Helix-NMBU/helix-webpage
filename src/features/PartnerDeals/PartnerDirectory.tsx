@@ -1,3 +1,4 @@
+import { RecordIcon } from "./RecordIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconSearch } from "@tabler/icons-react";
@@ -30,7 +31,6 @@ import {
   DirectoryEditor,
   DirectoryRecord,
   CompanyPicker,
-  RecordIcon,
   Status,
   Relation,
   Domain,
@@ -145,7 +145,7 @@ function Cell({
         </Link>
       );
     case "company":
-      return <Relation kind="company" id={company.id} name={company.name} />;
+      return <Relation kind="company" id={company.id} name={company.name} domain={company.domain} />;
     case "email":
       return contact?.email ? (
         <a
@@ -253,7 +253,7 @@ function Grid({
                     className="flex h-7 w-full items-center gap-2 rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                     aria-label={name}
                   >
-                    <RecordIcon name={name} id={id} person={kind === "contact"} />
+                    <RecordIcon name={name} id={id} domain={row.company.domain} person={kind === "contact"} />
                     <span className="truncate">{name}</span>
                   </button>
                 </TableCell>

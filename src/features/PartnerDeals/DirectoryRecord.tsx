@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { IconChevronUp, IconChevronDown, IconX, IconPencil } from "@tabler/icons-react";
-import { avatarFallbackStyle } from "@libs/components/avatar-colors";
+import { RecordIcon } from "./RecordIcon";
 import { Button } from "@libs/components/ui/button";
 import { Badge } from "@libs/components/ui/badge";
 import { Input } from "@libs/components/ui/input";
@@ -35,31 +35,6 @@ import {
   type Row,
 } from "./directory-model";
 
-export function RecordIcon({
-  name,
-  id,
-  person = false,
-  large = false,
-}: {
-  name: string;
-  id: string;
-  person?: boolean;
-  large?: boolean;
-}) {
-  return (
-    <span
-      aria-hidden
-      style={avatarFallbackStyle(id)}
-      className={
-        "inline-grid shrink-0 place-items-center font-medium ring-1 ring-foreground/10 " +
-        (person ? "rounded-full " : "rounded-[5px] ") +
-        (large ? "size-9 text-base" : "size-[18px] text-[10px]")
-      }
-    >
-      {name.trim()[0]?.toUpperCase()}
-    </span>
-  );
-}
 export function Domain({ value }: { value?: string }) {
   const domain = value && companyDomain(value);
   return domain ? (
@@ -103,13 +78,13 @@ export function CompanyPicker({
     />
   );
 }
-export function Relation({ kind, id, name }: { kind: Kind; id: string; name: string }) {
+export function Relation({ kind, id, name, domain }: { kind: Kind; id: string; name: string; domain?: string }) {
   return (
     <Link
       to={recordUrl(kind, id)}
       className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border bg-card px-1.5 py-0.5 text-xs hover:bg-muted"
     >
-      <RecordIcon name={name} id={id} person={kind === "contact"} />
+      <RecordIcon name={name} id={id} domain={domain} person={kind === "contact"} />
       <span className="truncate">{name}</span>
     </Link>
   );
@@ -228,7 +203,13 @@ export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: 
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(320px,34%)_minmax(0,1fr)] lg:overflow-hidden">
         <aside className="min-w-0 border-b p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
           <div className="flex items-center gap-3">
-            <RecordIcon large name={displayName(entry)} id={recordId(entry)} person={!!contact} />
+            <RecordIcon
+              size="record"
+              name={displayName(entry)}
+              id={recordId(entry)}
+              domain={company.domain}
+              person={!!contact}
+            />
             <h1 className="min-w-0 flex-1 text-lg font-semibold break-words">{displayName(entry)}</h1>
             <Button
               size="icon-sm"
@@ -259,7 +240,7 @@ export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: 
             {contact ? (
               <>
                 <Property label="Company">
-                  <Relation kind="company" id={company.id} name={company.name} />
+                  <Relation kind="company" id={company.id} name={company.name} domain={company.domain} />
                 </Property>
                 <Property label="Job title">{contact.jobTitle || "—"}</Property>
                 <Property label="Email">{contact.email}</Property>

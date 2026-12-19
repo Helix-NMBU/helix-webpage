@@ -13,3 +13,49 @@ test("the lead opens by keyboard and dismisses without changing stage", async ({
   await open.click();
   await expect(stage).toContainText("Lead");
 });
+
+test("a saved company website supplies the directory and deal logo with an initial on failure", async ({ page }) => {
+  test.setTimeout(120_000);
+  const requests: string[] = [];
+  await page.route("https://icon.horse/**", async (route) => {
+    const request = route.request();
+    requests.push(request.url());
+    expect(request.headers().referer).toBeUndefined();
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    if (request.url().includes("missing.no")) return route.fulfill({ status: 404, headers });
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      headers,
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="28" fill="green"/></svg>',
+    });
+  });
+  await page.goto("/companies?memberRole=platform_tester&testData=full");
+  const company = page.getByRole("button", { name: "Summit engineering", exact: true });
+  await company.click();
+  const record = page.getByRole("region", { name: "Summit engineering", exact: true });
+  const avatar = record.locator("aside [data-slot=avatar]").first();
+  const updateWebsite = async (value: string) => {
+    await page.getByRole("button", { name: "Edit record" }).click();
+    await page.getByLabel("Website").fill(value);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await expect(avatar).toHaveText("S");
+  await updateWebsite("https://NMBU.no/path?private=value");
+  const logo = "https://icon.horse/icon/nmbu.no/128?fallback=404";
+  await expect(avatar.locator("img")).toHaveAttribute("src", logo);
+  await page.getByRole("button", { name: "Close record" }).click();
+  await expect(company.locator("img")).toHaveAttribute("src", logo);
+  await page.goto("/sponsor-pipeline");
+  const card = page.getByRole("button", { name: "Open deal Summit engineering S27 partnership" });
+  await expect(card.locator("..").locator(":scope > [data-slot=avatar] img")).toHaveAttribute("src", logo);
+  expect([...new Set(requests)]).toEqual([logo]);
+  await page.goto("/companies");
+  await company.press("Enter");
+  await updateWebsite("missing.no");
+  await expect.poll(() => requests[requests.length - 1]).toContain("/missing.no/");
+  await expect(avatar).toHaveText("S");
+  await updateWebsite("");
+  await expect(avatar).toHaveText("S");
+  await expect(record.getByRole("link", { name: "missing.no" })).toHaveCount(0);
+});
