@@ -93,7 +93,14 @@ export function createSponsorRequests(deps: { db: SponsorDatabase; access: Spons
         } else if (operation === "assign") { payload = { assigneeId: requestId(input.assigneeId) }; keys.push("assigneeId"); }
         else throw new SponsorError(400, "Choose a valid request operation.");
         if (Object.keys(input).some(key => !keys.includes(key))) throw new SponsorError(400, "Unexpected request fields.");
-        await db.query("select sponsor.mutate_request($1,$2,$3,$4,$5::jsonb)", [context.authUserId, id, revision, operation, JSON.stringify(payload)]);
+        // Scope the write itself, including while older databases await migration 092.
+        // Only an administrator has a null scope and may handle partner-owned requests.
+        const updated = await db.query(
+          `select sponsor.mutate_request($1,$2,$3,$4,$5::jsonb)
+           from sponsor.requests r where r.id = $2 and ($6::uuid is null or r.organization_id = $6)`,
+          [context.authUserId, id, revision, operation, JSON.stringify(payload), organizationId],
+        );
+        if (!updated.rows.length) throw new SponsorError(404, "Request was not found.");
         return { request: await read(context, id) };
       } catch (error) { return sqlError(error); }
     },

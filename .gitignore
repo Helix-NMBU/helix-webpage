@@ -28,3 +28,7 @@ api/_lib/generated/email-sanitizer.mjs
 *.sln
 *.sw?
 .vercel
+
+# Local Playwright reports
+playwright-report/
+test-results/

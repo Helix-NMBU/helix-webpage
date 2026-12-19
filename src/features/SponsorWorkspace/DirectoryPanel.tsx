@@ -19,7 +19,7 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 type ProfileText = (label: string) => string;
 const englishText: ProfileText = label => label;
 
-function ContactLinks({ contactEmail, phone, uiText = englishText }: { contactEmail?: string; phone?: string; uiText?: ProfileText }) {
+export function ContactLinks({ contactEmail, phone, uiText = englishText }: { contactEmail?: string; phone?: string; uiText?: ProfileText }) {
   return <div className="flex flex-wrap gap-2">
     {contactEmail && <Button variant="outline" size="sm" asChild><a href={`mailto:${encodeURIComponent(contactEmail)}`}>{uiText("Email member")}</a></Button>}
     {phone && <Button variant="outline" size="sm" asChild><a href={`tel:${encodeURIComponent(phone)}`}>{uiText("Call member")}</a></Button>}

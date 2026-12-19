@@ -24,3 +24,27 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install --global npm@11.17.0
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run verify:ui
+      - name: Save failed browser checks
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

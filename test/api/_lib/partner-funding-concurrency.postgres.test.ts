@@ -2,17 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPostgresTestPool } from './postgres-test-pool.js';
 const url=process.env.FINANCE_TEST_POSTGRES_URL;
 const dbName=`partner_lock_test_${randomUUID().replaceAll('-','')}`;
 const actor='11111111-1111-4111-8111-111111111111';
 const read=(f:string)=>readFileSync(new URL(`../../../db/migrations/${f}.sql`,import.meta.url),'utf8');
 describe.skipIf(!url)('partner funding serialization on PostgreSQL',()=>{
  let admin:pg.Client,pool:pg.Pool,season:string,deal:string,funding:string;
+ let close: () => Promise<void>;
  beforeAll(async()=>{
   const base=new URL(url!);
   if(!['127.0.0.1','localhost','[::1]'].includes(base.hostname)||base.pathname!=='/postgres') throw new Error('Requires a loopback PostgreSQL maintenance connection.');
   admin=new pg.Client({connectionString:base.toString()});await admin.connect();await admin.query(`create database ${dbName}`);
-  base.pathname=`/${dbName}`;pool=new pg.Pool({connectionString:base.toString(),max:4});
+  base.pathname=`/${dbName}`;
+  ({ pool, close } = createPostgresTestPool({connectionString:base.toString(),max:4}));
   await pool.query(`create schema identity;create schema neon_auth;create schema partner;
    create table neon_auth."user"(id uuid primary key,email text,"emailVerified" boolean,banned boolean);
    create table neon_auth.account("userId" uuid,"providerId" text,"accountId" text);
@@ -35,7 +38,12 @@ describe.skipIf(!url)('partner funding serialization on PostgreSQL',()=>{
   await pool.query(`insert into partner_deals.contributions(deal_id,season_id,kind,amount_ore,invoice_date) values($1,$2,'cash',10000,'2026-11-01')`,[deal,season]);
   funding=(await pool.query(`insert into finance.funding(season_id,public_ref,source_name,owner_name,funding_type,amount_ore,status,created_by_member_id,updated_by_member_id) values($1,'F-S27-001','Other','Member','sponsor_cash',10000,'secured',$2,$2) returning id`,[season,actor])).rows[0].id;
  },30000);
- afterAll(async()=>{await pool?.end();if(admin){await admin.query(`drop database if exists ${dbName} with (force)`);await admin.end();}});
+ afterAll(async()=>{
+  try {
+   await close?.();
+   await admin?.query(`drop database if exists ${dbName}`);
+  } finally { await admin?.end(); }
+ });
  it('waits for a concurrent source edit and then requires duplicate review',async()=>{
   const editor=await pool.connect(), confirmer=await pool.connect();
   try {
@@ -54,6 +62,10 @@ describe.skipIf(!url)('partner funding serialization on PostgreSQL',()=>{
    await editor.query('commit');
    expect((await attempt).error?.message).toContain('deal_funding_possible_duplicate');
    expect((await pool.query('select * from partner_deals.funding_links')).rows).toHaveLength(0);
-  } finally { await editor.query('rollback').catch(()=>{});editor.release();confirmer.release(); }
+  } finally {
+   if (editor.getTransactionStatus() !== 'I') await editor.query('rollback');
+   editor.release();
+   confirmer.release();
+  }
  },30000);
 });
