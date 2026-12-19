@@ -25,3 +25,5 @@ Run member platform and language tests. Exercise pointer and keyboard in both si
 ## Status
 
 Approved revision 1. [HELIX-97](https://linear.app/helixnmbu/issue/HELIX-97/mnh-01-simplify-the-sidebar-and-show-the-assigned-position). No ticket prerequisites.
+
+Closed on integration. 2db4e4c integrated at d2c42c6. Mounted tests and local browser covered assignment refresh, absent positions, keyboard and pointer navigation, 16 px glyphs in 32 px targets, collapsed state, Settings and Inbox in Bokmål.

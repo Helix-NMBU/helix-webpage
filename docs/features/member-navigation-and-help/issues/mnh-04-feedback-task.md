@@ -26,3 +26,5 @@ Test through the handler and an isolated database with clean and upgraded schema
 ## Status
 
 Approved revision 1. [HELIX-100](https://linear.app/helixnmbu/issue/HELIX-100/mnh-04-create-one-authorized-backlog-task-per-feedback-submission). No ticket prerequisites.
+
+Closed on integration. 097ddab integrated at 39208fe. 35 tests passed for receipt replay, denial, rollback, triage and rollover. An isolated eight-connection PostgreSQL race created one receipt, task and progress event. Activation requires migration 091 and both server IDs. 2816f86 integrated at 534cf15. Preserved local receipts across position edits and scenario setup. All 44 integrated regression tests passed.

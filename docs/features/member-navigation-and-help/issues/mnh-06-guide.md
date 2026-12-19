@@ -25,3 +25,5 @@ Run route, catalog and language tests including unknown ID, restricted topic, em
 ## Status
 
 Approved revision 1. [HELIX-101](https://linear.app/helixnmbu/issue/HELIX-101/mnh-06-open-and-search-a-bilingual-user-guide). No ticket prerequisites.
+
+Closed on integration. b771e03 integrated at 68ba8dd. 82 tests passed. Verified search, reset, direct reload, Back, unavailable topics, language switching, themes and viewport gate in Chromium. Remaining articles tracked separately.

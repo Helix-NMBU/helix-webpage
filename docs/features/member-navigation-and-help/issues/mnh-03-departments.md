@@ -24,3 +24,5 @@ Run department membership and access tests. Compare before and after in both the
 ## Status
 
 Approved revision 1. [HELIX-99](https://linear.app/helixnmbu/issue/HELIX-99/mnh-03-match-the-departments-directory-to-members). No ticket prerequisites.
+
+Closed on integration. 70825ab integrated at 7a0af03. The 100-test directory and platform run passed. Checked seven rows, compact layout, allowed keyboard navigation, denied direct URL and Bokmål at 768 px in the dark theme.

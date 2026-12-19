@@ -21,3 +21,15 @@ Helix-NMBU/helix-webpage, main at 75822170eb044db89c52b214eba91853b7fd2411. Inte
 ## Execution log
 
 19 December. Work began in isolated worktrees. Integration, verification, review and PR creation pending. No live configuration changes.
+
+### First integrations
+
+- MNH-01. 2db4e4c integrated at d2c42c6. Mounted tests and local browser covered assignment refresh, absent positions, keyboard and pointer navigation, 16 px glyphs in 32 px targets, collapsed state, Settings and Inbox in Bokmål.
+- MNH-02. 7971b30 integrated at 3f79c4a. The last row and Edit were reachable at 1280 × 300 and with 52 rows at 1280 × 720. Checked search, clear and profile return at 768 px.
+- MNH-03. 70825ab integrated at 7a0af03. The 100-test directory and platform run passed. Checked seven rows, compact layout, allowed keyboard navigation, denied direct URL and Bokmål at 768 px in the dark theme.
+- MNH-04. 097ddab integrated at 39208fe. 35 tests passed for receipt replay, denial, rollback, triage and rollover. An isolated eight-connection PostgreSQL race created one receipt, task and progress event. Activation requires migration 091 and both server IDs. 2816f86 integrated at 534cf15. Preserved local receipts across position edits and scenario setup. All 44 integrated regression tests passed.
+- MNH-06. b771e03 integrated at 68ba8dd. 82 tests passed. Verified search, reset, direct reload, Back, unavailable topics, language switching, themes and viewport gate in Chromium. Remaining articles tracked separately.
+
+MNH-03 fast-forwarded to 7971b30 to reuse the corrected scroll rule. MNH-06 retained the independent Settings guard and replaced obsolete Documentation checks during conflict resolution. MNH-04 was reopened and retested after discovering a loopback receipt loss. These five tickets are verified. MNH-05 is assigned to /root/sidebar on 05-dialog from 39208fe, port 5215. MNH-07 awaits the integrated report flow.
+
+The first integrated build exceeded 10 MB. Commit 225e4fa losslessly recompressed the existing white logo PNG, saving 75,048 bytes. Both the inflated scanlines and all other chunks were identical. Build passed at 9.93 MB. The repository requires verify on an up-to-date branch. Shared Staging was absent. Target main for the unmerged review PR, with production promotion outside this delivery.

@@ -25,3 +25,5 @@ Repeat the scope reproduction at 1280 × 300 with two members. Originally 245 px
 ## Status
 
 Approved revision 1. [HELIX-98](https://linear.app/helixnmbu/issue/HELIX-98/mnh-02-restore-scrolling-in-the-members-list). No ticket prerequisites.
+
+Closed on integration. 7971b30 integrated at 3f79c4a. The last row and Edit were reachable at 1280 × 300 and with 52 rows at 1280 × 720. Checked search, clear and profile return at 768 px.
