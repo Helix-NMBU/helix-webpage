@@ -57,11 +57,13 @@ export const articles: readonly GuideTopic[] = [
     id: "tasks", group: "Work", feature: "projects",
     en: article("Find tasks and update status", "Check personal assignments or work shared with your department.", [
       "Open Tasks for your work or choose Tasks under a department in Your spaces.",
+      "If you manage a project or lead one of its departments, choose New task in My tasks. Select From email to paste an excerpt you can share with the project. Review the proposed text, project, assignees and deadline before creating the task.",
       "Open a task in List or Board to check the assignee, due date and project.",
       "For an assigned task you can edit, change its status to In progress or Done. If you choose Blocked, explain what you need to continue.",
     ], "The task shows the new status in the list and on the personal or department board.", "Clear filters if a task disappears. Viewers can only read tasks. Ask the project owner to check your assignment and department access."),
     nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet i avdelingen din.", [
       "Åpne Tasks for egne oppgaver, eller velg Tasks under en avdeling i Your spaces.",
+      "Hvis du kan administrere et prosjekt eller leder en av avdelingene i det, velg New task i My tasks. Velg From email for å lime inn et utdrag du kan dele med prosjektet. Sjekk teksten, prosjektet, hvem som får oppgaven og fristen før du oppretter den.",
       "Åpne en oppgave i List eller Board for å sjekke ansvarlig, frist og prosjekt.",
       "På en tildelt oppgave du kan endre, velg In progress når du starter eller Done når du er ferdig. Velger du Blocked, forklar hva du trenger for å komme videre.",
     ], "Den nye statusen vises i listen og på tavlen for deg eller avdelingen.", "Fjern filtre hvis oppgaven forsvinner. Med lesetilgang kan du bare se oppgavene. Be prosjektlederen sjekke tildelingen og avdelingstilgangen."),
