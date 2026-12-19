@@ -8,6 +8,7 @@ import MemberPlatform from "./MemberPlatform";
 import { isMemberPlatform, memberPaths } from "./routes";
 import { googleSignInRequest } from "../MemberCV/session";
 import { memberLoginDestination } from "../MemberCV/repository";
+import { memberLanguageStorageKey } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import type { WorkspaceMember } from "../Workspace/types";
 
@@ -261,6 +262,29 @@ describe("internal member platform", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it.each([false, true])("lists joined departments first and limits entry for manager=%s", async manager => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.canManageProjects = manager;
+    workspaceDirectory.departments = departmentDirectory.map(d => ({
+      ...d, memberIds: d.name === "Finance" ? [workspaceDirectory.viewerId] : [],
+    }));
+    try {
+      await open("/departments");
+      await vi.waitFor(() => expect(container.querySelector('table[aria-label="Departments"]')).not.toBeNull());
+      const table = container.querySelector('table[aria-label="Departments"]')!;
+      expect([...table.querySelectorAll("th")].map(cell => cell.textContent))
+        .toEqual(["Name", "Leads", "Membership", "Members", "Active projects"]);
+      const rows = [...table.querySelectorAll("tbody tr")];
+      expect(rows.map(row => row.querySelector("td")?.textContent))
+        .toEqual(["Finance", "Mechanical & Production", "Business & Marketing"]);
+      expect(rows[0].querySelector("td button")).not.toBeNull();
+      expect(rows[1].textContent).toContain("Not a member");
+      expect(Boolean(rows[1].querySelector("td button"))).toBe(manager);
+    } finally {
+      workspaceDirectory.canManageProjects = false;
+    }
+  });
+
   it("applies member role filters and toggles sortable headings without losing the filter", async () => {
     session.landing.mockResolvedValue(signedIn);
     workspaceDirectory.members = [
@@ -328,17 +352,62 @@ describe("internal member platform", () => {
   it.each([
     { name: "Henrik Engdal", email: "henrik.engdal@helixnmbu.no", role: "Admin" },
     { name: "Åse Hansen", email: "ase@helixnmbu.no", role: "Member" },
-  ])("shows the signed-in account $name and its role in the sidebar", async (account) => {
+  ])("shows $name without a fallback role when the directory has no position", async (account) => {
     session.landing.mockResolvedValue({ ...signedIn, account });
     await open("/");
     const trigger = container.querySelector('[aria-label="Profile menu"]');
     expect(trigger?.textContent).toContain(account.name);
-    expect(trigger?.textContent).toContain(account.role);
+    expect(trigger?.textContent).not.toContain(account.role);
     expect(trigger?.textContent).not.toContain("Member account");
     await profileMenu();
     const menu = document.querySelector('[aria-label="Account menu"]');
     expect(menu?.textContent).not.toContain(account.name);
     expect(menu?.textContent).not.toContain(account.role);
+  });
+
+  it("shows only the viewer's assigned position and refreshes it without another navigation", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.roles = [
+      { key: "team_member", label: "Team Member" },
+      { key: "platform_administrator", label: "Platform administrator" },
+    ];
+    const viewer = { id: workspaceDirectory.viewerId, name: signedIn.account.name, helixRole: "Engineer", role: "Admin", joinedAt: null, lastSeenAt: null, revision: 1 } as const;
+    workspaceDirectory.members = [{ ...viewer, id: "other", helixRole: "Another position" }, viewer];
+    await open("/");
+    const trigger = container.querySelector('[aria-label="Profile menu"]')!;
+    expect(trigger.getAttribute("aria-description")).toBe("Engineer");
+    expect(trigger.textContent).toContain("Engineer");
+    expect(trigger.textContent).not.toMatch(/Another position|Admin|Team Member|Platform administrator/);
+    const updated = "Vehicle Dynamics Lead, Deputy Project Manager";
+    workspaceDirectory.members = [{ ...viewer, helixRole: updated }];
+    await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+    expect(trigger.querySelector('[title="' + updated + '"]')?.textContent).toBe(updated);
+    workspaceDirectory.members = [{ ...viewer, helixRole: "   " }];
+    await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+    expect(trigger.hasAttribute("aria-description")).toBe(false);
+    expect(trigger.textContent).not.toContain(updated);
+  });
+
+  it("opens Inbox using the existing mail route and translates the active destination", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const inbox = container.querySelector<HTMLButtonElement>('[data-sidebar="content"] [aria-label="Inbox"]')!;
+    expect(inbox.querySelector(".tabler-icon-inbox")).not.toBeNull();
+    await act(async () => inbox.click());
+    expect(router.state.location.pathname).toBe("/mail");
+    expect(inbox.getAttribute("data-active")).toBe("true");
+    const key = memberLanguageStorageKey(signedIn.account.email);
+    try {
+      window.localStorage.setItem(key, "nb");
+      await act(async () => window.dispatchEvent(new StorageEvent("storage", { key })));
+      expect(container.querySelector('[aria-label="Innboks"]')?.getAttribute("data-active")).toBe("true");
+      expect(container.querySelector('[aria-label="Avdelinger"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/user-guide"]')?.textContent).toBe("Brukerveiledning");
+      expect(container.querySelector('[aria-label="Ny samtale"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Varsler"]')).not.toBeNull();
+    } finally {
+      window.localStorage.removeItem(key);
+    }
   });
 
   it.each(["/", "/settings", "/teams/business-marketing/campaigns"])("removes preview notices from %s", async (path) => {
@@ -350,7 +419,7 @@ describe("internal member platform", () => {
     }
   });
 
-  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
+  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
@@ -466,6 +535,17 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Applications");
   });
 
+  it.each([
+    ["/user-guide", "/user-guide"],
+    ["/user-guide#language", "/user-guide#language"],
+    ["/user-guide/unknown", "/"],
+    ["/user-guide-other#language", "/"],
+  ])("preserves only the guide route and its topic through login for %s", (from, expected) => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe(expected);
+    expect(googleSignInRequest(from, origin).callbackURL).toBe(origin + expected);
+  });
+
   it("preserves recruitment as a safe member login destination", () => {
     expect(memberLoginDestination({ from: "/recruiting" })).toBe("/recruiting");
     expect(googleSignInRequest("/recruiting", "https://internal.helixnmbu.no").callbackURL).toBe("https://internal.helixnmbu.no/recruiting");
@@ -554,17 +634,200 @@ describe("internal member platform", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Notifications");
   });
 
-  it("opens documentation, links to support and guards sidebar settings from the editor", async () => {
+  it("uses guarded navigation to the User Guide without leaving a cancelled edit", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
+    await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!;
+    expect(link.textContent).toBe("User Guide");
+    await act(async () => link.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/user-guide", link);
+    expect(router.state.location.pathname).toBe("/profile");
+  });
+
+  it("searches the guide, follows a topic, goes Back and clears an empty result", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!.click());
+    expect(router.state.location.pathname).toBe("/user-guide");
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="breadcrumb"]')?.textContent).toBe("User Guide"));
+    const search = (text: string) => act(async () => {
+      const input = container.querySelector('input[type="search"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await search("settings language");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide#language"]')!.click());
+    expect(router.state.location.hash).toBe("#language");
+    expect(container.querySelector("article")?.textContent).toContain("CV interface language");
+    await act(async () => router.navigate(-1));
+    expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe("settings language");
+    await search("unknown search term");
+    expect(container.textContent).toContain("No matching topics.");
+    expect(container.querySelector('a[href="/user-guide#language"]')).toBeNull();
+    await act(async () => [...container.querySelectorAll("button")].find(item => item.textContent === "Clear search")!.click());
+    expect(container.querySelector('a[href="/user-guide#language"]')).not.toBeNull();
+  });
+
+  it("opens a guide topic directly and returns to the index from an unknown link", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/user-guide#language");
+    await vi.waitFor(() => expect(container.querySelector("article")?.textContent).toContain("CV document stays the same"));
+    await act(async () => router.navigate("/user-guide#missing"));
+    expect(container.querySelector("h1")?.textContent).toBe("This topic is unavailable.");
+    await act(async () => container.querySelector<HTMLAnchorElement>('a[href="/user-guide"]')!.click());
+    expect(router.state.location.hash).toBe("");
+    expect(container.querySelector("h1")?.textContent).toBe("User Guide");
+  });
+
+  it("uses effective permissions for the guide index and direct topic links", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    await open("/user-guide");
+    const topic = (id: string) => container.querySelector<HTMLAnchorElement>(`a[href="/user-guide#${id}"]`);
+    await vi.waitFor(() => expect(topic("membership")).not.toBeNull());
+    expect(topic("position")).toBeNull();
+    expect(topic("finance")).toBeNull();
+    expect(topic("recruiting")).toBeNull();
+    await act(async () => router.navigate("/user-guide#recruiting"));
+    expect(container.querySelector("h1")?.textContent).toBe("This topic is unavailable.");
+    expect(container.querySelector("article ol")).toBeNull();
+  });
+
+  async function reportDialog() {
     const footer = container.querySelector('[data-sidebar="footer"]')!;
-    const buttons = [...footer.querySelectorAll("button")];
-    expect(footer.querySelector("a")?.getAttribute("href")).toMatch(/^mailto:post@helixnmbu.no/);
-    await act(async () => buttons.find(button => button.textContent === "Documentation")!.click());
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Getting started");
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
-    await act(async () => buttons.find(button => button.textContent === "Settings")!.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", expect.any(HTMLButtonElement));
+    expect(footer.querySelector('a[href^="mailto:"]')).toBeNull();
+    const trigger = [...footer.querySelectorAll("button")].find(item => item.textContent === "Report a bug")!;
+    await act(async () => trigger.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const title = dialog.querySelector<HTMLInputElement>("#report-title")!;
+    const description = dialog.querySelector<HTMLTextAreaElement>("#report-description")!;
+    const send = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const fill = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    return { dialog, title, description, send, fill };
+  }
+
+  it("validates feedback in place and cancels without leaving the editor or posting", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/profile");
+    const { dialog, title, description, send, fill } = await reportDialog();
+    expect(dialog.textContent).toContain("Software & Autonomous");
+    expect(dialog.textContent).toContain("your name");
+    expect(title.maxLength).toBe(180);
+    expect(description.maxLength).toBe(2000);
+    await fill(title, "   ");
+    await act(async () => send.click());
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(description.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(title);
+    await act(async () => [...dialog.querySelectorAll("button")].find(button => button.textContent === "Cancel")!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(session.editorNavigate).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("submit_member_feedback"))).toBe(false);
+  });
+
+  it("keeps an open report scoped to the member viewport across a resize", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const { dialog, title, fill } = await reportDialog();
+    await fill(title, "Still editing");
+    const gate = dialog.closest("[data-member-viewport-content]")!;
+    const width = window.innerWidth;
+    const resize = async (value: number) => act(async () => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    });
+    try {
+      await resize(767);
+      expect(gate.hasAttribute("inert")).toBe(true);
+      await resize(768);
+      expect(gate.hasAttribute("inert")).toBe(false);
+      expect(document.querySelector<HTMLInputElement>("#report-title")?.value).toBe("Still editing");
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("releases a stalled submission and focuses the safe retry action", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const { title, description, send, fill } = await reportDialog();
+    await fill(title, "Inbox");
+    await fill(description, "A missing message");
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const posts: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(init?.body).includes("submit_member_feedback")) return request(input, init);
+      posts.push(String(init!.body));
+      if (posts.length === 1) return new Promise<Response>(() => {});
+      return Response.json({ submissionId: JSON.parse(posts[1]).submissionId });
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => send.click());
+      expect(send.disabled).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(send.disabled).toBe(false);
+      expect(send.textContent).toBe("Retry submission");
+      expect(document.activeElement).toBe(send);
+      expect(title.value).toBe("Inbox");
+      expect(description.value).toBe("A missing message");
+      await act(async () => send.click());
+      expect(posts).toHaveLength(2);
+      expect(posts[1]).toBe(posts[0]);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves a rejected report and retries a lost receipt with the exact original submission", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const attempts: string[] = [];
+    let release!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(init?.body).includes("submit_member_feedback")) return request(input, init);
+      attempts.push(String(init!.body));
+      if (attempts.length === 1) return Response.json({ code: "feedback_unavailable" }, { status: 503 });
+      if (attempts.length === 2) return Response.json({});
+      return new Promise(resolve => { release = resolve; });
+    });
+    const { dialog, title, description, send, fill } = await reportDialog();
+    await fill(title, "  Inbox  ");
+    await fill(description, "  A message disappeared.  ");
+    await act(async () => send.click());
+    expect(title.value).toBe("  Inbox  ");
+    expect(description.value).toBe("  A message disappeared.  ");
+    expect(title.readOnly).toBe(false);
+    await act(async () => send.click());
+    expect(send.textContent).toBe("Retry submission");
+    expect(title.readOnly).toBe(true);
+    expect(description.readOnly).toBe(true);
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+    const retry = await reportDialog();
+    expect(retry.description.value).toBe(description.value);
+    await act(async () => { retry.send.click(); retry.send.click(); });
+    expect(retry.send.disabled).toBe(true);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[2]).toBe(attempts[1]);
+    expect(attempts[1]).toBe(attempts[0]);
+    const report = JSON.parse(attempts[2]);
+    expect(report).toEqual({ action: "submit_member_feedback", submissionId: expect.any(String), type: "bug",
+      title: "Inbox", description: "A message disappeared." });
+    await act(async () => release(Response.json({ submissionId: report.submissionId })));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate("/notifications"));
+    expect(container.textContent).toContain("Report submitted");
+    expect(container.querySelector('a[href^="/tasks/"]')).toBeNull();
   });
 
   it.each([undefined, 0, 25, 100, -1, 101])("shows only reported monthly usage for a connected provider (%s)", async monthlyUsagePercent => {
@@ -640,6 +903,7 @@ describe("internal member platform", () => {
     expect(container.textContent).toContain("Mechanical & Production");
     expect(container.querySelector('a[href^="/profile"]')).toBeNull();
     expect(container.querySelector('[aria-label="Profile"]')).toBeNull();
+    expect(container.querySelector('[data-sidebar="footer"]')?.textContent).not.toContain("Settings");
     await profileMenu();
     const profile = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === "Profile");
     expect(profile).toBeDefined();
@@ -649,7 +913,7 @@ describe("internal member platform", () => {
     await profileMenu();
     const settings = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === "Settings");
     await act(async () => settings?.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", expect.any(HTMLButtonElement));
+    expect(session.editorNavigate).toHaveBeenCalledWith("/settings", container.querySelector('[aria-label="Profile menu"]'));
     expect(router.state.location.pathname).toBe("/profile");
   });
 
@@ -699,6 +963,28 @@ describe("internal member platform", () => {
     expect(card.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Google Drive");
     await act(async () => card.querySelector<HTMLButtonElement>('[aria-label="Google Drive details"]')!.click());
     expect(card.textContent).toContain("separate permission");
+  });
+
+  it.each([
+    ["en", "Open Inbox", "Use Inbox to read, find and send email."],
+    ["nb", "Åpne Innboks", "Bruk Innboks til å lese, finne og sende e-post."],
+  ])("links connected Gmail to Inbox in %s from Settings", async (language, label, description) => {
+    gmailConnected = true;
+    session.landing.mockResolvedValue(signedIn);
+    const key = memberLanguageStorageKey(signedIn.account.email);
+    window.localStorage.setItem(key, language);
+    try {
+      await open("/settings#app-connections");
+      const gmail = container.querySelector("#app-connections #gmail")!;
+      expect(gmail.textContent).toContain(description);
+      await act(async () => gmail.querySelector<HTMLButtonElement>('[aria-label="Gmail details"]')!.click());
+      const link = gmail.querySelector<HTMLAnchorElement>('a[href="/mail"]')!;
+      expect(link.textContent).toBe(label);
+      await act(async () => link.click());
+      expect(router.state.location.pathname).toBe("/mail");
+    } finally {
+      window.localStorage.removeItem(key);
+    }
   });
 
   it("keeps Gmail connected until the member confirms disconnection", async () => {

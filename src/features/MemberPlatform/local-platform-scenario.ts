@@ -63,7 +63,10 @@ async function seed() {
         if (status !== "todo") workspace.progressEvents.push(progressEvent(task, now));
       });
     }
-    localStorage.setItem(PROJECTS, JSON.stringify(workspace));
+    projects.saveFixtureChanges({
+      members: workspace.members, departments: workspace.departments,
+      tasks: workspace.tasks, progressEvents: workspace.progressEvents,
+    });
     localStorage.setItem("helix-member-local-directory-v1", JSON.stringify(directory));
     const pipeline = readLocalPartnerState();
     for (const [kindIndex, kind] of (["deal", "grant"] as const).entries()) {

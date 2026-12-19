@@ -28,7 +28,7 @@ import { Label } from "@libs/components/ui/label";
 import { Badge } from "@libs/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuItem } from "@libs/components/ui/dropdown-menu";
-import "./members-directory.css";
+import "./people-directory.css";
 import { Choice, Field } from "../ProjectManagement/TaskFields";
 import { MEMBER_COLUMNS, memberDepartments, memberGroups, memberView } from "./member-view";
 import {
@@ -208,9 +208,9 @@ export function MembersPage() {
   }
   return (
     <>
-      <section aria-label={"Members"} className="members-directory">
-        <header className="members-directory-heading"><h1 className="text-sm font-medium">{"Members"}</h1><span className="ml-2 text-xs text-muted-foreground" aria-label={`${visibleCount} ${visibleCount === 1 ? "member" : "members"} in current view`}>{visibleCount}</span></header>
-        <div className="members-directory-toolbar">
+      <section aria-label={"Members"} className="people-directory">
+        <header className="people-directory-heading"><h1 className="text-sm font-medium">{"Members"}</h1><span className="ml-2 text-xs text-muted-foreground" aria-label={`${visibleCount} ${visibleCount === 1 ? "member" : "members"} in current view`}>{visibleCount}</span></header>
+        <div className="people-directory-toolbar">
           <div className="min-w-0 flex-1"><Search label={"Find members"} value={search} onChange={value => changeView("search", value)} /></div>
           <div className="flex items-center gap-1.5">
           <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon-sm" className="relative rounded-full" aria-label="Add filter" title="Add filter"><IconFilter2 aria-hidden="true" className="size-4" />{options.roles.length > 0 && <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" />}</Button></DropdownMenuTrigger>

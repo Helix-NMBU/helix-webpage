@@ -51,6 +51,7 @@ const FinanceReviews = lazy(() => import("../PartnerDeals/FinanceReviews"));
 const WonDeals = lazy(memberPages.WonDeals);
 const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
+const UserGuide = lazy(() => import("./UserGuide"));
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
@@ -242,6 +243,7 @@ export default function MemberPlatform() {
                 <Route path="project-management" element={<LegacyMemberRedirect to="/season-overview" />} />
                 <Route path="project-management/*" element={<LegacyMemberRedirect to="/season-overview" />} />
                 <Route path="teams/mechanical-production/:sectionId" element={<LegacyMemberRedirect to="/departments/mechanical-and-production" />} />
+                <Route path="user-guide" element={<UserGuide />} />
                 <Route path="settings" element={<MemberSettingsPreview />} />
                 <Route path="teams/:teamId/:sectionId" element={<TeamFeatureRoute />} />
                 <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting" />} />

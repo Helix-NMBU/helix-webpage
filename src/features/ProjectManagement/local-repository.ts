@@ -1,3 +1,5 @@
+import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
+import type { MemberFeedback } from "../MemberPlatform/feedback-model";
 import s27Schedule from "./s27-schedule.json";
 import type { SeasonPhase } from "./season-schedule";
 import { projectMemberWorkspace } from "./local-member-preview";
@@ -43,7 +45,13 @@ export function initialLocalWorkspace(): ProjectWorkspace {
   };
 }
 
-export function createLocalProjectRepository(): ProjectRepository {
+interface LocalProjectRepository extends ProjectRepository {
+  submitFeedback(input: MemberFeedback): number;
+  saveFixtureChanges(changes: Pick<ProjectWorkspace, "members" | "departments"> &
+    Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
+}
+
+export function createLocalProjectRepository(): LocalProjectRepository {
   if (!isLocalMemberMode()) throw new Error("Local project data requires member-local development mode on loopback.");
   function read(): ProjectWorkspace {
     const saved = localStorage.getItem(KEY);
@@ -71,7 +79,17 @@ export function createLocalProjectRepository(): ProjectRepository {
     return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
   return {
-    async load() { const workspace = read(); localStorage.setItem(KEY, JSON.stringify(workspace)); return projectMemberWorkspace(workspace); },
+    saveFixtureChanges(changes) {
+      // A projected read omits private receipt data. Persist only the edited collections.
+      localStorage.setItem(KEY, JSON.stringify({ ...read(), ...changes }));
+    },
+    submitFeedback(input) {
+      const workspace = read();
+      const status = recordLocalFeedback(workspace, input);
+      if (status === 200) localStorage.setItem(KEY, JSON.stringify(workspace));
+      return status;
+    },
+    async load() { const workspace = read(); localStorage.setItem(KEY, JSON.stringify(workspace)); return visibleLocalWorkspace(projectMemberWorkspace(workspace)); },
     async mutate(mutation) {
       const original = read();
       const workspace = projectMemberWorkspace(original);
@@ -81,7 +99,7 @@ export function createLocalProjectRepository(): ProjectRepository {
         if (workspace.season !== mutation.season || revision !== mutation.expectedRevision) throw new ProjectRequestError("The schedule changed. Reload before saving again.", 409);
         original.seasonSchedule = { phases: mutation.phases, revision: revision + 1 };
         localStorage.setItem(KEY, JSON.stringify(original));
-        return projectMemberWorkspace(original);
+        return visibleLocalWorkspace(projectMemberWorkspace(original));
       }
       const collection = mutation.action === "save_department" ? workspace.departments : (mutation.action === "save_project" || mutation.action === "delete_project") ? workspace.projects : workspace.tasks;
       const current = collection.find(item => item.id === mutation.id);
@@ -171,7 +189,7 @@ export function createLocalProjectRepository(): ProjectRepository {
         projects: original.projects, departments: original.departments,
       };
       localStorage.setItem(KEY, JSON.stringify(stored));
-      return projectMemberWorkspace(stored);
+      return visibleLocalWorkspace(projectMemberWorkspace(stored));
     },
   };
 }

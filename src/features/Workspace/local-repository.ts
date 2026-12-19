@@ -131,7 +131,7 @@ export function createLocalWorkspaceRepository(): WorkspaceRepository {
       helixRole: change.helixRole?.trim() || null,
       revision: member.revision + 1,
     };
-    localStorage.setItem("helix-member-local-projects-v1", JSON.stringify(raw));
+    projects.saveFixtureChanges({ members: raw.members, departments: raw.departments });
     localStorage.setItem(KEY, JSON.stringify(saved));
     return read();
   }

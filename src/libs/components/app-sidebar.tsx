@@ -3,8 +3,7 @@ import * as React from "react";
 import {
   IconBell,
   IconEdit,
-  IconHelpCircle,
-  IconSettings,
+  IconFileText,
   IconLayoutKanban,
   IconLayoutDashboard,
   IconContract,
@@ -15,7 +14,7 @@ import {
   IconBuilding,
   IconAddressBook,
   IconCheckbox,
-  IconMail,
+  IconInbox,
   IconReceipt,
   IconWallet,
   IconUsersGroup,
@@ -40,7 +39,7 @@ import {
 } from "@libs/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
-import { MemberDocumentation } from "@/features/MemberPlatform/MemberDocumentation";
+import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
 import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
@@ -81,6 +80,8 @@ export function AppSidebar({
   const featureAccess = useMemberFeatureAccess();
   const workspaceSession = useWorkspace();
   const workspace = workspaceSession?.data;
+  const position = workspaceSession?.loading ? null
+    : workspace?.members.find(member => member.id === workspace.viewerId)?.helixRole;
   const notify = useNotify();
   const [savingOrder, setSavingOrder] = React.useState(false);
   const favorites = useProfileFavorites(workspace);
@@ -198,7 +199,7 @@ export function AppSidebar({
                 disabled={disabled}
                 onClick={event => onNavigate("/notifications", event.currentTarget)}
               >
-                <IconBell aria-hidden="true" className="size-5!" />
+                <IconBell aria-hidden="true" className="size-4!" />
                 {unread > 0 && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
               </SidebarMenuButton>
             </TooltipTrigger>
@@ -212,7 +213,7 @@ export function AppSidebar({
                 disabled={disabled}
                 onClick={event => onNavigate("/", event.currentTarget)}
               >
-                <IconEdit aria-hidden="true" className="size-5!" />
+                <IconEdit aria-hidden="true" className="size-4!" />
               </SidebarMenuButton>
             </TooltipTrigger>
             <TooltipContent side="right">{uiText("New chat")}</TooltipContent>
@@ -230,9 +231,9 @@ export function AppSidebar({
               isActive: location.pathname === "/",
             },
             {
-              title: "Mail",
+              title: uiText("Inbox"),
               url: "/mail",
-              icon: IconMail,
+              icon: IconInbox,
               isActive: location.pathname.startsWith("/mail"),
             },
             {
@@ -272,7 +273,7 @@ export function AppSidebar({
               isActive: location.pathname.startsWith("/projects"),
             },
             {
-              title: "Departments",
+              title: uiText("Departments"),
               url: "/departments",
               icon: IconUserSquare,
               isActive: location.pathname === "/departments",
@@ -298,30 +299,33 @@ export function AppSidebar({
         <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
           <SidebarMenuItem>
-            <MemberDocumentation />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip={uiText("Support")}>
-              <a href="mailto:post@helixnmbu.no?subject=Helix%20member%20platform%20support">
-                <IconHelpCircle aria-hidden="true" />
-                <span>{uiText("Support")}</span>
+            <SidebarMenuButton
+              tooltip={uiText("User Guide")}
+              isActive={location.pathname === "/user-guide"}
+              aria-current={location.pathname === "/user-guide" ? "page" : undefined}
+              asChild
+            >
+              <a
+                href={disabled ? undefined : "/user-guide"}
+                aria-disabled={disabled}
+                onClick={event => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  if (!disabled) onNavigate("/user-guide", event.currentTarget);
+                }}
+              >
+                <IconFileText aria-hidden="true" />
+                <span>{uiText("User Guide")}</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={uiText("Settings")}
-              isActive={location.pathname === "/settings"}
-              disabled={disabled}
-              onClick={event => onNavigate("/settings", event.currentTarget)}
-            >
-              <IconSettings aria-hidden="true" />
-              <span>{uiText("Settings")}</span>
-            </SidebarMenuButton>
+            <MemberFeedbackTrigger disabled={disabled} />
           </SidebarMenuItem>
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />
         <NavUser
+          position={position}
           onNavigate={onNavigate}
           onSignOut={onSignOut}
           disabled={disabled}
