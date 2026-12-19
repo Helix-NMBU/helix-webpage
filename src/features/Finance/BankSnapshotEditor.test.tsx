@@ -108,3 +108,25 @@ it("marks a failed refresh stale, retains unsaved input, and recovers after retr
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
   container.remove();
 });
+
+it("does not adopt a newer revision in a different edit through an old notification", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  session.bankSnapshot.mockResolvedValueOnce(snapshot("100.00", 1));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<BankSnapshotEditor />); });
+  const submit = () => act(async () => {
+    container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await act(async () => { container.querySelector("button")!.click(); });
+  await submit();
+  const recovery = notify.mock.calls.find(([title]) => title === "Could not save bank balance")!;
+  await act(async () => { container.querySelector<HTMLButtonElement>('button[type="button"]')!.click(); });
+  await act(async () => { container.querySelector("button")!.click(); });
+  await act(async () => { recovery[2].action.onClick(); });
+  expect(session.bankSnapshot).toHaveBeenCalledOnce();
+  await submit();
+  expect(session.mutate).toHaveBeenLastCalledWith(expect.objectContaining({ expectedRevision: 1 }));
+  container.remove();
+});
