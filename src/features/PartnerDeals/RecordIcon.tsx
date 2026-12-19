@@ -1,20 +1,12 @@
 import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { Avatar, AvatarFallback, AvatarImage } from "@libs/components/ui/avatar";
-import { companyDomain } from "./directory-fields";
+import { companyLogo } from "./company-logo";
 
 const sizes = {
   row: "size-[18px] text-[10px]",
   record: "size-9 text-base",
   card: "size-6 text-xs",
 };
-
-function logoUrl(website?: string) {
-  const host = website && companyDomain(website);
-  // Only send a public hostname to the image service, never the pasted URL or deal details.
-  if (!host || /\.(?:\d+|local|localhost|internal|lan|test|example|invalid|home|arpa|onion)$/.test(host))
-    return undefined;
-  return "https://icon.horse/icon/" + host + "/128?fallback=404";
-}
 
 export function RecordIcon({
   id,
@@ -29,22 +21,22 @@ export function RecordIcon({
   person?: boolean;
   size?: keyof typeof sizes;
 }) {
-  const src = person ? undefined : logoUrl(domain);
+  const logo = person ? undefined : companyLogo(domain);
   const shape = person ? "rounded-full" : size === "card" ? "rounded-[7px]" : "rounded-[5px]";
   return (
     <Avatar
-      key={src}
+      key={logo?.src}
       aria-hidden
       className={sizes[size] + " " + shape + " font-medium ring-1 ring-foreground/10 after:hidden"}
     >
-      {src && (
+      {logo && (
         <AvatarImage
-          src={src}
+          src={logo.src}
           alt=""
           draggable={false}
           referrerPolicy="no-referrer"
           crossOrigin="anonymous"
-          className="rounded-[inherit] bg-white object-contain p-px"
+          className={"rounded-[inherit] object-contain p-px " + (logo.dark ? "bg-zinc-900" : "bg-white")}
         />
       )}
       <AvatarFallback className="rounded-[inherit] text-[length:inherit]" style={avatarFallbackStyle(id)}>

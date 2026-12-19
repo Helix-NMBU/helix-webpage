@@ -52,6 +52,12 @@ test("a saved company website supplies the directory and deal logo with an initi
   expect([...new Set(requests)]).toEqual([logo]);
   await page.goto("/companies");
   await company.press("Enter");
+  const requestsBeforeLocalLogos = requests.length;
+  await updateWebsite("www.mhtech.no");
+  await expect(avatar.locator("img")).toHaveAttribute("src", "/sponsor_logos/MHTech_logo.png");
+  await updateWebsite("obos.no");
+  await expect(avatar.locator("img")).toHaveAttribute("src", "/company-logos/obos.no.webp");
+  expect(requests).toHaveLength(requestsBeforeLocalLogos);
   await updateWebsite("missing.no");
   await expect.poll(() => requests[requests.length - 1]).toContain("/missing.no/");
   await expect(avatar).toHaveText("S");
