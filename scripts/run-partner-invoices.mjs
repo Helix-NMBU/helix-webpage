@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 
 /** Scheduled caller. Keep the target fixed so credentials cannot follow a redirect. */
 export async function runPartnerInvoices(secret, request = fetch) {
-  if (typeof secret !== 'string' || secret.length < 32) {
+  if (typeof secret !== 'string' || secret.length < 32 || /[^\x21-\x7e]/.test(secret)) {
     throw new Error('Set the 32+ character PARTNER_INVOICE_RUNNER_SECRET in GitHub and Vercel before enabling the scheduler.');
   }
   let response;

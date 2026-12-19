@@ -91,14 +91,37 @@ export function checkSponsorConfig(env, { allowLoopback = false } = {}) {
   };
 }
 
+/** Current partner and member sites share a build and use a relative Auth proxy.
+ * SPONSOR_PORTAL_ORIGIN and Magic Link belong to the older sponsor flow.
+ */
+export function checkPartnerConfig(env) {
+  const result = checkSponsorConfig({ ...env, SPONSOR_PORTAL_ORIGIN: 'https://partner.helixnmbu.no' });
+  const errors = result.errors.filter(error => !error.startsWith('VITE_NEON_AUTH_URL '));
+  if (env.VITE_NEON_AUTH_URL !== '/api/auth') {
+    errors.push('VITE_NEON_AUTH_URL must be /api/auth for the shared member and partner build.');
+  }
+  return {
+    ...result, errors, ok: errors.length === 0, checks: required.length - 1,
+    remaining: [
+      'Verify TLS, aliases, callbacks and trusted origins for the member and partner hosts.',
+      'Verify Workspace member sign-in and invitation-only partner email OTP independently.',
+      'Verify dedicated SMTP with an approved recipient and active organization membership.',
+      'Confirm denial for expired and revoked contacts and cross-organization requests.',
+      'Check private CV storage and withdrawal with a real authorized test publication.',
+      'Compare the reviewed migration list with the applied ledger before any authorized change.',
+    ],
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
-  if (args.some((arg) => arg !== '--allow-loopback')) {
-    console.error('Usage: node scripts/check-sponsor-config.mjs [--allow-loopback]');
+  const partner = args.length === 1 && args[0] === '--partner';
+  if (!partner && args.some((arg) => arg !== '--allow-loopback')) {
+    console.error('Usage: node scripts/check-sponsor-config.mjs [--partner | --allow-loopback]');
     process.exitCode = 2;
   } else {
-    const result = checkSponsorConfig(process.env, { allowLoopback: args.includes('--allow-loopback') });
-    console.log(`Sponsor configuration shape: ${result.ok ? 'PASS' : 'FAIL'}. No external service was contacted.`);
+    const result = partner ? checkPartnerConfig(process.env) : checkSponsorConfig(process.env, { allowLoopback: args.includes('--allow-loopback') });
+    console.log(`${partner ? 'Partner' : 'Sponsor'} configuration shape: ${result.ok ? 'PASS' : 'FAIL'}. No external service was contacted.`);
     for (const error of result.errors) console.error(error);
     console.log('Live checks still required:');
     for (const item of result.remaining) console.log(`- ${item}`);
