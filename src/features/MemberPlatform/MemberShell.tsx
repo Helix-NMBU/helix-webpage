@@ -22,6 +22,7 @@ import {
 import { ChatActions, ChatProvider, useChats } from "./MemberChats";
 import { useNotify } from "./MemberNotifications";
 import { signOutMember } from "../MemberCV/session";
+import { useMemberLanguage } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
 import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
@@ -35,6 +36,7 @@ import { isManagementMember } from "../Finance/purchase-access";
 import { Button } from "@libs/components/ui/button";
 
 function Workspace({ children }: { children?: ReactNode }) {
+  const { t: uiText } = useMemberLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const contentScroll = useRef<HTMLDivElement>(null);
@@ -62,17 +64,19 @@ function Workspace({ children }: { children?: ReactNode }) {
   const departmentSubpage = department && location.pathname !== departmentPath(department.name)
     ? location.pathname.slice(departmentPath(department.name).length + 1).split("/")[0]
     : null;
-  const workspaceTitle = location.pathname.startsWith("/members") ? "Members" : location.pathname.startsWith("/projects") ? project?.name ?? "Projects" : location.pathname.startsWith("/departments") ? department ? departmentSubpage ? departmentSubpage[0].toUpperCase() + departmentSubpage.slice(1) : department.name : "Departments" : null;
+  const workspaceTitle = location.pathname.startsWith("/members") ? "Members" : location.pathname.startsWith("/projects") ? project?.name ?? "Projects" : location.pathname.startsWith("/departments") ? department ? departmentSubpage ? departmentSubpage[0].toUpperCase() + departmentSubpage.slice(1) : department.name : uiText("Departments") : null;
   const pageTitle = (location.pathname === "/companies" ? "Companies" : location.pathname === "/contacts" ? "Contacts" : location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
     ? "Profile"
+    : location.pathname === "/user-guide"
+      ? uiText("User Guide")
     : location.pathname === "/settings"
-      ? "Settings"
+      ? uiText("Settings")
       : location.pathname === "/recruiting"
         ? "Recruiting"
       : location.pathname === "/notifications"
         ? "Notifications"
-        : location.pathname.startsWith("/mail")
-          ? "Mail"
+        : mail
+          ? uiText("Inbox")
           : (page?.section.title ?? "Home"));
   const disabled = busy || Boolean(navigation?.editor?.busy);
 
