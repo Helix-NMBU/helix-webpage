@@ -41,6 +41,7 @@ import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberDocumentation } from "@/features/MemberPlatform/MemberDocumentation";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
+import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { getDepartmentIcon } from "@/features/Workspace/department-icons";
 import { departmentPath } from "@/features/Workspace/types";
@@ -80,6 +81,7 @@ export function AppSidebar({
   const workspace = workspaceSession?.data;
   const notify = useNotify();
   const [savingOrder, setSavingOrder] = React.useState(false);
+  const favorites = useProfileFavorites(workspace);
   const sponsorPages = featureAccess.member?.sponsorPages;
   const businessPath = departmentPath("Business & Marketing");
   const businessDepartment = workspace?.departments?.find(department => departmentPath(department.name) === businessPath);
@@ -236,6 +238,14 @@ export function AppSidebar({
           onNavigate={onNavigate}
           disabled={disabled}
         />
+        {favorites.length > 0 && <NavMain
+          title="Favorites"
+          collapsible
+          items={favorites.map(member => ({ title: member.name, url: `/members/${member.id}`, icon: IconUserSquare, isActive: location.pathname.startsWith(`/members/${member.id}`) }))}
+          activeUrl={location.pathname}
+          onNavigate={onNavigate}
+          disabled={disabled}
+        />}
         <NavMain
           onIntent={preloadMemberPage}
           title="Workspace"

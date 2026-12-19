@@ -54,6 +54,7 @@ const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
 const FinanceEntry = lazy(memberPages.FinanceEntry);
+const MemberProfile = lazy(() => import("../Workspace/MemberProfile"));
 const MembersPage = lazy(memberPages.MembersPage);
 const ProjectDetailPage = lazy(memberPages.ProjectDetailPage);
 const DepartmentHomePage = lazy(memberPages.DepartmentHomePage);
@@ -222,6 +223,7 @@ export default function MemberPlatform() {
                 <Route path="teams/finance/*" element={<LegacyMemberRedirect to="/finance" />} />
                 <Route path="admin/access" element={<LegacyMemberRedirect to="/members" />} />
                 <Route path="mail" element={<MailWorkspace />} />
+                <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />

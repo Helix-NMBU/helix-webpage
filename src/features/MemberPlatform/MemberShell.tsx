@@ -112,7 +112,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       />
       <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0 md:peer-data-[state=collapsed]:ml-2">
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
-        {mail ? (
+        {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
           </div>
@@ -133,18 +133,6 @@ function Workspace({ children }: { children?: ReactNode }) {
                 <Separator orientation="vertical" className="mr-2 h-4 data-vertical:self-center" />
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList className="min-w-0 flex-nowrap">
-                    <BreadcrumbItem className="hidden md:block">
-                      <BreadcrumbLink asChild>
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={(event) => go("/", event.currentTarget)}
-                        >
-                          Helix NMBU
-                        </button>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator className="hidden md:block" />
                     {page && (
                       <>
                         <BreadcrumbItem className="hidden lg:block">

@@ -27,4 +27,20 @@ describe("member directory view", () => {
     expect(groups.map(group => group.name).sort()).toEqual(data.departments.map(department => department.name).sort());
     expect(groups.every(group => group.members.some(item => item.id === member.id))).toBe(true);
   });
+  it("filters by role before search and department grouping", () => {
+    const data = directoryFixture();
+    const admin = data.members.find(member => member.role === "Admin")!;
+    const options = memberView(new URLSearchParams("roles=Admin&group=department"));
+    const members = memberGroups(data, options, "").flatMap(group => group.members);
+    expect(members.length).toBeGreaterThan(0);
+    expect(members.every(member => member.id === admin.id)).toBe(true);
+    expect(memberGroups(data, options, "no matching name")).toEqual([]);
+    expect(memberGroups(data, memberView(new URLSearchParams("roles=Admin,Member")), "")[0].members).toHaveLength(data.members.length);
+  });
+
+  it("defaults to Linear's directory columns and ignores unsupported roles", () => {
+    expect(memberView(new URLSearchParams()).columns).toEqual(["role", "joined", "seen"]);
+    expect(memberView(new URLSearchParams("roles=Guest,Admin,invalid")).roles).toEqual(["Admin"]);
+  });
+
 });

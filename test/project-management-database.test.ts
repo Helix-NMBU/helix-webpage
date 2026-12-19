@@ -88,6 +88,17 @@ describe("project management database and authorization", () => {
   }, 60000);
   afterAll(async () => { await db?.close(); });
 
+  it("records the verified creator separately from assignees and leaves legacy tasks unattributed", async () => {
+    const migration = readFileSync(new URL("../db/migrations/088_task_creator.sql", import.meta.url), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    const created = await save(988, { ...task(), ...{ creatorId: outsider.userId } });
+    expect(created.tasks.find(item => item.id === id(988))).toMatchObject({ creatorId: manager.userId, assigneeIds: [member.userId] });
+    expect(created.tasks.find(item => item.id === id(800))?.creatorId).toBeNull();
+    const edited = await service(member).mutate("verified", { action: "set_status", id: id(988), expectedRevision: 1, status: "in_progress", blockedReason: "" });
+    expect(edited.tasks.find(item => item.id === id(988))?.creatorId).toBe(manager.userId);
+  });
+
   it("saves project status independently of task status and preserves it on older edits", async () => {
     const before = await service().load("verified");
     const project = before.projects.find(item => item.id === id(950))!;
