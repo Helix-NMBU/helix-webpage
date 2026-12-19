@@ -15,20 +15,30 @@ export class FeedbackError extends Error {
 export async function submitMemberFeedback(input: MemberFeedback): Promise<{ submissionId: string }> {
   const report = parseFeedback({ action: "submit_member_feedback", ...input });
   if (!report) throw new FeedbackError(400);
+  // Share one deadline across all stages. A late token must never start a new request.
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      reject(new FeedbackError(0));
+      controller.abort();
+    }, 15_000);
+  });
+  const withinDeadline = <T>(operation: Promise<T>) => Promise.race([operation, deadline]);
   try {
     if (isLocalMemberMode()) {
       if (!localMemberSignedIn()) throw new FeedbackError(401);
-      const { createLocalProjectRepository } = await import("../ProjectManagement/local-repository");
+      const { createLocalProjectRepository } = await withinDeadline(import("../ProjectManagement/local-repository"));
       const status = createLocalProjectRepository().submitFeedback(report);
       if (status !== 200) throw new FeedbackError(status);
     } else {
-      const token = await memberSessionToken({ current: null });
-      const response = await fetch("/api/member-login?__module=workspace", {
-        method: "POST", cache: "no-store",
+      const token = await withinDeadline(memberSessionToken({ current: null }));
+      const response = await withinDeadline(fetch("/api/member-login?__module=workspace", {
+        method: "POST", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ action: "submit_member_feedback", ...report }),
-      });
-      const data = await response.json().catch(() => null);
+      }));
+      const data = await withinDeadline(response.json().catch(() => null));
       if (response.status === 401) memberLoadFailure(new CvRequestError("Sign in again.", 401));
       if (!response.ok) {
         if ([400, 401, 403, 409, 413].includes(response.status)) throw new FeedbackError(response.status);
@@ -44,5 +54,7 @@ export async function submitMemberFeedback(input: MemberFeedback): Promise<{ sub
     if (error instanceof CvRequestError) throw new FeedbackError(error.status);
     // Transport failure or a malformed response cannot prove that the task was not created.
     throw new FeedbackError(0);
+  } finally {
+    clearTimeout(timeout);
   }
 }

@@ -750,6 +750,39 @@ describe("internal member platform", () => {
     }
   });
 
+  it("releases a stalled submission and focuses the safe retry action", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const { title, description, send, fill } = await reportDialog();
+    await fill(title, "Inbox");
+    await fill(description, "A missing message");
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const posts: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(init?.body).includes("submit_member_feedback")) return request(input, init);
+      posts.push(String(init!.body));
+      if (posts.length === 1) return new Promise<Response>(() => {});
+      return Response.json({ submissionId: JSON.parse(posts[1]).submissionId });
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => send.click());
+      expect(send.disabled).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(send.disabled).toBe(false);
+      expect(send.textContent).toBe("Retry submission");
+      expect(document.activeElement).toBe(send);
+      expect(title.value).toBe("Inbox");
+      expect(description.value).toBe("A missing message");
+      await act(async () => send.click());
+      expect(posts).toHaveLength(2);
+      expect(posts[1]).toBe(posts[0]);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves a rejected report and retries a lost receipt with the exact original submission", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");

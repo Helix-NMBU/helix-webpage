@@ -54,12 +54,17 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
   const [sending, setSending] = useState(false);
   const [uncertain, setUncertain] = useState<MemberFeedback | null>(null);
   const submissionId = useRef<string | null>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (open && uncertain && !sending) submitButton.current?.focus();
+  }, [open, uncertain, sending]);
 
   const locked = sending || !!uncertain;
   const titleInvalid = validate && !title.trim();
@@ -158,7 +163,7 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={sending}>{uncertain ? t("Close") : t("Cancel")}</Button>
             </DialogClose>
-            <Button type="submit" disabled={sending}>
+            <Button ref={submitButton} type="submit" disabled={sending}>
               {sending ? t("Submitting…") : uncertain ? t("Retry submission") : t("Submit report")}
             </Button>
           </DialogFooter>
