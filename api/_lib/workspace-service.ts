@@ -1,4 +1,5 @@
 import pg from "pg";
+import { submitFeedback } from "./member-feedback.js";
 import {
   neonCvServices,
   type CvDatabase,
@@ -94,6 +95,7 @@ export function parseMemberChange(body: unknown): MemberChange {
   };
 }
 export interface WorkspaceServices {
+  submitFeedback(token: string, body: unknown): Promise<{ submissionId: string }>;
   load(token: string): Promise<WorkspaceDirectory>;
   mutate(token: string, body: unknown): Promise<WorkspaceDirectory>;
 }
@@ -119,6 +121,9 @@ export function createWorkspaceServices(deps: {
     return { ...directory, canAdmin: memberAccount(identity).role === "Admin" };
   }
   return {
+    async submitFeedback(token, body) {
+      return submitFeedback(deps.db, await deps.authenticate(token), body);
+    },
     async load(token) {
       return read(await deps.authenticate(token));
     },

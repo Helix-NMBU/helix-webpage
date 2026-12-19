@@ -1,3 +1,4 @@
+import { FeedbackUnavailable } from "./member-feedback.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -39,6 +40,8 @@ export function createWorkspaceHandler(
           .status(200)
           .json(await getDepartmentServices().save(token, req.body));
       const services = getServices();
+      if (req.method === "POST" && req.body?.action === "submit_member_feedback")
+        return res.status(200).json(await services.submitFeedback(token, req.body));
       return res
         .status(200)
         .json(
@@ -54,6 +57,7 @@ export function createWorkspaceHandler(
       return res
         .status(error instanceof MemberCvError ? error.status : 503)
         .json({
+          ...(error instanceof FeedbackUnavailable ? { code: "feedback_unavailable" } : {}),
           error:
             error instanceof MemberCvError
               ? error.message

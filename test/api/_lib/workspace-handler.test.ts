@@ -19,7 +19,7 @@ const memberChange = () => ({
     lead: false,
   })),
 });
-const fixture = () => ({ load: vi.fn(), mutate: vi.fn() });
+const fixture = () => ({ submitFeedback: vi.fn(), load: vi.fn(), mutate: vi.fn() });
 async function call(
   services: ReturnType<typeof fixture>,
   method = "GET",
