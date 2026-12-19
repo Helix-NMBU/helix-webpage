@@ -8,7 +8,7 @@ import { createLocalProjectBudgetRepository, localBudgetRole } from "./project-b
 import { createLocalDepartmentBudgetRepository } from "./department-budget-local";
 import { createLocalProjectPurchaseRepository } from "./project-purchase-local";
 import { createLocalFundingApplicationRepository, localFundingRole } from "./funding-application-local";
-import { createFinanceApi } from "./repository";
+import { createFinanceApi, localBankKey } from "./repository";
 import { canonicalNokOre } from "./project-budget-diff";
 import { formatOre, osloToday } from "./money";
 import { publishFinanceUpdate } from "./finance-events";
@@ -18,7 +18,7 @@ import type { FundingRecord } from "./types";
 
 export const SEASON_SCENARIO_KEY = "helix-finance-season-scenario-v1";
 export const SEASON_SCENARIO_BACKUP = "helix-finance-season-scenario-backup-v1";
-const DATA_KEYS = ["helix-member-local-projects-v1", "helix-project-budgets-local-v1", "helix-project-purchases-local-v1", "helix-funding-applications-local-v1", "helix-finance-local-ledger-v1", "helix-member-local-partner-deals-v1", "helix-member-local-department-homes-v1"];
+const DATA_KEYS = [localBankKey, "helix-member-local-projects-v1", "helix-project-budgets-local-v1", "helix-project-purchases-local-v1", "helix-funding-applications-local-v1", "helix-finance-local-ledger-v1", "helix-member-local-partner-deals-v1", "helix-member-local-department-homes-v1"];
 const ROLE_KEYS = ["helix-project-budgets-local-role-v1", "helix-funding-applications-local-role-v1", "helix-member-local-profile-v1", "helix-member-local-space-access-v1", "helix-member-local-partner-spaces-v1"];
 const id = (group: number, index: number) => `bada${String(group).padStart(4, "0")}-0000-4000-8000-${String(index).padStart(12, "0")}`;
 const money = (amount: number) => formatOre(BigInt(amount) * 100n);
