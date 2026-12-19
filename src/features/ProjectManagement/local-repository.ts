@@ -45,7 +45,13 @@ export function initialLocalWorkspace(): ProjectWorkspace {
   };
 }
 
-export function createLocalProjectRepository(): ProjectRepository & { submitFeedback(input: MemberFeedback): number } {
+interface LocalProjectRepository extends ProjectRepository {
+  submitFeedback(input: MemberFeedback): number;
+  saveFixtureChanges(changes: Pick<ProjectWorkspace, "members" | "departments"> &
+    Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
+}
+
+export function createLocalProjectRepository(): LocalProjectRepository {
   if (!isLocalMemberMode()) throw new Error("Local project data requires member-local development mode on loopback.");
   function read(): ProjectWorkspace {
     const saved = localStorage.getItem(KEY);
@@ -73,6 +79,10 @@ export function createLocalProjectRepository(): ProjectRepository & { submitFeed
     return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
   return {
+    saveFixtureChanges(changes) {
+      // A projected read omits private receipt data. Persist only the edited collections.
+      localStorage.setItem(KEY, JSON.stringify({ ...read(), ...changes }));
+    },
     submitFeedback(input) {
       const workspace = read();
       const status = recordLocalFeedback(workspace, input);
