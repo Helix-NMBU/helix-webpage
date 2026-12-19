@@ -1,0 +1,27 @@
+# MNH-01 · Simplify the sidebar and show the assigned position
+
+Parent: [Member navigation, help and directories](../spec.md) (member-navigation-and-help, revision 1)
+Requirements: F-01, F-02, F-10
+Blocked by: None
+
+## What to build
+
+Use the existing viewer record and account menu. Leave authorization and mail behavior intact.
+
+## Acceptance criteria
+
+- [ ] Settings appears only in the account menu. Direct links and editor guards work. Inbox has the inbox glyph and opens /mail with existing availability and folders.
+- [ ] The bell and New chat have 16 px glyphs, unchanged hit targets, labels and working actions. Keep unread state.
+- [ ] Match viewerId to WorkspaceMember.helixRole. Render the exact value, preserve long titles for inspection and hide blank or stale values. Multiple access grants never appear as the position.
+
+## Shared contracts and change areas
+
+AppSidebar, NavUser, MemberShell, WorkspaceContext, platform-copy and MemberPlatform.test.tsx. Coordinate footer tests and copy with MNH-05 and MNH-06. Avoid extra workspace requests. Recheck paths on the integration base.
+
+## Verification
+
+Run member platform and language tests. Exercise pointer and keyboard in both sidebar states, editor cancellation, distinct accounts, no position and a changed long position. Check both themes and locales. Follow the parent verification matrix and record evidence before closing.
+
+## Status
+
+Approved revision 1. [HELIX-97](https://linear.app/helixnmbu/issue/HELIX-97/mnh-01-simplify-the-sidebar-and-show-the-assigned-position). No ticket prerequisites.
