@@ -216,7 +216,7 @@ function ConnectedMailSidebar({
   }
 
   return (
-    <SidebarProvider className="h-full !min-h-0 min-h-0 w-80 shrink-0">
+    <SidebarProvider open className="h-full !min-h-0 min-h-0 w-80 shrink-0">
       <Sidebar collapsible="none" className="hidden h-full !w-80 shrink-0 border-r md:flex">
         <SidebarHeader className="gap-3.5 border-b p-4">
           <div className="flex items-center justify-between gap-3">

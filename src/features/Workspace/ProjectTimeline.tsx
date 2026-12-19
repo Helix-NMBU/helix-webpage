@@ -6,6 +6,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/compo
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { addDays, formatDate, osloDate } from "../ProjectManagement/model";
 import { chartDay } from "../ProjectManagement/progress-chart";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { projectIconColor } from "./project-view";
 import { ProjectTimelineProperties } from "./ProjectTimelineProperties";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 
@@ -56,6 +58,7 @@ export function ProjectTimeline({ projects, groups, directory, scale, timelineRe
   projects: WorkspaceProject[]; groups: { id: string; name: string; projects: WorkspaceProject[] }[];
   directory: WorkspaceDirectory; scale: string; timelineRef: React.Ref<{ centerToday: () => void }>;
 }) {
+  const { t } = useMemberLanguage();
   const scroll = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ left: 0, width: 0, label: 0 });
   const [pointerX, setPointerX] = useState<number | null>(null);
@@ -92,10 +95,10 @@ export function ProjectTimeline({ projects, groups, directory, scale, timelineRe
     return () => observer.disconnect();
   }, [hasProjects]);
   const monthLabel = (date: string) => new Intl.DateTimeFormat("en-GB", { month: "short", ...(date.slice(5, 7) === "01" || date === start ? { year: "numeric" } : {}), timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
-  return <section aria-label="Project timeline" className="project-timeline flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--timeline-surface)]">
-    {!projects.length ? <div className="px-4 py-8 text-center text-sm text-muted-foreground"><EmptyIllustration kind="cube" /><p className="mt-2">No projects to show.</p></div> : <div ref={scroll} onScroll={updateViewport} onPointerMove={event => { if (event.pointerType === "mouse") setPointerX(event.clientX - event.currentTarget.getBoundingClientRect().left); }} onPointerLeave={() => setPointerX(null)} tabIndex={0} role="region" aria-label="Project timeline calendar" className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [--timeline-label-width:15rem] sm:[--timeline-label-width:19rem]">
+  return <section aria-label={t("Project timeline")} className="project-timeline flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--timeline-surface)]">
+    {!projects.length ? <div className="px-4 py-8 text-center text-sm text-muted-foreground"><EmptyIllustration kind="cube" /><p className="mt-2">{t("No projects to show.")}</p></div> : <div ref={scroll} onScroll={updateViewport} onPointerMove={event => { if (event.pointerType === "mouse") setPointerX(event.clientX - event.currentTarget.getBoundingClientRect().left); }} onPointerLeave={() => setPointerX(null)} tabIndex={0} role="region" aria-label={t("Project timeline calendar")} className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [--timeline-label-width:15rem] sm:[--timeline-label-width:19rem]">
       <div className="relative min-h-full" style={{ width: `calc(${width}px + var(--timeline-label-width))` }}>
-        <div className="pointer-events-none absolute inset-y-0 left-[var(--timeline-label-width)]" style={{ width }}>{months.map(month => <div key={month} className="absolute inset-y-0 border-l border-dashed border-[var(--timeline-grid)]" style={{ left: x(month) }} />)}<div aria-label={`Today: ${formatDate(today)}`} className="absolute inset-y-0 border-l border-primary/70" style={{ left: x(today) }} /></div>
+        <div className="pointer-events-none absolute inset-y-0 left-[var(--timeline-label-width)]" style={{ width }}>{months.map(month => <div key={month} className="absolute inset-y-0 border-l border-dashed border-[var(--timeline-grid)]" style={{ left: x(month) }} />)}<div role="img" aria-label={`${t("Today")} · ${formatDate(today)}`} className="absolute inset-y-0 border-l border-primary/70" style={{ left: x(today) }} /></div>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20"><div className={`sticky left-0 h-full w-[var(--timeline-label-width)] bg-[var(--timeline-surface)] ${viewport.left > 0 ? "after:absolute after:inset-y-0 after:-right-6 after:w-6 after:bg-gradient-to-r after:from-[var(--timeline-surface)] after:to-transparent" : ""}`} /></div>
         {pointerX !== null && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[35]"><div className="sticky left-0 h-full w-0"><div className="absolute inset-y-0 border-l border-foreground/20" style={{ left: timelinePointerPosition(pointerX, viewport.label) }} /></div></div>}
         <div className="sticky top-0 z-40 flex h-14 bg-[var(--timeline-surface)]">
@@ -128,7 +131,7 @@ export function ProjectTimeline({ projects, groups, directory, scale, timelineRe
             return <div key={project.id} className="flex h-14" aria-label={`Timeline for ${project.name}`}>
             <div data-timeline-label className={`sticky left-0 z-30 flex w-[var(--timeline-label-width)] shrink-0 items-center bg-[var(--timeline-surface)] px-4 before:pointer-events-none before:absolute before:inset-x-2 before:inset-y-2 before:rounded-lg hover:before:bg-muted/60 ${viewport.left > 0 ? "after:pointer-events-none after:absolute after:inset-y-0 after:-right-6 after:w-6 after:bg-gradient-to-r after:from-[var(--timeline-surface)] after:to-transparent" : ""}`}>
               <div className="relative z-10 flex min-w-0 flex-1 items-center gap-3">
-              <Link to={`/projects/${project.id}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{project.name}</span></Link>
+              <Link to={`/projects/${project.id}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconCube aria-hidden="true" className={`size-4 shrink-0 ${projectIconColor(project.id)}`} /><span className="truncate">{project.name}</span></Link>
               <ProjectTimelineProperties project={project} directory={directory} />
               </div>
             </div>

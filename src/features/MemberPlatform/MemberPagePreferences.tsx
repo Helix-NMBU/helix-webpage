@@ -5,10 +5,10 @@ import { useMemberAccount } from "./MemberAccountContext";
 
 const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   [/^\/tasks\/?$/, ["view", "area", "status", "project", "milestone", "sort", "group", "completed", "columns", "search"]],
-  [/^\/projects\/?$/, ["view", "department", "lead", "priority", "completion", "sort", "group", "scale", "columns", "search"]],
+  [/^\/projects\/?$/, ["view", "department", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
   [/^\/projects\/[^/]+\/?$/, ["view", "tab", "milestone", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
   [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
-  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "lead", "priority", "completion", "sort", "group", "scale", "columns", "search"]],
+  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
   [/^\/season-overview\/?$/, ["startEvent", "endEvent", "events", "overviewProjectColumns", "overviewMilestoneColumns"]],
   [/^\/departments\/?$/, ["search"]],
   [/^\/departments\/[^/]+\/?$/, ["tab"]],
