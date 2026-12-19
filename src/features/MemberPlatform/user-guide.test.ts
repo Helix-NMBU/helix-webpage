@@ -68,6 +68,24 @@ describe("User Guide without a browser", () => {
   } satisfies Parameters<typeof guideAccess>[0];
 
   const grants = guideAccess(fullAccess);
+  it.each(["en", "nb"] as const)("points members to the mounted controls in %s", language => {
+    const guide = guideCatalog(language, grants);
+    const purchase = guide.find("purchases")!;
+    expect(purchase.steps[0]).toContain(language === "en" ? "bottom right" : "nederst til høyre");
+    expect(purchase.text).toContain("Attach receipt or invoice");
+    expect(purchase.text).toContain(language === "en" ? "optional" : "valgfritt");
+
+    const planning = guide.find("planning")!;
+    expect(planning.text).toContain("Milestones");
+    expect(planning.text).toMatch(/Tasks.*List.*New task/);
+    expect(planning.result).toContain(language === "en" ? "list" : "listen");
+    expect(guide.find("projects")?.text).toContain(language === "en" ? "Board shows only milestones" : "Board viser bare milepæler");
+
+    const members = guide.find("members")!;
+    expect(members.text).toMatch(/Add filter.*Admin.*Member/);
+    expect(members.text).toContain(language === "en" ? "access role" : "tilgangsrolle");
+  });
+
   it("covers each workflow in both languages with unique, stable, searchable citations", () => {
     const en = guideCatalog("en", grants);
     const nb = guideCatalog("nb", grants);

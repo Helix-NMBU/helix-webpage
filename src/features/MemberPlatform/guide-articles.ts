@@ -46,51 +46,55 @@ export const articles: readonly GuideTopic[] = [
     id: "sidebar", group: "Navigation",
     en: article("Favorite members and reorder spaces", "Personalize your sidebar with people and spaces you use often.", [
       "Open Members, select a member and use the star to add them to Favorites. Select the star again to remove them.",
-      "Under Your spaces, drag a space into place or focus its reorder control and press Alt with the up or down arrow.",
+      "Under Your spaces, drag a space into place or press Tab until the space name has focus, then use Alt with the up or down arrow.",
     ], "Your shortcuts and order change without changing anyone’s access.", "If a space is missing, check your department membership before trying to reorder it."),
     nb: article("Velg favoritter og flytt områder", "Tilpass sidepanelet med personer og områder du bruker ofte.", [
       "Åpne Members, velg et medlem og bruk stjernen for å legge til personen i Favorites. Velg stjernen igjen for å fjerne personen.",
-      "Dra et område på plass under Your spaces, eller gå til flytteknappen og trykk Alt sammen med pil opp eller ned.",
+      "Dra et område på plass under Your spaces, eller bruk Tab for å gå til navnet på området og trykk Alt sammen med pil opp eller ned.",
     ], "Snarveiene og rekkefølgen endres uten at det påvirker tilgangen.", "Mangler du et område, sjekk avdelingstilhørigheten din før du prøver å flytte det."),
   },
   {
     id: "tasks", group: "Work", feature: "projects",
     en: article("Find tasks and update status", "Check personal assignments or work shared with your department.", [
       "Open Tasks for your work or choose Tasks under a department in Your spaces.",
-      "Use the list or board and open a task to check the assignee, due date and project.",
+      "Open a task in List or Board to check the assignee, due date and project.",
       "For an assigned task you can edit, change its status to In progress or Done. If you choose Blocked, explain what you need to continue.",
-    ], "The task appears under its updated status on the board.", "Clear filters if a task disappears. Viewers can only read tasks. Ask the project owner to check your assignment and department access."),
+    ], "The task shows the new status in the list and on the personal or department board.", "Clear filters if a task disappears. Viewers can only read tasks. Ask the project owner to check your assignment and department access."),
     nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet i avdelingen din.", [
       "Åpne Tasks for egne oppgaver, eller velg Tasks under en avdeling i Your spaces.",
-      "Bruk listen eller tavlen og åpne en oppgave for å sjekke ansvarlig, frist og prosjekt.",
+      "Åpne en oppgave i List eller Board for å sjekke ansvarlig, frist og prosjekt.",
       "På en tildelt oppgave du kan endre, velg In progress når du starter eller Done når du er ferdig. Velger du Blocked, forklar hva du trenger for å komme videre.",
-    ], "Oppgaven vises under den nye statusen på tavlen.", "Fjern filtre hvis oppgaven forsvinner. Med lesetilgang kan du bare se oppgavene. Be prosjektlederen sjekke tildelingen og avdelingstilgangen."),
+    ], "Den nye statusen vises i listen og på tavlen for deg eller avdelingen.", "Fjern filtre hvis oppgaven forsvinner. Med lesetilgang kan du bare se oppgavene. Be prosjektlederen sjekke tildelingen og avdelingstilgangen."),
   },
   {
     id: "projects", group: "Work", feature: "projects",
     en: article("Explore projects and milestones", "See the scope and timing of projects you can access.", [
       "Open Projects for the full list or choose Projects under one department.",
       "Narrow the list with filters and switch to the timeline to compare dates.",
-      "Select a project and check milestone dates. Open Tasks for the work, Budget for costs or Activity for changes.",
+      "Select a project and open Tasks. In Project task filters and view, choose List for tasks. Board shows only milestones. Select a milestone on the board to list its tasks.",
+      "Check Budget for costs and Activity for status changes.",
     ], "The detail view connects each project to its work and deadlines.", "Clear filters and check the season and department if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Se omfang og tidsplan for prosjektene du har tilgang til.", [
       "Åpne Projects for hele listen eller velg Projects under en avdeling.",
       "Avgrens listen med filtre og bytt til tidslinjen for å sammenligne datoer.",
-      "Velg et prosjekt og se datoene for milepælene. Åpne Tasks for oppgaver, Budget for kostnader eller Activity for endringer.",
+      "Velg et prosjekt og åpne Tasks. Velg List under Project task filters and view for å se oppgavene. Board viser bare milepæler. Velg en milepæl på tavlen for å se oppgavene som hører til.",
+      "Åpne Budget for kostnader og Activity for statusendringer.",
     ], "Prosjektvisningen samler arbeidet og fristene for prosjektet.", "Fjern filtre og sjekk sesong og avdeling hvis du savner et prosjekt."),
   },
   {
     id: "planning", group: "Work", feature: "planning",
     en: article("Plan a project and assign tasks", "Department leads and project managers can plan work within their scope.", [
-      "In Projects, select New project. Enter a name, choose the department and set the project dates before creating it.",
-      "Open the project and use New milestone to add a named checkpoint and date.",
-      "Under Tasks, choose New task. Add a title, select the assignee and due date and choose Backlog for future work or Todo for work ready to start.",
-    ], "The new task belongs to the project and appears on its board.", "If a person is missing from the assignee list, check their access to the project’s department."),
+      "In Projects, select New project. Enter a name, choose the department and dates, then select Create project.",
+      "Open the project. Select the plus (+) beside Milestones, enter a title and due date and choose Create milestone.",
+      "Open Tasks, switch to List under Project task filters and view and select New task.",
+      "Enter a title, select the milestone, assignee and due date and choose Backlog for future work or Todo for work ready to start. Select Create task.",
+    ], "The task appears in the project’s task list. You can also find it on the department’s Tasks board.", "If you cannot select a milestone, create one in the same project before adding the task."),
     nb: article("Planlegg et prosjekt og fordel oppgaver", "Avdelingsledere og prosjektansvarlige kan planlegge arbeid på sine områder.", [
-      "Velg New project i Projects. Skriv navn, velg avdeling og angi datoer før du oppretter prosjektet.",
-      "Åpne prosjektet og velg New milestone for å legge inn en milepæl med navn og dato.",
-      "Velg New task under Tasks. Skriv tittel, velg ansvarlig og frist og bruk Backlog for senere arbeid eller Todo for oppgaver som kan startes nå.",
-    ], "Den nye oppgaven vises på prosjekttavlen.", "Hvis du ikke kan velge en person, sjekk om vedkommende har tilgang til avdelingen som eier prosjektet."),
+      "Velg New project i Projects. Skriv navn, velg avdeling og datoer og velg Create project.",
+      "Åpne prosjektet og velg plusstegnet (+) ved Milestones. Skriv inn tittel og frist og velg Create milestone.",
+      "Åpne Tasks, velg List under Project task filters and view og deretter New task.",
+      "Skriv tittel og velg milepæl, ansvarlig og frist. Bruk Backlog for senere arbeid eller Todo for oppgaver som kan startes nå. Velg Create task.",
+    ], "Du finner oppgaven i oppgavelisten for prosjektet og på tavlen under Tasks i avdelingen.", "Hvis du ikke kan velge en milepæl, opprett en i samme prosjekt før du legger til oppgaven."),
   },
   {
     id: "season", group: "Work", feature: "projects",
@@ -107,12 +111,12 @@ export const articles: readonly GuideTopic[] = [
     id: "schedule", group: "Work", feature: "schedule",
     en: article("Edit the season schedule", "Members with schedule permissions can update the shared phases.", [
       "Open Season Overview, then Schedule actions and Edit schedule.",
-      "Review phase names and start and end dates. Check their order and select Save schedule.",
-    ], "The overview displays the revised schedule for the season.", "If the dates are rejected, check the phase boundaries and correct any overlap."),
+      "Select a phase, update its dates and status and choose Save schedule.",
+    ], "The overview displays the revised schedule for the season.", "To change the start of Test, adjust Car Unveiling in the Construction phase."),
     nb: article("Rediger sesongplanen", "Medlemmer med redigeringstilgang kan endre fasene i sesongplanen.", [
       "Åpne Season Overview og velg Schedule actions og deretter Edit schedule.",
-      "Se gjennom navn, startdato og sluttdato for fasene. Sjekk rekkefølgen og velg Save schedule.",
-    ], "Sesongoversikten viser den oppdaterte planen.", "Hvis datoene avvises, sjekk at fasene ikke overlapper."),
+      "Velg en fase, oppdater datoer og status og velg Save schedule.",
+    ], "Sesongoversikten viser den oppdaterte planen.", "For å endre starten på Test må du justere Car Unveiling i fasen Construction."),
   },
   {
     id: "vehicles", group: "Work", feature: "vehicles",
@@ -128,12 +132,12 @@ export const articles: readonly GuideTopic[] = [
   {
     id: "members", group: "People",
     en: article("Find members and open profiles", "Search the member directory and adjust the list to suit your work.", [
-      "Open Members, search by name and use Add filter to narrow the list by role.",
+      "Open Members and search for a name or assigned Helix position. Use Add filter to narrow the list by access role (Admin or Member).",
       "Open Display options to change grouping, order or columns. Scroll inside the list to reach the last row.",
       "Select a member to see their profile. Check their assigned and created tasks or projects.",
     ], "The profile shows the member’s work that you have access to.", "If the list is empty, clear the search and remove filters one at a time."),
     nb: article("Finn medlemmer og åpne profiler", "Søk i medlemslisten og tilpass visningen.", [
-      "Åpne Members, søk etter navn og bruk Add filter for å avgrense listen etter rolle.",
+      "Åpne Members og søk etter navn eller verv i Helix. Bruk Add filter for å avgrense listen etter tilgangsrolle (Admin eller Member).",
       "Åpne Display options for å endre gruppering, rekkefølge eller kolonner. Rull inne i listen for å nå siste rad.",
       "Velg et medlem for å åpne profilen. Se prosjekter og oppgaver som personen har fått tildelt eller opprettet.",
     ], "Profilen viser det du har tilgang til av medlemmets arbeid.", "Hvis listen er tom, tøm søkefeltet og fjern ett filter om gangen."),
@@ -220,14 +224,16 @@ export const articles: readonly GuideTopic[] = [
   {
     id: "purchases", group: "Finances", feature: "purchases",
     en: article("Register a purchase or unpaid invoice", "Management members can submit a purchase with supporting documents.", [
-      "Choose Register a purchase at the bottom of the sidebar. Enter the description, date, payment method and total including VAT.",
-      "For an Unpaid invoice, enter the due date. Attach the receipt or invoice and select the relevant project and budget entry.",
-      "Check the amount and allocation, then choose Register purchase.",
+      "Choose Register a purchase at the bottom right of the workspace. Enter what you bought, the total in NOK including VAT, supplier, purchase date and purpose.",
+      "Select the payment method. For Unpaid invoice, enter the due date. If you choose I paid personally, enter your reimbursement details.",
+      "Choose Attach receipt or invoice and wait for the upload to finish. The Project and budget section is optional. You can link the purchase later.",
+      "Check the amount and choose Register purchase.",
     ], "Keep the purchase reference from the confirmation.", "If the budget entry is missing, check the project and ask the lead whether the budget has been approved."),
     nb: article("Registrer et kjøp eller en ubetalt faktura", "Medlemmer av Management kan registrere innkjøp med bilag.", [
-      "Velg Register a purchase nederst i sidepanelet. Fyll inn beskrivelse, dato, betalingsmåte og totalbeløp inkludert merverdiavgift.",
-      "For Unpaid invoice angir du forfallsdato. Legg ved kvittering eller faktura og velg riktig prosjekt og budsjettpost.",
-      "Sjekk beløpet og fordelingen og velg Register purchase.",
+      "Velg Register a purchase nederst til høyre i arbeidsområdet. Oppgi hva du kjøpte, totalbeløp i NOK inkludert merverdiavgift, leverandør, kjøpsdato og formål.",
+      "Velg betalingsmåte. For Unpaid invoice oppgir du forfallsdato. Velger du I paid personally, fyller du inn opplysningene for refusjon.",
+      "Velg Attach receipt or invoice og vent til bilaget er lastet opp. Det er valgfritt å fylle ut Project and budget. Du kan knytte kjøpet til et prosjekt og en budsjettpost senere.",
+      "Sjekk beløpet og velg Register purchase.",
     ], "Ta vare på kjøpsreferansen i bekreftelsen.", "Hvis du savner en budsjettpost, sjekk prosjektet og spør lederen om budsjettet er godkjent."),
   },
   {
