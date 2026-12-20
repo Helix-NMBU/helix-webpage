@@ -26,7 +26,7 @@ export function workAccessKey(path: string, data?: WorkspaceDirectory | null) {
   if (!/^\/(?:tasks|season-overview|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
   if (!data) return "pending";
   return JSON.stringify([
-    data.viewerId, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
+    data.viewerId, data.season, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
     data.departments.map(team => [
       team.id, team.season, team.memberIds.includes(data.viewerId),
       team.viewerIds?.includes(data.viewerId), team.leadIds?.includes(data.viewerId) || team.leadId === data.viewerId,
@@ -121,8 +121,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
   useEffect(() => {
-    if (data?.projectAccess) void projectRepository().then(repo => repo.load()).catch(() => {});
-  }, [data?.viewerId, data?.projectAccess]);
+    if (!data?.projectAccess) return;
+    let active = true;
+    void projectRepository().then(repo => active ? repo.load() : undefined).catch(() => {});
+    return () => { active = false; };
+  }, [data?.viewerId, data?.season, data?.projectAccess]);
   async function save(change: Parameters<WorkspaceRepository["saveProject"]>[0] | Parameters<WorkspaceRepository["saveMember"]>[0]) {
     const current = ++generation.current;
     try {

@@ -9,10 +9,10 @@ import { directoryFixture } from "./fixtures.test-support";
 import { WorkspaceRequestError } from "./repository";
 import type { WorkspaceDirectory } from "./types";
 
-const api = vi.hoisted(() => ({ load: vi.fn(), clear: vi.fn() }));
+const api = vi.hoisted(() => ({ load: vi.fn(), clear: vi.fn(), saveOrder: vi.fn() }));
 vi.mock("./repository", async importOriginal => ({
   ...await importOriginal<typeof import("./repository")>(),
-  workspaceRepository: async () => ({ load: api.load }),
+  workspaceRepository: async () => ({ load: api.load, saveSpaceOrder: api.saveOrder }),
 }));
 vi.mock("../ProjectManagement/repository", () => ({
   clearProjectWorkspaceCache: api.clear,
@@ -21,8 +21,10 @@ vi.mock("../ProjectManagement/repository", () => ({
 
 let container: HTMLDivElement;
 let root: Root;
+let current: ReturnType<typeof useWorkspace>;
 function VisibleProjects() {
-  const data = useWorkspace()?.data;
+  current = useWorkspace();
+  const data = current?.data;
   return <div>{data?.projects.map(project => project.name).join(", ") ?? "No directory"}</div>;
 }
 beforeEach(() => {
@@ -77,4 +79,22 @@ it("invalidates mounted work on lost visibility without resetting ordinary edits
     expect(workAccessKey(path, data)).toBe(workAccessKey(path, edited));
   }
   expect(workAccessKey("/profile", data)).toBe(workAccessKey("/profile", fewer));
+});
+
+it("discards independent task responses on season rollover even with no visible projects or teams", () => {
+  const empty = { ...directoryFixture(), projects: [], departments: [] };
+  expect(workAccessKey("/tasks", { ...empty, season: "S27" }))
+    .not.toBe(workAccessKey("/tasks", { ...empty, season: "S28" }));
+});
+
+it("does not restore a denied directory from a late sidebar preference save", async () => {
+  const previous = directoryFixture();
+  let finish!: (data: WorkspaceDirectory) => void;
+  api.saveOrder.mockReturnValueOnce(new Promise<WorkspaceDirectory>(resolve => { finish = resolve; }));
+  api.load.mockResolvedValueOnce(previous).mockRejectedValueOnce(new WorkspaceRequestError("Denied", 403));
+  await show();
+  const saving = current!.saveSpaceOrder(["finance"]);
+  await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
+  await act(async () => { finish(previous); await saving; });
+  expect(container.textContent).toBe("No directory");
 });
