@@ -140,8 +140,8 @@ describe("internal member platform", () => {
     router = createMemoryRouter([{ path: "*", element: <MemberPlatform /> }], { initialEntries: [...history, path] });
     await act(async () => root.render(<RouterProvider router={router} />));
   }
-  function sidebarButton(title: string) {
-    return [...container.querySelectorAll<HTMLButtonElement>('[data-sidebar="content"] button')]
+  function sidebarItem(title: string) {
+    return [...container.querySelectorAll<HTMLElement>('[data-sidebar="content"] :is(button, a)')]
       .find(button => button.textContent?.trim() === title);
   }
   async function profileMenu() {
@@ -273,8 +273,8 @@ describe("internal member platform", () => {
 
     await open("/");
     await act(async () => {
-      sidebarButton("Business & Marketing")!.click();
-      sidebarButton("Finance")!.click();
+      sidebarItem("Business & Marketing")!.click();
+      sidebarItem("Finance")!.click();
     });
     for (const href of ["/sponsor-pipeline", "/companies", "/contacts", "/partner-deals"]) {
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
@@ -302,11 +302,11 @@ describe("internal member platform", () => {
     localStorage.setItem(order, saved);
     try {
       await open("/");
-      expect(sidebarButton("Favorites")).toBeUndefined();
-      expect(sidebarButton("Other Member")).toBeUndefined();
-      expect(sidebarButton("Your spaces")).toBeUndefined();
-      expect(sidebarButton("Chats")).toBeUndefined();
-      await act(async () => sidebarButton("Organization")!.click());
+      expect(sidebarItem("Favorites")).toBeUndefined();
+      expect(sidebarItem("Other Member")).toBeUndefined();
+      expect(sidebarItem("Your spaces")).toBeUndefined();
+      expect(sidebarItem("Chats")).toBeUndefined();
+      await act(async () => sidebarItem("Organization")!.click());
       expect(localStorage.getItem(favorite)).toBe(stars);
       expect(localStorage.getItem(order)).toBe(saved);
       expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("save_space_order"))).toBe(false);
@@ -322,15 +322,15 @@ describe("internal member platform", () => {
     workspaceDirectory.projectAccess = false;
     const access = holdRequest("/api/member-access?action=self");
     await open("/");
-    expect(sidebarButton("Modules")).toBeUndefined();
-    expect(sidebarButton("Season Overview")).toBeUndefined();
-    expect(sidebarButton("Projects")).toBeDefined();
+    expect(sidebarItem("Modules")).toBeUndefined();
+    expect(sidebarItem("Season Overview")).toBeUndefined();
+    expect(sidebarItem("Projects")).toBeDefined();
     await act(async () => access(Response.json({
       ...selfAccess, sponsorPages: { directory: true, agreements: true, pipeline: false },
     })));
-    expect(sidebarButton("Modules")).toBeDefined();
-    expect(sidebarButton("Production")).toBeUndefined();
-    await act(async () => sidebarButton("Business & Marketing")!.click());
+    expect(sidebarItem("Modules")).toBeDefined();
+    expect(sidebarItem("Production")).toBeUndefined();
+    await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.textContent)).toEqual(["Agreements"]);
     expect(container.querySelector('a[href="/partner-deals"]')).not.toBeNull();
   });
@@ -340,22 +340,22 @@ describe("internal member platform", () => {
     financialsAllowed = false;
     const directory = holdRequest("/api/member-login?__module=workspace");
     await open("/");
-    expect(sidebarButton("Modules")).toBeUndefined();
+    expect(sidebarItem("Modules")).toBeUndefined();
     const projects = [
       { id: "line", season: "S27", moduleKeys: ["production", "business"], total: 0 },
       { id: "old", season: "S26", moduleKeys: ["production"] },
     ];
     await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
-    await act(async () => sidebarButton("Production")!.click());
-    await act(async () => sidebarButton("Business & Marketing")!.click());
+    await act(async () => sidebarItem("Production")!.click());
+    await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"))).toEqual([
       "/production/projects", "/production/tasks", "/business/projects", "/business/tasks",
     ]);
-    expect(sidebarButton("Recruiting")).toBeUndefined();
+    expect(sidebarItem("Recruiting")).toBeUndefined();
     const revoked = holdRequest("/api/member-login?__module=workspace");
     await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
     await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], season: "S27" })));
-    expect(sidebarButton("Modules")).toBeUndefined();
+    expect(sidebarItem("Modules")).toBeUndefined();
   });
 
   it("keeps catalogue access independent from shared work and uses Production for its active state", async () => {
@@ -366,7 +366,7 @@ describe("internal member platform", () => {
     const sidebar = container.querySelector('[data-sidebar="content"]')!;
     expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Vehicle systems");
     expect(sidebar.querySelector('a[href="/production/projects"]')).toBeNull();
-    expect(sidebarButton("Teams")?.getAttribute("aria-current")).toBeNull();
+    expect(sidebarItem("Teams")?.getAttribute("aria-current")).toBeNull();
   });
 
   it("keeps the funding review link behind Finance access", async () => {
@@ -377,7 +377,7 @@ describe("internal member platform", () => {
       ? Response.json({ ...selfAccess, sponsorPages: { pipeline: false, agreements: false, financeReviews: true } })
       : request(input, init));
     await open("/");
-    expect(sidebarButton("Finance")).toBeUndefined();
+    expect(sidebarItem("Finance")).toBeUndefined();
     expect(container.querySelector('a[href="/finance/sponsor-reviews"]')).toBeNull();
   });
 
@@ -793,9 +793,9 @@ describe("internal member platform", () => {
     workspaceDirectory.departments = department ? departmentDirectory.filter((item) => item.name === "Finance") : [];
     financialsAllowed = financials;
     await open("/");
-    expect(Boolean(sidebarButton("Finance"))).toBe(financials);
-    expect(sidebarButton("Teams")).toBeDefined();
-    if (financials) await act(async () => sidebarButton("Finance")!.click());
+    expect(Boolean(sidebarItem("Finance"))).toBe(financials);
+    expect(sidebarItem("Teams")).toBeDefined();
+    if (financials) await act(async () => sidebarItem("Finance")!.click());
     expect(container.querySelector('a[href="/departments/finance"]')).toBeNull();
     expect(Boolean(container.querySelector('a[href="/finance"]'))).toBe(financials);
     expect(Boolean(container.querySelector('a[href="/finance/budgets"]'))).toBe(financials);
@@ -814,8 +814,8 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue({ ...signedIn, account: { ...signedIn.account, role } });
     recruitment.session.mockResolvedValue({ email: signedIn.account.email });
     await open("/");
-    expect(sidebarButton("Management")).toBeUndefined();
-    await act(async () => sidebarButton("Recruiting")!.click());
+    expect(sidebarItem("Management")).toBeUndefined();
+    await act(async () => sidebarItem("Recruiting")!.click());
     expect(router.state.location.pathname).toBe("/recruiting");
     await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Recruiting"));
     expect(container.querySelector('[aria-label="Profile menu"]')).not.toBeNull();
@@ -980,7 +980,7 @@ describe("internal member platform", () => {
     const breadcrumb = container.querySelector('[aria-label="breadcrumb"]')!;
     expect(breadcrumb.textContent).toContain("Budgets");
     expect(breadcrumb.textContent).toContain("Mechanical & Production");
-    const parent = [...breadcrumb.querySelectorAll("button")].find(button => button.textContent === "Budgets")!;
+    const parent = [...breadcrumb.querySelectorAll("a")].find(button => button.textContent === "Budgets")!;
     scrollArea.scrollTop = 300;
     await act(async () => parent.click());
     expect(scrollArea.isConnected).toBe(true);
@@ -1279,9 +1279,10 @@ describe("internal member platform", () => {
   it("lets the editor save or confirm unsaved changes before sidebar navigation or sign-out", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Home"]')?.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/", expect.any(HTMLButtonElement));
-    await act(async () => sidebarButton("Finance")!.click());
+    const home = container.querySelector<HTMLAnchorElement>('a[aria-label="Home"][href="/"]')!;
+    await act(async () => home.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/", home);
+    await act(async () => sidebarItem("Finance")!.click());
     const budgets = container.querySelector<HTMLAnchorElement>('a[href="/finance/budgets"]')!;
     await act(async () => budgets.click());
     expect(session.editorNavigate).toHaveBeenLastCalledWith("/finance/budgets", budgets);
@@ -1297,10 +1298,10 @@ describe("internal member platform", () => {
   it("keeps profile and CV access in the account panel and guards Settings navigation from the editor", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    expect(sidebarButton("Business & Marketing")).toBeUndefined();
-    expect(sidebarButton("Finance")).toBeDefined();
-    expect(sidebarButton("Mechanical & Production")).toBeUndefined();
-    expect(sidebarButton("Teams")).toBeDefined();
+    expect(sidebarItem("Business & Marketing")).toBeUndefined();
+    expect(sidebarItem("Finance")).toBeDefined();
+    expect(sidebarItem("Mechanical & Production")).toBeUndefined();
+    expect(sidebarItem("Teams")).toBeDefined();
     expect(container.querySelector('a[href^="/profile"]')).toBeNull();
     expect(container.querySelector('[aria-label="Profile"]')).toBeNull();
     expect(container.querySelector('[data-sidebar="footer"]')?.textContent).not.toContain("Settings");

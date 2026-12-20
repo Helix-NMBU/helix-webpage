@@ -4,14 +4,14 @@ import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 import { useMemberAccount } from "./MemberAccountContext";
 
 const preferenceKeys: Array<[RegExp, readonly string[]]> = [
-  // Record-specific module filters live in the current history entry and expire with access.
+  // Record-specific filters live in the current history entry and expire with access.
   [/^\/(?:business|production)\/tasks\/?$/, ["view", "status", "priority", "deadline", "completed", "sort", "group", "collapsed"]],
-  [/^\/tasks\/?$/, ["view", "area", "status", "project", "milestone", "sort", "group", "completed", "columns", "search", "collapsed"]],
+  [/^\/tasks\/?$/, ["view", "area", "status", "sort", "group", "completed", "columns", "search"]],
   [/^\/(?:production|business)\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
-  [/^\/projects\/?$/, ["view", "department", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
-  [/^\/projects\/[^/]+\/?$/, ["view", "tab", "milestone", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
-  [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
-  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
+  [/^\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
+  [/^\/projects\/[^/]+\/?$/, ["view", "tab", "status", "priority", "completed", "sort", "group", "columns", "search"]],
+  [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "completed", "sort", "group", "columns", "search"]],
+  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
   [/^\/season-overview\/?$/, ["startEvent", "endEvent", "events", "overviewProjectColumns", "overviewMilestoneColumns"]],
   [/^\/departments\/?$/, ["search"]],
   [/^\/departments\/[^/]+\/?$/, ["tab"]],
@@ -78,7 +78,7 @@ export function MemberPagePreferences() {
       const merged = new URLSearchParams(current);
       for (const name of ["memberRole", "testData", "financeScenario", "budgetRole"]) merged.delete(name);
       for (const name of allowed) {
-        if (!current.has(name)) {
+        if (!current.has(name) && !(name === "tab" && current.has("milestone"))) {
           for (const value of saved.getAll(name)) merged.append(name, value);
         }
       }

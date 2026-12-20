@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
-import { WorkspaceProvider, useWorkspace, workAccessKey } from "./WorkspaceContext";
+import { WorkspaceProvider, useWorkspace, useWorkAccessKey } from "./WorkspaceContext";
 import { directoryFixture } from "./fixtures.test-support";
 import { WorkspaceRequestError } from "./repository";
 import type { WorkspaceDirectory } from "./types";
@@ -97,21 +97,35 @@ it("removes denied project data while rechecking permissions and recovers on ref
   expect(container.textContent).toContain(project.name);
 });
 
-it("invalidates mounted work on lost visibility without resetting ordinary edits or CV drafts", () => {
+function Draft({ path, data }: { path: string; data: WorkspaceDirectory }) {
+  const key = useWorkAccessKey(path, data);
+  return <input key={key} defaultValue="" />;
+}
+
+it("retains drafts for additions but discards work on partial revocation or rollover", () => {
   const data = directoryFixture();
   const fewer = { ...data, projects: data.projects.slice(1) };
   const edited = { ...data, projects: data.projects.map(project => ({ ...project, name: "New title" })) };
-  for (const path of ["/tasks", "/tasks/id", "/projects/id", "/season-overview", "/business/tasks", "/production/tasks", "/departments/finance/tasks"]) {
-    expect(workAccessKey(path, data)).not.toBe(workAccessKey(path, fewer));
-    expect(workAccessKey(path, data)).toBe(workAccessKey(path, edited));
+  for (const path of ["/tasks", "/tasks/id", "/projects/id", "/season-overview", "/business/tasks", "/production/tasks", "/departments/finance/tasks", "/members/id/assigned", "/profile"]) {
+    function showDraft(directory: WorkspaceDirectory) {
+      act(() => root.render(<Draft path={path} data={directory} />));
+      return container.querySelector("input")!;
+    }
+    showDraft(fewer).value = "draft";
+    expect(showDraft(data).value).toBe("draft");
+    expect(showDraft(edited).value).toBe("draft");
+    expect(showDraft(fewer).value).toBe(path === "/profile" ? "draft" : "");
+    showDraft(fewer).value = "draft";
+    expect(showDraft({ ...fewer, season: "S28" }).value).toBe(path === "/profile" ? "draft" : "");
   }
-  expect(workAccessKey("/profile", data)).toBe(workAccessKey("/profile", fewer));
 });
 
 it("discards independent task responses on season rollover even with no visible projects or teams", () => {
   const empty = { ...directoryFixture(), projects: [], departments: [] };
-  expect(workAccessKey("/tasks", { ...empty, season: "S27" }))
-    .not.toBe(workAccessKey("/tasks", { ...empty, season: "S28" }));
+  act(() => root.render(<Draft path="/tasks" data={{ ...empty, season: "S27" }} />));
+  container.querySelector("input")!.value = "draft";
+  act(() => root.render(<Draft path="/tasks" data={{ ...empty, season: "S28" }} />));
+  expect(container.querySelector("input")!.value).toBe("");
 });
 
 it("does not restore a denied directory from a late sidebar preference save", async () => {

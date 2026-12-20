@@ -1,3 +1,4 @@
+import { destinationLink } from "./destination-link";
 import { sidebarDestination } from "./sidebar-destination";
 import { Suspense } from "react";
 import { MemberRouteSkeleton } from "./LoadingSkeletons";
@@ -31,7 +32,7 @@ import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Financ
 import { useFinanceAccess } from "./FinanceAccess";
 import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { reportMemberRender } from "./performance";
-import { useWorkspace, workAccessKey } from "../Workspace/WorkspaceContext";
+import { useWorkspace, useWorkAccessKey } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
 import { MemberPagePreferences } from "./MemberPagePreferences";
@@ -100,6 +101,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
+  const workKey = useWorkAccessKey(location.pathname, directory);
   const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory);
   const { member } = useMemberFeatureAccess();
   const isAdmin = member?.roles.some(role => role.key === "platform_administrator");
@@ -127,7 +129,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const disabled = busy || Boolean(navigation?.editor?.busy);
   const content = (
     <MemberPageBoundary path={location.pathname} translate={uiText}>
-      <Suspense key={workAccessKey(location.pathname, directory)} fallback={<MemberRouteSkeleton />}>
+      <Suspense key={workKey} fallback={<MemberRouteSkeleton />}>
         {children ?? <Outlet />}
         <MemberRouteTiming />
       </Suspense>
@@ -200,15 +202,15 @@ function Workspace({ children }: { children?: ReactNode }) {
                       </>
                     )}
                     {budgetDetail && <>
-                      <BreadcrumbItem><BreadcrumbLink asChild><button type="button" disabled={disabled} onClick={event => go(financeRoutes.budgets, event.currentTarget)}>{uiText("Budgets")}</button></BreadcrumbLink></BreadcrumbItem>
+                      <BreadcrumbItem><BreadcrumbLink asChild><a {...destinationLink(financeRoutes.budgets, disabled, go)}>{uiText("Budgets")}</a></BreadcrumbLink></BreadcrumbItem>
                       <BreadcrumbSeparator />
                     </>}
                     {breadcrumb && <>
                       <BreadcrumbItem className="min-w-0">
                         <BreadcrumbLink asChild>
-                          <button type="button" className="truncate" disabled={disabled} onClick={event => go(breadcrumb.href, event.currentTarget)}>
+                          <a className="truncate" {...destinationLink(breadcrumb.href, disabled, go)}>
                             {breadcrumb.name ?? uiText(breadcrumb.label)}
-                          </button>
+                          </a>
                         </BreadcrumbLink>
                       </BreadcrumbItem>
                       <BreadcrumbSeparator />
@@ -216,7 +218,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                     {department && departmentSubpage && location.pathname !== vehicleCatalogPath && <>
                       <BreadcrumbItem>
                         <BreadcrumbLink asChild>
-                          <button type="button" disabled={disabled} onClick={event => go(departmentPath(department.name), event.currentTarget)}>{department.name}</button>
+                          <a {...destinationLink(departmentPath(department.name), disabled, go)}>{department.name}</a>
                         </BreadcrumbLink>
                       </BreadcrumbItem>
                       <BreadcrumbSeparator />

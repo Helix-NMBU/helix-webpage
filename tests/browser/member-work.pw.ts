@@ -127,7 +127,7 @@ test("project and task breadcrumbs return to the filtered module and direct deta
       : page.getByRole("button", { name: "Assemble suspension mounts", exact: true });
     await trigger.press("Enter");
     await expect(current).toHaveAttribute("href", path);
-    const back = breadcrumb.getByRole("button", { name: "Production " + kind });
+    const back = breadcrumb.getByRole("link", { name: "Production " + kind });
     await expect(back).toBeVisible();
     const detail = page.url();
     await back.click();
@@ -137,4 +137,46 @@ test("project and task breadcrumbs return to the filtered module and direct deta
     await expect(current).toHaveText(project ? "Projects" : "My tasks");
     await expect(current).toHaveAttribute("data-sidebar", "menu-button");
   }
+});
+
+test("keyboard Back returns to task and season openers", async ({ page }) => {
+  for (const [path, title] of [
+    ["/tasks?view=list#mine", "Deliver partner team photographs"],
+    ["/departments/electronics/tasks?view=board", "Assemble suspension mounts"],
+    ["/season-overview", "Chassis & assembly"],
+  ]) {
+    await page.goto(path);
+    const opener = page.getByRole("button", { name: title, exact: true }).first();
+    await opener.press("Enter");
+    await expect(page).toHaveURL(/\/(tasks|projects)\/[^/]+/);
+    if (path === "/season-overview") {
+      await expect(page.locator('[data-sidebar="content"] [aria-current="page"]')).toHaveText("Season Overview");
+    }
+    await page.goBack();
+    await expect(page).toHaveURL(path);
+    await expect(opener).toBeFocused();
+  }
+});
+
+test("module project and milestone chips restore board focus and override a saved Budget tab", async ({ page }) => {
+  const path = "/production/tasks?view=board#work";
+  await page.goto(path);
+  const card = page.getByRole("article", { name: "Assemble suspension mounts" });
+  for (const kind of ["project", "milestone"]) {
+    const chip = card.getByRole("link", { name: new RegExp("^Open " + kind) });
+    const href = await chip.getAttribute("href");
+    await page.evaluate(url => localStorage.setItem("helix-member-view-preferences:alex%40example.invalid:" + url.split("?")[0], "tab=budget"), href!);
+    await chip.press("Enter");
+    await expect(page.locator('[data-sidebar="content"] [aria-current="page"]')).toHaveAttribute("href", "/production/tasks");
+    if (kind === "milestone") await expect(page.getByRole("tab", { name: /^Tasks/ })).toHaveAttribute("aria-selected", "true");
+    await page.goBack();
+    await expect(page).toHaveURL(path);
+    await expect(chip).toBeFocused();
+  }
+});
+
+test("My tasks clears stale IDs after losing access to a project", async ({ page }) => {
+  await page.goto("/tasks?project=stale&milestone=gone&view=board#mine");
+  await expect(page.getByRole("article", { name: "Deliver partner team photographs" })).toBeVisible();
+  await expect(page).toHaveURL("/tasks?view=board#mine");
 });

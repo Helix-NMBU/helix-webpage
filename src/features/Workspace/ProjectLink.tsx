@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { ProjectWorkspace } from "../ProjectManagement/types";
 import { Link, useLocation, type LinkProps } from "react-router-dom";
 
 // Keep only the last opener in memory. A shared project can have a link in several groups.
@@ -25,9 +26,9 @@ export function ProjectLink(props: LinkProps) {
   />;
 }
 
-export function useRestoreProjectFocus() {
+export function useRestoreProjectFocus<T extends HTMLElement = HTMLHeadingElement>() {
   const { key } = useLocation();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<T>(null);
   useEffect(() => {
     if (opener?.entry !== key) return;
     const links = linksTo(opener.href);
@@ -37,4 +38,32 @@ export function useRestoreProjectFocus() {
     (target ?? heading.current)?.focus();
   }, [key]);
   return heading;
+}
+
+// A task or season button is not a Link. Only restore it in its own history entry
+// and within the same signed-in member's season.
+let pending: { entry: string; viewer: string; season: string; id: string } | undefined;
+
+export function useRecordOpener<T extends { id: string }, E extends HTMLElement = HTMLElement>(
+  workspace: ProjectWorkspace, open: (record: T) => void,
+) {
+  const { key } = useLocation();
+  const region = useRestoreProjectFocus<E>();
+  const { viewerId, season } = workspace;
+  useEffect(() => {
+    if (!region.current || pending?.entry !== key) return;
+    const target = pending;
+    pending = undefined;
+    if (viewerId !== target.viewer || season !== target.season) return;
+    const button = Array.from(region.current.querySelectorAll<HTMLButtonElement>("[data-record-open]"))
+      .find(node => node.dataset.recordOpen === target.id);
+    (button ?? region.current.querySelector("input") ?? region.current).focus();
+  }, [key, region, viewerId, season]);
+  return {
+    region,
+    onOpen(record: T) {
+      pending = { entry: key, viewer: viewerId, season, id: record.id };
+      open(record);
+    },
+  };
 }

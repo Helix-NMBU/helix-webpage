@@ -39,16 +39,20 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   if (source === "/season-overview" && directory?.projectAccess) {
     return { activeUrl: source, breadcrumb: { href, label: "Season Overview" } };
   }
+  const sourceKind = source.endsWith("/tasks") ? "tasks" : kind;
+  if (source === "/tasks" && directory?.projects.some(project => project.id === id)) {
+    return { activeUrl: source, breadcrumb: { href, label: "My tasks" } };
+  }
   for (const module of ["production", "business"] as const) {
-    if (source !== `/${module}/${kind}` || !hasModuleWork(directory, module, personal ? undefined : id)) continue;
+    if (source !== `/${module}/${sourceKind}` || !hasModuleWork(directory, module, personal ? undefined : id)) continue;
     const title = module === "production"
-      ? personal ? "Production tasks" : "Production projects"
-      : personal ? "Business & Marketing tasks" : "Business & Marketing projects";
+      ? sourceKind === "tasks" ? "Production tasks" : "Production projects"
+      : sourceKind === "tasks" ? "Business & Marketing tasks" : "Business & Marketing projects";
     return { activeUrl: source, breadcrumb: { href, label: title } };
   }
-  const team = directory?.departments.find(item => source === `${departmentPath(item.name)}/${kind}`);
+  const team = directory?.departments.find(item => source === `${departmentPath(item.name)}/${sourceKind}`);
   if (directory && team && (directory.canManageProjects || team.memberIds.includes(directory.viewerId))) {
-    return { activeUrl: "/departments", breadcrumb: { href, label: personal ? "Tasks" : "Projects", name: team.name } };
+    return { activeUrl: "/departments", breadcrumb: { href, label: sourceKind === "tasks" ? "Tasks" : "Projects", name: team.name } };
   }
   if (personal && directory) {
     const project = directory.projects.find(item => source === `/projects/${item.id}`);

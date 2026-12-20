@@ -1,3 +1,4 @@
+import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
@@ -43,7 +44,7 @@ export function ProjectTaskList({
   canCreate,
   filterLabel,
   onClear,
-  onOpen,
+  onOpen: openRecord,
   onStatusChange,
   onSaveAssignees,
   onSaveProperties,
@@ -75,6 +76,7 @@ export function ProjectTaskList({
   const navigate = useNavigate();
   const search = params.get("search") ?? "";
   const groups = useListGroups();
+  const { region, onOpen } = useRecordOpener(workspace, openRecord);
   const options = projectTaskView(params);
   const board = options.view === "board";
   const visible = visibleProjectTasks(tasks, options, search, "task", moduleKey ? workspace : undefined);
@@ -103,6 +105,8 @@ export function ProjectTaskList({
   const Heading = moduleKey ? "h1" : "h2";
   return (
     <section
+      ref={region}
+      tabIndex={-1}
       aria-label={moduleKey ? heading : t("Project tasks")}
       className={
         board
@@ -210,7 +214,7 @@ export function ProjectTaskList({
                           <div className="min-w-0 flex-1">
                             <button
                               type="button"
-                              data-task-open={task.id}
+                              data-record-open={task.id}
                               className="block w-full rounded text-left text-sm leading-5 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                               onClick={() => onOpen(task)}
                             >

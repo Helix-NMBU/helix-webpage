@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { IconChevronRight, type TablerIcon } from "@tabler/icons-react";
+import { destinationLink } from "@/features/MemberPlatform/destination-link";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import { useSidebarExpansion, type SidebarSection } from "@/features/MemberPlatform/sidebar-expansion";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
@@ -47,25 +48,10 @@ function NavDestination({ item, nested, activeUrl, onIntent, onNavigate, disable
     onPointerLeave: cancelHover,
   };
   const label = <>{item.icon && <item.icon aria-hidden="true" />}<span>{t(item.title)}</span></>;
-  if (nested) return (
-    <SidebarMenuSubButton
-      {...props}
-      href={disabled ? undefined : item.url}
-      aria-disabled={disabled}
-      onClick={event => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        if (!disabled) onNavigate(item.url, event.currentTarget);
-      }}
-    >
-      {label}
-    </SidebarMenuSubButton>
-  );
-  return (
-    <SidebarMenuButton {...props} disabled={disabled} onClick={event => onNavigate(item.url, event.currentTarget)}>
-      {label}
-    </SidebarMenuButton>
-  );
+  const link = <a {...destinationLink(item.url, disabled, onNavigate)}>{label}</a>;
+  return nested
+    ? <SidebarMenuSubButton {...props} asChild>{link}</SidebarMenuSubButton>
+    : <SidebarMenuButton {...props} asChild>{link}</SidebarMenuButton>;
 }
 
 function NavModule({ item, ...nav }: Navigation & { item: Module }) {

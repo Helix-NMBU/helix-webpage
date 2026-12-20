@@ -62,12 +62,12 @@ test("full navigation keeps explicit choices across reload, language and direct 
   const content = sidebar.locator('[data-sidebar="content"]');
   const button = (name: string) => content.getByRole("button", { name, exact: true });
   await page.goto("/?memberRole=platform_tester&testData=full");
-  await expect(button("Recruiting")).toBeVisible();
+  await expect(content.getByRole("link", { name: "Recruiting", exact: true })).toBeVisible();
   await expect(button("Finance")).toBeVisible();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization"]);
   await page.getByRole("button", { name: "Team updates", exact: true }).click();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization", "Chats"]);
-  await button("Home").click();
+  await content.getByRole("link", { name: "Home", exact: true }).click();
   await expect(content.locator('[data-sidebar="group"]:not(:last-child) [data-sidebar="menu-button"]')).toHaveText([
     "Home", "Calendar", "My tasks", "Season Overview", "Projects",
     "Production", "Business & Marketing", "Finance", "Recruiting", "Members", "Teams",
@@ -101,7 +101,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(active).toHaveText("Oppgaver");
   await expect(active).toBeInViewport();
   await expect(sidebar.getByRole("link", { name: "Brukerveiledning" })).toBeInViewport();
-  await button("Hjem").click();
+  await content.getByRole("link", { name: "Hjem", exact: true }).click();
   await expect(button("Vis eller skjul Moduler")).toHaveAttribute("aria-expanded", "false");
   await button("Vis eller skjul Moduler").click();
   await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "false");
@@ -197,7 +197,7 @@ test("member directories have a single title and keep the sidebar expanded", asy
   await expect(page.getByRole("navigation", { name: "breadcrumb" })).toHaveCount(0);
 
   await page.goto("/departments/mechanical-and-production/tasks");
-  await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("button", { name: "Mechanical & Production" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Mechanical & Production" })).toBeVisible();
 });
 
 test("workspace and partner page headers match Projects", async ({ page }) => {

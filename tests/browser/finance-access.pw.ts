@@ -11,7 +11,7 @@ test("switching from Finance to a project member removes financial controls", as
   await expect(page).not.toHaveURL(/\/finance/);
   await expect(page.getByRole("link", { name: "Income & Spend" })).toHaveCount(0);
   await expect(sidebar.getByRole("button", { name: "Finance", exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: "Recruiting" })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Recruiting" })).toHaveCount(0);
   await sidebar.getByRole("button", { name: "Business & Marketing" }).click();
   await expect(sidebar.locator('[data-sidebar="menu-sub-button"]')).toHaveText(["Projects", "Tasks"]);
   await page.goto("/finance");

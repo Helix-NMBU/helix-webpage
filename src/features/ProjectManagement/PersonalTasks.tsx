@@ -1,6 +1,7 @@
+import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IconCube, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -39,7 +40,7 @@ export function PersonalTasks({
   loading,
   onRefresh,
   onCreate,
-  onOpen,
+  onOpen: openRecord,
   onStatusChange,
   onSaveAssignees,
   onSaveProperties,
@@ -55,6 +56,7 @@ export function PersonalTasks({
   onSaveProperties: SaveTaskProperties;
 }) {
   const [params, setParams] = useSearchParams();
+  const { region, onOpen } = useRecordOpener(workspace, openRecord);
   const options = personalTaskView(params);
   const [creating, setCreating] = useState<Task["status"]>();
   const boardOpener = useRef<HTMLButtonElement | null>(null);
@@ -77,6 +79,24 @@ export function PersonalTasks({
       .filter((task) => task.kind === "milestone")
       .map((task) => [task.id, task]),
   );
+  const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    const next = new URLSearchParams(location.search);
+    for (const [name, records] of [["project", projects], ["milestone", milestones]] as const) {
+      const value = next.get(name);
+      if (value && value !== "all" && value !== "none" && !records.has(value)) next.delete(name);
+    }
+    if (next.has("collapsed") && ["project", "milestone"].includes(options.group)) {
+      const records = options.group === "project" ? projects : milestones;
+      const groups = next.get("collapsed")!.split(",").filter(id => id === "none" || records.has(id));
+      if (groups.length) next.set("collapsed", groups.join(","));
+      else next.delete("collapsed");
+    }
+    if (next.toString() !== params.toString()) {
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }, [location, navigate, params, options.group, projects, milestones]);
   const show = (column: (typeof options.columns)[number]) =>
     options.columns.includes(column);
   const columns = 1 + options.columns.length;
@@ -94,6 +114,8 @@ export function PersonalTasks({
   }
   return (
     <section
+      ref={region}
+      tabIndex={-1}
       className={`mx-auto w-full ${options.view === "board" ? "flex min-h-0 min-w-0 flex-1 flex-col pt-5" : "max-w-7xl py-5"}`}
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading}
@@ -220,6 +242,7 @@ export function PersonalTasks({
                           <div className="min-w-0 pt-1">
                             <button
                               className={`text-left leading-5 underline-offset-4 hover:underline ${closed ? "line-through decoration-muted-foreground/50" : "font-medium"}`}
+                              data-record-open={task.id}
                               onClick={() => onOpen(task)}
                             >
                               {task.title}
@@ -251,7 +274,7 @@ export function PersonalTasks({
                       {show("project") && (
                         <TableCell>
                           {project ? (
-                            <Link
+                            <ProjectLink
                               className="inline-flex max-w-52 items-center gap-2 underline-offset-4 hover:underline"
                               title={project.name}
                               to={`/projects/${project.id}`}
@@ -261,7 +284,7 @@ export function PersonalTasks({
                                 className="size-4 shrink-0 text-muted-foreground"
                               />
                               <span className="truncate">{project.name}</span>
-                            </Link>
+                            </ProjectLink>
                           ) : (
                             <span className="text-muted-foreground">
                               No project

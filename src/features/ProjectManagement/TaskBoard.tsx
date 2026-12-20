@@ -3,7 +3,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useId, useRef, useState } from "react";
 import { useTaskBoardMove } from "./useTaskBoardMove";
 import { BlockedTaskDropDialog } from "./BlockedTaskDropDialog";
-import { Link } from "react-router-dom";
+import { ProjectLink } from "../Workspace/ProjectLink";
 import { IconCube, IconDiamonds, IconPlus, IconUserPlus } from "@tabler/icons-react";
 import { Card, CardContent } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
@@ -43,7 +43,7 @@ export function boardPropertyMutation(task: Task, changes: TaskPropertyChanges):
 
 export function MilestonePill({ milestone, projectId }: { milestone: Task; projectId: string }) {
   const { t } = useMemberLanguage();
-  return <Link draggable={false} to={`/projects/${projectId}?milestone=${encodeURIComponent(milestone.id)}`} title={milestone.title} aria-label={t("Open milestone {name}", { name: milestone.title })} className="relative z-10 inline-flex h-6 min-w-0 max-w-40 items-center gap-1.5 rounded-full border px-2 text-xs text-muted-foreground hover:bg-accent"><IconDiamonds aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{milestone.title}</span></Link>;
+  return <ProjectLink draggable={false} to={`/projects/${projectId}?milestone=${encodeURIComponent(milestone.id)}`} title={milestone.title} aria-label={t("Open milestone {name}", { name: milestone.title })} className="relative z-10 inline-flex h-6 min-w-0 max-w-40 items-center gap-1.5 rounded-full border px-2 text-xs text-muted-foreground hover:bg-accent"><IconDiamonds aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{milestone.title}</span></ProjectLink>;
 }
 
 export function TaskMilestoneControl({ task, workspace, busy, onSave, compact = false, property = false }: { task: Task; workspace: ProjectWorkspace; busy: boolean; onSave: SaveTaskProperties; compact?: boolean; property?: boolean }) {
@@ -207,7 +207,7 @@ export function TaskBoard({
                             type="button"
                             title={task.title}
                             ref={node => { if (node) titles.current.set(task.id, node); else titles.current.delete(task.id); }}
-                            data-task-open={task.id}
+                            data-record-open={task.id}
                             data-board-drag-handle
                             className="touch-pan-y min-w-0 flex-1 text-left text-sm font-medium leading-5 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                             onClick={() => onOpen(task)}
@@ -229,7 +229,7 @@ export function TaskBoard({
                             </span>
                           )}
                           {show("deadline") && <span className={`relative z-10 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className="inline-flex h-6 items-center rounded-full border px-2">{task.deadline ? <TargetDate deadline={task.deadline} /> : t("No target date")}</span>}</span>}
-                          {kind === "task" && show("project") && project && <Link draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={t("Open project {name}", { name: project.name })} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></Link>}
+                          {kind === "task" && show("project") && project && <ProjectLink draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={t("Open project {name}", { name: project.name })} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></ProjectLink>}
                           {kind === "task" && show("milestone") && milestone && project && <MilestonePill milestone={milestone} projectId={project.id} />}
                           {kind === "milestone" && (
                             <span className="inline-flex h-6 shrink-0 items-center rounded-full border px-2">

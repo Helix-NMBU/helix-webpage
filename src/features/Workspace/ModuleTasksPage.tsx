@@ -29,9 +29,6 @@ export default function ModuleTasksPage({ moduleKey }: { moduleKey: ProjectModul
     directory={directory} moduleKey={moduleKey} refresh={session.refresh} />;
 }
 
-// Store only the pending return target for this history entry. Never persist task IDs.
-let returnTarget: { entry: string; viewer: string; season: string; taskId: string } | undefined;
-
 function ModuleTasks({ directory, moduleKey, refresh }: {
   directory: WorkspaceDirectory;
   moduleKey: ProjectModuleKey;
@@ -47,7 +44,6 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   const notify = useNotify();
   const location = useLocation();
   const navigate = useNavigate();
-  const list = useRef<HTMLDivElement>(null);
 
   const fail = useCallback((error: unknown, savingTask: boolean) => {
     const status = error instanceof ProjectRequestError ? error.status : 0;
@@ -95,18 +91,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
     }
   }, [cleaned, location, navigate]);
 
-  useEffect(() => {
-    if (!workspace || !returnTarget || !list.current) return;
-    const { entry, viewer, season, taskId } = returnTarget;
-    returnTarget = undefined;
-    if (entry !== location.key || viewer !== workspace.viewerId || season !== workspace.season) return;
-    const opener = Array.from(list.current.querySelectorAll<HTMLButtonElement>("[data-task-open]"))
-      .find(button => button.dataset.taskOpen === taskId);
-    (opener ?? list.current.querySelector("input"))?.focus();
-  }, [workspace, location.key]);
-
   function open(task: Task) {
-    returnTarget = { entry: location.key, viewer: directory.viewerId, season: task.season, taskId: task.id };
     navigate(`/tasks/${task.id}`, { state: { from: location.pathname + location.search + location.hash } });
   }
 
@@ -133,7 +118,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   if (denied) return <Navigate replace to={denied === 401 ? "/login" : "/projects"} />;
   if (!workspace) return <PendingTasks loading={loading} retry={() => { clearProjectWorkspaceCache(); void refresh(); }} />;
   const tasks = workspace.tasks.filter(item => item.kind === "task");
-  return <div ref={list} className="h-full min-h-0 min-w-0">
+  return <div className="h-full min-h-0 min-w-0">
     <ProjectTaskList
       moduleKey={moduleKey} tasks={tasks} allTasks={tasks}
       milestones={workspace.tasks.filter(item => item.kind === "milestone")}

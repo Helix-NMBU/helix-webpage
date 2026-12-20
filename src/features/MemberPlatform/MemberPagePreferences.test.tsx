@@ -95,3 +95,14 @@ it("keeps the module project layout but never restores a person's name, query or
   await act(async () => router.navigate("/production/projects"));
   expect(router.state.location.search).toBe("?view=timeline");
 });
+
+it("does not apply a saved Budget tab over an incoming milestone or revive private filters", async () => {
+  const prefix = "helix-member-view-preferences:member:";
+  localStorage.setItem(prefix + "/projects/existing", "view=list&tab=budget&assignee=gone");
+  const router = await open("/projects/existing?milestone=current");
+  expect(router.state.location.search).toBe("?milestone=current&view=list");
+  localStorage.setItem(prefix + "/tasks", "view=board&project=old&milestone=gone&collapsed=old");
+  await act(async () => router.navigate("/tasks"));
+  expect(router.state.location.search).toBe("?view=board");
+  expect(localStorage.getItem(prefix + "/tasks")).toBe("view=board");
+});

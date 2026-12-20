@@ -22,8 +22,8 @@ function clearWorkCaches() {
 
 // These pages also hold independent task or team responses. Discard those
 // responses when visibility changes, while retaining editors on normal refreshes.
-export function workAccessKey(path: string, data?: WorkspaceDirectory | null) {
-  if (!/^\/(?:tasks|season-overview|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
+function accessScope(path: string, data?: WorkspaceDirectory | null) {
+  if (!/^\/(?:tasks|season-overview|members\/[^/]+|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
   if (!data) return "pending";
   return JSON.stringify([
     data.viewerId, data.season, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
@@ -31,8 +31,30 @@ export function workAccessKey(path: string, data?: WorkspaceDirectory | null) {
       team.id, team.season, team.memberIds.includes(data.viewerId),
       team.viewerIds?.includes(data.viewerId), team.leadIds?.includes(data.viewerId) || team.leadId === data.viewerId,
     ]).sort(),
-    data.projects.map(project => [project.id, project.season, project.leadIds?.includes(data.viewerId)]).sort(),
   ]);
+}
+
+// A new visible project does not invalidate an existing draft. Forget the
+// mounted snapshot only when the old set loses a project or leadership right.
+export function useWorkAccessKey(path: string, data?: WorkspaceDirectory | null) {
+  const scope = accessScope(path, data);
+  const projects = scope && data ? data.projects : undefined;
+  const [previous, setPrevious] = useState({ scope, projects, revision: 0 });
+  let revision = previous.revision;
+  if (previous.scope !== scope || previous.projects !== projects) {
+    if (previous.scope !== scope) revision++;
+    else if (previous.projects && projects && data) {
+      const visible = new Map(projects.map(project => [project.id, project]));
+      const lost = previous.projects.some(project => {
+        const current = visible.get(project.id);
+        return !current || current.season !== project.season ||
+          (project.leadIds?.includes(data.viewerId) && !current.leadIds?.includes(data.viewerId));
+      });
+      if (lost) revision++;
+    }
+    setPrevious({ scope, projects, revision });
+  }
+  return scope ? revision : undefined;
 }
 
 const Context = createContext<{
