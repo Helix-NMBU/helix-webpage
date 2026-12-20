@@ -8,9 +8,9 @@ Mount both module task URLs. Scope the existing task list and board to authorize
 
 ## Acceptance criteria
 
-- [ ] Project, team, assignee, status, priority and deadline filters narrow the same records in both layouts. A reset stays inside the module. A linked sponsor task and a multi-team task each count once.
-- [ ] An allowed status change updates the same task in project, team and assigned personal views after reload. A blocked move still requires its reason. Cancel restores focus without saving.
-- [ ] A denied direct open or stale update discloses no new protected work. Assignment, access loss and project moves refresh the affected views. Milestones remain context only.
+- [x] Project, team, assignee, status, priority and deadline filters narrow the same records in both layouts. A reset stays inside the module. A linked sponsor task and a multi-team task each count once.
+- [x] An allowed status change updates the same task in project, team and assigned personal views after reload. A blocked move still requires its reason. Cancel restores focus without saving.
+- [x] A denied direct open or stale update discloses no new protected work. Assignment, access loss and project moves refresh the affected views. Milestones remain context only.
 
 ## Blocked by
 
@@ -26,4 +26,11 @@ Extend task-view and board tests and `tests/browser/member-work.pw.ts`. Include 
 
 ## Status
 
-Published as [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) under HELIX-104. Blocked pending integration of PAN-03.
+Published as [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) under HELIX-104. Implemented locally on `6982bfc` with PAN-03 integrated.
+
+### Verification evidence
+
+- Workspace, ProjectManagement and page-preference tests passed across 30 suites and 305 tests. Cases cover both authorized snapshots, member and season mismatch, duplicate task IDs, empty scopes, multi-team filters, unassigned tasks, stale updates, access revocation during a pending read, blocked moves, and seven Oslo calendar dates across the spring clock change.
+- The five Chromium checks in `tests/browser/module-tasks.pw.ts` passed on a dedicated loopback server. Keyboard Back restored filters, fragment, layout and focus. A blocked move required its reason and cancellation returned focus to the card. A pointer move persisted the reason on the project and team views. A shared delivery appeared once and its status reached My tasks. A regular member saw only permitted controls.
+- Inspected the English list and board and the Bokmål dark list at a 768 px viewport height. View preferences are scoped to account and path. Project, team, assignee and search terms stay in the history entry so browser Back restores the view without saving private filters to local storage.
+- Integrated navigation, breadcrumbs, shell sizing, full-access matrix and CI checks remain with PAN-06 and PAN-07. No production writes or remote changes were made for this implementation.

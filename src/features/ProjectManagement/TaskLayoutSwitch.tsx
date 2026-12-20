@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { IconLayoutKanban, IconList } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 
@@ -13,10 +14,11 @@ export function TaskLayoutSwitch({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useMemberLanguage();
   return (
     <div
       role="group"
-      aria-label="Task layout"
+      aria-label={t("Task layout")}
       className="grid grid-cols-2 gap-2"
     >
       {layouts.map(([key, label, Icon]) => (
@@ -27,7 +29,7 @@ export function TaskLayoutSwitch({
           onClick={() => onChange(key)}
         >
           <Icon aria-hidden="true" className="size-4" />
-          {label}
+          {t(label)}
         </Button>
       ))}
     </div>

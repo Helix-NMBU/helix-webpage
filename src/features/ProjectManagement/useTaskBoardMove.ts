@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import type { SaveTaskStatus } from "./TaskStatus";
 import { canChangeTaskStatus } from "./task-status-permissions";
@@ -10,14 +10,19 @@ export function useTaskBoardMove(
   busy: boolean,
   onSave: SaveTaskStatus,
 ) {
-  const [blockedTask, setBlockedTask] = useState<Task | null>(null);
+  const [blocked, setBlockedTask] = useState<Pick<Task, "id" | "revision"> | null>(null);
+  const candidate = blocked && currentTasks.get(blocked.id);
+  const blockedTask = candidate && candidate.revision === blocked?.revision && canChangeTaskStatus(candidate, workspace) ? candidate : null;
+  useEffect(() => {
+    if (blocked && !blockedTask) setBlockedTask(null);
+  }, [blocked, blockedTask]);
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const notify = useNotify();
   const locked = busy || pending || !!blockedTask;
   function allowed(task: Task) {
     const current = currentTasks.get(task.id);
-    return !!current && canChangeTaskStatus(current, workspace);
+    return !!current && current.revision === task.revision && canChangeTaskStatus(current, workspace);
   }
   function canMove(task: Task) {
     return !locked && !saving.current && allowed(task);
@@ -49,7 +54,7 @@ export function useTaskBoardMove(
   }
   function move(task: Task, status: TaskStatus) {
     if (!canMove(task) || task.status === status) return;
-    if (status === "blocked") setBlockedTask(task);
+    if (status === "blocked") setBlockedTask({ id: task.id, revision: task.revision });
     else void save(task, status);
   }
   return {

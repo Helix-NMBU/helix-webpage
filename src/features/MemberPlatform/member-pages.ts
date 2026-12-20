@@ -18,6 +18,7 @@ export const memberPages = {
   DepartmentsPage: () => import("../Workspace/DepartmentsPage").then(module => ({ default: module.DepartmentsPage })),
   VehicleCatalogPage: () => import("../VehicleCatalog/VehicleCatalogPage"),
   DepartmentProjectsPage: () => import("../Workspace/DepartmentViews").then(module => ({ default: module.DepartmentProjectsPage })),
+  ModuleTasksPage: () => import("../Workspace/ModuleTasksPage"),
   DepartmentTasksPage: () => import("../Workspace/DepartmentViews").then(module => ({ default: module.DepartmentTasksPage })),
   ProjectManagement: () => import("../ProjectManagement/ProjectManagement"),
 };
@@ -28,6 +29,8 @@ const destinations = new Map<string, () => Promise<unknown>>([
   ["/production/projects", memberPages.ProjectsPage],
   ["/business/projects", memberPages.ProjectsPage],
   ["/departments", memberPages.DepartmentsPage],
+  ["/business/tasks", memberPages.ModuleTasksPage],
+  ["/production/tasks", memberPages.ModuleTasksPage],
   ["/tasks", memberPages.ProjectManagement],
   ["/season-overview", memberPages.ProjectManagement],
   ["/calendar", memberPages.CalendarPage],
