@@ -19,7 +19,7 @@ const eligible = `from identity.members m join neon_auth."user" u on u.id=m.auth
  and exists(select 1 from neon_auth.account a where a."userId"=u.id and a."providerId"='google' and a."accountId"=m.google_sub)`;
 const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid and m.google_sub=$2 and m.email=$3),
  seen as (update identity.members set last_seen_at=now() where id=(select id from actor) and (last_seen_at is null or last_seen_at<now()-interval '5 minutes') returning id,last_seen_at)
- select $1::uuid as "viewerId",
+ select $1::uuid as "viewerId", project_management.current_season() as season,
  coalesce((select space_order from identity.member_preferences where member_id=$1::uuid), '[]'::jsonb) as "spaceOrder",
  ((select active from project_management.access where member_id=$1::uuid) is true or project_management.is_department_manager($1::uuid) or exists(select 1 from project_management.department_members where member_id=$1::uuid)) as "projectAccess",
  coalesce((select to_jsonb(task_lead_categories) from project_management.access where member_id=$1::uuid and active),'[]'::jsonb) as "taskLeadCategories",
@@ -31,6 +31,7 @@ const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid an
  'viewerIds',coalesce((select jsonb_agg(member_id) from project_management.department_members where department_id=d.id and access_level='viewer'),'[]'::jsonb),
  'leadIds',coalesce((select jsonb_agg(member_id order by member_id) from project_management.department_members where department_id=d.id and is_lead),'[]'::jsonb),'leadId',(select member_id from project_management.department_members where department_id=d.id and is_lead order by member_id limit 1))) from project_management.departments d where d.season=project_management.current_season()),'[]'::jsonb) as departments,
  coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'season',p.season,'name',p.name,'description',p.description,'category',p.category,'departments',p.departments,
+    'moduleKeys',project_management.project_module_keys(p.id,p.category),
  'startDate',p.start_date,'deadline',p.deadline,'revision',p.revision,'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,
  'total',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status<>'cancelled'),
  'done',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status='done'),

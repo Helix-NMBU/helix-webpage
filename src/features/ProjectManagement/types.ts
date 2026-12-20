@@ -28,7 +28,13 @@ export interface ProjectInput {
   deadline: string | null;
 }
 export interface ProjectMilestoneInput { id: string; title: string; description: string; deadline: string | null; partnerName: string; }
-export interface Project extends ProjectInput { id: string; season: string; revision: number; }
+export type ProjectModuleKey = "production" | "business";
+export interface Project extends ProjectInput {
+  id: string;
+  season: string;
+  revision: number;
+  readonly moduleKeys: readonly ProjectModuleKey[];
+}
 export interface TaskInput {
   title: string;
   description: string;

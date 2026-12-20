@@ -1,3 +1,4 @@
+import { localModuleKeys, type ModuleOverrides } from "./project-modules";
 import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
 import type { MemberFeedback } from "../MemberPlatform/feedback-model";
 import s27Schedule from "./s27-schedule.json";
@@ -34,8 +35,8 @@ export function initialLocalWorkspace(): ProjectWorkspace {
   return { season: "S27", seasonSchedule: { phases: s27Schedule as SeasonPhase[], revision: 1 }, viewerId: id(1), canManage: true, taskLeadCategories: [...TASK_CATEGORIES],
     departments: fixedDepartmentRecords([{ id: id(300), season: "S27", revision: 1, name: "Mechanical & Production", memberIds: [id(1), id(2)], leadId: id(1) }, { id: id(301), season: "S27", revision: 1, name: "Electronics", memberIds: [id(2)], leadId: id(2) }]),
     members: [{ id: id(1), name: "Alex Example" }, { id: id(2), name: "Sam Example" }],
-    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 },
-      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 })),
+    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", moduleKeys: localModuleKeys("production"), departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 },
+      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, moduleKeys: localModuleKeys(category), departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 })),
     ],
     tasks,
     progressEvents: [
@@ -51,7 +52,7 @@ interface LocalProjectRepository extends ProjectRepository {
     Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
 }
 
-export function createLocalProjectRepository(): LocalProjectRepository {
+export function createLocalProjectRepository(overrides: Record<string, ModuleOverrides> = {}): LocalProjectRepository {
   if (!isLocalMemberMode()) throw new Error("Local project data requires member-local development mode on loopback.");
   function read(): ProjectWorkspace {
     const saved = localStorage.getItem(KEY);
@@ -76,7 +77,7 @@ export function createLocalProjectRepository(): LocalProjectRepository {
     const progressEvents = workspace.progressEvents ?? tasks.map(item => progressEvent(item));
     const known = new Set(progressEvents.map(event => event.taskId));
     const missing = merged.tasks.filter(item => !known.has(item.id)).map(item => progressEvent(item));
-    return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
+    return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
   return {
     saveFixtureChanges(changes) {
@@ -146,7 +147,7 @@ export function createLocalProjectRepository(): LocalProjectRepository {
           workspace.tasks.push(...tasks);
           workspace.progressEvents.push(...tasks.map(task => progressEvent(task, now)));
         }
-        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1 }];
+        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, moduleKeys: localModuleKeys(project.category, overrides[mutation.id]), id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1 }];
       } else if (mutation.action === "estimate_history") {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
         if (!previous || previous.kind !== "task") throw new Error("Choose a task.");

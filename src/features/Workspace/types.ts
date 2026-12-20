@@ -24,6 +24,7 @@ export interface WorkspaceProject extends Project {
   }[];
 }
 export interface WorkspaceDirectory {
+  season?: string;
   viewerId: string;
   spaceOrder?: string[];
   canAdmin: boolean;

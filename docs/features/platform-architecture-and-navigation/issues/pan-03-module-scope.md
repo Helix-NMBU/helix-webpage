@@ -8,10 +8,10 @@ Implement the active-season classification contract in the two existing authoriz
 
 ## Acceptance criteria
 
-- [ ] Both reads agree on the resolved module keys for each accessible project. Include, exclude and default rules work independently for each module.
-- [ ] The S27 fixture produces 13 Production and five Business projects for a fully authorized viewer. A restricted member sees only their subset. A missing assignment never removes a project from Workspace.
-- [ ] A repeated configuration run has no additional effect. Reject invalid IDs, another season, conflicting overrides and ambiguous matches before writing. Show proposed changes by ID before application.
-- [ ] A clean install and an upgrade preserve existing IDs, authorization, record counts, budget ownership, approved totals and obligations. The migration contains no organization-specific data.
+- [x] Both reads agree on the resolved module keys for each accessible project. Include, exclude and default rules work independently for each module.
+- [x] The S27 fixture produces 13 Production and five Business projects for a fully authorized viewer. A restricted member sees only their subset. A missing assignment never removes a project from Workspace.
+- [x] A repeated configuration run has no additional effect. Reject invalid IDs, another season, conflicting overrides and ambiguous matches before writing. Show proposed changes by ID before application.
+- [x] A clean install and an upgrade preserve existing IDs, authorization, record counts, budget ownership, approved totals and obligations. The migration contains no organization-specific data.
 
 ## Blocked by
 
@@ -27,4 +27,13 @@ Use isolated database tests based on `test/department-access-database.test.ts`, 
 
 ## Status
 
-Published as [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) under HELIX-104. Ready to start once delivery is authorized.
+Published as [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) under HELIX-104. Implemented locally for integration. See the [operator procedure](../project-module-configuration.md) for schema ordering, preview and rollback.
+
+### Local evidence
+
+- The S27 database fixture retains 25 projects, four shared projects, 93 tasks, nine vehicle links and 16 project budgets. Both readers agree on all IDs. The manager sees 13 Production and five Business projects after the two explicit inclusions. A viewer sees four projects, then 25 under a temporary management role and four again on revocation.
+- The isolated migration and operator tests cover restricted browser privileges, invalid inputs, duplicate pairs, explicit exclusions, area edits, cross-listing, interruption, retry, removal, restoring a prior inclusion and permitted deletion. The partner handoff test confirms the linked deliverable resolves to Business.
+- An approved NOK 10,000 fixture retains the same budget owner, amount, P0 obligation, allocations and invoice records after an upgrade and association. Financial deletion safeguards still apply.
+- Loopback checks cover current-season filtering, both read paths after edits and removal of derived keys from both outgoing request bodies. No production reads, migration, configuration or deployment were performed for this ticket.
+
+Integrated browser, release and CI checks remain with the parent.
