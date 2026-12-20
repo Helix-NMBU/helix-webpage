@@ -26,4 +26,13 @@ Run the integrated checks from the spec. Use `tests/browser/member-help.pw.ts` f
 
 ## Status
 
-Published as [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) under HELIX-104. Blocked pending integration of PAN-01 and PAN-06.
+Published as [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) under HELIX-104. Guide verification passed locally on the PAN-07 branch from `9398703`, which includes PAN-01 and PAN-06. The combined delivery evidence belongs to the integration checkout.
+
+## Guide verification
+
+- English and Bokmål keep the existing topic anchors, including `#sidebar`, `#departments`, `#department-settings` and `#department-budget`. The new `#production-work` and `#business-work` topics use the sidebar’s current-season project checks. Each topic’s destination links inherit its visibility.
+- `user-guide.test.ts`, `sidebar-destination.test.ts` and `MemberPlatform.test.tsx` passed all 199 checks. Coverage includes direct lookup and search after a grant or season change, a project shared by both modules, and independent permissions for the vehicle catalogue, directory, agreements, recruitment and Finance.
+- All six `tests/browser/member-help.pw.ts` Chromium cases passed using the dedicated loopback server on port 5317. A restricted account opened Projects and filtered Members to Favorites, recovered from a denied topic and an empty search, and retained a feedback draft across the 767 to 768 px width change. A separate account saw its permitted specialist links. The suite blocked all external and API requests.
+- Reviewed the light English Business article and dark Bokmål Members article at 768 px height. Automated accessibility checks covered the guide index and language article in both themes. Application and browser TypeScript checks and the configured lint command passed.
+
+The guide checks do not exercise hosted services, live configuration, deployment or rollback. Release verification and the full role matrix are tracked with the integrated changes.

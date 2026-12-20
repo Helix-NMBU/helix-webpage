@@ -1,3 +1,4 @@
+import { hasModuleWork } from "./sidebar-destination";
 import { isManagementMember } from "../Finance/purchase-access";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
@@ -21,6 +22,8 @@ export function guideAccess({ member, workspace, finance, recruiter, budgetRole 
   const lead = workspace?.departments.some(d => departmentAccess(d, workspace.viewerId) === "lead");
   return {
     projects: !!workspace?.projectAccess,
+    productionWork: hasModuleWork(workspace, "production"),
+    businessWork: hasModuleWork(workspace, "business"),
     planning: !!workspace?.canManageProjects || !!lead,
     schedule: !!workspace?.projectAccess && workspace.canManageProjects,
     vehicles: canManageVehicleCatalog(workspace),
@@ -34,7 +37,7 @@ export function guideAccess({ member, workspace, finance, recruiter, budgetRole 
     purchases: isManagementMember(workspace),
     budgetAuthor: (!budgetRole || budgetRole === "project_lead") && !!workspace?.projectAccess && workspace.projects.some(p => p.leadIds?.includes(workspace.viewerId)),
     budgetLead: (!budgetRole || budgetRole === "department_lead") && !!lead,
-    finance: !!capabilities,
+    finance: finance.access === "allowed",
     balance: !!capabilities?.draftBudgetItems,
     income: !!capabilities?.purchaseRegister && !!capabilities.financing,
     head: !!capabilities && finance.profiles.includes("head_of_finance"),

@@ -14,6 +14,7 @@ export type GuideTopic = {
   id: string;
   group: "Navigation" | "Work" | "People" | "Finances" | "Partnerships and recruitment" | "Account and help";
   feature?: keyof GuideAccess;
+  links?: readonly { label: string; to: string }[];
 } & Record<PlatformLanguage, GuideArticle>;
 
 const topics: readonly GuideTopic[] = [
@@ -53,7 +54,7 @@ export function guideCatalog(language: PlatformLanguage, grants: Partial<GuideAc
     .map(topic => {
       const { title, introduction, steps, result, help } = topic[language];
       const text = [title, introduction, ...steps, result, help].join("\n");
-      return { id: topic.id, group: topic.group, language, href: `/user-guide#${topic.id}`, ...topic[language], text };
+      return { id: topic.id, group: topic.group, language, links: topic.links ?? [], href: `/user-guide#${topic.id}`, ...topic[language], text };
     });
   return {
     find: (id: string) => visible.find(article => article.id === id),

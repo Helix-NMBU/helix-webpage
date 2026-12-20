@@ -32,6 +32,12 @@ test("members can recover a guide search and submit feedback without losing thei
   await expect(dialog.getByText("Enter a title.")).toBeVisible();
   await dialog.getByLabel("Title", { exact: true }).fill("A missing label");
   await dialog.getByLabel("Description", { exact: true }).fill("The field needs a label.");
+  await page.setViewportSize({ width: 767, height: 768 });
+  await expect(page.locator("#member-screen-title")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 768, height: 768 });
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("A missing label");
+  await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue("The field needs a label.");
   await submit.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Report submitted", { exact: true })).toHaveCount(0);
@@ -63,3 +69,58 @@ for (const theme of ["light", "dark"] as const) {
     await checkAccessibility("article");
   });
 }
+
+for (const language of ["en", "nb"] as const) {
+  test(`guide links follow module permissions and preserve older topics in ${language}`, async ({ page }) => {
+    const nb = language === "nb";
+    await page.addInitScript(language => {
+      localStorage.setItem("helix-member-language-v1:alex@example.invalid", language);
+    }, language);
+    await page.setViewportSize({ width: 900, height: 768 });
+    await page.goto("/user-guide?memberRole=project_member");
+    const search = page.getByRole("searchbox", { name: nb ? "Søk i brukerveiledningen" : "Search the guide" });
+    await search.fill(nb ? "produksjon oppgaver" : "production tasks");
+    await page.locator('a[href="/user-guide#production-work"]').press("Enter");
+    const guide = page.getByRole("article");
+    await expect(guide.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(guide.getByRole("link", { name: nb ? "Produksjonsoppgaver" : "Production tasks" })).toHaveAttribute("href", "/production/tasks");
+    await guide.locator('a[href="/production/projects"]').click();
+    await expect(page).toHaveURL(/\/production\/projects$/);
+    await expect(page.getByRole("link", { name: "Chassis & assembly", exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(guide.getByRole("heading", { level: 1 })).toContainText(nb ? "Produksjon" : "Production");
+
+    await page.goto("/user-guide#business-work");
+    await expect(guide.locator('a[href="/business/tasks"]')).toBeVisible();
+    await expect(guide.locator('a[href="/sponsor-pipeline"]')).toHaveCount(0);
+    await page.goto("/user-guide#pipeline");
+    await expect(guide.getByRole("heading", { level: 1 })).toHaveText(nb ? "Dette emnet er ikke tilgjengelig." : "This topic is unavailable.");
+    await expect(guide.getByRole("link")).toHaveCount(0);
+    await page.getByRole("link", { name: nb ? "Alle emner" : "All topics" }).click();
+    await expect(page.locator('a[href="/user-guide#business-work"]')).toBeVisible();
+    for (const topic of ["pipeline", "directory", "agreements", "vehicles", "recruiting", "membership"]) {
+      await expect(page.locator(`a[href="/user-guide#${topic}"]`)).toHaveCount(0);
+    }
+    await search.fill("Pipeline");
+    await expect(page.getByText(nb ? "Ingen emner passer til søket." : "No matching topics.")).toBeVisible();
+    await page.getByRole("button", { name: nb ? "Tøm søket" : "Clear search" }).press("Enter");
+    await expect(search).toBeFocused();
+
+    await page.goto("/user-guide#departments");
+    await expect(guide.getByRole("link", { name: nb ? "Team" : "Teams", exact: true })).toHaveAttribute("href", "/departments");
+    await page.goto("/user-guide#members");
+    await guide.getByRole("link", { name: nb ? "Favoritter" : "Favorites" }).press("Enter");
+    await expect(page.getByRole("button", { name: nb ? "Favoritter" : "Favorites", exact: true })).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+test("the same guide grants specialist links to an authorized account", async ({ page }) => {
+  await page.goto("/user-guide?memberRole=platform_tester#pipeline");
+  const guide = page.getByRole("article");
+  await expect(guide.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/sponsor-pipeline");
+  await expect(guide).toContainText("Grants");
+  await page.goto("/user-guide#vehicles");
+  await expect(guide.getByRole("link", { name: "Vehicle systems" })).toHaveAttribute("href", "/departments/management/vehicle-systems");
+  await page.goto("/user-guide#agreements");
+  await expect(guide.getByRole("link", { name: "Agreements" })).toHaveAttribute("href", "/partner-deals");
+});

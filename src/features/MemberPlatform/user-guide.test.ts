@@ -26,6 +26,10 @@ describe("User Guide without a browser", () => {
     "/tasks": ["tasks"],
     "/tasks/:taskId": ["tasks"],
     "/projects": ["projects", "planning"],
+    "/production/projects": ["production-work"],
+    "/production/tasks": ["production-work"],
+    "/business/projects": ["business-work"],
+    "/business/tasks": ["business-work"],
     "/projects/:projectId": ["projects", "planning", "project-budget"],
     "/season-overview": ["season", "schedule"],
     "/members": ["members", "membership", "position"],
@@ -61,7 +65,7 @@ describe("User Guide without a browser", () => {
       viewerId: "one", canAdmin: true, projectAccess: true, canManageProjects: true, members: [],
       departments: [{ id: "team", name: "Management", season: "S27", revision: 1, memberIds: ["one"], leadId: "one" }],
       projects: [{
-        id: "p", season: "S27", revision: 1, name: "Car", category: "production", moduleKeys: ["production"], departments: ["Management"],
+        id: "p", season: "S27", revision: 1, name: "Car", category: "production", moduleKeys: ["production", "business"], departments: ["Management"],
         deadline: null, description: "", leadIds: ["one"], total: 0, done: 0, milestones: [],
       }],
     },
@@ -79,12 +83,12 @@ describe("User Guide without a browser", () => {
 
     const planning = guide.find("planning")!;
     expect(planning.text).toContain("Milestones");
-    expect(planning.text).toMatch(/Tasks.*List.*New task/);
+    expect(planning.text).toMatch(language === "en" ? /Tasks.*List.*New task/ : /Tasks.*Liste.*New task/);
     expect(planning.result).toContain(language === "en" ? "list" : "listen");
-    expect(guide.find("projects")?.text).toContain(language === "en" ? "List and Board show the same tasks" : "List og Board viser de samme oppgavene");
+    expect(guide.find("projects")?.text).toContain(language === "en" ? "List and Board show the same tasks" : "Listen og tavlen viser de samme oppgavene");
 
     const members = guide.find("members")!;
-    expect(members.text).toMatch(/Add filter.*Admin.*Member/);
+    expect(members.text).toMatch(language === "en" ? /Add filter.*Admin.*Member/ : /Legg til filter.*Admin.*Member/);
     expect(members.text).toContain(language === "en" ? "access role" : "tilgangsrolle");
   });
 
@@ -124,6 +128,50 @@ describe("User Guide without a browser", () => {
     expect(unavailable.find("recruiting")).toBeUndefined();
     expect(unavailable.find("finance")).toBeUndefined();
     expect(unavailable.find("feedback")).toBeUndefined();
+  });
+
+  it.each(["en", "nb"] as const)("uses current navigation labels and keeps old topic links in %s", language => {
+    const guide = guideCatalog(language, grants);
+    const text = guide.search("").map(topic => topic.text).join("\n");
+    expect(text).not.toMatch(/Your spaces|reorder spaces|flytt områder|Partner agreements and select|under Management|Open Departments|Åpne Avdelinger|Department access/);
+    expect(guide.find("sidebar")?.text).toContain(language === "en" ? "Workspace" : "Arbeidsområde");
+    expect(guide.find("members")?.text).toContain(language === "en" ? "Favorites" : "Favoritter");
+    expect(guide.find("departments")?.text).toContain(language === "en" ? "Organization" : "Organisasjon");
+    expect(guide.find("department-settings")?.text).toContain(language === "en" ? "Team settings" : "Teaminnstillinger");
+    expect(guide.find("membership")?.text).toContain(language === "en" ? "Feature access" : "Funksjonstilgang");
+    expect(guide.find("vehicles")?.text).toContain(language === "en" ? "Production" : "Produksjon");
+    expect(guide.find("recruiting")?.text).toContain(language === "en" ? "Modules" : "Moduler");
+    expect(guide.find("tasks")?.text).toContain("From email");
+    expect(guide.find("pipeline")?.text).toContain("Grants");
+    expect(guide.find("agreements")?.text).toContain(language === "en" ? "Agreements" : "Avtaler");
+    for (const topic of guide.search("")) {
+      for (const link of topic.links) expect(Object.keys(coverage)).toContain(link.to.split("?")[0]);
+    }
+  });
+
+  it.each(["en", "nb"] as const)("gates module topics independently from specialist tools in %s", language => {
+    const workspace = { ...fullAccess.workspace, season: "S27", canManageProjects: false, canAdmin: false, departments: [] };
+    const member = { ...fullAccess.member, features: [], roles: [], sponsorPages: {
+      pipeline: false, directory: true, agreements: false, financeReviews: false,
+    } };
+    const restricted = guideAccess({ ...fullAccess, member, workspace, finance: { ...fullAccess.finance, access: "denied" } });
+    const guide = guideCatalog(language, restricted);
+    expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/production/projects", "/production/tasks"]);
+    expect(guide.find("business-work")?.links.map(link => link.to)).toEqual(["/business/projects", "/business/tasks"]);
+    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "finance"]) {
+      expect(guide.find(id)).toBeUndefined();
+    }
+    expect(guide.search("Pipeline")).toEqual([]);
+    const privateLinks = guide.search("").flatMap(topic => topic.links.map(link => link.to));
+    for (const path of ["/recruiting", "/finance", "/companies", "/contacts", "/partner-deals", "/sponsor-pipeline"]) {
+      expect(privateLinks).not.toContain(path);
+    }
+    for (const revoked of [null, { ...workspace, projectAccess: false }, { ...workspace, season: "S28" }, { ...workspace, projects: [] }]) {
+      const next = guideCatalog(language, guideAccess({ ...fullAccess, workspace: revoked }));
+      expect(next.find("production-work")).toBeUndefined();
+      expect(next.find("business-work")).toBeUndefined();
+      expect(next.find("agreements")).toBeDefined();
+    }
   });
 
   it("hides disabled features and limits toggle instructions to platform administrators", () => {
