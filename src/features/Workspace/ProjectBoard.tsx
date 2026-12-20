@@ -89,7 +89,7 @@ export function ProjectBoard({
             aria-label={label + " column"}
             className="flex w-[22rem] flex-none flex-col rounded-xl bg-muted/60 p-2 dark:bg-black/20 data-over:bg-accent data-over:ring-2 data-over:ring-inset data-over:ring-primary"
           >
-            <h3 className="flex h-11 shrink-0 items-center gap-2 px-2 text-sm font-medium">
+            <h2 className="flex h-11 shrink-0 items-center gap-2 px-2 text-sm font-medium">
               {options.group === "status" && <TaskStatusIcon status={value as keyof typeof STATUS_LABELS} />}
               {label}
               <span className="text-xs text-muted-foreground">{items.length}</span>
@@ -103,7 +103,7 @@ export function ProjectBoard({
                   onClick={(e) => onCreate(changes(value), e.currentTarget)}
                 />
               )}
-            </h3>
+            </h2>
             <div
               tabIndex={0}
               role="region"
@@ -126,6 +126,7 @@ export function ProjectBoard({
                     )}
                     <Link
                       data-board-drag-handle
+                      draggable={false}
                       className="min-w-0 flex-1 pt-1 text-sm font-medium wrap-anywhere hover:underline"
                       to={`/projects/${project.id}`}
                     >
