@@ -106,7 +106,7 @@ it("retains drafts for additions but discards work on partial revocation or roll
   const data = directoryFixture();
   const fewer = { ...data, projects: data.projects.slice(1) };
   const edited = { ...data, projects: data.projects.map(project => ({ ...project, name: "New title" })) };
-  for (const path of ["/tasks", "/tasks/id", "/projects/id", "/season-overview", "/business/tasks", "/production/tasks", "/departments/finance/tasks", "/members/id/assigned", "/profile"]) {
+  for (const path of ["/tasks", "/tasks/id", "/projects/id", "/season-overview", "/business/tasks", "/production/tasks", "/departments/finance/tasks", "/finance/purchases", "/members/id/assigned", "/profile"]) {
     function showDraft(directory: WorkspaceDirectory) {
       act(() => root.render(<Draft path={path} data={directory} />));
       return container.querySelector("input")!;

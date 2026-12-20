@@ -47,91 +47,91 @@ export const articles: readonly GuideTopic[] = [
   {
     id: "sidebar", group: "Navigation",
     links: [{ label: "My tasks", to: "/tasks" }, { label: "Projects", to: "/projects" }],
-    en: article("Find your way around the sidebar", "Use the section headings to show or hide groups of links.", [
+    en: article("Find your way around the sidebar", "Workspace, Modules and Organization group the links you have access to.", [
       "Open My tasks near the top for your assignments. Under Workspace, choose Projects for the full project directory.",
       "If you see Modules, select a module name to show its tools. The available links depend on your access and the work in this season.",
-      "Open Organization to find Members and Teams. To see people you have starred, open Members and select Favorites.",
-    ], "Helix remembers which sections you expanded for this account on this device.", "Following a link can reveal a collapsed section. If a tool is missing, check your access with the team lead."),
-    nb: article("Finn frem i sidepanelet", "Velg en overskrift for å vise eller skjule lenkene i en gruppe.", [
+      "Find Members and Departments under Organization. To see people you have starred, open Members and select Favorites.",
+    ], "Helix remembers which modules you expanded for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
+    nb: article("Finn frem i sidepanelet", "Du finner lenkene du har tilgang til under Arbeidsområde, Moduler og Organisasjon.", [
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",
-      "Du finner Medlemmer og Team under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",
-    ], "Helix husker hvilke grupper du har åpnet for denne kontoen på denne enheten.", "En lenke kan åpne en lukket gruppe. Hvis du savner et verktøy, kan du be teamlederen sjekke tilgangen din."),
+      "Du finner Medlemmer og Avdelinger under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",
+    ], "Helix husker hvilke moduler du har åpnet for denne kontoen på denne enheten.", "En lenke kan åpne en lukket modul. Hvis du savner et verktøy, kan du be avdelingslederen sjekke tilgangen din."),
   },
   {
     id: "tasks", group: "Work", feature: "projects",
     links: [{ label: "My tasks", to: "/tasks" }],
-    en: article("Find tasks and update status", "Check your assignments or open a team’s shared work.", [
-      "Choose My tasks near the top of the sidebar. For team work, open Teams under Organization, choose a team and select Tasks.",
+    en: article("Find tasks and update status", "Check your assignments or open a department’s shared work.", [
+      "Choose My tasks near the top of the sidebar. For department work, open Departments under Organization, choose a department and select Tasks.",
       "If New task is available, you can choose From email and paste an excerpt you can share with the project. Check the text, project, assignees and deadline before creating the task.",
       "Open a task from the list or board to check the project, assignees and deadline. Use Back to return to your filtered view.",
       "If you can edit the task, change its status to In progress or Done. For Blocked, explain what you need to continue.",
-    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers have read-only access. Ask your team lead to check your assignment and access."),
-    nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet dere deler i teamet.", [
-      "Velg Mine oppgaver øverst i sidepanelet. For å se teamets arbeid åpner du Team under Organisasjon, velger teamet og deretter Oppgaver.",
+    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers have read-only access. Ask your department lead to check your assignment and access."),
+    nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet dere deler i avdelingen.", [
+      "Velg Mine oppgaver øverst i sidepanelet. For å se avdelingens arbeid åpner du Avdelinger under Organisasjon, velger avdelingen og deretter Oppgaver.",
       "Hvis du ser New task, kan du velge From email og lime inn et utdrag du kan dele med prosjektet. Sjekk teksten, prosjektet, hvem som får oppgaven og fristen før du oppretter den.",
       "Åpne en oppgave fra listen eller tavlen for å se prosjektet, hvem som er ansvarlig og fristen. Gå tilbake for å se samme utvalg.",
       "Har du redigeringstilgang, kan du endre status når du starter eller blir ferdig. Hvis du er blokkert, forklar hva du trenger for å komme videre.",
-    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du bare se oppgavene. Be teamlederen sjekke tildelingen og tilgangen din."),
+    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du bare se oppgavene. Be avdelingslederen sjekke tildelingen og tilgangen din."),
   },
   {
     id: "projects", group: "Work", feature: "projects",
     links: [{ label: "Projects", to: "/projects" }],
-    en: article("Explore projects and milestones", "Compare projects across teams or focus on one team.", [
-      "Choose Projects under Workspace. For one team, open Organization, select Teams and choose Projects on the team page.",
+    en: article("Explore projects and milestones", "Compare projects across departments or focus on one department.", [
+      "Choose Projects under Workspace. For one department, open Organization, select Departments and choose Projects on the department page.",
       "Use Project display settings to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
       "Open a project and select Tasks. List and Board show the same tasks. Select a milestone to filter both layouts.",
       "Use Overview for the brief, Activity for status changes and Budget for costs you can view.",
-    ], "The same project can appear in several team groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
-    nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av team eller se ett team om gangen.", [
-      "Velg Prosjekter under Arbeidsområde. For ett team åpner du Team under Organisasjon og velger Prosjekter på teamsiden.",
+    ], "The same project can appear in several department groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
+    nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av avdelinger eller se én avdeling om gangen.", [
+      "Velg Prosjekter under Arbeidsområde. For én avdeling åpner du Avdelinger under Organisasjon og velger Prosjekter på avdelingssiden.",
       "Bytt mellom liste, tavle og tidslinje i visningsinnstillingene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
       "Åpne et prosjekt og velg Tasks. Listen og tavlen viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene.",
       "Du finner prosjektbeskrivelsen under Overview, statusendringer under Activity og kostnader du har tilgang til under Budget.",
-    ], "Et prosjekt kan vises under flere team og likevel bare telle én gang i totalen.", "Tøm søket, fjern filtrene og sjekk sesongen hvis du savner et prosjekt."),
+    ], "Et prosjekt kan vises under flere avdelinger og likevel bare telle én gang i totalen.", "Tøm søket, fjern filtrene og sjekk sesongen hvis du savner et prosjekt."),
   },
   {
     id: "production-work", group: "Work", feature: "productionWork",
     links: [{ label: "Production projects", to: "/production/projects" }, { label: "Production tasks", to: "/production/tasks" }],
-    en: article("Find Production projects and tasks", "Follow production work across teams in the current season.", [
+    en: article("Find Production projects and tasks", "Follow production work across departments in the current season.", [
       "Under Modules, expand Production and choose Projects. Switch to Timeline to compare dates or Board to group projects by status.",
-      "Choose Tasks under Production. Filter by project, team or assignee. For deadlines, choose Overdue, Next 7 days or No deadline.",
+      "Choose Tasks under Production. Filter by project, department or assignee. For deadlines, choose Overdue, Next 7 days or No deadline.",
       "Open a task to see its project and milestone. Use Back to return to the same filters and layout.",
-    ], "When a team updates a project, you see the change here and in Workspace.", "Clear filters to see all available production work. A project without tasks can still appear in Projects."),
-    nb: article("Finn prosjekter og oppgaver i Produksjon", "Følg produksjonsarbeidet på tvers av team i inneværende sesong.", [
+    ], "When a department updates a project, you see the change here and in Workspace.", "Clear filters to see all available production work. A project without tasks can still appear in Projects."),
+    nb: article("Finn prosjekter og oppgaver i Produksjon", "Følg produksjonsarbeidet på tvers av avdelinger i inneværende sesong.", [
       "Åpne Produksjon under Moduler og velg Prosjekter. Velg Tidslinje for å sammenligne datoer eller Tavle for å gruppere prosjektene etter status.",
-      "Velg Oppgaver under Produksjon. Filtrer etter prosjekt, team eller ansvarlig. For frister kan du velge Forfalt, Neste 7 dager eller Ingen frist.",
+      "Velg Oppgaver under Produksjon. Filtrer etter prosjekt, avdeling eller ansvarlig. For frister kan du velge Forfalt, Neste 7 dager eller Ingen frist.",
       "Åpne en oppgave for å se prosjekt og milepæl. Gå tilbake for å se samme utvalg og visning.",
-    ], "Når et team oppdaterer et prosjekt, ser du endringen her og i Arbeidsområde.", "Fjern filtrene for å se alt tilgjengelig produksjonsarbeid. Prosjekter kan vises selv om de ennå ikke har oppgaver."),
+    ], "Når en avdeling oppdaterer et prosjekt, ser du endringen her og i Arbeidsområde.", "Fjern filtrene for å se alt tilgjengelig produksjonsarbeid. Prosjekter kan vises selv om de ennå ikke har oppgaver."),
   },
   {
     id: "business-work", group: "Work", feature: "businessWork",
     links: [{ label: "Business & Marketing projects", to: "/business/projects" }, { label: "Business & Marketing tasks", to: "/business/tasks" }],
-    en: article("Find Business & Marketing projects and tasks", "Follow marketing work and partnership deliverables across teams.", [
-      "Under Modules, expand Business & Marketing and choose Projects. Search for a name or filter by team to narrow the list.",
+    en: article("Find Business & Marketing projects and tasks", "Follow marketing work and partnership deliverables across departments.", [
+      "Under Modules, expand Business & Marketing and choose Projects. Search for a name or filter by department to narrow the list.",
       "Choose Tasks in the same module. Filter by status, priority or deadline, then switch between List and Board to plan the work.",
       "Open a task to check the assignees. A task shared by several people appears once in the list.",
-    ], "Projects and Tasks remember their own settings. All participating teams see the same changes.", "Clear the search and filters. If a project has no tasks yet, look for it in Projects."),
-    nb: article("Finn prosjekter og oppgaver i Forretning og markedsføring", "Følg markedsføring og partnerleveranser på tvers av team.", [
-      "Åpne Forretning og markedsføring under Moduler og velg Prosjekter. Søk etter navn eller filtrer på team for å avgrense listen.",
+    ], "Projects and Tasks remember their own settings. All participating departments see the same changes.", "Clear the search and filters. If a project has no tasks yet, look for it in Projects."),
+    nb: article("Finn prosjekter og oppgaver i Forretning og markedsføring", "Følg markedsføring og partnerleveranser på tvers av avdelinger.", [
+      "Åpne Forretning og markedsføring under Moduler og velg Prosjekter. Søk etter navn eller filtrer på avdeling for å avgrense listen.",
       "Velg Oppgaver i samme modul. Filtrer etter status, prioritet eller frist og bytt mellom Liste og Tavle for å planlegge arbeidet.",
       "Åpne en oppgave for å se hvem som er ansvarlig. En oppgave med flere ansvarlige vises én gang i listen.",
-    ], "Prosjektvisningen og oppgavevisningen husker hver sine innstillinger. Endringer vises hos alle teamene som deler arbeidet.", "Tøm søket og fjern filtrene. Hvis prosjektet ennå ikke har oppgaver, finner du det under Prosjekter."),
+    ], "Prosjektvisningen og oppgavevisningen husker hver sine innstillinger. Endringer vises hos alle avdelingene som deler arbeidet.", "Tøm søket og fjern filtrene. Hvis prosjektet ennå ikke har oppgaver, finner du det under Prosjekter."),
   },
   {
     id: "planning", group: "Work", feature: "planning",
-    en: article("Plan a project and assign tasks", "Team leads and project managers can plan work within their scope.", [
-      "In Projects, select New project. Enter a name, assign a lead and check the area, team and dates. Choose Create project.",
+    en: article("Plan a project and assign tasks", "Department leads and project managers can plan work within their scope.", [
+      "In Projects, select New project. Enter a name, assign a lead and check the area, department and dates. Choose Create project.",
       "Open the project. Select the plus (+) beside Milestones, enter a title and due date and choose Create milestone.",
       "Open Tasks, switch to List under Project task filters and view and select New task.",
       "Enter a title, select the milestone, assignee and due date and choose Backlog for future work or Todo for work ready to start. Select Create task.",
-    ], "The task appears in the project’s task list. You can also find it on the team’s Tasks board.", "If you cannot select a milestone, create one in the same project before adding the task."),
-    nb: article("Planlegg et prosjekt og fordel oppgaver", "Teamledere og prosjektansvarlige kan planlegge arbeid på sine områder.", [
-      "Velg Nytt prosjekt i Prosjekter. Skriv navn, velg prosjektleder og sjekk område, team og datoer. Velg Create project.",
+    ], "The task appears in the project’s task list. You can also find it on the department’s Tasks board.", "If you cannot select a milestone, create one in the same project before adding the task."),
+    nb: article("Planlegg et prosjekt og fordel oppgaver", "Avdelingsledere og prosjektansvarlige kan planlegge arbeid på sine områder.", [
+      "Velg Nytt prosjekt i Prosjekter. Skriv navn, velg prosjektleder og sjekk område, avdeling og datoer. Velg Create project.",
       "Åpne prosjektet og velg plusstegnet (+) ved Milestones. Skriv inn tittel og frist og velg Create milestone.",
       "Åpne Tasks, velg Liste under Filtre og visning for prosjektoppgaver og deretter New task.",
       "Skriv tittel og velg milepæl, ansvarlig og frist. Bruk Backlog for senere arbeid eller Todo for oppgaver som kan startes nå. Velg Create task.",
-    ], "Du finner oppgaven i oppgavelisten for prosjektet og på tavlen under Oppgaver i teamet.", "Hvis du ikke kan velge en milepæl, opprett en i samme prosjekt før du legger til oppgaven."),
+    ], "Du finner oppgaven i oppgavelisten for prosjektet og på tavlen under Oppgaver i avdelingen.", "Hvis du ikke kan velge en milepæl, opprett en i samme prosjekt før du legger til oppgaven."),
   },
   {
     id: "season", group: "Work", feature: "projects",
@@ -195,39 +195,39 @@ export const articles: readonly GuideTopic[] = [
   },
   {
     id: "departments", group: "People",
-    links: [{ label: "Teams", to: "/departments" }],
-    en: article("Find a team and open its work", "Teams you have joined appear first in the directory.", [
-      "Under Organization, choose Teams. Check the team lead, your membership and the number of active projects.",
-      "Open a team you can access. Choose Projects or Tasks in its header to see shared work.",
-      "Use Home for an overview and Members to see who is on the team. Check Documents and Budget where available.",
-    ], "The team page shows the controls available to you. Viewers can read without editing.", "If a row is restricted, ask the team lead to check your membership and access."),
-    nb: article("Finn et team og se arbeidet deres", "Teamene du er med i, vises først i listen.", [
-      "Velg Team under Organisasjon. Se hvem som leder teamet, hvilken tilgang du har og hvor mange prosjekter som er aktive.",
-      "Åpne et team du har tilgang til. Velg Prosjekter eller Oppgaver øverst på teamsiden for å se arbeidet dere deler.",
+    links: [{ label: "Departments", to: "/departments" }],
+    en: article("Find a department and open its work", "Departments you have joined appear first in the directory.", [
+      "Under Organization, choose Departments. Check the department lead, your membership and the number of active projects.",
+      "Open a department you can access. Choose Projects or Tasks in its header to see shared work.",
+      "Use Home for an overview and Members to see who is in the department. Check Documents and Budget where available.",
+    ], "The department page shows the controls available to you. Viewers can read without editing.", "If a row is restricted, ask the department lead to check your membership and access."),
+    nb: article("Finn en avdeling og se arbeidet deres", "Avdelingene du er med i, vises først i listen.", [
+      "Velg Avdelinger under Organisasjon. Se hvem som leder avdelingen, hvilken tilgang du har og hvor mange prosjekter som er aktive.",
+      "Åpne en avdeling du har tilgang til. Velg Prosjekter eller Oppgaver øverst på avdelingssiden for å se arbeidet dere deler.",
       "Velg Hjem for oversikt og Medlemmer for å se hvem som er med. Se etter Dokumenter og Budsjett der du har tilgang.",
-    ], "Teamsiden viser valgene du har tilgang til. Med lesetilgang kan du se innholdet uten å redigere det.", "Hvis en rad er låst, be teamlederen sjekke medlemskapet og tilgangen din."),
+    ], "Avdelingssiden viser valgene du har tilgang til. Med lesetilgang kan du se innholdet uten å redigere det.", "Hvis en rad er låst, be avdelingslederen sjekke medlemskapet og tilgangen din."),
   },
   {
     id: "department-settings", group: "People", feature: "planning",
-    en: article("Update a team’s home and documents", "Maintain the description and shared folder for a team you manage.", [
-      "Under Organization, open Teams and select your team. On Home, select the description or Add a description, edit the text and choose Save.",
-      "In Documents, choose Link shared folder if no folder is connected. In Team settings, paste the Google Drive folder link and choose Save settings.",
+    en: article("Update a department’s home and documents", "Maintain the description and shared folder for a department you manage.", [
+      "Under Organization, open Departments and select your department. On Home, select the description or Add a description, edit the text and choose Save.",
+      "In Documents, choose Link shared folder if no folder is connected. In Department settings, paste the Google Drive folder link and choose Save settings.",
     ], "Members can open the shared folder from Documents.", "If a member cannot open the folder, check their access in Google Drive. Linking it does not grant access."),
-    nb: article("Oppdater teamets forside og dokumenter", "Rediger beskrivelsen og den delte mappen for et team du leder.", [
-      "Velg Team under Organisasjon og åpne teamet ditt. Velg beskrivelsen eller Legg til en beskrivelse under Hjem, rediger teksten og velg Lagre.",
-      "Velg Koble til delt mappe under Dokumenter hvis det ikke finnes en mappe der. Lim inn lenken til Google Disk-mappen under Teaminnstillinger og velg Lagre innstillinger.",
+    nb: article("Oppdater avdelingens forside og dokumenter", "Rediger beskrivelsen og den delte mappen for en avdeling du leder.", [
+      "Velg Avdelinger under Organisasjon og åpne avdelingen din. Velg beskrivelsen eller Legg til en beskrivelse under Hjem, rediger teksten og velg Lagre.",
+      "Velg Koble til delt mappe under Dokumenter hvis det ikke finnes en mappe der. Lim inn lenken til Google Disk-mappen under Avdelingsinnstillinger og velg Lagre innstillinger.",
     ], "Medlemmene kan åpne den delte mappen fra Dokumenter.", "Hvis noen ikke får åpnet mappen, sjekk tilgangen i Google Disk. Lenken gir ingen ny tilgang."),
   },
   {
     id: "membership", group: "People", feature: "membership",
-    en: article("Change team and feature access", "Access administrators can manage a member’s permissions.", [
+    en: article("Change department and feature access", "Access administrators can manage a member’s permissions.", [
       "Under Organization, open Members and choose Edit member for the right person. Select Access.",
-      "Under Team access, choose No access, Viewer, Member or Lead for each team.",
+      "Under Department access, choose No access, Viewer, Member or Lead for each department.",
       "Review Feature access separately. Pipeline includes Agreements. Check the selections and choose Save access.",
     ], "The saved permissions determine which tools the member can use.", "If saving fails, reopen Access and check the current permissions before making another change."),
-    nb: article("Endre teamtilgang og funksjonstilgang", "Tilgangsadministratorer kan styre hva et medlem har tilgang til.", [
+    nb: article("Endre avdelingstilgang og funksjonstilgang", "Tilgangsadministratorer kan styre hva et medlem har tilgang til.", [
       "Velg Medlemmer under Organisasjon og deretter Rediger medlem for riktig person. Åpne Tilgang.",
-      "Velg Ingen tilgang, Lesetilgang, Medlem eller Leder for hvert team under Teamtilgang.",
+      "Velg Ingen tilgang, Lesetilgang, Medlem eller Leder for hver avdeling under Avdelingstilgang.",
       "Gå gjennom Funksjonstilgang separat. Tilgang til Pipeline inkluderer Avtaler. Kontroller valgene og velg Lagre tilgang.",
     ], "De lagrede valgene avgjør hvilke verktøy medlemmet kan bruke.", "Hvis lagringen mislykkes, åpne Tilgang på nytt og sjekk hva som er lagret før du gjør flere endringer."),
   },
@@ -240,7 +240,7 @@ export const articles: readonly GuideTopic[] = [
     ], "You can see how much of a published allocation remains.", "If figures are missing, check the season and whether the budget has been approved."),
     nb: article("Les inntekter, utgifter og budsjetter", "Medlemmer med tilgang til Økonomi kan sammenligne forbruk med godkjente beløp.", [
       "Åpne Økonomi under Moduler, velg Inntekter og utgifter og sjekk sesong, inntekter og utgifter.",
-      "Åpne Budsjetter, velg et team og se på prosjektene. Sammenlign godkjente beløp med innkjøpene som er ført på hvert budsjett.",
+      "Åpne Budsjetter, velg en avdeling og se på prosjektene. Sammenlign godkjente beløp med innkjøpene som er ført på hvert budsjett.",
     ], "Du ser hvor mye som gjenstår av et publisert budsjett.", "Hvis tall mangler, sjekk sesongen og om budsjettet er godkjent."),
   },
   {
@@ -267,14 +267,15 @@ export const articles: readonly GuideTopic[] = [
   },
   {
     id: "purchases", group: "Finances", feature: "purchases",
+    links: [{ label: "Purchases", to: "/finance/purchases" }],
     en: article("Register a purchase or unpaid invoice", "Management members can submit a purchase with supporting documents.", [
-      "Choose Register a purchase at the bottom right of the workspace. Enter what you bought, the total in NOK including VAT, supplier, purchase date and purpose.",
+      "Under Finance, open Purchases and choose Register a purchase. Enter what you bought, the total in NOK including VAT, supplier, purchase date and purpose.",
       "Select the payment method. For Unpaid invoice, enter the due date. If you choose I paid personally, enter your reimbursement details.",
       "Choose Attach receipt or invoice and wait for the upload to finish. The Project and budget section is optional. You can link the purchase later.",
       "Check the amount and choose Register purchase.",
     ], "Keep the purchase reference from the confirmation.", "If the budget entry is missing, check the project and ask the lead whether the budget has been approved."),
     nb: article("Registrer et kjøp eller en ubetalt faktura", "Medlemmer av Management kan registrere innkjøp med bilag.", [
-      "Velg Register a purchase nederst til høyre i arbeidsområdet. Oppgi hva du kjøpte, totalbeløp i NOK inkludert merverdiavgift, leverandør, kjøpsdato og formål.",
+      "Åpne Innkjøp under Økonomi og velg Registrer et kjøp. Oppgi hva du kjøpte, totalbeløp i NOK inkludert merverdiavgift, leverandør, kjøpsdato og formål.",
       "Velg betalingsmåte. For Unpaid invoice oppgir du forfallsdato. Velger du I paid personally, fyller du inn opplysningene for refusjon.",
       "Velg Attach receipt or invoice og vent til bilaget er lastet opp. Det er valgfritt å fylle ut Project and budget. Du kan knytte kjøpet til et prosjekt og en budsjettpost senere.",
       "Sjekk beløpet og velg Register purchase.",
@@ -296,12 +297,12 @@ export const articles: readonly GuideTopic[] = [
   {
     id: "department-budget", group: "Finances", feature: "budgetLead",
     en: article("Submit a department budget", "Department leads review project changes before sending a combined budget.", [
-      "Open Teams under Organization, select your team and choose Budget. Check the changes proposed by each project.",
+      "Open Departments under Organization, select your department and choose Budget. Check the changes proposed by each project.",
       "Return changes that need correction with a comment. Preview the included projects and total.",
       "When the package is complete, select Send department budget to Finance.",
     ], "Finance receives the department budget for a single decision.", "If the total looks wrong, compare the included proposals with the previously approved allocations."),
     nb: article("Send inn avdelingsbudsjettet", "Avdelingsledere vurderer prosjektendringer før de sender inn et samlet budsjett.", [
-      "Velg Team under Organisasjon, åpne teamet ditt og velg Budsjett. Sjekk forslagene fra hvert prosjekt.",
+      "Velg Avdelinger under Organisasjon, åpne avdelingen din og velg Budsjett. Sjekk forslagene fra hvert prosjekt.",
       "Send endringer som må rettes i retur med en kommentar. Se over prosjektene som er med og samlet beløp.",
       "Når budsjettet er klart, velg Send department budget to Finance.",
     ], "Økonomiansvarlig får hele avdelingsbudsjettet til behandling.", "Hvis summen virker feil, sammenlign forslagene med tidligere godkjente beløp."),
@@ -391,17 +392,17 @@ export const articles: readonly GuideTopic[] = [
   },
   {
     id: "recruiting", group: "Partnerships and recruitment", feature: "recruiting",
-    links: [{ label: "Recruiting", to: "/recruiting" }],
+    links: [{ label: "Applications", to: "/recruiting/applications" }, { label: "Positions", to: "/recruiting/positions" }],
     en: article("Review applications and manage positions", "Recruiters with active access can review applicants and maintain openings.", [
-      "Under Modules, open Recruiting and choose Applications. Select the relevant season and search for the applicant.",
+      "Under Modules, open Recruiting and choose Applications. Filter by season or position. Use display settings to group applications by position.",
       "Open the application to review its details. Reject application and Delete application both permanently remove the application and files after confirmation. Only rejection can send an email.",
-      "In Open positions, open or create a position. Check the description and visibility before saving.",
-    ], "The season shows the updated applications and positions. Visible openings can appear on the public site.", "Use Show hidden and check the season before recreating a missing position."),
+      "Open Positions to filter by visibility or group by department. Check the description and visibility before saving.",
+    ], "The season shows the updated applications and positions. Visible openings can appear on the public site.", "Clear the search and select All positions before recreating a missing position."),
     nb: article("Vurder søknader og administrer stillinger", "Medlemmer med aktiv rekrutteringstilgang kan vurdere søkere og vedlikeholde utlysninger.", [
-      "Åpne Rekruttering under Moduler og velg Applications. Velg aktuell sesong og søk etter søkeren.",
-      "Åpne søknaden for å se opplysningene. Både Reject application og Delete application sletter søknaden og filene permanent når du bekrefter. Bare avslag kan sende e-post.",
-      "Åpne eller opprett en stilling under Open positions. Sjekk beskrivelsen og synligheten før du lagrer.",
-    ], "Søknader og stillinger oppdateres for sesongen. Synlige utlysninger kan vises på den offentlige nettsiden.", "Velg Show hidden og sjekk sesongen før du oppretter en stilling på nytt."),
+      "Åpne Rekruttering under Moduler og velg Søknader. Filtrer etter sesong eller stilling. Bruk visningsinnstillingene for å gruppere søknader etter stilling.",
+      "Åpne søknaden for å se opplysningene. Både Avslå søknad og Slett søknad sletter søknaden og filene permanent når du bekrefter. Bare avslag kan sende e-post.",
+      "Åpne Stillinger for å filtrere etter synlighet eller gruppere etter avdeling. Sjekk beskrivelsen og synligheten før du lagrer.",
+    ], "Søknader og stillinger oppdateres for sesongen. Synlige utlysninger kan vises på den offentlige nettsiden.", "Tøm søket og velg Alle stillinger før du oppretter en stilling på nytt."),
   },
   {
     id: "profile", group: "Account and help",

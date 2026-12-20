@@ -174,7 +174,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
           <div><dt>Start date</dt><dd>{canLead ? <ProjectDatePicker id={`task-start-${task.id}`} label="Set task start date" value={task.startDate} maximum={task.deadline ?? "2100-12-31"} disabled={busy} inline onChange={startDate => void saveProperties({ startDate })} /> : task.startDate ? <TargetDate deadline={task.startDate} /> : <span className="text-muted-foreground">Not set</span>}</dd></div>
           <div><dt>Target date</dt><dd>{canLead ? <ProjectDatePicker id={`task-deadline-${task.id}`} label="Set task target date" value={task.deadline} minimum={task.startDate ?? "2000-01-01"} disabled={busy} inline onChange={deadline => void saveProperties({ deadline })} /> : <TargetDate deadline={task.deadline} />}</dd></div>
           {task.historicalEstimate && <div><dt>Estimated historical dates</dt><dd>Created {formatDate(task.historicalEstimate.createdDate)} · Completed {formatDate(task.historicalEstimate.completedDate)}<p className="mt-2 whitespace-pre-wrap">{task.historicalEstimate.basis}</p></dd></div>}
-          <div><dt>{t("Team")}</dt><dd>{project?.departments.join(", ") || t("No team")}</dd></div>
+          <div><dt>{t("Department")}</dt><dd>{project?.departments.join(", ") || t("No department")}</dd></div>
           <div><dt>Area</dt><dd>{CATEGORY_LABELS[task.category]}</dd></div>
           <div><dt>Season</dt><dd>{task.season}</dd></div>
           {task.partnerName && <div><dt>Sponsor or partner</dt><dd>{task.partnerName}</dd></div>}

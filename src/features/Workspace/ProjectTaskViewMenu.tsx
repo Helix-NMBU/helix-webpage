@@ -77,9 +77,9 @@ export function ProjectTaskViewMenu({
               <Choice id="project-task-project" value={options.project} onChange={value => onChange("project", value)}
                 options={[{ value: "all", label: t("All projects") }, ...workspace.projects.map(p => ({ value: p.id, label: p.name }))]} />
             </Field>
-            <Field id="project-task-team" label={t("Team")}>
+            <Field id="project-task-team" label={t("Department")}>
               <Choice id="project-task-team" value={options.team} onChange={value => onChange("team", value)}
-                options={[{ value: "all", label: t("All teams") }, ...moduleTeams(workspace).map(team => ({ value: team.id, label: team.name }))]} />
+                options={[{ value: "all", label: t("All departments") }, ...moduleTeams(workspace).map(team => ({ value: team.id, label: team.name }))]} />
             </Field>
             <Field id="project-task-deadline" label={t("Deadline")}>
               <Choice id="project-task-deadline" value={options.deadline} onChange={value => onChange("deadline", value)}

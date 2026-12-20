@@ -128,19 +128,19 @@ export function ProjectComposerProperties({
             variant="outline"
             disabled={busy}
             className="h-8 max-w-64 rounded-full bg-muted/40 px-3 font-normal shadow-none"
-            aria-label={t("Teams")}
+            aria-label={t("Departments")}
           >
             <span className="truncate">
               {draft.departments.length === 1
                 ? draft.departments[0]
                 : draft.departments.length
-                  ? t("{count} teams", { count: draft.departments.length })
-                  : t("Teams")}
+                  ? t("{count} departments", { count: draft.departments.length })
+                  : t("Departments")}
             </span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-2">
-          <div id="project-departments" role="group" aria-label={t("Project teams")}>
+          <div id="project-departments" role="group" aria-label={t("Project departments")}>
             {ORGANIZATION_DEPARTMENTS.map((name) => (
               <label
                 key={name}

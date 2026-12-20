@@ -1,3 +1,4 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useProfileFavorites } from "./profile-preferences";
@@ -100,7 +101,7 @@ function MemberEditor({
         <DialogHeader>
           <DialogTitle>{t("Edit member")}</DialogTitle>
           <DialogDescription>
-            {t("Manage member details, team access, and feature access.")}
+            {t("Manage member details, department access, and feature access.")}
           </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue={canManageAccess ? "access" : "details"}>
@@ -223,7 +224,8 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
   return (
     <>
       <section aria-label={t("Members")} className="people-directory">
-        <header className="people-directory-heading"><h1 className="text-sm font-medium">{t("Members")}</h1><span className="ml-2 text-xs text-muted-foreground" aria-label={t(visibleCount === 1 ? "{count} member in current view" : "{count} members in current view", { count: visibleCount })}>{visibleCount}</span></header>
+        <DirectoryHeader title={t("Members")} count={visibleCount}
+          countLabel={t(visibleCount === 1 ? "{count} member in current view" : "{count} members in current view", { count: visibleCount })} />
         <div className="people-directory-toolbar">
           <div className="min-w-0 flex-1"><Search label={t("Find members")} value={search} onChange={value => changeView("search", value)} /></div>
           <div className="flex items-center gap-1.5">
@@ -255,7 +257,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-5">
             <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
-              <Field id="members-group" label={t("Grouping")}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: t("No grouping") }, { value: "department", label: t("Team") }, { value: "role", label: t("Role") }]} /></Field>
+              <Field id="members-group" label={t("Grouping")}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: t("No grouping") }, { value: "department", label: t("Department") }, { value: "role", label: t("Role") }]} /></Field>
               <Field id="members-sort" label={t("Ordering")}><Choice id="members-sort" value={options.sort} onChange={value => changeView("sort", value)} options={[{ value: "name", label: t("Name") }, ...MEMBER_COLUMNS.map(([value, label]) => ({ value, label: t(label) }))]} /></Field>
               <div><Label className="text-xs text-muted-foreground">{t("Direction")}</Label><Button variant="ghost" size="sm" aria-label={t("Direction")} title={t(options.direction === "asc" ? "Ascending" : "Descending")} onClick={() => changeView("direction", options.direction === "asc" ? "desc" : "asc")}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{t(options.direction === "asc" ? "Ascending" : "Descending")}</Button></div>
             </div>
@@ -273,7 +275,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
               </TableHead>
               {options.columns.includes("role") && <TableHead aria-sort={sortAria("role")}>{sortHeading("role", "Role")}</TableHead>}
               {options.columns.includes("joined") && <TableHead aria-sort={sortAria("joined")}>{sortHeading("joined", "Joined")}</TableHead>}
-              {options.columns.includes("department") && <TableHead aria-sort={sortAria("department")}>{sortHeading("department", "Team")}</TableHead>}
+              {options.columns.includes("department") && <TableHead aria-sort={sortAria("department")}>{sortHeading("department", "Department")}</TableHead>}
               {options.columns.includes("seen") && <TableHead aria-sort={sortAria("seen")}>{sortHeading("seen", "Last seen")}</TableHead>}
               {canEdit && (
                 <TableHead className="w-20">
@@ -284,7 +286,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
           </TableHeader>
           <TableBody>
             {groups.flatMap(group => [
-              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="py-0!"><ListGroup groups={disclosure} id={group.name} count={group.members.length}>{group.name === "No department" ? t("No team") : group.name}</ListGroup></TableCell></TableRow>] : []),
+              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="py-0!"><ListGroup groups={disclosure} id={group.name} count={group.members.length}>{group.name === "No department" ? t("No department") : group.name}</ListGroup></TableCell></TableRow>] : []),
               ...(group.name && !disclosure.isOpen(group.name) ? [] : group.members).map((m) => (
               <TableRow className="relative focus-within:bg-muted/50" key={`${group.name}-${m.id}`}>
                 <TableCell className="py-4 pl-4">

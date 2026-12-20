@@ -96,10 +96,10 @@ function DepartmentSettings({
       });
     } catch (error) {
       notify(
-        t("Could not save team settings"),
+        t("Could not save department settings"),
         error instanceof Error
           ? error.message
-          : t("Check the team details."),
+          : t("Check the department details."),
         { variant: "error", href: null },
       );
     }
@@ -113,9 +113,9 @@ function DepartmentSettings({
     >
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>{t("Team settings")}</DialogTitle>
+          <DialogTitle>{t("Department settings")}</DialogTitle>
           <DialogDescription>
-            {t("Manage the team’s shared Google Drive folder.")}
+            {t("Manage the department’s shared Google Drive folder.")}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-5" onSubmit={(event) => void submit(event)}>
@@ -193,7 +193,7 @@ function DriveResource({
         <span>
           <span className="block text-sm font-medium">{t("Shared Google Drive")}</span>
           <span className="mt-1 block text-xs text-muted-foreground">
-            {t("Open the team’s documents and resources")}
+            {t("Open the department’s documents and resources")}
           </span>
         </span>
       </span>
@@ -259,7 +259,7 @@ export function DepartmentWorkspace({
       if (!alive.current || generation.current !== current) return;
       setHome(null);
       notify(
-        t("Could not load team workspace"),
+        t("Could not load department workspace"),
         error instanceof Error ? error.message : t("Try again."),
         {
           variant: "error",
@@ -306,7 +306,7 @@ export function DepartmentWorkspace({
     } catch (error) {
       if (alive.current) {
         notify(
-          t("Could not save team settings"),
+          t("Could not save department settings"),
           error instanceof Error
             ? error.message
             : "Your input has been kept. Try again.",
@@ -340,7 +340,7 @@ export function DepartmentWorkspace({
       <Tabs className="flex-col" value={tab} onValueChange={selectTab}>
         <header className="flex flex-wrap items-center gap-2">
           <TabsList
-            aria-label={t("Team workspace")}
+            aria-label={t("Department workspace")}
             className="h-auto max-w-full flex-wrap gap-2 rounded-none bg-transparent p-0"
           >
             {[
@@ -358,7 +358,7 @@ export function DepartmentWorkspace({
               </TabsTrigger>
             ))}
           </TabsList>
-          <nav aria-label={t("Team work")} className="flex items-center gap-2">
+          <nav aria-label={t("Department work")} className="flex items-center gap-2">
             {[
               { path: "projects", label: "Projects", count: projects.length },
               { path: "tasks", label: "Tasks", count: taskCount },
@@ -391,7 +391,7 @@ export function DepartmentWorkspace({
                   <div className="max-w-3xl space-y-2">
                     <Textarea
                       autoFocus
-                      aria-label={t("Team description")}
+                      aria-label={t("Department description")}
                       rows={3}
                       maxLength={2000}
                       value={descriptionDraft}
@@ -435,7 +435,7 @@ export function DepartmentWorkspace({
                     <button
                       type="button"
                       className="max-w-3xl whitespace-pre-wrap text-left text-sm leading-relaxed text-muted-foreground hover:text-foreground"
-                      aria-label={t("Edit team description")}
+                      aria-label={t("Edit department description")}
                       onClick={() => setDescriptionEditing(true)}
                     >
                       {home.description}
@@ -464,12 +464,12 @@ export function DepartmentWorkspace({
                     id="department-resources-title"
                     className="text-lg font-medium"
                   >
-                    {t("Team resources")}
+                    {t("Department resources")}
                   </h2>
                   {home?.canEdit && home.driveFolderUrl && (
                     <MemberIconButton
                       icon={IconPencil}
-                      label="Edit team resources"
+                      label="Edit department resources"
                       onClick={() => setEditing(true)}
                     />
                   )}
@@ -493,7 +493,7 @@ export function DepartmentWorkspace({
                 )}
               </section>
             </div>
-            <aside aria-label={t("Team details")} className="min-w-0 space-y-8">
+            <aside aria-label={t("Department details")} className="min-w-0 space-y-8">
               <div className="space-y-3">
                 <h2 className="text-sm font-medium text-muted-foreground">
                   {t("Members")}
@@ -501,7 +501,7 @@ export function DepartmentWorkspace({
                 <button
                   type="button"
                   className="rounded-md text-left focus-visible:outline focus-visible:outline-2"
-                  aria-label={t("View {count} team members", { count: memberCount })}
+                  aria-label={t("View {count} department members", { count: memberCount })}
                   onClick={() => selectTab("members")}
                 >
                   <AssigneeAvatars
@@ -524,7 +524,7 @@ export function DepartmentWorkspace({
                   showNamesAtAllSizes
                 />
               </div>
-              <nav aria-label={t("Team quick links")} className="space-y-1">
+              <nav aria-label={t("Department quick links")} className="space-y-1">
                 <h2 className="mb-2 text-sm font-medium text-muted-foreground">
                   {t("Go to")}
                 </h2>
@@ -565,7 +565,7 @@ export function DepartmentWorkspace({
           <div className="space-y-2">
             <h1 className="text-xl font-medium">{t("Documents")}</h1>
             <p className="text-sm text-muted-foreground">
-              {t("Documents are stored in the team’s shared Google Drive folder.")}
+              {t("Documents are stored in the department’s shared Google Drive folder.")}
             </p>
           </div>
           {loading && !home ? (
@@ -594,7 +594,7 @@ export function DepartmentWorkspace({
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">{t("Name")}</TableHead>
-                  <TableHead>{t("Team role")}</TableHead>
+                  <TableHead>{t("Department role")}</TableHead>
                   <TableHead>{t("Assigned Helix Position")}</TableHead>
                   <TableHead>{t("Joined")}</TableHead>
                 </TableRow>

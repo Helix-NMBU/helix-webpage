@@ -16,7 +16,7 @@ function PendingTasks({ loading, retry }: { loading: boolean; retry: () => void 
   const { t } = useMemberLanguage();
   const location = useLocation();
   return loading
-    ? <TaskListSkeleton label={t("Loading tasks")} board={new URLSearchParams(location.search).get("view") === "board"} />
+    ? <TaskListSkeleton moduleTitle={t(location.pathname.startsWith("/production/") ? "Production tasks" : "Business & Marketing tasks")} label={t("Loading tasks")} board={new URLSearchParams(location.search).get("view") === "board"} />
     : <Button variant="outline" onClick={retry}>{t("Try again")}</Button>;
 }
 

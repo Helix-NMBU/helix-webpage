@@ -107,7 +107,7 @@ for (const language of ["en", "nb"] as const) {
     await expect(search).toBeFocused();
 
     await page.goto("/user-guide#departments");
-    await expect(guide.getByRole("link", { name: nb ? "Team" : "Teams", exact: true })).toHaveAttribute("href", "/departments");
+    await expect(guide.getByRole("link", { name: nb ? "Avdelinger" : "Departments", exact: true })).toHaveAttribute("href", "/departments");
     await page.goto("/user-guide#members");
     await guide.getByRole("link", { name: nb ? "Favoritter" : "Favorites" }).press("Enter");
     await expect(page.getByRole("button", { name: nb ? "Favoritter" : "Favorites", exact: true })).toHaveAttribute("aria-pressed", "true");

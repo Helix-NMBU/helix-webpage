@@ -1,7 +1,7 @@
 import { departmentAccess } from "../ProjectManagement/permissions";
 import type { WorkspaceDirectory, WorkspaceMember } from "./types";
 
-export const MEMBER_COLUMNS = [["role", "Role"], ["joined", "Joined"], ["department", "Team"], ["seen", "Last seen"]] as const;
+export const MEMBER_COLUMNS = [["role", "Role"], ["joined", "Joined"], ["department", "Department"], ["seen", "Last seen"]] as const;
 export type MemberColumn = typeof MEMBER_COLUMNS[number][0];
 
 export function memberView(params: URLSearchParams) {

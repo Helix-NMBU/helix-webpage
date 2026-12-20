@@ -1,6 +1,8 @@
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
+  IconBriefcase,
+  IconShoppingCart,
   IconCalendar,
   IconTool,
   IconSpeakerphone,
@@ -46,6 +48,7 @@ import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { useRecruitmentAccess } from "@/features/MemberPlatform/RecruitmentAccess";
 import { useFinanceAccess } from "@/features/MemberPlatform/FinanceAccess";
 import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
+import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "@/features/VehicleCatalog/access";
 
@@ -97,16 +100,25 @@ export function AppSidebar({
   if (sponsor?.agreements) business.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
   business.push(...workLinks("business"));
 
+  const financeLinks: Destination[] = finance.access === "allowed" ? [
+    { title: "Income & Spend", url: financeRoutes.overview, icon: IconReceipt },
+    { title: "Budgets", url: financeRoutes.budgets, icon: IconWallet },
+  ] : [];
+  if (isManagementMember(workspace)) {
+    financeLinks.push({ title: "Purchases", url: financeRoutes.purchases, icon: IconShoppingCart });
+  }
   const modules: NavItem[] = [
     { id: "production", title: "Production", icon: IconTool, items: production },
     { id: "business", title: "Business & Marketing", icon: IconSpeakerphone, items: business },
-    { id: "finance", title: "Finance", icon: IconWallet, items: finance.access === "allowed" ? [
-      { title: "Income & Spend", url: financeRoutes.overview, icon: IconReceipt },
-      { title: "Budgets", url: financeRoutes.budgets, icon: IconWallet },
-    ] : [] },
+    { id: "finance", title: "Finance", icon: IconWallet, items: financeLinks },
   ];
   const recruitingAllowed = featureAccess.canAccess("recruitment.manage") && recruitment.access === "allowed";
-  if (recruitingAllowed) modules.push({ title: "Recruiting", url: "/recruiting", icon: IconUsersGroup });
+  if (recruitingAllowed) modules.push({
+    id: "recruiting", title: "Recruiting", icon: IconUsersGroup, items: [
+      { title: "Applications", url: "/recruiting/applications", icon: IconFileText },
+      { title: "Positions", url: "/recruiting/positions", icon: IconBriefcase },
+    ],
+  });
   const nav = {
     activeUrl,
     pathname: location.pathname,
@@ -118,7 +130,7 @@ export function AppSidebar({
 
   // Late access results can push the active destination below the viewport.
   React.useLayoutEffect(revealCurrentPage, [
-    activeUrl, location.pathname, production.length, business.length, finance.access,
+    activeUrl, location.pathname, production.length, business.length, financeLinks.length,
     recruitingAllowed, workspace?.projectAccess, toggles?.calendar,
   ]);
   return (
@@ -152,14 +164,14 @@ export function AppSidebar({
           ...(toggles?.calendar ? [{ title: "Calendar", url: "/calendar", icon: IconCalendar }] : []),
           { title: "My tasks", url: "/tasks", icon: IconCheckbox },
         ]} />
-        <NavMain {...nav} section={{ id: "workspace", title: "Workspace" }} items={[
+        <NavMain {...nav} section="Workspace" items={[
           ...(workspace?.projectAccess ? [{ title: "Season Overview", url: "/season-overview", icon: IconLayoutDashboard }] : []),
           { title: "Projects", url: "/projects", icon: IconCube },
         ]} />
-        <NavMain {...nav} section={{ id: "modules", title: "Modules" }} items={modules} />
-        <NavMain {...nav} section={{ id: "organization", title: "Organization" }} items={[
+        <NavMain {...nav} section="Modules" items={modules} />
+        <NavMain {...nav} section="Organization" items={[
           { title: "Members", url: "/members", icon: IconUsers },
-          { title: "Teams", url: "/departments", icon: IconUserSquare },
+          { title: "Departments", url: "/departments", icon: IconUserSquare },
         ]} />
         <ChatSidebar disabled={disabled} onNavigate={onNavigate} />
       </SidebarContent>

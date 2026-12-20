@@ -12,8 +12,7 @@ import {
 } from "@libs/components/ui/sidebar";
 
 export type Destination = { title: string; url: string; icon?: TablerIcon };
-type Group = { id: SidebarSection; title: string };
-type Module = Group & { icon: TablerIcon; items: Destination[] };
+type Module = { id: Exclude<SidebarSection, "chats">; title: string; icon: TablerIcon; items: Destination[] };
 export type NavItem = Destination | Module;
 
 type Navigation = {
@@ -80,52 +79,20 @@ function NavModule({ item, ...nav }: Navigation & { item: Module }) {
   );
 }
 
-export function NavMain({ section, items, ...nav }: Navigation & { section?: Group; items: NavItem[] }) {
+export function NavMain({ section, items, ...nav }: Navigation & { section?: string; items: NavItem[] }) {
+  const { t } = useMemberLanguage();
   const visible = items.filter(item => !("items" in item) || item.items.length);
-  const active = visible.some(item => "items" in item
-    ? item.items.some(child => child.url === nav.activeUrl)
-    : item.url === nav.activeUrl);
-  const menu = (
-    <SidebarMenu>
-      {visible.map(item => (
-        <SidebarMenuItem key={"items" in item ? item.id : item.url}>
-          {"items" in item ? <NavModule item={item} {...nav} /> : <NavDestination item={item} {...nav} />}
-        </SidebarMenuItem>
-      ))}
-    </SidebarMenu>
-  );
   if (!visible.length) return null;
-  if (!section) return <SidebarGroup>{menu}</SidebarGroup>;
   return (
     <SidebarGroup>
-      <NavigationSection owner={nav.owner} section={section} disabled={nav.disabled} activePath={active ? nav.pathname : null}>
-        {menu}
-      </NavigationSection>
+      {section && <SidebarGroupLabel asChild><h2>{t(section)}</h2></SidebarGroupLabel>}
+      <SidebarMenu>
+        {visible.map(item => (
+          <SidebarMenuItem key={"items" in item ? item.id : item.url}>
+            {"items" in item ? <NavModule item={item} {...nav} /> : <NavDestination item={item} {...nav} />}
+          </SidebarMenuItem>
+        ))}
+      </SidebarMenu>
     </SidebarGroup>
-  );
-}
-
-function NavigationSection({ owner, section, activePath, disabled, children }: {
-  owner: string | null;
-  section: Group;
-  activePath: string | null;
-  disabled: boolean;
-  children: React.ReactNode;
-}) {
-  const { t } = useMemberLanguage();
-  const { open, toggle } = useSidebarExpansion(owner, section.id, activePath, true);
-  const title = t(section.title);
-  return (
-    <Collapsible open={open} onOpenChange={toggle} className="group/section">
-      <CollapsibleTrigger asChild>
-        <SidebarGroupLabel asChild>
-          <button type="button" disabled={disabled} aria-label={t("Toggle {name}", { name: title })} className="w-full cursor-pointer">
-            <span>{title}</span>
-            <IconChevronRight aria-hidden="true" className="ml-auto size-3 transition-transform group-data-[state=open]/section:rotate-90" />
-          </button>
-        </SidebarGroupLabel>
-      </CollapsibleTrigger>
-      <CollapsibleContent>{children}</CollapsibleContent>
-    </Collapsible>
   );
 }

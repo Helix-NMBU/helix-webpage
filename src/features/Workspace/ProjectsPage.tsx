@@ -1,3 +1,4 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
@@ -188,23 +189,18 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
         aria-label={title}
         className={`people-directory project-directory ${timeline || board ? "projects-timeline flex flex-col overflow-hidden" : ""}`}
       >
-        <header className="people-directory-heading shrink-0">
-          <h1 ref={heading} tabIndex={-1} className="rounded-sm text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">{title}</h1>
-          <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-            {projects.length}
-            <span className="sr-only">
-              {" "}
-              {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}
-            </span>
-          </span>
+        <DirectoryHeader title={title} headingRef={heading} count={<>
+          {projects.length}
+          <span className="sr-only"> {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}</span>
+        </>}>
           {departmentId && (
             <span className="ml-3 min-w-0 truncate text-sm text-muted-foreground">
-              {department?.name ?? uiText("Unknown team")}
+              {department?.name ?? uiText("Unknown department")}
             </span>
           )}
           {departmentId && !departmentIdScope && (
             <Button variant="ghost" size="sm" onClick={() => change("department", "all")}>
-              {uiText("All teams")}
+              {uiText("All departments")}
             </Button>
           )}
           {canCreate && (
@@ -224,7 +220,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
               {uiText("+ New project")}
             </Button>
           )}
-        </header>
+        </DirectoryHeader>
         <div className="people-directory-toolbar project-toolbar shrink-0 flex-wrap gap-1">
           <Button
             variant="ghost"

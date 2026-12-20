@@ -122,7 +122,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   }
 
   return <section className={`w-full space-y-6 p-2 ${deal ? "mx-auto max-w-5xl" : "w-full"}`} aria-labelledby="won-deals-heading">
-    {!deal ? <div><h1 id="won-deals-heading" className="text-3xl font-semibold">Partner agreements</h1><p className="text-muted-foreground">Agreed partnerships and their delivery work.</p></div> : null}
+    {!deal ? <div><h1 id="won-deals-heading" className="sr-only">Partner agreements</h1><p className="text-muted-foreground">Agreed partnerships and their delivery work.</p></div> : null}
     {deals?.length === 0 ? <p>No partner agreements yet.</p> : null}
     {deals && !deal && deals.length > 0 ? <Input aria-label="Search agreements" placeholder="Search companies, agreements or tiers…" value={query} onChange={event => setQuery(event.target.value)} className="max-w-sm" /> : null}
     {deals && !deal && deals.length > 0 ? <Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0">

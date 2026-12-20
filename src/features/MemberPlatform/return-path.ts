@@ -4,7 +4,7 @@ import { isMemberPlatform, memberOrigin, memberPaths } from "./routes";
 
 const memberRoutes = new Set([
   "/", "/profile", "/settings", "/calendar", "/mail",
-  "/recruiting", "/recruiting/login", "/recruitment", "/recruitment/login",
+  "/recruiting", "/recruiting/applications", "/recruiting/positions", "/recruiting/login", "/recruitment", "/recruitment/login",
   "/sponsor-pipeline", "/companies", "/contacts", "/partner-deals",
   "/finance/sponsor-reviews", "/finance/funding-applications", "/admin/access",
   "/teams/business-marketing/partnerships", "/teams/business-marketing/campaigns",

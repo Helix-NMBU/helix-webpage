@@ -24,12 +24,12 @@ export function DepartmentHomePage() {
   useEffect(() => {
     if (denied)
       notify(
-        t("Team access required"),
-        t("You can open teams you belong to."),
+        t("Department access required"),
+        t("You can open departments you belong to."),
         { variant: "error", href: null },
       );
   }, [denied, notify, t]);
-  if (!data) return workspace?.loading ? <DepartmentHomeSkeleton tab={params.get("tab")} /> : <LoadDirectory title="Teams" columns={5} />;
+  if (!data) return workspace?.loading ? <DepartmentHomeSkeleton tab={params.get("tab")} /> : <LoadDirectory title="Departments" columns={5} />;
   if (!selected || denied) return <Navigate to="/departments" replace />;
   return <DepartmentWorkspace key={`${data.viewerId}:${selected.id}`} department={selected} data={data} />;
 }

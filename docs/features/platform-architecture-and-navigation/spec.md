@@ -12,7 +12,7 @@ The source is Henrik's 20 December PRD v1.0, sections 3 to 7, 9 and 12 to 14, na
 
 [Main at 2b31c94](https://github.com/Helix-NMBU/helix-webpage/commit/2b31c94fa00d2b3743462cb544f3acfb10602a97) supersedes the draft's assumptions about Inbox, Calendar, notifications, the help footer and Grants. Preserve the mounted behavior. [HELIX-96](https://linear.app/helixnmbu/issue/HELIX-96) and HELIX-50 are completed predecessors. Reuse the [guide and directory contracts](https://github.com/Helix-NMBU/helix-webpage/blob/2b31c94fa00d2b3743462cb544f3acfb10602a97/docs/features/member-navigation-and-help/spec.md), except for navigation instructions replaced here. Follow the [glossary](../../../CONTEXT.md), the [department budget decision](https://github.com/Helix-NMBU/helix-webpage/blob/2b31c94fa00d2b3743462cb544f3acfb10602a97/docs/features/project-budget-approvals/department-submission-amendment.md) and [invoice storage decision](../../adr/0001-store-finance-invoices-in-shared-drive.md).
 
-Revision 1 sets the layout, visibility rules, Teams terminology, favorite people filter, proposed module mapping and ticket breakdown together. Live configuration, access changes and deployment require separate instructions.
+Henrik’s local review of PR #208 on 20 December updated three navigation decisions. Use Departments, list Applications and Positions under Recruiting, and move purchase registration to Finance → Purchases. Live configuration, access changes and deployment require separate instructions.
 
 ## Layout and access
 
@@ -43,11 +43,14 @@ Modules
   Finance
     Income & Spend
     Budgets
+    Purchases
   Recruiting
+    Applications
+    Positions
 
 Organization
   Members
-  Teams
+  Departments
 
 Chats
   Previous conversations
@@ -64,24 +67,24 @@ Account
 | Module work | Use `/production/projects`, `/production/tasks`, `/business/projects` and `/business/tasks`. Show both links for a module when the viewer has project access and at least one authorized matching project, before personal filters. A project with no tasks still qualifies. A permitted direct visit with no matches shows an empty view. |
 | Vehicle systems | Keep `/departments/management/vehicle-systems` and its existing management check. An authorized catalogue manager can see it without a Production project. Activate Production on this path, ahead of generic department matching. |
 | Business tools | Use the current sponsor page flags. Pipeline requires pipeline access. Companies and Contacts also require directory access. Agreements retains its separate grant at `/partner-deals`. Keep Grants in the existing Pipeline selector. A shared Business project alone exposes none of these tools. |
-| Finance | Preserve Finance access at `/finance` and `/finance/budgets`, including budget detail. Keep `/finance/funding-applications` and `/finance/sponsor-reviews` available under their own checks. Preserve current contextual links. |
-| Recruiting | Show `/recruiting` when both the existing recruitment feature grant and recruitment access allow it. Keep Applications and Positions as tabs. |
+| Finance | Preserve Finance access at `/finance` and `/finance/budgets`, including budget detail. Keep `/finance/funding-applications` and `/finance/sponsor-reviews` available under their own checks. Preserve current contextual links. Show `/finance/purchases` to Management members and leads independently of financial report access. Keep purchase registration on this page and preserve the previous purchase paths as redirects. |
+| Recruiting | Show Applications at `/recruiting/applications` and Positions at `/recruiting/positions` when both the recruitment feature grant and recruitment access allow them. Redirect `/recruiting` to Applications. |
 | Organization | Keep `/members`, profile routes and `/departments` with all team children. Keep joined teams first, existing directory visibility and individual entry checks. Never repurpose legacy `/teams/finance` redirects. |
 
-Keep provider usage where enabled, position text, account actions, Feature toggles and Register a purchase in their current locations. No new module landing pages. A parent with no visible children is hidden. Defer visibility until the relevant access state is known. Reuse existing access reads. Hover and focus can preload code without requesting protected records.
+Keep provider usage where enabled, position text, account actions and Feature toggles in their current locations. No new module landing pages. A parent with no visible children is hidden. Defer visibility until the relevant access state is known. Reuse existing access reads. Hover and focus can preload code without requesting protected records.
 
 ## Requirements
 
 | ID | Observable result |
 | --- | --- |
-| F-01 | Existing bookmarks, query parameters, fragments, aliases and the four new paths survive both member sign-in flows. Cover task detail, team projects and tasks, catalogue, Inbox, Calendar and Finance review links. Unsafe and unknown return targets fall back to member Home. Recheck access after authentication. |
+| F-01 | Existing bookmarks, query parameters, fragments, aliases and new paths survive both member sign-in flows. Cover task detail, team projects and tasks, catalogue, Inbox, Calendar and Finance review links. Unsafe and unknown return targets fall back to member Home. Recheck access after authentication. |
 | F-02 | Every destination follows the table above. Current server checks apply independently on reads and writes. Revocation, sign-out, account or season change clears inaccessible data, filters derived from private records and links. A late response cannot restore them. A project grant never implies pipeline, recruitment, finance or catalogue authority. |
-| F-03 | Teams replaces Departments in member navigation, directory headings, breadcrumbs and related controls. Keep saved team names, formal role names and stored identifiers. A team header links to Projects and Tasks. Retain Home, Budget, Members and Documents as permitted. Members offers a clearable Favorites filter backed by the viewer's existing stars. Label access sections Team access and Feature access. Preserve grant implications, including Pipeline granting Agreements. |
+| F-03 | Use Departments in member navigation, directory headings, breadcrumbs and related controls. Keep saved team names, formal role names and stored identifiers. A team header links to Projects and Tasks. Retain Home, Budget, Members and Documents as permitted. Members offers a clearable Favorites filter backed by the viewer's existing stars. Label access sections Department access and Feature access. Preserve grant implications, including Pipeline granting Agreements. |
 | F-04 | Both project reads resolve the same active-season module membership under the rules below. A project can belong to zero, one or both modules. Each authorized project stays in Workspace and the same participating teams. No inaccessible project contributes to a count, filter or link. |
 | F-05 | Both module project views reuse list, board and timeline, grouping, search, sort, filters, creation and inline edits under existing permissions. Layout changes preserve scope. Shared cards may appear in multiple deliberate team groups. The total counts distinct project IDs. Detail retains Overview, Activity, Tasks and Budget. |
 | F-06 | Both module task views reuse list and board with project, team, assignee, status, priority and deadline filters. Include overdue, the next seven days including today and undated choices using Oslo calendar dates. Show only tasks from matching authorized projects. Milestones remain context. One task appears once despite multiple assignees, teams or agreement links. Preserve status validation, blocked reasons and existing assignment rights. |
 | F-07 | All paths open existing `/projects/:projectId` and `/tasks/:taskId` records. An authorized edit is visible in every applicable view on refresh. Back restores the source filters, layout and focus. Keep the originating section active when known. A direct detail link defaults to Workspace Projects or My tasks. Saved view settings stay separate by account and route. Filters cannot widen scope. |
-| F-08 | Render the tree above. Remove Your spaces, its reorder UI and sidebar Favorites once replacements work. Preserve old order and favorite data. Keep the desktop sidebar expanded and sections and modules collapsible. Persist choices by member and stable key on this device. Reveal a newly opened active destination without permanently changing unrelated choices. Keep deep links, unsaved editor guards and existing load recovery. |
+| F-08 | Render the tree above. Remove Your spaces, its reorder UI and sidebar Favorites once replacements work. Preserve old order and favorite data. Keep the desktop sidebar expanded. Workspace, Modules and Organization are fixed headings. Individual modules and Chats can collapse. Persist their choices by member and stable key on this device. Reveal a newly opened active destination without permanently changing unrelated choices. Keep deep links, unsaved editor guards and existing load recovery. |
 | F-09 | Configuration changes only explicit module associations. Browsing, switching layouts and changing filters leave projects, tasks, team access, budgets, awards and audit histories intact. Preserve one responsible team per existing budget. No duplication of expenditure, purchases, mandatory obligations, delivery tasks or invoices. |
 | F-10 | New and changed controls have English and Bokmål copy, localized accessible names, theme support and visible focus. Keyboard and pointer users can navigate, dismiss overlays, retry failures and recover from empty filters. Keep the member viewport usable at 768 px and preserve drafts when the gate closes and reopens. Preserve independent CV language and user-entered content. |
 | F-11 | The bilingual User Guide matches the integrated routes and permitted tools. Preserve topic links and searchable recovery. Replace instructions about space reordering and sidebar favorites. Record integrated evidence for each requirement and a tested rollback procedure. |

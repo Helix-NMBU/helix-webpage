@@ -19,7 +19,7 @@ describe("User Guide without a browser", () => {
 
   // Active MemberPlatform routes. Redirects, sign-in and inactive previews have no workflow.
   const coverage: Record<string, string[]> = {
-    "/": ["chats", "sidebar", "purchases", "feedback", "feature-toggles"],
+    "/": ["chats", "sidebar", "feedback", "feature-toggles"],
     "/chats/:chatId": ["chats"],
     "/calendar": ["calendar"],
     "/mail": ["inbox"],
@@ -48,7 +48,9 @@ describe("User Guide without a browser", () => {
     "/contacts": ["directory"],
     "/sponsor-pipeline": ["pipeline"],
     "/partner-deals": ["agreements"],
-    "/recruiting": ["recruiting"],
+    "/recruiting/applications": ["recruiting"],
+    "/recruiting/positions": ["recruiting"],
+    "/finance/purchases": ["purchases"],
     "/profile": ["profile", "cv-sharing"],
     "/settings": ["settings", "language", "signature"],
     "/user-guide": ["guide"],
@@ -77,7 +79,7 @@ describe("User Guide without a browser", () => {
   it.each(["en", "nb"] as const)("points members to the mounted controls in %s", language => {
     const guide = guideCatalog(language, grants);
     const purchase = guide.find("purchases")!;
-    expect(purchase.steps[0]).toContain(language === "en" ? "bottom right" : "nederst til høyre");
+    expect(purchase.steps[0]).toContain(language === "en" ? "Purchases" : "Innkjøp");
     expect(purchase.text).toContain("Attach receipt or invoice");
     expect(purchase.text).toContain(language === "en" ? "optional" : "valgfritt");
 
@@ -133,14 +135,17 @@ describe("User Guide without a browser", () => {
   it.each(["en", "nb"] as const)("uses current navigation labels and keeps old topic links in %s", language => {
     const guide = guideCatalog(language, grants);
     const text = guide.search("").map(topic => topic.text).join("\n");
-    expect(text).not.toMatch(/Your spaces|reorder spaces|flytt områder|Partner agreements and select|under Management|Open Departments|Åpne Avdelinger|Department access/);
+    expect(text).not.toMatch(/Your spaces|reorder spaces|flytt områder|Partner agreements and select|under Management|Open Teams|Åpne Team|Team access|Teamtilgang|Open positions|bottom right of the workspace/);
     expect(guide.find("sidebar")?.text).toContain(language === "en" ? "Workspace" : "Arbeidsområde");
     expect(guide.find("members")?.text).toContain(language === "en" ? "Favorites" : "Favoritter");
     expect(guide.find("departments")?.text).toContain(language === "en" ? "Organization" : "Organisasjon");
-    expect(guide.find("department-settings")?.text).toContain(language === "en" ? "Team settings" : "Teaminnstillinger");
+    expect(guide.find("department-settings")?.text).toContain(language === "en" ? "Department settings" : "Avdelingsinnstillinger");
+    expect(guide.find("membership")?.text).toContain(language === "en" ? "Department access" : "Avdelingstilgang");
     expect(guide.find("membership")?.text).toContain(language === "en" ? "Feature access" : "Funksjonstilgang");
     expect(guide.find("vehicles")?.text).toContain(language === "en" ? "Production" : "Produksjon");
     expect(guide.find("recruiting")?.text).toContain(language === "en" ? "Modules" : "Moduler");
+    expect(guide.find("recruiting")?.links.map(link => link.to)).toEqual(["/recruiting/applications", "/recruiting/positions"]);
+    expect(guide.find("purchases")?.links.map(link => link.to)).toEqual(["/finance/purchases"]);
     expect(guide.find("tasks")?.text).toContain("From email");
     expect(guide.find("pipeline")?.text).toContain("Grants");
     expect(guide.find("agreements")?.text).toContain(language === "en" ? "Agreements" : "Avtaler");
@@ -163,7 +168,7 @@ describe("User Guide without a browser", () => {
     }
     expect(guide.search("Pipeline")).toEqual([]);
     const privateLinks = guide.search("").flatMap(topic => topic.links.map(link => link.to));
-    for (const path of ["/recruiting", "/finance", "/companies", "/contacts", "/partner-deals", "/sponsor-pipeline"]) {
+    for (const path of ["/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/finance", "/companies", "/contacts", "/partner-deals", "/sponsor-pipeline"]) {
       expect(privateLinks).not.toContain(path);
     }
     for (const revoked of [null, { ...workspace, projectAccess: false }, { ...workspace, season: "S28" }, { ...workspace, projects: [] }]) {

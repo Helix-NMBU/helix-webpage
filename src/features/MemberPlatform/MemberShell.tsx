@@ -2,7 +2,7 @@ import { destinationLink } from "./destination-link";
 import { sidebarDestination } from "./sidebar-destination";
 import { Suspense } from "react";
 import { MemberRouteSkeleton } from "./LoadingSkeletons";
-import { IconCube, IconReceipt } from "@tabler/icons-react";
+import { IconCube } from "@tabler/icons-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MemberPageBoundary } from "./MemberPageBoundary";
@@ -36,9 +36,6 @@ import { useWorkspace, useWorkAccessKey } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
 import { MemberPagePreferences } from "./MemberPagePreferences";
-import { RegisterPurchaseDialog } from "../Finance/RegisterPurchaseDialog";
-import { isManagementMember } from "../Finance/purchase-access";
-import { Button } from "@libs/components/ui/button";
 
 const titles: Record<string, string> = {
   "/companies": "Companies",
@@ -52,7 +49,6 @@ const titles: Record<string, string> = {
   "/profile": "Profile",
   "/user-guide": "User Guide",
   "/settings": "Settings",
-  "/recruiting": "Recruiting",
   "/calendar": "Calendar",
   "/mail": "Inbox",
 };
@@ -64,7 +60,7 @@ function MemberRouteTiming() {
   const member = useMemberFeatureAccess();
   const needsDirectory = pathname === "/" || /^\/(projects|members|departments|(?:production|business)\/(?:projects|tasks))\/*$/i.test(pathname);
   const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
-  const recruiting = /^\/recruiting\/*$/i.test(pathname);
+  const recruiting = /^\/recruiting\/(applications|positions)\/*$/i.test(pathname);
   const access = pathname === "/" || recruiting ? member.status : "ready";
   useLayoutEffect(() => {
     // Mail and Profile signal their own list or deferred module readiness.
@@ -93,7 +89,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const record = new URLSearchParams(location.search).get("record");
   const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
   const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
-  const directoryIndex = projectIndex || /^\/(members|departments|(?:business|production)\/tasks)\/?$/.test(location.pathname);
+  const directoryIndex = projectIndex || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions)|(?:business|production)\/tasks)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
@@ -105,7 +101,6 @@ function Workspace({ children }: { children?: ReactNode }) {
   const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory);
   const { member } = useMemberFeatureAccess();
   const isAdmin = member?.roles.some(role => role.key === "platform_administrator");
-  const canRegisterPurchase = isManagementMember(directory);
   const department = directory?.departments?.find(item => location.pathname === departmentPath(item.name) || location.pathname.startsWith(`${departmentPath(item.name)}/`));
   const budgetDetail = location.pathname.startsWith(`${financeRoutes.budgets}/`);
   const budgetDirectory = useFinanceAccess().budgets;
@@ -117,12 +112,12 @@ function Workspace({ children }: { children?: ReactNode }) {
   function currentTitle() {
     const title = titles[location.pathname.replace(/\/$/, "")] ?? financePageTitle(location.pathname);
     if (title) return uiText(title);
-    if (budgetDetail) return budgetDepartment?.name ?? uiText("Team budget");
+    if (budgetDetail) return budgetDepartment?.name ?? uiText("Department budget");
     if (projectDetail) return project?.name ?? uiText("Projects");
     if (taskDetail) return uiText("Task details");
     if (seasonOverview) return uiText("Season Overview");
     if (departmentSubpage) return uiText(departmentSubpage === "tasks" ? "Tasks" : "Projects");
-    if (location.pathname.startsWith("/departments")) return department?.name ?? uiText("Teams");
+    if (location.pathname.startsWith("/departments")) return department?.name ?? uiText("Departments");
     return page?.section.title ?? uiText("Home");
   }
   const pageTitle = currentTitle();
@@ -240,9 +235,8 @@ function Workspace({ children }: { children?: ReactNode }) {
           </>
         )}
       </SidebarInset>
-      {(isAdmin || canRegisterPurchase) && <footer aria-label={uiText("Workspace actions")} className="flex h-8 shrink-0 items-center px-1">
-        {isAdmin && <FeatureToggleMenu disabled={disabled} />}
-        {canRegisterPurchase && <RegisterPurchaseDialog><Button type="button" variant="ghost" size="xs" className="ml-auto gap-1.5 px-1.5 font-normal text-muted-foreground" disabled={disabled}><IconReceipt aria-hidden="true" className="size-3.5" />{uiText("Register a purchase")}</Button></RegisterPurchaseDialog>}
+      {isAdmin && <footer aria-label={uiText("Workspace actions")} className="flex h-8 shrink-0 items-center px-1">
+        <FeatureToggleMenu disabled={disabled} />
       </footer>}
       </div>
     </>

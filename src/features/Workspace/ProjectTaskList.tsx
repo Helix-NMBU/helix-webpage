@@ -1,3 +1,4 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
@@ -101,8 +102,27 @@ export function ProjectTaskList({
   }
   function clearAll() { resetFilters(true); }
   const hidden = allTasks.length - visible.length;
-  const TitleRow = moduleKey ? "header" : "div";
-  const Heading = moduleKey ? "h1" : "h2";
+  const actions = (
+    <div className="ml-auto flex items-center gap-2">
+      <ProjectTaskViewMenu
+        workspace={workspace}
+        moduleFilters={!!moduleKey}
+        options={options}
+        onChange={change}
+        onReset={() => resetFilters()}
+      />
+      {canCreate && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={e => onCreate("todo", e.currentTarget)}
+        >
+          New task
+        </Button>
+      )}
+    </div>
+  );
   return (
     <section
       ref={region}
@@ -114,35 +134,19 @@ export function ProjectTaskList({
           : "min-w-0 space-y-4"
       }
     >
-      <TitleRow className={moduleKey
-        ? "-mx-4 -mt-4 flex h-member-header shrink-0 items-center justify-between gap-3 border-b px-5"
-        : "flex shrink-0 flex-wrap items-center justify-between gap-3"}>
-        <Heading className={moduleKey ? "text-sm font-medium" : "text-xl font-medium"}>
-          {heading ?? t("Tasks")}{" "}
-          <span className="ml-1 text-sm text-muted-foreground">
-            {allTasks.length}
-          </span>
-        </Heading>
-        <div className="flex items-center gap-2">
-          <ProjectTaskViewMenu
-            workspace={workspace}
-            moduleFilters={!!moduleKey}
-            options={options}
-            onChange={change}
-            onReset={() => resetFilters()}
-          />
-          {canCreate && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={e => onCreate("todo", e.currentTarget)}
-            >
-              New task
-            </Button>
-          )}
+      {moduleKey ? (
+        <DirectoryHeader className="-mx-4 -mt-4" title={heading ?? t("Tasks")} count={allTasks.length}>
+          {actions}
+        </DirectoryHeader>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <h2 className={heading ? "sr-only" : "text-xl font-medium"}>
+            {heading ?? t("Tasks")}{" "}
+            <span className="ml-1 text-sm text-muted-foreground">{allTasks.length}</span>
+          </h2>
+          {actions}
         </div>
-      </TitleRow>
+      )}
       <Input
         aria-label={t("Search project tasks")}
         placeholder={t("Search tasks…")}

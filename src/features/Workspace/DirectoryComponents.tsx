@@ -1,5 +1,6 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import type { ReactNode } from "react";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { useLocation } from "react-router-dom";
 import { IconSearch } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -7,6 +8,7 @@ import { Input } from "@libs/components/ui/input";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { TableCell, TableRow } from "@libs/components/ui/table";
 import { useWorkspace } from "./WorkspaceContext";
+
 export function Directory({
   title,
   children,
@@ -81,14 +83,16 @@ export function NoResults({
 export function LoadDirectory({ title = "Workspace", columns = 5 }: { title?: string; columns?: number }) {
   const { t } = useMemberLanguage();
   const workspace = useWorkspace();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
+  const displayTitle = title === "Projects" && pathname.startsWith("/production/") ? "Production projects"
+    : title === "Projects" && pathname.startsWith("/business/") ? "Business & Marketing projects" : title;
   const timeline = title === "Projects" && new URLSearchParams(search).get("view") === "timeline";
-  const headings = title === "Teams" ? ["Name", "Leads", "Membership", "Members", "Active projects"] : title === "Members" ? ["Name", "Role", "Joined", "Team", "Last seen"] : title === "Projects" ? ["Name", "Team", "Priority", "Leads", "Target date", "Tasks", "Status"] : Array.from({ length: columns }, () => "");
+  const headings = title === "Departments" ? ["Name", "Leads", "Membership", "Members", "Active projects"] : title === "Members" ? ["Name", "Role", "Joined", "Department", "Last seen"] : title === "Projects" ? ["Name", "Department", "Priority", "Leads", "Target date", "Tasks", "Status"] : Array.from({ length: columns }, () => "");
   return workspace?.loading ? (
-    <section role="status" aria-label={t("Loading {title}", { title: t(title) })} className="space-y-4">
-      <div className="flex min-h-9 items-center justify-between"><h1 className="text-lg font-medium">{t(title)}</h1>{title === "Projects" && <Skeleton className="h-8 w-24" />}</div>
+    <section role="status" aria-label={t("Loading {title}", { title: t(title) })} className="-m-4">
+      <DirectoryHeader title={t(displayTitle)}>{title === "Projects" && <Skeleton className="ml-auto h-6 w-24" />}</DirectoryHeader>
       <div className="overflow-hidden rounded-xl border bg-card">
-        {title !== "Teams" && <div className="p-3"><Skeleton className="h-8 w-56 max-w-full" /></div>}
+        {title !== "Departments" && <div className="p-3"><Skeleton className="h-8 w-56 max-w-full" /></div>}
         {timeline ? <div className="space-y-3 border-t p-4"><div className="flex justify-between"><Skeleton className="h-4 w-32" /><Skeleton className="h-8 w-32" /></div>{[0, 1, 2, 3].map(i => <div key={i} className="flex items-center gap-4 border-t py-3"><Skeleton className="h-4 w-36" /><Skeleton className={`h-6 ${i % 2 ? "w-1/3" : "w-1/2"}`} /></div>)}</div> : <div className="overflow-x-auto"><div className="min-w-[42rem]"><div className="grid gap-4 border-y px-4 py-3" style={{ gridTemplateColumns: `2fr repeat(${headings.length - 1}, minmax(0, 1fr))` }}>{headings.map((heading, i) => <span key={i} className="text-xs font-medium text-muted-foreground">{t(heading) || <Skeleton className="h-3 w-3/4" />}</span>)}</div>
         {Array.from({ length: 5 }, (_, row) => <div key={row} className="grid items-center gap-4 border-b px-4 py-4 last:border-0" style={{ gridTemplateColumns: `2fr repeat(${headings.length - 1}, minmax(0, 1fr))` }}>{headings.map((_, col) => <div key={col} className="flex items-center gap-2">{col === 0 && title === "Members" && <Skeleton className="size-7 shrink-0 rounded-full" />}<Skeleton className="h-4 w-3/4" /></div>)}</div>)}</div></div>}
       </div>

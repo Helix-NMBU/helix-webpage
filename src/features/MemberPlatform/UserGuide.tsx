@@ -73,7 +73,7 @@ export default function UserGuide() {
         </>
       ) : (
         <>
-          <h1 ref={heading} tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none">{t("User Guide")}</h1>
+          <h1 ref={heading} tabIndex={-1} className="sr-only">{t("User Guide")}</h1>
           <div className="flex gap-2">
             <Input
               ref={search}

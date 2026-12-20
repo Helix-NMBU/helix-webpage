@@ -66,7 +66,7 @@ function show(path: string) {
     <Route path="/departments/:departmentId/tasks" element={<DepartmentTasksPage />} />
     <Route path="/members/:memberId" element={<MemberProfile />} />
     <Route path="/members" element={<MembersPage />} />
-    <Route path="/departments" element={<p>Teams</p>} />
+    <Route path="/departments" element={<p>Departments</p>} />
     <Route path="/login" element={<p>Sign in</p>} />
   </Routes></MemoryRouter></TooltipProvider>));
 }
@@ -82,7 +82,7 @@ it.each([401, 403, 404])("discards the team task snapshot after a rejected mutat
   await saveTask();
   expect(api.clear).toHaveBeenCalledTimes(1);
   expect(api.refresh).toHaveBeenCalledTimes(status === 401 ? 0 : 1);
-  expect(container.textContent).toBe(status === 401 ? "Sign in" : "Teams");
+  expect(container.textContent).toBe(status === 401 ? "Sign in" : "Departments");
   expect(api.mutate).toHaveBeenCalledTimes(1);
 });
 

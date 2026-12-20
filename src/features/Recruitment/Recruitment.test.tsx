@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider, Outlet } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentSeason } from "@libs/lib/season";
 import { RecruitmentAccessProvider, RecruitmentAccess } from "../MemberPlatform/RecruitmentAccess";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import RecruitmentPortal from "./RecruitmentPortal";
 
 const mocks = vi.hoisted(() => ({ token: vi.fn(), landing: vi.fn(), social: vi.fn(), signOut: vi.fn(), watch: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
@@ -30,7 +31,7 @@ async function open(path: string) {
     { path: "/login", element: <p>Member sign in</p> }, { element: <RecruitmentAccessProvider userId="member"><Outlet /></RecruitmentAccessProvider>, children: [{ path: "/recruiting", element: <RecruitmentAccess><RecruitmentPortal /></RecruitmentAccess> }, {path: "/elsewhere", element: <p>Another page</p>}] },
     { path: "/", element: <p>Home</p> },
   ], { initialEntries: [path] });
-  await act(async () => root.render(<RouterProvider router={router} />));
+  await act(async () => root.render(<TooltipProvider><RouterProvider router={router} /></TooltipProvider>));
 }
 describe("recruitment Neon UI", () => {
   it("does not display private data when the server rejects an otherwise valid member JWT", async () => {

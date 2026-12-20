@@ -23,7 +23,7 @@ function clearWorkCaches() {
 // These pages also hold independent task or team responses. Discard those
 // responses when visibility changes, while retaining editors on normal refreshes.
 function accessScope(path: string, data?: WorkspaceDirectory | null) {
-  if (!/^\/(?:tasks|season-overview|members\/[^/]+|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
+  if (!/^\/(?:tasks|season-overview|finance\/purchases|members\/[^/]+|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
   if (!data) return "pending";
   return JSON.stringify([
     data.viewerId, data.season, data.projectAccess, data.canManageProjects, data.taskLeadCategories,

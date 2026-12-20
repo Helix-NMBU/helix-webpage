@@ -150,10 +150,10 @@ async function checkTelemetry(browser, directory) {
     await check(3, "spa", "/");
     await page.reload();
     await check(4, "reload", "/");
-    const recruiting = page.getByRole("link", { name: "Recruiting" });
-    if (!await recruiting.isVisible()) await page.getByRole("button", { name: "Toggle Management pages" }).click();
-    await recruiting.click();
-    const list = await check(5, "spa", "/recruiting");
+    await page.getByRole("button", { name: "Recruiting", exact: true }).click();
+    const applications = page.getByRole("link", { name: "Applications", exact: true });
+    await applications.click();
+    const list = await check(5, "spa", "/recruiting/applications");
     assert.equal(list.requests.filter(r => r.endpoint === "recruitment" && r.status === 200).length, 2);
     return { samples: samples.length };
   } finally {
@@ -222,9 +222,9 @@ async function measureHome(browser, directory) {
       await waitForFrame(1);
       const badges = page.getByRole("group", { name: "App connections" });
       await badges.locator('[aria-label="Gmail"]').waitFor();
-      const recruiting = page.getByRole("link", { name: "Recruiting" });
-      if (!await recruiting.isVisible()) await page.getByRole("button", { name: "Toggle Management pages" }).click();
-      await recruiting.waitFor();
+      await page.getByRole("button", { name: "Recruiting", exact: true }).click();
+      const applications = page.getByRole("link", { name: "Applications", exact: true });
+      await applications.waitFor();
       await pause((populated ? 12 : 4) * apiDelay);
       const opens = calls.length;
       for (const path of ["/api/auth/get-session", "/api/auth/token", "/api/member-login"]) {
@@ -232,13 +232,13 @@ async function measureHome(browser, directory) {
       }
       const privateReads = calls.filter(path => /action=(applications|manage-positions)/.test(path)).length;
       beginVisit();
-      await recruiting.click();
+      await applications.click();
       await waitForFrame(2);
       assert.equal(calls.filter(path => path.includes("action=applications")).length,
         (populated ? 3 : 1) * (1 + Number(privateReads > 0)));
       if (populated) assert.equal(await page.locator('[aria-controls^="application-current-"]').count(), 205);
       const beforeReturn = calls.length;
-      await page.getByRole("button", { name: "Home", exact: true }).click();
+      await page.getByRole("link", { name: "Home", exact: true }).click();
       await waitForFrame(3);
       await badges.locator('[aria-label="Gmail"]').waitFor();
       await pause(4 * apiDelay);

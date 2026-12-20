@@ -120,8 +120,8 @@ export function PersonalTasks({
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading}
     >
-      <div className="mb-5 flex shrink-0 items-center justify-between gap-3">
-        <h1 id="my-tasks-title" className="text-2xl font-medium tracking-tight">
+      <div className="mb-5 flex shrink-0 items-center justify-end gap-3">
+        <h1 id="my-tasks-title" className="sr-only">
           My tasks
         </h1>
         <div className="flex items-center gap-2">

@@ -55,10 +55,10 @@ describe("member navigation", () => {
     await act(async () => link.click());
     expect(navigate).toHaveBeenCalledWith("/finance/budgets", link);
   });
-  it("saves section and module choices per member but reveals a new active destination temporarily", async () => {
+  it("ignores old section preferences and remembers module choices per member", async () => {
     const render = async (owner: string, activeUrl: string, title = "Modules") => {
       await act(async () => root.render(<TooltipProvider><SidebarProvider>
-        <NavMain owner={owner} section={{ id: "modules", title }} activeUrl={activeUrl} pathname={activeUrl}
+        <NavMain owner={owner} section={title} activeUrl={activeUrl} pathname={activeUrl}
           disabled={false} onNavigate={vi.fn()} onIntent={vi.fn()} items={[
             { title: "Finance", id: "finance", icon: IconWallet, items: [
               { title: "Overview", url: "/finance" }, { title: "Budgets", url: "/finance/budgets" },
@@ -66,22 +66,23 @@ describe("member navigation", () => {
           ]} />
       </SidebarProvider></TooltipProvider>));
     };
-    const section = () => container.querySelector<HTMLButtonElement>('[data-sidebar="group-label"]')!;
+    const legacyKey = "helix-member-navigation-v1:alice:modules";
+    localStorage.setItem(legacyKey, "closed");
+    const section = () => container.querySelector<HTMLElement>('[data-sidebar="group-label"]')!;
     const finance = () => container.querySelector<HTMLButtonElement>('[data-sidebar="menu-button"]')!;
     await render("alice", "/");
+    expect(section().tagName).toBe("H2");
+    expect(section().hasAttribute("aria-expanded")).toBe(false);
+    expect(section().querySelector("svg")).toBeNull();
+    await act(async () => section().click());
     expect(finance().getAttribute("aria-expanded")).toBe("false");
     await act(async () => finance().click());
-    await act(async () => section().click());
-    expect(section().getAttribute("aria-expanded")).toBe("false");
     await render("bob", "/");
-    expect(section().getAttribute("aria-expanded")).toBe("true");
     expect(finance().getAttribute("aria-expanded")).toBe("false");
     await render("alice", "/", "Moduler");
-    expect(section().getAttribute("aria-expanded")).toBe("false");
-    await act(async () => section().click());
+    expect(section().textContent).toBe("Moduler");
     expect(finance().getAttribute("aria-expanded")).toBe("true");
     await act(async () => finance().click());
-    await act(async () => section().click());
     await render("alice", "/finance/budgets");
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("Budgets");
     await act(async () => finance().click());
@@ -89,7 +90,8 @@ describe("member navigation", () => {
     await render("alice", "/finance");
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("Overview");
     await render("alice", "/");
-    expect(section().getAttribute("aria-expanded")).toBe("false");
+    expect(finance().getAttribute("aria-expanded")).toBe("false");
+    expect(localStorage.getItem(legacyKey)).toBe("closed");
     expect(container.querySelector("[aria-keyshortcuts]")).toBeNull();
   });
 });

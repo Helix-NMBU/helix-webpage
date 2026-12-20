@@ -59,7 +59,7 @@ export function AssigneePicker({ id, value, members, onChange, disabled = false,
     if (value.includes(memberId)) onChange(value.filter(key => key !== memberId));
     else if (value.length < maxSelected) onChange([...value, memberId]);
     else notify(t("Assignment limit reached"), t(assignmentRole === "member"
-      ? "A team can have up to {count} members."
+      ? "A department can have up to {count} members."
       : assignmentRole === "lead" ? "A milestone can have up to {count} leads." : "A task can have up to {count} assignees.",
     { count: maxSelected }), { variant: "warning", href: null });
   }

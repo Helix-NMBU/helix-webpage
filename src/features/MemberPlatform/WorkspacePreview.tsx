@@ -404,7 +404,7 @@ export function MemberSettingsPreview() {
       <div className="space-y-3">
         <h1
           id="member-settings-title"
-          className="text-3xl font-medium tracking-tight"
+          className="sr-only"
         >
           Settings
         </h1>

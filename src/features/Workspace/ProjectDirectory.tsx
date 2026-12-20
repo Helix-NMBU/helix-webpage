@@ -234,7 +234,7 @@ export function ProjectDetailsSheet({
               <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{project.description}</p>
             )}
             <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 border-y py-4 [&_dt]:text-muted-foreground">
-              <dt>{t("Team")}</dt>
+              <dt>{t("Department")}</dt>
               <dd>{project.departments.join(", ") || "—"}</dd>
               <dt>{t("Lead")}</dt>
               <dd>

@@ -28,7 +28,7 @@ function useDepartmentAccess() {
   );
   useEffect(() => {
     if (denied) {
-      notify(t("Team access required"), t("You can open teams you belong to."), {
+      notify(t("Department access required"), t("You can open departments you belong to."), {
         variant: "error",
         href: null,
       });
@@ -51,7 +51,7 @@ export function DepartmentTasksPage() {
   const [params] = useSearchParams();
   const { t } = useMemberLanguage();
   if (!directory) return directorySession?.loading
-    ? <TaskListSkeleton label={t("Loading team tasks")} board={params.get("view") === "board"} />
+    ? <TaskListSkeleton department label={t("Loading department tasks")} board={params.get("view") === "board"} />
     : <Button variant="outline" onClick={() => void directorySession?.refresh()}>{t("Try again")}</Button>;
   if (denied || !department) return null;
   return <TeamTasks key={JSON.stringify([directory.viewerId, directory.season, department.id])} directory={directory} department={department} />;
@@ -102,7 +102,7 @@ function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; d
     } catch (error) {
       if (!alive.current || generation.current !== current) return;
       const revoked = denied(error);
-      notify(t("Could not load team tasks"), error instanceof Error ? t(error.message) : t("Try again."), {
+      notify(t("Could not load department tasks"), error instanceof Error ? t(error.message) : t("Try again."), {
         variant: "error",
         href: null,
         action: revoked ? undefined : { label: t("Try again"), onClick: () => void load() },
@@ -146,7 +146,7 @@ function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; d
   };
   const saveStatus: SaveTaskStatus = (task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason });
 
-  if (!workspace) return loading ? <TaskListSkeleton label={t("Loading team tasks")} board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
+  if (!workspace) return loading ? <TaskListSkeleton department label={t("Loading department tasks")} board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
 
   const projectIds = new Set(
     directory.projects

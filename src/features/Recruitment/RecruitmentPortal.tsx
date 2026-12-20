@@ -1,28 +1,36 @@
 import { reportMemberRender } from "../MemberPlatform/performance";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { IconBriefcase } from "@tabler/icons-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useLocation, useNavigate } from "react-router-dom";
+import { IconBriefcase, IconCalendar, IconChevronRight } from "@tabler/icons-react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useRecruitmentAccess } from "../MemberPlatform/RecruitmentAccess";
-import { Button } from "../../libs/components/ui/button";
-import { RecruitmentListSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { Input } from "../../libs/components/ui/input";
-import { Label } from "../../libs/components/ui/label";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../libs/components/ui/empty";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../libs/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../libs/components/ui/select";
+import { Button } from "@libs/components/ui/button";
+import { TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
+import { EmptyTitle } from "@libs/components/ui/empty";
+import { NoResults } from "../Workspace/DirectoryComponents";
+import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
+import { RecruitmentPageSkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { useRecruitmentDialogFocus } from "./use-recruitment-dialog-focus";
+import { RecruitmentDirectory } from "./RecruitmentDirectory";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { currentSeason } from "../../libs/lib/season";
 import { PositionsPanel } from "./PositionsPanel";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../libs/components/ui/tabs";
-import { type ApplicationRow } from "./website-api";
+import type { ApplicationRow } from "./website-api";
 
+const dateOptions = { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Oslo" } as const;
+const submittedDate = {
+  en: new Intl.DateTimeFormat("en-GB", dateOptions),
+  nb: new Intl.DateTimeFormat("nb-NO", dateOptions),
+};
 
 export default function RecruitmentPortal() {
+  const { t, language } = useMemberLanguage();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const notify = useNotify();
   const { deny, api, applications, positions, ready, loading, refresh: load, removeApplication, savePosition, deletePosition, setPositionVisibility } = useRecruitmentAccess();
-  const [season, setSeason] = useState(currentSeason());
-  const [search, setSearch] = useState("");
+  const { heading, opener, restoreFocus } = useRecruitmentDialogFocus();
   const [openId, setOpenId] = useState<string | null>(null);
   const [target, setTarget] = useState<{ row: ApplicationRow; reject: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,14 +54,8 @@ export default function RecruitmentPortal() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useLayoutEffect(() => {
-    if (!loading) return reportMemberRender("/recruiting", ready ? "usable" : "failed");
-  }, [loading, ready]);
-  const seasons = [...new Set([currentSeason(), ...applications.map(a => a.season)])].sort().reverse();
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return applications.filter(a => (season === "all" || a.season === season)
-      && [a.full_name, a.email, a.position_title, a.study_program, a.study_program_other ?? ""].some(value => value.toLowerCase().includes(query)));
-  }, [applications, season, search]);
+    if (!loading) return reportMemberRender(pathname, ready ? "usable" : "failed");
+  }, [pathname, loading, ready]);
   const download = async (row: ApplicationRow, kind: "cv" | "photo") => {
     const current = generation.current;
     setDownloading(`${row.id}-${kind}`);
@@ -80,65 +82,125 @@ export default function RecruitmentPortal() {
     } catch { /* The session provider reports failures and retains the application. */ }
     finally { mutation.current = false; if (active.current) setBusy(false); }
   };
+  if (loading) return <RecruitmentPageSkeleton />;
+  if (!ready) return <Button className="self-start" variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
+  if (pathname.replace(/\/$/, "") === "/recruiting/positions") {
+    return <PositionsPanel positions={positions} loading={loading} onSave={savePosition} onDelete={deletePosition}
+      onVisibilityChange={setPositionVisibility} loadContactMembers={api.contactMembers} />;
+  }
+  const seasons = [...new Set([currentSeason(), ...applications.map(a => a.season)])].sort().reverse();
+  const titles = new Map<string, string>();
+  for (const row of applications) {
+    const id = row.position_id || row.position_title;
+    if (!titles.has(id)) titles.set(id, row.position_title);
+  }
   return (
-    <main className="text-foreground">
-      <div className="mx-auto max-w-5xl space-y-8">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div><h1 className="text-3xl font-medium">Recruiting</h1></div>
-        </header>
-        <Tabs defaultValue="applications">
-          <TabsList aria-label="Recruiting views" className="gap-2 rounded-none bg-transparent p-0"><TabsTrigger value="applications" className="h-8 flex-none rounded-full border-border bg-background px-4 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground dark:data-[state=active]:bg-muted">Applications</TabsTrigger><TabsTrigger value="positions" className="h-8 flex-none rounded-full border-border bg-background px-4 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground dark:data-[state=active]:bg-muted">Open positions</TabsTrigger></TabsList>
-          <TabsContent value="positions"><PositionsPanel positions={positions} loading={loading} onSave={savePosition} onDelete={deletePosition} onVisibilityChange={setPositionVisibility} loadContactMembers={api.contactMembers} /></TabsContent>
-          <TabsContent value="applications" className="space-y-6">
-        {loading && <RecruitmentListSkeleton />}
-        {ready && !loading && <>
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="space-y-2"><Label htmlFor="application-season">Season</Label><Select value={season} onValueChange={setSeason}><SelectTrigger id="application-season" className="w-20"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All seasons</SelectItem>{seasons.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
-            <div className="min-w-60 flex-1 space-y-2"><Label htmlFor="application-search">Search applications</Label><Input id="application-search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Name, email, position or study program" /></div>
-          </div>
-          <p className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? "application" : "applications"}</p>
-          {filtered.length > 0 ? <div className="divide-y rounded-lg border">
-            {filtered.map(row => <article key={row.id}>
-              <Button variant="ghost" className="h-auto w-full justify-between gap-3 whitespace-normal rounded-none px-5 py-4 text-left font-normal" aria-expanded={openId === row.id} aria-controls={`application-${row.id}`} onClick={() => setOpenId(value => value === row.id ? null : row.id)}>
-                <span><span className="block font-medium">{row.full_name}</span><span className="text-sm text-muted-foreground">{row.position_title} · {row.season}</span></span>
-                <span className="text-sm text-muted-foreground">{new Date(row.created_at).toLocaleDateString("en-GB")}</span>
-              </Button>
-              {openId === row.id && <div id={`application-${row.id}`} className="space-y-5 border-t p-5">
-                <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                  <div><dt className="text-muted-foreground">Email</dt><dd><a className="underline" href={`mailto:${row.email}`}>{row.email}</a></dd></div>
-                  <div><dt className="text-muted-foreground">Phone</dt><dd>{row.phone}</dd></div>
-                  <div><dt className="text-muted-foreground">Study program</dt><dd>{row.study_program_other || row.study_program}</dd></div>
-                  <div><dt className="text-muted-foreground">Study year</dt><dd>{row.year_of_study}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-muted-foreground">Motivation</dt><dd className="whitespace-pre-wrap">{row.motivation}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-muted-foreground">Other departments</dt><dd>{row.interested_departments.join(", ") || "None selected"}</dd></div>
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={downloading !== null} onClick={() => void download(row, "cv")}>{downloading === `${row.id}-cv` ? "Preparing CV…" : "Download CV"}</Button>
-                  {row.photo_path && <Button variant="outline" disabled={downloading !== null} onClick={() => void download(row, "photo")}>Download photo</Button>}
-                  <Button variant="outline" disabled={busy} onClick={() => setTarget({ row, reject: false })}>Delete application</Button>
-                  <Button variant="destructive" disabled={busy} onClick={() => setTarget({ row, reject: true })}>Reject application</Button>
-                </div>
-              </div>}
-            </article>)}
-          </div> : <Empty className="min-h-64 gap-4 rounded-lg border-0 py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon"><IconBriefcase aria-hidden="true" /></EmptyMedia>
-              <EmptyTitle>No applications found.</EmptyTitle>
-              <EmptyDescription>Try another season or change your search.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>}
-        </>}
-          </TabsContent>
-        </Tabs>
-        <Dialog open={target !== null} onOpenChange={open => { if (!open && !busy) setTarget(null); }}>
-          <DialogContent showCloseButton={!busy} onEscapeKeyDown={e => { if (busy) e.preventDefault(); }} onPointerDownOutside={e => { if (busy) e.preventDefault(); }}>
-            <DialogHeader><DialogTitle>{target?.reject ? "Reject" : "Delete"} {target?.row.full_name}?</DialogTitle>
-              <DialogDescription>This removes the application and its files. This cannot be undone.{target?.reject ? " A rejection email is sent only when email delivery is enabled for this recipient." : " No email will be sent."}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setTarget(null)}>Cancel</Button><Button variant="destructive" disabled={busy} onClick={() => void confirm()}>{busy ? "Removing…" : target?.reject ? "Reject application" : "Delete application"}</Button></DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </main>
+    <RecruitmentDirectory
+      headingRef={heading}
+      title="Applications"
+      rows={applications}
+      initialFilters={{ season: currentSeason() }}
+      filters={[
+        {
+          key: "position", label: t("Position"), icon: IconBriefcase, value: row => row.position_id || row.position_title,
+          choices: [
+            { value: "all", label: t("All positions") },
+            ...Array.from(titles, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+          ],
+        },
+        {
+          key: "season", label: t("Season"), icon: IconCalendar, value: row => row.season,
+          choices: [{ value: "all", label: t("All seasons") }, ...seasons.map(value => ({ value, label: value }))],
+        },
+      ]}
+      matches={(row, query) => [row.full_name, row.email, row.position_title, row.study_program, row.study_program_other ?? ""].some(value => value.toLowerCase().includes(query))}
+      columns={
+        <TableHeader>
+          <TableRow>
+            <TableHead className="@2xl:w-[40%]! @4xl:w-[34%]!">{t("Name")}</TableHead>
+            <TableHead className="hidden w-[27%] @2xl:table-cell">{t("Position")}</TableHead>
+            <TableHead className="hidden @4xl:table-cell">{t("Study program")}</TableHead>
+            <TableHead className="hidden @2xl:table-cell">{t("Season")}</TableHead>
+            <TableHead className="text-right">{t("Submitted")}</TableHead>
+          </TableRow>
+        </TableHeader>
+      }
+      renderRow={row => {
+            const expanded = openId === row.id;
+            const detailsId = "application-" + row.id;
+            return (
+              <Fragment key={row.id}>
+                <TableRow className="relative focus-within:bg-muted/50">
+                  <TableCell className="whitespace-normal">
+                    <button
+                      type="button"
+                      className="group flex items-center gap-2 text-left font-medium after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-ring"
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() => setOpenId(expanded ? null : row.id)}
+                    >
+                      <IconChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-aria-expanded:rotate-90" />
+                      <span aria-hidden="true"><MemberAvatar member={{ id: row.id, name: row.full_name }} /></span>
+                      <span className="wrap-anywhere">
+                        {row.full_name}
+                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground @2xl:hidden">{row.position_title} · {row.season}</span>
+                      </span>
+                    </button>
+                  </TableCell>
+                  <TableCell className="hidden wrap-anywhere whitespace-normal text-muted-foreground @2xl:table-cell">{row.position_title}</TableCell>
+                  <TableCell className="hidden wrap-anywhere whitespace-normal text-muted-foreground @4xl:table-cell">{row.study_program_other || row.study_program}</TableCell>
+                  <TableCell className="hidden text-muted-foreground @2xl:table-cell">{row.season}</TableCell>
+                  <TableCell className="text-right text-muted-foreground tabular-nums">
+                    <time dateTime={row.created_at}>{submittedDate[language].format(new Date(row.created_at))}</time>
+                  </TableCell>
+                </TableRow>
+                {expanded && (
+                  <TableRow id={detailsId} className="bg-muted/30 hover:bg-muted/30">
+                    <TableCell colSpan={5} className="wrap-anywhere whitespace-normal">
+                      <dl className="grid gap-4 py-3 text-sm @2xl:grid-cols-2">
+                        <div><dt className="text-muted-foreground">{t("Email")}</dt><dd><a className="underline" href={`mailto:${row.email}`}>{row.email}</a></dd></div>
+                        <div><dt className="text-muted-foreground">{t("Phone")}</dt><dd>{row.phone}</dd></div>
+                        <div><dt className="text-muted-foreground">{t("Study program")}</dt><dd>{row.study_program_other || row.study_program}</dd></div>
+                        <div><dt className="text-muted-foreground">{t("Study year")}</dt><dd>{row.year_of_study}</dd></div>
+                        <div className="@2xl:col-span-2"><dt className="text-muted-foreground">{t("Motivation")}</dt><dd className="max-w-prose whitespace-pre-wrap">{row.motivation}</dd></div>
+                        <div className="@2xl:col-span-2"><dt className="text-muted-foreground">{t("Other departments")}</dt><dd>{row.interested_departments.join(", ") || t("None selected")}</dd></div>
+                      </dl>
+                      <div className="flex flex-wrap gap-2 py-2">
+                        <Button size="sm" variant="outline" disabled={downloading !== null} onClick={() => void download(row, "cv")}>{t(downloading === row.id + "-cv" ? "Preparing CV…" : "Download CV")}</Button>
+                        {row.photo_path && <Button size="sm" variant="outline" disabled={downloading !== null} onClick={() => void download(row, "photo")}>{t(downloading === row.id + "-photo" ? "Preparing photo…" : "Download photo")}</Button>}
+                        <Button size="sm" variant="outline" disabled={busy} onClick={event => { opener.current = event.currentTarget; setTarget({ row, reject: false }); }}>{t("Delete application")}</Button>
+                        <Button size="sm" variant="destructive" className="text-[color:color-mix(in_srgb,var(--destructive)_68%,var(--foreground))]" disabled={busy} onClick={event => { opener.current = event.currentTarget; setTarget({ row, reject: true }); }}>{t("Reject application")}</Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+      }}
+      empty={
+            <NoResults columns={5}>
+              <EmptyTitle className="text-sm font-medium tracking-normal">{t("No applications found.")}</EmptyTitle>
+              {t("Try changing your filters or search.")}
+            </NoResults>
+      }
+    >
+      <Dialog open={target !== null} onOpenChange={open => { if (!open && !busy) setTarget(null); }}>
+        <DialogContent onCloseAutoFocus={restoreFocus} showCloseButton={!busy} onEscapeKeyDown={e => { if (busy) e.preventDefault(); }} onPointerDownOutside={e => { if (busy) e.preventDefault(); }}>
+          <DialogHeader>
+            <DialogTitle>{t(target?.reject ? "Reject {name}?" : "Delete {name}?", { name: target?.row.full_name ?? "" })}</DialogTitle>
+            <DialogDescription>
+              {t("This removes the application and its files. This cannot be undone.")}{" "}
+              {t(target?.reject ? "A rejection email is sent only when email delivery is enabled for this recipient." : "No email will be sent.")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setTarget(null)}>{t("Cancel")}</Button>
+            <Button variant="destructive" className="text-[color:color-mix(in_srgb,var(--destructive)_68%,var(--foreground))]" disabled={busy} onClick={() => void confirm()}>
+              {t(busy ? "Removing…" : target?.reject ? "Reject application" : "Delete application")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </RecruitmentDirectory>
   );
 }

@@ -58,6 +58,7 @@ const CalendarPage = lazy(memberPages.CalendarPage);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
+const ManagementPurchasesPage = lazy(memberPages.ManagementPurchasesPage);
 const FinanceEntry = lazy(memberPages.FinanceEntry);
 const MemberProfile = lazy(() => import("../Workspace/MemberProfile"));
 const MembersPage = lazy(memberPages.MembersPage);
@@ -222,7 +223,9 @@ export default function MemberPlatform() {
                 <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="calendar" element={<RequireEnabledFeature feature="calendar"><CalendarPage /></RequireEnabledFeature>} />
-                <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
+                <Route path="recruiting" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruiting/applications" element={<RecruitmentFeatureRoute />} />
+                <Route path="recruiting/positions" element={<RecruitmentFeatureRoute />} />
                 <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
                 <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
@@ -230,8 +233,8 @@ export default function MemberPlatform() {
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
                 <Route path="finance/sponsor-reviews" element={<FinanceReviews />} />
                 <Route path="finance" element={<FinanceEntry page="overview" />} />
-                <Route path={financeRoutes.purchases} element={<LegacyMemberRedirect to="/departments/management" />} />
-                <Route path="finance/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />
+                <Route path={financeRoutes.purchases} element={<ManagementPurchasesPage />} />
+                <Route path="departments/management/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />
                 <Route path="finance/budgets/:budgetDepartmentSlug" element={<DepartmentBudgetPage />} />
                 <Route path="finance/budgets" element={<FinanceEntry page="budgets" />} />
                 <Route path="finance/financing" element={<LegacyMemberRedirect to={financeRoutes.overview} />} />
@@ -265,9 +268,9 @@ export default function MemberPlatform() {
                 <Route path="user-guide" element={<UserGuide />} />
                 <Route path="settings" element={<MemberSettingsPreview />} />
                 <Route path="teams/:teamId/:sectionId" element={<TeamFeatureRoute />} />
-                <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting" />} />
-                <Route path="recruitment" element={<LegacyMemberRedirect to="/recruiting" />} />
-                <Route path="recruitment/*" element={<LegacyMemberRedirect to="/recruiting" />} />
+                <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruitment" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruitment/*" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
                 <Route path="member/login" element={<LegacyMemberRedirect to="/login" />} />
                 <Route path="member/profile" element={<LegacyMemberRedirect to="/profile" />} />
                 <Route path="cv-bank" element={<LegacyMemberRedirect to="/login" />} />

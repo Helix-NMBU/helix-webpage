@@ -196,7 +196,7 @@ export function ProjectProperty({
       );
     }
     case "department": {
-      const display = project.departments.join(", ") || t("No team");
+      const display = project.departments.join(", ") || t("No department");
       return canEdit ? (
         <Popover
           open={!!departments}
@@ -210,7 +210,7 @@ export function ProjectProperty({
               variant="ghost"
               size="sm"
               className="h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
-              aria-label={t("Change teams for {name}, {teams}", { name: project.name, teams: display })}
+              aria-label={t("Change departments for {name}, {departments}", { name: project.name, departments: display })}
             >
               {display}
             </Button>

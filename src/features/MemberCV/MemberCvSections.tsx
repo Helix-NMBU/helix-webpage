@@ -660,7 +660,7 @@ export default function MemberCvSections() {
   }, [language, login, navigate, notify, saving, setEditor, uiText]);
 
   if (!saved) return <div className="mx-auto max-w-6xl space-y-3 p-6">
-    <h1 className="text-3xl font-medium">{uiText("Profile")}</h1>
+    <h1 className="sr-only">{uiText("Profile")}</h1>
     {loading ? <p>{uiText("Loading profile")}</p> : <Button onClick={() => void reload(true)}>{uiText("Try again")}</Button>}
   </div>;
   const { sharing, published, lastSection } = saved;
@@ -745,7 +745,7 @@ export default function MemberCvSections() {
   function title(text: string, description: string, action?: ReactNode) {
     return <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-2">
-        <h1 ref={heading} tabIndex={-1} className="text-3xl font-medium tracking-tight outline-none">{uiText(text)}</h1>
+        <h1 ref={heading} tabIndex={-1} className={text === "Profile" ? "sr-only" : "text-3xl font-medium tracking-tight outline-none"}>{uiText(text)}</h1>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{uiText(description)}</p>
       </div>
       {action}

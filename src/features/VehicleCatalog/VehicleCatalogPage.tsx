@@ -220,7 +220,7 @@ export default function VehicleCatalogPage() {
   return <section aria-labelledby="vehicle-systems-title" className="space-y-4">
     <header className="flex items-center justify-between gap-3">
       <div className="space-y-1">
-        <h1 ref={heading} tabIndex={-1} id="vehicle-systems-title" className="text-lg font-medium outline-none">Vehicle systems</h1>
+        <h1 ref={heading} tabIndex={-1} id="vehicle-systems-title" className="sr-only">Vehicle systems</h1>
         <p className="text-sm text-muted-foreground">Manage the systems and subsystems used across seasons.</p>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">

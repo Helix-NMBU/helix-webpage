@@ -1,6 +1,6 @@
 import { reportMemberRender } from "./performance";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { RecruitmentPageSkeleton } from "./LoadingSkeletons";
 import { createRecruitmentApi } from "../Recruitment/website-api";
@@ -166,12 +166,13 @@ export function useRecruitmentAccess() {
 }
 
 export function RecruitmentAccess({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const { access, retry } = useRecruitmentAccess();
   const notify = useNotify();
   const announced = useRef<Access | null>(null);
   useEffect(() => {
-    if (access === "unavailable") return reportMemberRender("/recruiting", "failed");
-  }, [access]);
+    if (access === "unavailable") return reportMemberRender(pathname, "failed");
+  }, [access, pathname]);
   useEffect(() => {
     if (announced.current === access) return;
     announced.current = access;
@@ -180,6 +181,6 @@ export function RecruitmentAccess({ children }: { children: ReactNode }) {
   }, [access, notify, retry]);
   if (access === "denied") return <Navigate to="/" replace />;
   if (access === "unavailable") return <Button className="self-start" variant="outline" onClick={retry}>Try again</Button>;
-  if (access === "loading") return <RecruitmentPageSkeleton />;
+  if (access === "loading") return <RecruitmentPageSkeleton label="Checking recruitment access" />;
   return children;
 }

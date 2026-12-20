@@ -91,8 +91,7 @@ function FinanceSection({ page }: { page: FinancePageId }) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 space-y-3">
-            <p className="text-sm text-muted-foreground">{page === "purchases" ? "Management" : "Finance"}</p>
-            <h1 id="finance-page-title" className="text-3xl font-medium tracking-tight">{current.title}</h1>
+            <h1 id="finance-page-title" className="sr-only">{current.title}</h1>
             <p className="text-muted-foreground">{current.description}</p>
           </div>
           {incomeRecords && incomeSeason && <RegisterIncomeDialog seasonCode={incomeSeason} />}
