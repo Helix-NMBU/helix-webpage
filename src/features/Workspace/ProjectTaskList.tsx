@@ -4,7 +4,7 @@ import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type
 import { canManageTask } from "../ProjectManagement/permissions";
 import { ProjectTaskViewMenu } from "./ProjectTaskViewMenu";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
-import { IconChevronDown } from "@tabler/icons-react";
+import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { Button } from "@libs/components/ui/button";
 import {
   TaskStatusControl,
@@ -35,8 +35,6 @@ export function ProjectTaskList({
   allTasks,
   milestones,
   selectedMilestone,
-  onOpenMilestone,
-  onCreateMilestone,
   workspace,
   busy,
   canCreate,
@@ -47,17 +45,13 @@ export function ProjectTaskList({
   onSaveAssignees,
   onSaveProperties,
   onCreate,
-  boardKind = "milestone",
   heading,
   filterLabelText = "Milestone:",
-  simplifiedProject = false,
 }: {
   tasks: Task[];
   allTasks: Task[];
   milestones: Task[];
   selectedMilestone: string | null;
-  onOpenMilestone: (milestone: Task) => void;
-  onCreateMilestone: () => void;
   workspace: ProjectWorkspace;
   busy: boolean;
   canCreate: boolean;
@@ -67,33 +61,16 @@ export function ProjectTaskList({
   onStatusChange: SaveTaskStatus;
   onSaveAssignees?: SaveBoardAssignees;
   onSaveProperties?: SaveTaskProperties;
-  onCreate: () => void;
-  boardKind?: "task" | "milestone";
+  onCreate: (status: Task["status"], opener: HTMLButtonElement) => void;
   heading?: string;
   filterLabelText?: string;
-  simplifiedProject?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
-  const collapsed = (params.get("collapsed") ?? "").split(",").filter(Boolean);
+  const groups = useListGroups();
   const options = projectTaskView(params);
   const board = options.view === "board";
-  const allRecords = board
-    ? boardKind === "task"
-      ? allTasks
-      : milestones
-    : allTasks;
-  const records = board
-    ? allRecords.filter(
-        (item) => !selectedMilestone || item.id === selectedMilestone,
-      )
-    : tasks;
-  const visible = visibleProjectTasks(
-    records,
-    options,
-    search,
-    board ? boardKind : "task",
-  );
+  const visible = visibleProjectTasks(tasks, options, search);
   function change(key: string, value: string) {
     setParams(
       (current) => {
@@ -110,16 +87,6 @@ export function ProjectTaskList({
       const next = new URLSearchParams(current);
       if (value) next.set("search", value);
       else next.delete("search");
-      return next;
-    }, { replace: true });
-  }
-  function toggleCollapsed(status: string) {
-    setParams(current => {
-      const next = new URLSearchParams(current);
-      const values = (current.get("collapsed") ?? "").split(",").filter(Boolean);
-      const updated = values.includes(status) ? values.filter(value => value !== status) : [...values, status];
-      if (updated.length) next.set("collapsed", updated.join(","));
-      else next.delete("collapsed");
       return next;
     }, { replace: true });
   }
@@ -165,7 +132,7 @@ export function ProjectTaskList({
       { replace: true },
     );
   }
-  const hidden = allRecords.length - visible.length;
+  const hidden = allTasks.length - visible.length;
   return (
     <section
       aria-label="Project tasks"
@@ -177,9 +144,9 @@ export function ProjectTaskList({
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-medium">
-          {heading ?? (board && boardKind === "milestone" ? "Milestones" : "Tasks")}{" "}
+          {heading ?? "Tasks"}{" "}
           <span className="ml-1 text-sm text-muted-foreground">
-            {allRecords.length}
+            {allTasks.length}
           </span>
         </h2>
         <div className="flex items-center gap-2">
@@ -189,28 +156,26 @@ export function ProjectTaskList({
             onChange={change}
             onReset={resetFilters}
           />
-          {canCreate && !(simplifiedProject && board) && (
+          {canCreate && (
             <Button
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={board ? onCreateMilestone : onCreate}
+              onClick={e => onCreate("todo", e.currentTarget)}
             >
-              {board ? "New milestone" : "New task"}
+              New task
             </Button>
           )}
         </div>
       </div>
       <Input
-        aria-label={
-          board ? "Search project milestones" : "Search project tasks"
-        }
-        placeholder={board ? "Search milestones…" : "Search tasks…"}
+        aria-label="Search project tasks"
+        placeholder="Search tasks…"
         className="h-8 max-w-sm shrink-0"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
-      {filterLabel && !simplifiedProject && (
+      {filterLabel && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">{filterLabelText}</span>
           <span>{filterLabel}</span>
@@ -219,15 +184,14 @@ export function ProjectTaskList({
           </Button>
         </div>
       )}
-      {board && boardKind === "milestone" && !milestones.length && <EmptyIllustration kind="diamond" />}
       {options.view === "board" ? (
         <TaskBoard
+          onCreate={canCreate ? onCreate : undefined}
           tasks={visible}
-          kind={boardKind}
           workspace={workspace}
           busy={busy}
           columns={["priority", "milestone", "assignee", "deadline"]}
-          onOpen={boardKind === "milestone" ? onOpenMilestone : onOpen}
+          onOpen={onOpen}
           onStatusChange={onStatusChange}
           onSaveAssignees={onSaveAssignees}
           onSaveProperties={onSaveProperties}
@@ -239,7 +203,7 @@ export function ProjectTaskList({
               ? visible.filter((task) => task.status === status)
               : visible;
             if (!group.length) return null;
-            const open = !status || !collapsed.includes(status);
+            const open = !status || groups.isOpen(status);
             const total = allTasks.filter(
               (task) => task.status === status,
             ).length;
@@ -251,23 +215,10 @@ export function ProjectTaskList({
                 }
               >
                 {status && (
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    className="flex w-full items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-left text-sm font-medium"
-                    onClick={() => toggleCollapsed(status)}
-                  >
-                    <IconChevronDown
-                      aria-hidden="true"
-                      className={`size-3.5 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`}
-                    />
+                  <ListGroup id={status} groups={groups} count={group.length === total ? total : `${group.length} / ${total}`}>
                     <TaskStatusIcon status={status} />
                     {STATUS_LABELS[status]}
-                    <span className="ml-1 text-xs tabular-nums text-muted-foreground">
-                      {group.length}
-                      {group.length !== total ? ` / ${total}` : ""}
-                    </span>
-                  </button>
+                  </ListGroup>
                 )}
                 {open && (
                   <ul>
@@ -340,7 +291,7 @@ export function ProjectTaskList({
       {hidden > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 py-4 text-xs text-muted-foreground">
           <span>
-            {hidden} {board ? "milestone" : "task"}
+            {hidden} task
             {hidden === 1 ? "" : "s"} hidden by filters
           </span>
           <Button variant="ghost" size="sm" onClick={clearAll}>

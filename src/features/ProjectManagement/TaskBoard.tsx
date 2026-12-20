@@ -1,8 +1,9 @@
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useId, useState } from "react";
 import { useTaskBoardMove } from "./useTaskBoardMove";
 import { BlockedTaskDropDialog } from "./BlockedTaskDropDialog";
 import { Link } from "react-router-dom";
-import { IconCube, IconDiamonds, IconUserPlus } from "@tabler/icons-react";
+import { IconCube, IconDiamonds, IconPlus, IconUserPlus } from "@tabler/icons-react";
 import { Card, CardContent } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
@@ -69,7 +70,7 @@ export function BoardAssignees({ task, workspace, busy, onSave, onOpen }: { task
 
 export function TaskBoard({
   tasks,
-  populatedFirst = false,
+  onCreate,
   kind = "task",
   workspace,
   busy,
@@ -80,7 +81,7 @@ export function TaskBoard({
   onSaveProperties,
 }: {
   tasks: Task[];
-  populatedFirst?: boolean;
+  onCreate?: (status: Task["status"], opener: HTMLButtonElement) => void;
   kind?: Task["kind"];
   workspace: ProjectWorkspace;
   busy: boolean;
@@ -97,7 +98,6 @@ export function TaskBoard({
     (status) => status !== "cancelled" || records.some((task) => task.status === status),
   );
   const groups = statuses.map(status => [status, records.filter(task => task.status === status)] as const);
-  if (populatedFirst) groups.sort((a, b) => Number(!a[1].length) - Number(!b[1].length));
   const lists = Object.fromEntries(groups.map(([status, group]) => [status, group.map(task => task.id)]));
   const instructionsId = useId();
   const projects = new Map(
@@ -157,6 +157,9 @@ export function TaskBoard({
                 >
                   {group.length}
                 </span>
+                {onCreate && status !== "cancelled" && <MemberIconButton icon={IconPlus} label="Create task in {group}"
+                  values={{ group: STATUS_LABELS[status] }} className="ml-auto" disabled={busy}
+                  onClick={event => onCreate(status, event.currentTarget)} />}
               </h3>
               <div
                 tabIndex={0}

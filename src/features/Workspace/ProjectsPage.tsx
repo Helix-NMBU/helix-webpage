@@ -15,7 +15,8 @@ import {
   visibleProjects,
   projectGroups,
 } from "./project-view";
-import type { ProjectMutation } from "../ProjectManagement/types";
+import { ProjectBoard } from "./ProjectBoard";
+import type { ProjectInput, ProjectMutation } from "../ProjectManagement/types";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import "./people-directory.css";
@@ -35,7 +36,8 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
   const notify = useNotify();
   const search = params.get("search") ?? "";
   const createButton = useRef<HTMLButtonElement>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Partial<ProjectInput>>();
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false);
   const timelineRef = useRef<{ centerToday: () => void }>(null);
   if (!data) return <LoadDirectory title="Projects" columns={5} />;
@@ -94,7 +96,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
     const keys =
       section === "filters"
         ? ["department", "lead", "priority", "completion", "status", "due"]
-        : ["view", "group", "sort", "direction", "columns", "scale"];
+        : ["view", "group", "sort", "direction", "columns", "scale", "collapsed"];
     for (const key of keys) next.delete(key);
     setParams(next);
   }
@@ -103,11 +105,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
     setBusy(true);
     try {
       await workspace.saveProject(change);
-      setEditing(false);
-      notify("Project saved", "The project list and progress have been updated.", {
-        variant: "success",
-        href: null,
-      });
+      setEditing(undefined);
     } catch (error) {
       notify("Could not save project", error instanceof Error ? error.message : "Try again.", {
         variant: "error",
@@ -117,12 +115,13 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
       setBusy(false);
     }
   }
+  const board = options.view === "board";
   const timeline = scopedOptions.view === "timeline";
   return (
     <>
       <section
         aria-label={uiText("Projects")}
-        className={`people-directory project-directory ${timeline ? "projects-timeline flex flex-col overflow-hidden" : ""}`}
+        className={`people-directory project-directory ${timeline || board ? "projects-timeline flex flex-col overflow-hidden" : ""}`}
       >
         <header className="people-directory-heading shrink-0">
           <h1 className="text-sm font-medium">{uiText("Projects")}</h1>
@@ -152,7 +151,10 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
               disabled={busy}
               onFocus={warmProjectComposer}
               onPointerEnter={warmProjectComposer}
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                opener.current = null;
+                setEditing({});
+              }}
             >
               {uiText("+ New project")}
             </Button>
@@ -218,7 +220,21 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
             <ProjectDetailsSheet projects={projects} data={data} />
           </div>
         </div>
-        {timeline ? (
+        {board ? (
+          <ProjectBoard
+            data={data}
+            groups={groups}
+            options={scopedOptions}
+            onCreate={
+              canCreate
+                ? (initial, button) => {
+                    opener.current = button;
+                    setEditing(initial);
+                  }
+                : undefined
+            }
+          />
+        ) : timeline ? (
           <ProjectTimeline
             projects={projects}
             groups={groups}
@@ -235,8 +251,9 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
           <ProjectComposer
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              createButton.current?.focus();
+              (opener.current ?? createButton.current)?.focus();
             }}
+            initialProperties={editing}
             category="production"
             members={data.members}
             taskLeadCategories={
@@ -245,7 +262,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
             initialDepartments={departmentIdScope && department ? [department.name] : []}
             busy={busy}
             onSave={save}
-            onClose={() => setEditing(false)}
+            onClose={() => setEditing(undefined)}
           />
         </Suspense>
       )}

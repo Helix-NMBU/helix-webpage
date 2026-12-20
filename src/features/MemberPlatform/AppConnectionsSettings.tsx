@@ -1,3 +1,4 @@
+import { calendarRequest } from "./calendar-api";
 import { useRef, useState } from "react";
 import { IconChevronRight, IconSearch } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -8,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@libs/components/ui/input-group";
 import { Switch } from "@libs/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
-import { connectionApps, connectionLabels, useGmailConnection } from "./app-connections";
+import { connectionApps, connectionLabels, useCalendarConnection, useGmailConnection } from "./app-connections";
 import { memberGmailRequest } from "./gmail-api";
 import { clearGmailSessionCache, getCachedGmailConnection, setCachedGmailConnection } from "./gmail-session-cache";
 import { GmailLogo } from "./GmailLogo";
@@ -25,19 +26,26 @@ export function AppConnectionsSettings() {
   const [search, setSearch] = useState("");
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const gmailSwitch = useRef<HTMLButtonElement>(null);
+  const appSwitch = useRef<HTMLButtonElement | null>(null);
   const connectedTab = useRef<HTMLButtonElement>(null);
   const connected = gmailStatus === "connected";
+  const { calendar, calendarStatus, setCalendarStatus, owner } = useCalendarConnection();
+  const [disconnectCalendar, setDisconnectCalendar] = useState(false);
   const groups = [
     { id: "all", label: "All apps", apps: connectionApps },
-    { id: "connected", label: "Connected", apps: connectionApps.filter(app => app.id === "gmail" && connected) },
-    { id: "upcoming", label: "Coming soon", apps: connectionApps.filter(app => app.id !== "gmail") },
+    { id: "connected", label: "Connected", apps: connectionApps.filter(app => app.id === "gmail" && connected || app.id === "google-calendar" && calendar) },
+    { id: "upcoming", label: "Coming soon", apps: connectionApps.filter(app => app.id !== "gmail" && app.id !== "google-calendar") },
   ];
   const query = search.trim().toLowerCase();
 
-  async function disconnectGmail() {
+  async function disconnect() {
     setDisconnecting(true);
     try {
+      if (disconnectCalendar) {
+        await calendarRequest(owner, "", { operation: "disconnect" });
+        setCalendarStatus("disconnected");
+        return;
+      }
       const response = await memberGmailRequest("/api/gmail-disconnect", boundUserId, {
         method: "POST",
         credentials: "include",
@@ -47,7 +55,7 @@ export function AppConnectionsSettings() {
       setCachedGmailConnection(email, false);
       setGmailStatus("disconnected");
     } catch {
-      notify("Could not disconnect Gmail.", "Please try again.", { variant: "error", href: "/settings#app-connections" });
+      notify(disconnectCalendar ? "Could not disconnect Calendar." : "Could not disconnect Gmail.", "Please try again.", { variant: "error", href: "/settings#app-connections" });
     } finally {
       setDisconnecting(false);
       setDisconnectOpen(false);
@@ -98,7 +106,8 @@ export function AppConnectionsSettings() {
                 )}
                 {results.map(app => {
                   const gmail = app.id === "gmail";
-                  const status = gmail ? connectionLabels[gmailStatus] : "Coming soon";
+                  const isCalendar = app.id === "google-calendar";
+                  const status = gmail ? connectionLabels[gmailStatus] : isCalendar ? connectionLabels[calendarStatus] : "Coming soon";
                   return (
                     <Collapsible key={app.id} id={app.id} tabIndex={-1} className="border-b">
                       <div className="flex items-center gap-3 py-3">
@@ -110,14 +119,15 @@ export function AppConnectionsSettings() {
                           <p className="text-[13px] leading-5 text-muted-foreground">{t(app.description)}</p>
                         </div>
                         <Switch
-                          ref={gmail ? gmailSwitch : undefined}
                           aria-label={app.name}
                           aria-description={status}
-                          checked={gmail && connected}
+                          checked={isCalendar ? calendar : gmail && connected}
                           className="data-unchecked:bg-foreground/25 dark:data-unchecked:bg-foreground/30"
-                          disabled={!gmail || gmailStatus === "checking" || disconnecting}
+                          disabled={disconnecting || (isCalendar ? calendarStatus === "checking" : !gmail || gmailStatus === "checking")}
+                          onClick={event => { appSwitch.current = event.currentTarget; }}
                           onCheckedChange={next => {
-                            if (next) navigate("/mail");
+                            setDisconnectCalendar(isCalendar);
+                            if (next) navigate(isCalendar ? "/calendar" : "/mail");
                             else setDisconnectOpen(true);
                           }}
                         />
@@ -129,7 +139,7 @@ export function AppConnectionsSettings() {
                       </div>
                       <CollapsibleContent className="space-y-2 pb-4 pl-12 text-[13px] text-muted-foreground">
                         <p>{status}{gmail && connected && email ? ` · ${email}` : ""}</p>
-                        {gmail ? (
+                        {isCalendar ? <Button asChild size="sm" variant="outline" className="text-foreground"><Link to="/calendar">{calendar ? "Open Calendar" : "Connect Google Calendar"}</Link></Button> : gmail ? (
                           <Button asChild size="sm" variant="outline" className="text-foreground">
                             <Link to="/mail">{t(connected ? "Open Inbox" : "Connect Gmail account")}</Link>
                           </Button>
@@ -150,18 +160,18 @@ export function AppConnectionsSettings() {
           showCloseButton={!disconnecting}
           onCloseAutoFocus={event => {
             event.preventDefault();
-            (gmailSwitch.current ?? connectedTab.current)?.focus();
+            (appSwitch.current?.isConnected ? appSwitch.current : connectedTab.current)?.focus();
           }}
         >
           <DialogHeader>
-            <DialogTitle>Disconnect Gmail?</DialogTitle>
+            <DialogTitle>Disconnect {disconnectCalendar ? "Google Calendar" : "Gmail"}?</DialogTitle>
             <DialogDescription>
-              Helix will stop accessing this Gmail account and remove its saved connection. Your messages will remain in Gmail.
+              {disconnectCalendar ? "Helix will remove the saved connection. Your events will remain in Google Calendar." : "Helix will stop accessing this Gmail account and remove its saved connection. Your messages will remain in Gmail."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDisconnectOpen(false)} disabled={disconnecting}>Cancel</Button>
-            <Button variant="destructive" onClick={() => void disconnectGmail()} disabled={disconnecting}>
+            <Button variant="destructive" onClick={() => void disconnect()} disabled={disconnecting}>
               {disconnecting ? "Disconnecting…" : "Disconnect"}
             </Button>
           </DialogFooter>

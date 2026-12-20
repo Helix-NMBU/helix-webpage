@@ -97,7 +97,6 @@ export function DepartmentTasksPage() {
     try {
       const next = await (await getRepository()).mutate(mutation);
       if (alive.current) setWorkspace(next);
-      if (mutation.action !== "set_status") notify("Assignments saved", "The task assignments have been updated.", { variant: "success", href: null });
       return true;
     } catch (error) {
       notify("Could not update task", error instanceof Error ? error.message : "Try again.", {
@@ -132,11 +131,9 @@ export function DepartmentTasksPage() {
   return (
     <ProjectTaskList
       tasks={taskOnly}
-      allTasks={tasks}
+      allTasks={taskOnly}
       milestones={milestones}
       selectedMilestone={null}
-      onOpenMilestone={() => undefined}
-      onCreateMilestone={() => undefined}
       workspace={departmentWorkspace}
       busy={busy || loading}
       canCreate={false}
@@ -147,7 +144,6 @@ export function DepartmentTasksPage() {
       onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
       onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
       onCreate={() => undefined}
-      boardKind="task"
       heading="Tasks"
     />
   );

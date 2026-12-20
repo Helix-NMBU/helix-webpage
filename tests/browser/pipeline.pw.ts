@@ -73,10 +73,10 @@ test("directory deletion protects links, confirms the target and returns focus t
   await page.goto("/companies?memberRole=platform_tester&testData=full");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("New company").click();
-  await page.getByLabel("Company name").fill("Harbour Design");
+  await page.getByLabel("Company name", { exact: true }).fill("Harbour Design");
   await button("Create record").click();
   await page.getByRole("link", { name: "New contact" }).click();
-  await page.getByLabel("Contact name").fill("Rory Lee");
+  await page.getByLabel("Contact name", { exact: true }).fill("Rory Lee");
   await page.getByLabel("Email", { exact: true }).fill("rory@example.test");
   await button("Create record").click();
   await expect(button("Delete contact")).toBeVisible();

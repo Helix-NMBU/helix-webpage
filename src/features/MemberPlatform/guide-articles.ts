@@ -19,15 +19,15 @@ export const articles: readonly GuideTopic[] = [
     ], "Samtalen vises i sidepanelet når du sender den første meldingen.", "Hvis meldingen ikke ble lagret, sjekk tilkoblingen og prøv igjen i samme samtale."),
   },
   {
-    id: "notifications", group: "Navigation",
-    en: article("Read notifications", "The bell shows unread updates for your account.", [
-      "Select the bell in the sidebar to open Notifications.",
-      "Read the update and follow its action if available. Select the checkboxes beside unread items and choose Mark as read.",
-    ], "The unread count on the bell updates.", "If a review no longer opens, check whether someone has already handled it or your access has changed."),
-    nb: article("Les varsler", "Bjellen viser uleste varsler for kontoen din.", [
-      "Velg bjellen i sidepanelet for å åpne Varsler.",
-      "Les varselet og følg en eventuell lenke. Kryss av ved uleste varsler og velg Mark as read.",
-    ], "Antallet uleste varsler på bjellen oppdateres.", "Hvis du ikke får åpnet en sak, sjekk om noen allerede har behandlet den eller om tilgangen din er endret."),
+    id: "calendar", group: "Navigation",
+    en: article("Use Google Calendar", "Calendar shows your primary Google calendar.", [
+      "Open Calendar below Home and connect your Helix Google account.",
+      "Choose a day to see its schedule. Select New event or open an event to edit it.",
+    ], "Saved changes appear in Google Calendar.", "Refresh the calendar or reconnect if access expires."),
+    nb: article("Bruk Google Kalender", "Kalender viser hovedkalenderen din fra Google.", [
+      "Åpne Kalender under Hjem og koble til Google-kontoen din for Helix.",
+      "Velg en dag for å se planen. Velg New event eller åpne en avtale for å redigere den.",
+    ], "Lagrede endringer vises i Google Kalender.", "Oppdater kalenderen eller koble til på nytt hvis tilgangen utløper."),
   },
   {
     id: "inbox", group: "Navigation",
@@ -72,14 +72,14 @@ export const articles: readonly GuideTopic[] = [
     id: "projects", group: "Work", feature: "projects",
     en: article("Explore projects and milestones", "See the scope and timing of projects you can access.", [
       "Open Projects for the full list or choose Projects under one department.",
-      "Narrow the list with filters and switch to the timeline to compare dates.",
-      "Select a project and open Tasks. In Project task filters and view, choose List for tasks. Board shows only milestones. Select a milestone on the board to list its tasks.",
+      "Edit project fields in the row, drag cards between Board columns or switch to Timeline to compare dates.",
+      "Select a project and open Tasks. List and Board show the same tasks. Select a milestone to filter both layouts. Collapse a list group by selecting its heading.",
       "Check Budget for costs and Activity for status changes.",
     ], "The detail view connects each project to its work and deadlines.", "Clear filters and check the season and department if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Se omfang og tidsplan for prosjektene du har tilgang til.", [
       "Åpne Projects for hele listen eller velg Projects under en avdeling.",
-      "Avgrens listen med filtre og bytt til tidslinjen for å sammenligne datoer.",
-      "Velg et prosjekt og åpne Tasks. Velg List under Project task filters and view for å se oppgavene. Board viser bare milepæler. Velg en milepæl på tavlen for å se oppgavene som hører til.",
+      "Rediger felter i raden, dra kort mellom kolonner på tavlen eller bytt til tidslinjen for å sammenligne datoer.",
+      "Velg et prosjekt og åpne Tasks. List og Board viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene. Velg en gruppeoverskrift for å skjule oppgavene.",
       "Åpne Budget for kostnader og Activity for statusendringer.",
     ], "Prosjektvisningen samler arbeidet og fristene for prosjektet.", "Fjern filtre og sjekk sesong og avdeling hvis du savner et prosjekt."),
   },
@@ -307,12 +307,12 @@ export const articles: readonly GuideTopic[] = [
     id: "directory", group: "Partnerships and recruitment", feature: "directory",
     en: article("Add companies and contacts", "Members with directory access can link people to partner organizations.", [
       "Under Business & Marketing, open Companies and search for the organization before choosing New company.",
-      "Enter its details and save. Open Contacts, search for the person and use New contact if needed.",
+      "Edit a field in the table or use the pencil beside a link. Press Enter to save a single line or Escape to cancel. Open Contacts, search for the person and use New contact if needed.",
       "Choose the correct company, check the contact details and save.",
     ], "The contact is linked to the company in the directory.", "If the company is missing, check its spelling and confirm the company record was saved."),
     nb: article("Legg til bedrifter og kontaktpersoner", "Medlemmer med registertilgang kan knytte personer til samarbeidspartnere.", [
       "Åpne Companies under Business & Marketing og søk etter bedriften før du velger New company.",
-      "Fyll inn opplysningene og lagre. Åpne Contacts, søk etter personen og bruk New contact ved behov.",
+      "Rediger et felt i tabellen eller bruk blyanten ved siden av en lenke. Trykk Enter for å lagre en linje eller Escape for å avbryte. Åpne Contacts, søk etter personen og bruk New contact ved behov.",
       "Velg riktig bedrift, sjekk kontaktopplysningene og lagre.",
     ], "Kontaktpersonen knyttes til bedriften i registeret.", "Hvis du savner bedriften, sjekk skrivemåten og at bedriften er lagret."),
   },
@@ -422,11 +422,11 @@ export const articles: readonly GuideTopic[] = [
       "Select Report a bug in the sidebar. Under Report type, choose Bug or Feature request.",
       "Enter a short Title. In Description, explain the steps, expected result and actual result for a bug, or describe the problem and proposed change for a feature.",
       "Remove sensitive information. Anyone with project access can see your name and report. Choose Submit report.",
-    ], "Report submitted confirms one new task in Backlog. Reporting gives you no extra project access.", "If delivery is uncertain, use Retry submission on the same report to avoid duplicate tasks."),
+    ], "The form closes when your report reaches Backlog. Reporting gives you no extra project access.", "If delivery is uncertain, use Retry submission on the same report to avoid duplicate tasks."),
     nb: article("Meld fra om en feil eller foreslå en funksjon", "Medlemmer kan sende tilbakemeldinger til Software & Autonomous.", [
       "Velg Meld fra om en feil i sidepanelet. Velg Feil eller Funksjonsønske under Type tilbakemelding.",
       "Skriv en kort tittel. Under Beskrivelse forklarer du hva du gjorde, hva du forventet og hva som skjedde. For et funksjonsønske beskriver du problemet og endringen du ønsker.",
       "Fjern sensitive opplysninger. Alle med prosjekttilgang kan se navnet ditt og tilbakemeldingen. Velg Send inn.",
-    ], "«Tilbakemeldingen ble sendt» bekrefter én ny oppgave i Backlog. Du får ingen ekstra prosjekttilgang.", "Hvis du er usikker på om meldingen kom frem, velg Prøv å sende på nytt i samme skjema for å unngå duplikater."),
+    ], "Skjemaet lukkes når rapporten når Backlog. Du får ingen ekstra prosjekttilgang.", "Hvis du er usikker på om meldingen kom frem, velg Prøv å sende på nytt i samme skjema for å unngå duplikater."),
   },
 ];

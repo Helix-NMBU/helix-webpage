@@ -1,3 +1,4 @@
+import { createCalendarHandler } from "./_lib/calendar-handler.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createGmailCallbackHandler } from "./_lib/gmail-callback-handler.js";
 import { createGmailConnectHandler } from "./_lib/gmail-connect-handler.js";
@@ -7,6 +8,8 @@ import { createGmailStatusHandler } from "./_lib/gmail-status-handler.js";
 import { createEmailSignatureHandler } from "./_lib/email-signature-handler.js";
 
 const handlers = {
+  calendarConnect: createGmailConnectHandler(),
+  calendar: createCalendarHandler(),
   callback: createGmailCallbackHandler(),
   connect: createGmailConnectHandler(),
   disconnect: createGmailDisconnectHandler(),

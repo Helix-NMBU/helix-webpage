@@ -74,12 +74,13 @@ export function MemberRouteSkeleton() {
   else if (pathname.startsWith("/finance")) content = <FinancePageSkeleton page={page} />;
   else if (pathname === "/recruiting") content = <RecruitmentPageSkeleton />;
   else if (/^\/projects\/[^/]+/.test(pathname)) content = <ProjectDetailSkeleton tab={params.get("tab")} board={board} />;
+  else if (board && /\/projects\/?$/.test(pathname)) content = <TaskListSkeleton title="Projects" board />;
   else if (/^\/departments\/[^/]+\/projects\/?$/.test(pathname)) content = <div className="space-y-4"><h1 className="text-lg font-medium">Projects</h1><Skeleton className="h-8 w-56" />{timeline ? <TimelineSkeleton /> : <Rows columns={5} />}</div>;
   else if (/^\/departments\/[^/]+/.test(pathname)) content = <DepartmentHomeSkeleton tab={params.get("tab")} />;
   else if (pathname === "/profile") content = <div className="space-y-5"><div><h1 className="text-2xl font-medium">Profile</h1><p className="text-muted-foreground">Manage your profile, CV and sponsor visibility.</p></div><ProfileContentSkeleton /></div>;
   else if (pathname === "/mail") content = <MailShellSkeleton />;
   else if (pathname === "/settings") content = <SettingsPageSkeleton />;
-  else if (pathname === "/notifications") content = <NotificationsSkeleton />;
+  else if (pathname === "/calendar") content = <section aria-label="Calendar" className="space-y-4"><Skeleton className="h-8 w-52" /><Skeleton className="h-[65vh] w-full rounded-xl" /></section>;
   else if (pathname.startsWith("/teams/")) content = <TeamPageSkeleton />;
   else if (["/members", "/projects", "/departments"].includes(pathname)) content = <div className="space-y-4"><h1 className="text-lg font-medium capitalize">{pathname.slice(1)}</h1><Skeleton className="h-8 w-56" />{pathname === "/projects" && timeline ? <TimelineSkeleton /> : <Rows columns={5} />}</div>;
   return content;
@@ -115,9 +116,6 @@ function MailShellSkeleton() {
 }
 function SettingsPageSkeleton() {
   return <section className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"><div className="space-y-3"><h1 className="text-3xl font-medium">Settings</h1><p className="text-muted-foreground">Your connected accounts and workspace access.</p></div><div className="space-y-4 rounded-xl border p-6"><h2 className="font-medium">App connections</h2><Skeleton className="h-4 w-72 max-w-full" />{[0, 1].map(i => <div key={i} className="flex items-center gap-3 border-t py-3"><Skeleton className="size-8" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-24" /></div>)}</div><div className="space-y-4 rounded-xl border p-6"><h2 className="font-medium">Email signature</h2><SignatureSkeleton /></div></section>;
-}
-function NotificationsSkeleton() {
-  return <section className="mx-auto w-full max-w-4xl space-y-6 py-8"><div className="space-y-2"><h1 className="text-3xl font-medium">Notifications</h1><p className="text-sm text-muted-foreground">Updates from your member platform.</p></div><div className="divide-y rounded-xl border">{[0, 1, 2].map(i => <div key={i} className="flex gap-3 p-5"><Skeleton className="size-4" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-24" /></div></div>)}</div></section>;
 }
 
 export function TimelineSkeleton() {

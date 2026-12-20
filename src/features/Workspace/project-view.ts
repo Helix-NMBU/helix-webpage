@@ -1,3 +1,4 @@
+import { priorities } from "../ProjectManagement/ProjectIndicators";
 import { addDays, osloDate } from "../ProjectManagement/model";
 import { STATUS_LABELS, TASK_STATUSES } from "../ProjectManagement/types";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
@@ -56,7 +57,7 @@ export function projectView(params: URLSearchParams) {
     sort,
     descending: params.has("direction") ? params.get("direction") === "desc" : sort === "progress",
     group:
-      group === "department" || group === "lead" || group === "status" || (group === "none" && view !== "board")
+      group === "department" || group === "lead" || group === "priority" || group === "status" || (group === "none" && view !== "board")
         ? group
         : defaultProjectGrouping(view),
     scale: params.get("scale") === "month" ? "month" : params.get("scale") === "quarter" ? "quarter" : "year",
@@ -145,6 +146,11 @@ export function projectGroups(
   t = (text: string) => text,
   board = false,
 ) {
+  if (group === "priority") {
+    return priorities.map(({ value, label }) => ({
+      id: value, name: t(label), projects: projects.filter(project => (project.priority ?? "normal") === value),
+    })).filter(item => board || item.projects.length);
+  }
   if (group === "status") {
     return TASK_STATUSES.map((id) => ({
       id,
@@ -155,12 +161,18 @@ export function projectGroups(
   }
   if (group !== "department" && group !== "lead") return [{ id: "all", name: "", projects }];
   const groups = new Map<string, { id: string; name: string; projects: WorkspaceProject[] }>();
+  if (board) {
+    for (const item of group === "lead" ? data.members : data.departments) {
+      const id = group === "lead" ? item.id : item.name;
+      groups.set(id, { id, name: item.name, projects: [] });
+    }
+  }
   for (const project of projects) {
     const entries =
       group === "department"
         ? project.departments.length
           ? project.departments.map((name) => ({ id: name, name }))
-          : [{ id: "", name: t("No department") }]
+          : [{ id: "none", name: t("No department") }]
         : project.leadIds?.length
           ? project.leadIds.map((id) => ({
               id,

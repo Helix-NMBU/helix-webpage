@@ -25,7 +25,7 @@ import { MemberNavigationProvider } from "./MemberNavigation";
 import { memberPages } from "./member-pages";
 import { MemberShell } from "./MemberShell";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
-import { MemberNotificationsProvider, MemberNotificationsPage, MemberNotificationToaster, useNotify } from "./MemberNotifications";
+import { MemberErrors, FeedbackToaster, useNotify } from "./MemberNotifications";
 import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
@@ -52,6 +52,7 @@ const WonDeals = lazy(memberPages.WonDeals);
 const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
 const UserGuide = lazy(() => import("./UserGuide"));
+const CalendarPage = lazy(memberPages.CalendarPage);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
@@ -158,13 +159,13 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
       </main>
     );
   const memberWorkspace = (
-    <MemberNotificationsProvider key={landing.userId} renderToaster={false}>
+    <MemberErrors key={landing.userId}>
       <MemberFeatureAccessProvider key={landing.userId} userId={landing.userId}>
         <RecruitmentAccessProvider key={landing.userId} userId={landing.userId ?? ""}>
           <WorkspaceProvider key={landing.userId}><FinanceAccessProvider key={landing.userId} userId={landing.userId ?? ""}>{children ?? <Outlet />}</FinanceAccessProvider></WorkspaceProvider>
         </RecruitmentAccessProvider>
       </MemberFeatureAccessProvider>
-    </MemberNotificationsProvider>
+    </MemberErrors>
   );
   return (
     <MemberAccountProvider account={landing.account ?? null}>
@@ -206,7 +207,7 @@ export default function MemberPlatform() {
                 <Route index element={<WorkspaceHomePreview />} />
                 <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
-                <Route path="notifications" element={<MemberNotificationsPage />} />
+                <Route path="calendar" element={<CalendarPage />} />
                 <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
                 <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
                 <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
@@ -258,7 +259,7 @@ export default function MemberPlatform() {
               </Route>
             </Route>
           </Routes>
-          <MemberNotificationToaster />
+          <FeedbackToaster />
         </div>
         </MemberNavigationProvider>
       </TooltipProvider>

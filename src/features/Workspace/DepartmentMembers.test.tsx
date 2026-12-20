@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
-import { MemberNotificationsProvider } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster } from "../MemberPlatform/MemberNotifications";
 import { DepartmentWorkspace } from "./DepartmentWorkspace";
 import { directoryFixture } from "./fixtures.test-support";
 
@@ -34,7 +34,7 @@ describe("department member displays", () => {
     data.members = [lead, member, viewer];
     const department = { ...data.departments[0], memberIds: [lead.id, member.id, viewer.id], viewerIds: [viewer.id], leadId: lead.id, leadIds: [lead.id] };
     data.departments = [department];
-    await act(async () => root.render(<MemoryRouter initialEntries={[`/departments/management${tab}`]}><MemberThemeProvider><MemberNotificationsProvider><DepartmentWorkspace department={department} data={data} /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter initialEntries={[`/departments/management${tab}`]}><MemberThemeProvider><DepartmentWorkspace department={department} data={data} /><FeedbackToaster /></MemberThemeProvider></MemoryRouter>));
   }
   it("excludes Viewers from home avatars while retaining Leads and Members", async () => {
     await open("");
@@ -56,7 +56,7 @@ describe("department member displays", () => {
     const department = { ...data.departments[0], memberIds: included ? [data.viewerId] : [], viewerIds: role === "viewer" ? [data.viewerId] : [], leadId: "other-lead", leadIds: ["other-lead"] };
     data.departments = [department];
     const request = vi.fn(async (_url: RequestInfo | URL) => Response.json({})); vi.stubGlobal("fetch", request);
-    await act(async () => root.render(<MemoryRouter initialEntries={["/departments/management?tab=budgets"]}><MemberThemeProvider><MemberNotificationsProvider><DepartmentWorkspace department={department} data={data}/></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter initialEntries={["/departments/management?tab=budgets"]}><MemberThemeProvider><DepartmentWorkspace department={department} data={data}/><FeedbackToaster /></MemberThemeProvider></MemoryRouter>));
     expect(container.querySelector('[role="tab"][data-state="active"]')?.textContent).toBe(included ? "Budget" : "Home");
     expect([...container.querySelectorAll('[role="tab"]')].some(tab => tab.textContent === "Budget")).toBe(included);
     if (included) expect(container.textContent).toContain("No approved project budgets yet.");

@@ -6,7 +6,7 @@ import { Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import {
   SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton,
-  SidebarMenuItem, SidebarMenuBadge, SidebarMenuSub, SidebarMenuSubButton,
+  SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton,
   SidebarMenuSubItem, useSidebar,
 } from "@libs/components/ui/sidebar";
 
@@ -16,7 +16,6 @@ type NavItem = {
   icon?: TablerIcon;
   isActive?: boolean;
   defaultOpen?: boolean;
-  badge?: number;
   subMenuClassName?: string;
   items?: { title: string; url: string; icon?: TablerIcon }[];
 };
@@ -83,7 +82,6 @@ function NavEntry({ item, activeUrl, onIntent, onNavigate, disabled, reorder }: 
     <SidebarMenuButton tooltip={state === "collapsed" ? item.title : undefined} aria-label={item.title} isActive={item.isActive} disabled={disabled} className={reorder ? "active:cursor-grabbing" : undefined} {...buttonProps} {...intentProps(item.url)} onClick={navigate}>
       {item.icon && <item.icon aria-hidden="true" />}<span>{item.title}</span>
     </SidebarMenuButton>
-    {Boolean(item.badge) && <SidebarMenuBadge aria-label={`${item.badge} unread notifications`}>{item.badge}</SidebarMenuBadge>}
   </> : <Collapsible key={`${item.title}:${item.isActive ? "active" : "idle"}`} defaultOpen={item.defaultOpen ?? item.isActive} className="group/collapsible">
     <div className="flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
       <CollapsibleTrigger asChild>

@@ -1,3 +1,4 @@
+import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { useRef, useState } from "react";
 import { IconAdjustmentsHorizontal, IconArrowDown, IconArrowUp, IconFilter2, IconPencil, IconX } from "@tabler/icons-react";
@@ -153,6 +154,7 @@ function MemberEditor({
 }
 
 export function MembersPage() {
+  const disclosure = useListGroups();
   const workspace = useWorkspace();
   const access = useMemberFeatureAccess();
   const canManageAccess = access.canAccess("member_access.manage");
@@ -191,11 +193,6 @@ export function MembersPage() {
     try {
       await workspace.saveMember(change);
       setEditing(null);
-      notify(
-        "Member saved",
-        "Their directory details and department membership have been updated.",
-        { variant: "success", href: null },
-      );
     } catch (error) {
       notify(
         "Could not save member",
@@ -224,7 +221,7 @@ export function MembersPage() {
               <div><Label className="text-xs text-muted-foreground">Direction</Label><Button variant="ghost" size="sm" aria-label="Direction" title={options.direction === "asc" ? "Ascending" : "Descending"} onClick={() => changeView("direction", options.direction === "asc" ? "desc" : "asc")}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{options.direction === "asc" ? "Ascending" : "Descending"}</Button></div>
             </div>
             <div className="space-y-3 border-t pt-4"><p className="text-sm font-medium">{"Display properties"}</p><div role="group" aria-label={"Member display columns"} className="flex flex-wrap gap-2">{MEMBER_COLUMNS.map(([key, label]) => <Button key={key} type="button" size="sm" className="rounded-full" variant={options.columns.includes(key) ? "secondary" : "outline"} aria-pressed={options.columns.includes(key)} onClick={() => changeView("columns", MEMBER_COLUMNS.map(([item]) => item).filter(item => item === key ? !options.columns.includes(item) : options.columns.includes(item)).join(","))}>{label}</Button>)}</div></div>
-            <Button variant="ghost" className="w-full border-t" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); for (const key of ["group", "sort", "direction", "columns"]) next.delete(key); return next; }, { replace: true })}>{"Reset view"}</Button>
+            <Button variant="ghost" className="w-full border-t" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); for (const key of ["group", "sort", "direction", "columns", "collapsed"]) next.delete(key); return next; }, { replace: true })}>{"Reset view"}</Button>
           </PopoverContent>
         </Popover></div>
         </div>
@@ -248,8 +245,8 @@ export function MembersPage() {
           </TableHeader>
           <TableBody>
             {groups.flatMap(group => [
-              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="bg-muted/40 px-4 py-2 text-sm font-medium">{group.name} <span className="ml-1 text-xs text-muted-foreground">{group.members.length}</span></TableCell></TableRow>] : []),
-              ...group.members.map((m) => (
+              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="py-0!"><ListGroup groups={disclosure} id={group.name} count={group.members.length}>{group.name}</ListGroup></TableCell></TableRow>] : []),
+              ...(group.name && !disclosure.isOpen(group.name) ? [] : group.members).map((m) => (
               <TableRow className="relative focus-within:bg-muted/50" key={`${group.name}-${m.id}`}>
                 <TableCell className="py-4 pl-4">
                   <div className="flex items-center gap-3">

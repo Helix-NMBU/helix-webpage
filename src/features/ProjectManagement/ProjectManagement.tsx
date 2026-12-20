@@ -174,11 +174,6 @@ export default function ProjectManagement({ personal = false, repository: suppli
       const next = await (await getRepository()).mutate(mutation);
       if (!active.current) return false;
       setWorkspace(next); window.dispatchEvent(new Event("helix-workspace-updated")); setTaskEditor(null); setProjectEditor(null);
-      if (mutation.action === "save_season_schedule") {
-        notify("Season schedule saved", "The shared timeline has been updated.", { variant: "success", href: null });
-        return true;
-      }
-      notify(mutation.action === "save_project" ? "Project saved" : "Task saved", mutation.action === "save_project" ? "The project is ready to manage." : "Progress and assignments have been updated.", { variant: "success", href: null });
       return true;
     } catch (error) {
       if (!active.current) return false;

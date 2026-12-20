@@ -269,6 +269,7 @@ export function ProjectViewMenu({
             {field("group", "Grouping", [
               ...(options.view === "board" ? [] : [{ value: "none", label: t("No grouping") }]),
               { value: "status", label: t("Status") },
+              { value: "priority", label: t("Priority") },
               { value: "department", label: t("Department") },
               { value: "lead", label: t("Lead") },
             ])}

@@ -95,9 +95,6 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
       if (!mounted.current) return;
       setOpen(false);
       reset();
-      notify(t("Report submitted"), t("Software & Autonomous received your report in Backlog."), {
-        id: report.submissionId, variant: "success", href: null,
-      });
     } catch (error) {
       if (!mounted.current) return;
       const status = error instanceof FeedbackError ? error.status : 0;

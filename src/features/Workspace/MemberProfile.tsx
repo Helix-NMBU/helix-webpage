@@ -9,7 +9,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  IconBell,
   IconChevronDown,
   IconLayoutSidebarRight,
   IconStar,
@@ -17,7 +16,6 @@ import {
 } from "@tabler/icons-react";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { Button } from "@libs/components/ui/button";
-import { Checkbox } from "@libs/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from "@libs/components/ui/command";
 import { Skeleton } from "@libs/components/ui/skeleton";
@@ -125,7 +123,6 @@ function Profile({
       window.dispatchEvent(new Event("helix-workspace-updated"));
       if (generation.current !== request || next.viewerId !== data.viewerId) return false;
       setWork(next);
-      notify("Task saved", "Changes have been saved.", { variant: "success", href: null });
       return true;
     } catch (error) {
       if (request !== generation.current) return false;
@@ -230,43 +227,7 @@ function Profile({
             </PopoverContent>
           </Popover>
         </h1>
-        {!self && (
-          <>
-            {favorite}
-            {data.projectAccess && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    className="size-6 text-muted-foreground"
-                    variant="ghost"
-                    aria-label="Setup user view notifications"
-                    title="Setup user view notifications"
-                  >
-                    <IconBell className={settings.assigned || settings.completed ? "fill-current" : ""} />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-80 space-y-3 text-[13px]">
-                  <h2 className="font-medium">Send inbox notifications for</h2>
-                  {(
-                    [
-                      ["assigned", "The user is assigned an issue"],
-                      ["completed", "An issue is marked completed or canceled"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key} className="flex items-center gap-2">
-                      <Checkbox checked={!!settings[key]} onCheckedChange={() => toggle(member.id, key)} />
-                      {label}
-                    </label>
-                  ))}
-                  <p className="text-xs text-muted-foreground">
-                    Alerts appear while Helix is open in this browser.
-                  </p>
-                </PopoverContent>
-              </Popover>
-            )}
-          </>
-        )}
+        {!self && favorite}
         <Link className="ml-auto px-2 text-xs text-muted-foreground hover:text-foreground" to={back}>
           Members
         </Link>

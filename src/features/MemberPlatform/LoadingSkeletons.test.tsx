@@ -19,7 +19,7 @@ describe("page loading layouts", () => {
     ["/tasks", "My tasks"], ["/tasks/123", "Properties"], ["/season-overview", "Progress"],
     ["/departments/mechanical-production", "Department resources"], ["/departments/mechanical-production?tab=documents", "Documents"], ["/projects/123", "Loading project"], ["/projects/123?tab=activity", "Activity"], ["/projects/123?tab=tasks", "Tasks"],
     ["/finance/budgets", "Budgets"], ["/recruiting", "Recruiting"], ["/settings", "App connections"],
-    ["/notifications", "Notifications"], ["/profile", "Profile"],
+    ["/calendar", "Calendar"], ["/profile", "Profile"],
   ])("shows the relevant layout while opening %s", async (path, expected) => {
     await act(async () => root.render(<MemoryRouter initialEntries={[path]}><WorkspaceShellSkeleton /></MemoryRouter>));
     expect(`${container.textContent} ${[...container.querySelectorAll("[aria-label]")].map(node => node.getAttribute("aria-label")).join(" ")}`).toContain(expected);

@@ -161,3 +161,20 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
     overscroll-behavior-x: auto;
   }
 }
+
+.member-sidebar [data-sidebar="group-label"] {
+  color: color-mix(in srgb, var(--sidebar-foreground) 72%, transparent);
+}
+.member-sidebar {
+  --sidebar-accent: color-mix(in srgb, var(--sidebar-foreground) 3%, var(--sidebar));
+}
+.member-sidebar :is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])[data-active="true"] {
+  background-color: color-mix(in srgb, var(--sidebar-foreground) 5%, var(--sidebar));
+}
+.member-platform [data-sonner-toast][data-styled="true"][data-type="error"] {
+  background: var(--color-red-700, #b91c1c);
+  border-color: var(--color-red-800, #991b1b);
+  border-radius: 0.875rem;
+  color: white;
+}
+.member-platform [data-sonner-toast][data-type="error"] [data-description] { color: inherit; }

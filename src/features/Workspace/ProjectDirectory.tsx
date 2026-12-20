@@ -17,16 +17,15 @@ import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { preloadMemberPage } from "../MemberPlatform/member-pages";
-import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
-import { priorities, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
-import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
+import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
+import { ProjectProperty, useProjectEdit } from "./ProjectTimelineProperties";
+import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { STATUS_LABELS } from "../ProjectManagement/types";
 import {
   PROJECT_COLUMNS,
   projectIconColor,
   projectDue,
-  type ProjectColumn,
   type projectGroups,
   type ProjectView,
 } from "./project-view";
@@ -43,7 +42,7 @@ function ProjectName({ project, milestone }: { project: WorkspaceProject; milest
         onFocus={() => preloadMemberPage(target)}
         onPointerEnter={() => preloadMemberPage(target)}
         title={project.name}
-        className="max-w-[calc(100%-2rem)] shrink-0 truncate font-medium before:absolute before:inset-0 focus-visible:outline-2 focus-visible:outline-ring"
+        className="max-w-[calc(100%-3rem)] shrink-0 truncate font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       >
         {project.name}
       </Link>
@@ -92,72 +91,11 @@ interface DirectoryProps {
 
 export function ProjectDirectory({ data, options, groups, today, onSort }: DirectoryProps) {
   const { t } = useMemberLanguage();
-  const board = options.view === "board";
+  const edit = useProjectEdit(data);
+  const disclosure = useListGroups();
   const columns = PROJECT_COLUMNS.filter(([key]) => key !== "milestones" && options.columns.includes(key));
   const milestones = options.columns.includes("milestones");
   const Arrow = options.descending ? IconArrowDown : IconArrowUp;
-
-  function property(project: WorkspaceProject, key: ProjectColumn) {
-    const status = project.status ?? "todo";
-    const priority = project.priority ?? "normal";
-    switch (key) {
-      case "department":
-        return (
-          <span className="block truncate" title={project.departments.join(", ")}>
-            {project.departments.join(", ") || "—"}
-          </span>
-        );
-      case "priority":
-        return (
-          <span
-            className="inline-flex"
-            role="img"
-            title={t(priorities.find((item) => item.value === priority)?.label ?? "No priority")}
-          >
-            <PriorityGlyph priority={priority} />
-          </span>
-        );
-      case "leads":
-        return project.leadIds?.length ? (
-          <AssigneeAvatars
-            assigneeIds={project.leadIds}
-            members={data.members}
-            assignmentRole="lead"
-            showNames={!board}
-          />
-        ) : (
-          <span title={t("No Lead")}>—</span>
-        );
-      case "start":
-        return (
-          <>
-            {board && <span className="mr-1">{t("Start date")}</span>}
-            <ProjectDate date={project.startDate} />
-          </>
-        );
-      case "deadline":
-        return <ProjectDate date={project.deadline} overdue={projectDue(project, today) === "overdue"} />;
-      case "tasks":
-        return board ? `${t("Tasks")} · ${project.total}` : project.total;
-      case "status":
-        return (
-          <span
-            className="inline-flex items-center gap-1.5 tabular-nums"
-            title={`${t(STATUS_LABELS[status])} · ${project.done}/${project.total}`}
-          >
-            <TaskStatusIcon status={status} />
-            <span className="sr-only">{t(STATUS_LABELS[status])} </span>
-            {project.total ? (
-              `${Math.round((project.done / project.total) * 100)}%`
-            ) : (
-              <>
-                <span className="sr-only">{t("No tasks yet")}</span>—
-              </>
-            )}
-          </span>
-        );
-    }
-  }
 
   if (!groups.some((group) => group.projects.length)) {
     return (
@@ -167,41 +105,6 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
       </div>
     );
   }
-  if (board)
-    return (
-      <div role="region" aria-label={t("Project board")} className="flex gap-3 overflow-x-auto px-4 pb-4 text-sm">
-        {groups.map((group) => (
-          <section key={group.id} className="w-76 shrink-0 space-y-2">
-            <h2 className="flex items-center gap-2 px-1 py-2 font-medium">
-              {"status" in group && <TaskStatusIcon status={group.status} />}
-              {group.name}
-              <span className="text-xs text-muted-foreground">{group.projects.length}</span>
-            </h2>
-            {group.projects.map((project) => (
-              <div
-                key={project.id}
-                className="relative space-y-3 rounded-lg border bg-card p-3 hover:border-ring focus-within:border-ring"
-              >
-                <ProjectName project={project} milestone={false} />
-                {milestones && project.milestones[0] && (
-                  <p className="truncate text-xs text-muted-foreground">{project.milestones[0].title}</p>
-                )}
-                {columns.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
-                    {columns.map(([key, label]) => (
-                      <span key={key} className={key === "department" ? "w-full" : "flex"} title={t(label)}>
-                        {property(project, key)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </section>
-        ))}
-      </div>
-    );
-
   function heading(key: string, label: string) {
     const active = options.sort === key;
     return (
@@ -235,25 +138,42 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
           {group.name && (
             <TableRow>
               <TableCell colSpan={1 + columns.length} className="bg-muted/40 font-medium">
-                <h2>
+                <ListGroup id={group.id} groups={disclosure} count={group.projects.length}>
+                  {"status" in group && <TaskStatusIcon status={group.status} />}
                   {group.name}
-                  <span className="ml-2 text-xs text-muted-foreground">{group.projects.length}</span>
-                </h2>
+                </ListGroup>
               </TableCell>
             </TableRow>
           )}
-          {group.projects.map((project) => (
-            <TableRow key={project.id} className="relative focus-within:bg-muted/50">
-              <TableCell>
-                <ProjectName project={project} milestone={milestones} />
-              </TableCell>
-              {columns.map(([key]) => (
-                <TableCell key={key} data-column={key}>
-                  {property(project, key)}
+          {(!group.name || disclosure.isOpen(group.id)) &&
+            group.projects.map((project) => (
+              <TableRow key={project.id} className="relative focus-within:bg-muted/50">
+                <TableCell>
+                  <div className="flex min-w-0 items-center gap-1">
+                    <ProjectName project={project} milestone={milestones} />
+                    <ProjectProperty project={project} field="name" edit={edit} />
+                  </div>
                 </TableCell>
-              ))}
-            </TableRow>
-          ))}
+                {columns.map(([key]) => (
+                  <TableCell
+                    key={key}
+                    data-column={key}
+                    className={
+                      key === "deadline" && projectDue(project, today) === "overdue"
+                        ? "text-destructive!"
+                        : undefined
+                    }
+                  >
+                    <ProjectProperty project={project} field={key} edit={edit} compact={key === "status"} />
+                    {key === "status" && (
+                      <span className="ml-1 tabular-nums">
+                        {project.total ? Math.round((project.done / project.total) * 100) + "%" : "—"}
+                      </span>
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
         </TableBody>
       ))}
     </Table>

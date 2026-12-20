@@ -34,7 +34,7 @@ test("members can recover a guide search and submit feedback without losing thei
   await dialog.getByLabel("Description", { exact: true }).fill("The field needs a label.");
   await submit.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("Report submitted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Report submitted", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/user-guide#language$/);
 });
 

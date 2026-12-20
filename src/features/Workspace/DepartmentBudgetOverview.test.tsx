@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DepartmentHomeBudget } from "../Finance/department-budget-types";
-import { MemberNotificationsProvider, useMemberNotifications } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, MemberErrors } from "../MemberPlatform/MemberNotifications";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { DepartmentBudgetHomeError, type DepartmentBudgetHomeRepository } from "./department-budget-home-repository";
@@ -27,7 +27,7 @@ const budget: DepartmentHomeBudget = {
   projects: [{ projectId: "frame", projectName: "Chassis & assembly", approvedTotalNok: "8650.50" }],
 };
 let root: Root, container: HTMLDivElement;
-function Notifications() { const context = useMemberNotifications(); return <output>{context?.items.map(item => <span key={item.id}>{item.title} {item.action && <button onClick={item.action.onClick}>{item.action.label}</button>}</span>)}</output>; }
+
 beforeEach(() => {
   gates.finance = false; gates.packets.mockClear(); gates.projects.mockClear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function render(repository: DepartmentBudgetHomeRepository, viewerId = "member", departmentId = "department") {
-  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><DepartmentBudgetOverview departmentId={departmentId} viewerId={viewerId} repository={repository} /><Notifications /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberErrors><DepartmentBudgetOverview departmentId={departmentId} viewerId={viewerId} repository={repository} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
 }
 
 it("shows an ordinary member the approved total and project breakdown with normal project links", async () => {
@@ -66,7 +66,7 @@ it("opens approved allocations in Budget without discarding a Home draft", async
   vi.spyOn(budgetRepository, "createDepartmentBudgetHomeRepository").mockReturnValue(repository);
   const data = directoryFixture(), department = { ...data.departments[0], leadId: "other-lead", leadIds: ["other-lead"], memberIds: [data.viewerId] };
   data.departments = [department];
-  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><DepartmentWorkspace department={department} data={data} /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberErrors><DepartmentWorkspace department={department} data={data} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
   await act(async () => (container.querySelector('[aria-label="Edit department description"]') as HTMLButtonElement).click());
   const sidebar = container.querySelector('aside[aria-label="Department details"]')!;
   expect(sidebar.querySelector('[aria-labelledby="department-budget-title"]')).toBeNull();
@@ -92,7 +92,9 @@ it("retains a labelled last value after a network failure then removes amounts a
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("Last loaded approved allocation");
   expect(container.textContent).toContain("NOK 8,900.75");
-  expect(container.textContent).toContain("Could not load allocated budget Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load allocated budget");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).not.toContain("NOK 8,900.75");
   expect(container.textContent).not.toContain("Chassis & assembly");
@@ -126,6 +128,7 @@ it("ignores recovery actions retained from an earlier account and department", a
   const repository = { load: vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue({ ...budget, departmentId: "other", approvedTotalNok: "9.00", projects: [] }) };
   await render(repository, "first");
   await render(repository, "second", "other");
+  await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
   const oldRecovery = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Try again")!;
   await act(async () => oldRecovery.click());
   expect(repository.load).toHaveBeenCalledTimes(2);
@@ -144,7 +147,9 @@ it("clears a pending response when the repository's session watcher reports acco
   expect(repository.load).toHaveBeenCalledOnce();
   expect(container.querySelector('[aria-label="Refresh allocated budget"]')).toBeNull();
   expect(container.textContent).not.toContain("NOK 8,900.75");
-  expect(container.textContent).toContain("Your session has ended Sign in");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Your session has ended");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Sign in");
   await act(async () => root.unmount()); expect(stop).toHaveBeenCalledOnce(); root = createRoot(container);
 });
 
@@ -170,7 +175,7 @@ it("opens the approved overview from a member's Budget deep link without private
   const repository = { load: vi.fn().mockResolvedValue(budget) };
   vi.spyOn(budgetRepository, "createDepartmentBudgetHomeRepository").mockReturnValue(repository);
   const data = directoryFixture(), department = { ...data.departments[0], memberIds: [data.viewerId], leadId: "other", leadIds: ["other"] };
-  await act(async () => root.render(<MemoryRouter initialEntries={["/?tab=budgets"]}><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><DepartmentWorkspace data={data} department={department} /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter initialEntries={["/?tab=budgets"]}><MemberThemeProvider><MemberErrors><DepartmentWorkspace data={data} department={department} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
   expect(container.querySelector('[role="tab"][data-state="active"]')?.textContent).toBe("Budget");
   expect(container.querySelector('table[aria-label="Approved project allocations"]')?.textContent).toContain("Chassis & assembly");
   expect(container.textContent).toContain("NOK 8,900.75");
@@ -182,7 +187,7 @@ it("keeps nonmember Finance reviewers in their authorized workflow without readi
   const repository = { load: vi.fn().mockResolvedValue(budget) };
   vi.spyOn(budgetRepository, "createDepartmentBudgetHomeRepository").mockReturnValue(repository);
   const data = directoryFixture(), department = { ...data.departments[0], memberIds: [], viewerIds: [], leadId: "other", leadIds: ["other"] };
-  await act(async () => root.render(<MemoryRouter initialEntries={["/?tab=budgets"]}><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><DepartmentWorkspace data={data} department={department} /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter initialEntries={["/?tab=budgets"]}><MemberThemeProvider><MemberErrors><DepartmentWorkspace data={data} department={department} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
   expect(container.querySelector('[role="tab"][data-state="active"]')?.textContent).toBe("Budget");
   expect(gates.packets).toHaveBeenCalled(); expect(gates.projects).toHaveBeenCalled();
   expect(repository.load).not.toHaveBeenCalled();

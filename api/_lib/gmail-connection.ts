@@ -60,7 +60,9 @@ export function decryptRefreshToken(value: string, env: NodeJS.ProcessEnv = proc
 export function createGmailConnectionStore(
   db: GmailConnectionDb = database(),
   env: NodeJS.ProcessEnv = process.env,
+  service: "gmail" | "calendar" = "gmail",
 ) {
+  const table = service === "calendar" ? "identity.calendar_connections" : "identity.gmail_connections";
   return {
     async memberEmail(memberId: string): Promise<string | null> {
       const result = await db.query<{ email: string }>("select email from identity.members where id = $1", [memberId]);
@@ -68,7 +70,7 @@ export function createGmailConnectionStore(
     },
     async save(memberId: string, email: string, refreshToken: string, scope: string): Promise<void> {
       await db.query(
-        `insert into identity.gmail_connections (member_id, gmail_email, refresh_token_ciphertext, granted_scope)
+        `insert into ${table} (member_id, gmail_email, refresh_token_ciphertext, granted_scope)
          values ($1, $2, $3, $4)
          on conflict (member_id) do update set gmail_email = excluded.gmail_email,
            refresh_token_ciphertext = excluded.refresh_token_ciphertext,
@@ -78,7 +80,7 @@ export function createGmailConnectionStore(
     },
     async read(memberId: string): Promise<GmailConnection | null> {
       const result = await db.query<{ gmail_email: string; connected_at: string }>(
-        "select gmail_email, connected_at from identity.gmail_connections where member_id = $1",
+        `select gmail_email, connected_at from ${table} where member_id = $1`,
         [memberId],
       );
       const row = result.rows[0];
@@ -86,7 +88,7 @@ export function createGmailConnectionStore(
     },
     async readCredentials(memberId: string): Promise<{ email: string; refreshToken: string; scope: string } | null> {
       const result = await db.query<{ gmail_email: string; refresh_token_ciphertext: string; granted_scope: string }>(
-        "select gmail_email, refresh_token_ciphertext, granted_scope from identity.gmail_connections where member_id = $1",
+        `select gmail_email, refresh_token_ciphertext, granted_scope from ${table} where member_id = $1`,
         [memberId],
       );
       const row = result.rows[0];
@@ -98,11 +100,11 @@ export function createGmailConnectionStore(
     },
     async disconnect(memberId: string): Promise<string | null> {
       const result = await db.query<{ refresh_token_ciphertext: string }>(
-        "select refresh_token_ciphertext from identity.gmail_connections where member_id = $1",
+        `select refresh_token_ciphertext from ${table} where member_id = $1`,
         [memberId],
       );
       const refreshToken = result.rows[0] ? decryptRefreshToken(result.rows[0].refresh_token_ciphertext, env) : null;
-      await db.query("delete from identity.gmail_connections where member_id = $1", [memberId]);
+      await db.query(`delete from ${table} where member_id = $1`, [memberId]);
       return refreshToken;
     },
   };

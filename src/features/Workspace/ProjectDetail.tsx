@@ -1,3 +1,4 @@
+import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
 import { ProjectBudgetsPanel } from "../Finance/ProjectBudgetsPanel";
@@ -128,6 +129,8 @@ export function ProjectDetail({
   const [loading, setLoading] = useState(directory.projectAccess);
   const [denied, setDenied] = useState(!directory.projectAccess);
   const [busy, setBusy] = useState(false);
+  const taskOpener = useRef<HTMLButtonElement | null>(null);
+  const [initialStatus, setInitialStatus] = useState<TaskInput["status"]>("todo");
   const [composer, setComposer] = useState<TaskInput["kind"] | null>(null);
   const repository = useRef<Promise<ProjectRepository> | null>(null);
   const generation = useRef(0);
@@ -226,14 +229,7 @@ export function ProjectDetail({
         : item.milestoneId === selectedMilestone),
   );
   const canCreate = !!workspace && canManageProject(project, workspace);
-  const canEdit =
-    directory.canAdmin ||
-    directory.canManageProjects ||
-    directory.departments.some(
-      (department) =>
-        (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(directory.viewerId) &&
-        project.departments.includes(department.name),
-    );
+  const canEdit = canEditProject(project, directory);
   function selectTab(value: string) {
     const next = new URLSearchParams(params);
     if (value === "tasks") next.delete("tab");
@@ -272,22 +268,9 @@ export function ProjectDetail({
         void directorySession?.refresh();
       }
       if (change.action === "delete_project") {
-        notify("Project deleted", "The project and its work have been removed.", { variant: "success", href: null });
         void directorySession?.refresh();
         navigate("/projects", { replace: true });
-        return true;
       }
-      if (change.action === "delete_task") {
-        notify("Milestone deleted", "The milestone and its tasks have been removed.", { variant: "success", href: null });
-        return true;
-      }
-      notify(
-        change.action === "save_project" ? "Project saved" : "Task saved",
-        change.action === "save_project"
-          ? "Project properties have been updated."
-          : "Tasks, milestones and project progress have been updated.",
-        { variant: "success", href: null },
-      );
       return true;
     } catch (error) {
       if (alive.current) {
@@ -459,14 +442,6 @@ export function ProjectDetail({
                   allTasks={tasks}
                   milestones={milestones}
                   selectedMilestone={selectedMilestone}
-                  onOpenMilestone={item => {
-                    const next = new URLSearchParams(params);
-                    next.set("milestone", item.id);
-                    next.set("view", "list");
-                    for (const key of ["status", "priority", "assignee"]) next.delete(key);
-                    setParams(next);
-                  }}
-                  onCreateMilestone={() => setComposer("milestone")}
                   workspace={workspace}
                   busy={busy}
                   canCreate={canCreate}
@@ -480,8 +455,7 @@ export function ProjectDetail({
                   onStatusChange={changeStatus}
                   onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
                   onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
-                  onCreate={() => setComposer("task")}
-                  simplifiedProject
+                  onCreate={(status, opener) => { taskOpener.current = opener; setInitialStatus(status); setComposer("task"); }}
                 />
                 </div>
               )}
@@ -507,6 +481,11 @@ export function ProjectDetail({
       {composer && workspace && canCreate && (
         <TaskComposer
           initialKind={composer}
+          initialStatus={composer === "task" ? initialStatus : "todo"}
+          onCloseAutoFocus={event => {
+            if (taskOpener.current?.isConnected) { event.preventDefault(); taskOpener.current.focus(); }
+            taskOpener.current = null;
+          }}
           initialMilestoneId={selected?.id ?? null}
           workspace={workspace}
           category={project.category}

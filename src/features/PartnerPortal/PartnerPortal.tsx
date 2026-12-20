@@ -6,7 +6,7 @@ import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
-import { MemberNotificationsProvider, useNotify } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, useNotify } from "../MemberPlatform/MemberNotifications";
 import { PartnerDirectoryView } from "./PartnerDirectoryView";
 import RequestsPanel from "../SponsorWorkspace/RequestsPanel";
 import { SponsorShell } from "../SponsorWorkspace/SponsorShell";
@@ -233,5 +233,5 @@ function PartnerPortalContent() {
 
 // The parent router mounts this at the partner host root and legacy partner URLs.
 export default function PartnerPortal() {
-  return <MemberThemeProvider><MemberNotificationsProvider><PartnerPortalContent /></MemberNotificationsProvider></MemberThemeProvider>;
+  return <MemberThemeProvider><PartnerPortalContent /><FeedbackToaster /></MemberThemeProvider>;
 }

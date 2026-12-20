@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { calendarRequest } from "./calendar-api";
 import { memberGmailRequest } from "./gmail-api";
 import { setCachedGmailConnection } from "./gmail-session-cache";
 
@@ -44,3 +45,16 @@ export const connectionApps = [
   { id: "google-chat", name: "Google Chat", description: "Follow conversations in your Google Chat spaces." },
   { id: "google-calendar", name: "Google Calendar", description: "View your schedule and upcoming meetings." },
 ] as const;
+
+export function useCalendarConnection() {
+  const owner = useRef<string | null>(null);
+  const [calendarStatus, setCalendarStatus] = useState<keyof typeof connectionLabels>("checking");
+  useEffect(() => {
+    let active = true;
+    void calendarRequest(owner, "status=1").then(result => {
+      if (active) setCalendarStatus(result.connected ? "connected" : "disconnected");
+    }).catch(() => { if (active) setCalendarStatus("unavailable"); });
+    return () => { active = false; };
+  }, []);
+  return { calendar: calendarStatus === "connected", calendarStatus, setCalendarStatus, owner };
+}

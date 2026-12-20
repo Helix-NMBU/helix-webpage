@@ -114,11 +114,9 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
       setWorkspace(next); setEditing(false); setEstimating(false);
       window.dispatchEvent(new Event("helix-workspace-updated"));
       if (change.action === "delete_task") {
-        notify("Task deleted", "The task has been removed.", { variant: "success", href: null });
         navigate("/tasks", { replace: true });
         return true;
       }
-      notify("Task saved", "Task details and project progress have been updated.", { variant: "success", href: null });
       return true;
     } catch (error) {
       if (!alive.current) return false;
