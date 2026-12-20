@@ -436,11 +436,8 @@ test("contact phone editors share a searchable country picker and national forma
   await expect(country).toContainText("+47");
   await phone.pressSequentially("98765432");
   await expect(phone).toHaveValue("987-65-432");
-  // Home scrolls the document in macOS Chromium. Collapse a selection
-  // at the start so the edit exercises the second digit on every platform.
-  await phone.selectText();
-  await phone.press("ArrowLeft");
-  await phone.press("ArrowRight");
+  // Set the starting caret directly. Home and arrow shortcuts depend on the OS.
+  await phone.evaluate((field: HTMLInputElement) => field.setSelectionRange(1, 1));
   await expect(phone).toHaveJSProperty("selectionStart", 1);
   await phone.press("Delete");
   await phone.press("8");

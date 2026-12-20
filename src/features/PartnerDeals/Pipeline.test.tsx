@@ -117,8 +117,11 @@ describe("Pipeline",()=>{
   await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="Other")!.click());
   expect(button("Saved contact").textContent).toContain("No contact");
   await act(async()=>button("Saved contact").click());
-  const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options.map(item=>item.textContent)).toEqual(["No contact","Robin · robin@example.test"]);
+  const options=await vi.waitFor(()=>{
+    const choices=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(choices.map(item=>item.textContent)).toEqual(["No contact","Robin · robin@example.test"]);
+    return choices;
+  });
   await act(async()=>options[1].click());
   await act(async()=>button("Save").click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",organizationId:"other",contactId:"person",contactName:"Robin",contactEmail:"robin@example.test"}));
