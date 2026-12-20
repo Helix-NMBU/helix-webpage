@@ -1,8 +1,10 @@
+import { taskNorwegian } from "./task-copy";
 import { norwegianCopy } from "../MemberCV/locale";
 
 /** Norwegian Bokmål interface copy. Keys also supply the default English text. */
 export const platformNorwegian: Record<string, string> = {
   ...norwegianCopy,
+  ...taskNorwegian,
   "Could not load this page": "Kunne ikke laste inn siden",
   "Save any open work before reloading the page.": "Lagre eventuelle endringer før du laster inn siden på nytt.",
   "Reload page": "Last inn siden på nytt",

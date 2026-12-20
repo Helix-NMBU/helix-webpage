@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import {
   IconCircleMinus,
   IconCalendar,
@@ -49,15 +50,16 @@ export function TaskStatusIndicator({
   status: TaskStatus;
   showLabel?: boolean;
 }) {
+  const { t } = useMemberLanguage();
   return (
     <span
       className="inline-flex items-center gap-2"
-      title={STATUS_LABELS[status]}
+      title={t(STATUS_LABELS[status])}
       role={showLabel ? undefined : "img"}
-      aria-label={showLabel ? undefined : STATUS_LABELS[status]}
+      aria-label={showLabel ? undefined : t(STATUS_LABELS[status])}
     >
       <TaskStatusIcon status={status} />
-      {showLabel && STATUS_LABELS[status]}
+      {showLabel && t(STATUS_LABELS[status])}
     </span>
   );
 }
@@ -68,14 +70,25 @@ export const priorities: { value: TaskPriority; label: string }[] = [
   { value: "normal", label: "Medium" },
   { value: "low", label: "Low" },
 ];
-const compactDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const compactDate = {
+  en: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }),
+  nb: new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short", timeZone: "UTC" }),
+};
+const norwegianDate = new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayDate = (value: string) => new Date(`${value}T12:00:00Z`);
 
+export function projectDateLabel(date: string, language: "en" | "nb") {
+  return language === "nb" ? norwegianDate.format(dayDate(date)) : formatDate(date);
+}
+
 export function PriorityIndicator({ priority }: { priority: TaskPriority }) {
+  const { t } = useMemberLanguage();
   const choice = priorities.find(item => item.value === priority)!;
-  return <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 text-muted-foreground [&_svg]:size-3.5" role="img" aria-label={`${choice.label} priority`} title={`${choice.label} priority`}><PriorityGlyph priority={priority} /></span>;
+  const label = t(`${choice.label} priority`);
+  return <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 text-muted-foreground [&_svg]:size-3.5" role="img" aria-label={label} title={label}><PriorityGlyph priority={priority} /></span>;
 }
 
 export function TargetDate({ deadline }: { deadline: string | null }) {
-  return deadline ? <span className="inline-flex items-center gap-2"><IconCalendar aria-hidden="true" className="size-4 text-muted-foreground" /><time dateTime={deadline} title={formatDate(deadline)}>{compactDate.format(dayDate(deadline))}</time></span> : <span>No target date</span>;
+  const { language, t } = useMemberLanguage();
+  return deadline ? <span className="inline-flex items-center gap-2"><IconCalendar aria-hidden="true" className="size-4 text-muted-foreground" /><time dateTime={deadline} title={projectDateLabel(deadline, language)}>{compactDate[language].format(dayDate(deadline))}</time></span> : <span>{t("No target date")}</span>;
 }

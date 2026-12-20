@@ -1,4 +1,4 @@
-import { createTransfer, definePrimitive, transferMessage, type TransferDraft, type TransferLists } from "@ui-sdk/core";
+import { createTransfer, definePrimitive, transferMessage, type TransferDraft, type TransferLists, type TransferMessage } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/react/primitive";
 
 const controlSelector = "button, a, input, select, textarea, label, [contenteditable]";
@@ -8,12 +8,13 @@ type BoardTransferOptions = {
   canMove: (id: string) => boolean;
   accepts?: (column: string) => boolean;
   columnLabel: (column: string) => string;
+  announcement?: (message: TransferMessage) => string;
   onMove: (id: string, column: string) => void;
 };
 
 const boardTransfer = definePrimitive({
   name: "board-transfer",
-  options: { lists: "value", canMove: "callback", accepts: "callback", columnLabel: "callback", onMove: "callback" },
+  options: { lists: "value", canMove: "callback", accepts: "callback", columnLabel: "callback", announcement: "callback", onMove: "callback" },
   state: ({ lists }: BoardTransferOptions) => ({ lists, move: null as TransferDraft | null }),
   sync: ({ lists }) => ({ lists }),
   api: (context) => {
@@ -32,9 +33,9 @@ const boardTransfer = definePrimitive({
       accepts: (_id, column) => context.options().accepts?.(column) ?? true,
       label: (id) => context.element("card", id)?.getAttribute("aria-label") ?? undefined,
       listLabel: (column) => context.options().columnLabel(column),
-      message: (message) => message.type === "drop"
+      message: (message) => context.options().announcement?.(message) ?? (message.type === "drop"
         ? `Move requested for ${message.label} to ${message.list}.`
-        : transferMessage(message),
+        : transferMessage(message)),
       createAutoScroll: { edge: 48, speed: 12 },
       set: (_lists, { key, from, to }) => {
         const { lists, canMove, accepts, onMove } = context.options();

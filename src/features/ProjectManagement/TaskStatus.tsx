@@ -109,10 +109,10 @@ export function TaskStatusControl({
       if (await onSave(task, status, blockedReason)) setOpen(false);
     } catch (error) {
       notify(
-        "Could not change status",
+        t("Could not change status"),
         error instanceof Error
-          ? error.message
-          : "Try again. Your input has been kept.",
+          ? t(error.message)
+          : t("Try again. Your input has been kept."),
         { variant: "error", href: null },
       );
     } finally {

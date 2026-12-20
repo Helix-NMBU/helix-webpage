@@ -1,3 +1,4 @@
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { eligibleAssignees, moduleTeams } from "./module-task-scope";
 import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
@@ -42,21 +43,13 @@ export function ProjectTaskViewMenu({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
+        <MemberIconButton
+          icon={IconAdjustmentsHorizontal}
+          label="Project task filters and view"
           variant="outline"
-          size="icon-sm"
-          className="relative"
-          aria-label={t("Project task filters and view")}
-          title={t("Project task filters and view")}
-        >
-          <IconAdjustmentsHorizontal aria-hidden="true" className="size-4" />
-          {active && (
-            <span
-              aria-label={t("Filters active")}
-              className="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
-            />
-          )}
-        </Button>
+          aria-description={active ? t("Filters active") : undefined}
+          className={active ? "relative after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-primary" : undefined}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="end"

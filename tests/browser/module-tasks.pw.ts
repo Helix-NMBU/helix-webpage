@@ -118,3 +118,39 @@ test("each module task page has a single 44 px title row", async ({ page }) => {
     await expect(region.locator("header").filter({ has: page.locator("h1") })).toHaveCSS("height", "44px");
   }
 });
+
+test("saving a blocked reason restores board focus when the filter hides the moved task", async ({ page }) => {
+  await page.goto("/production/tasks?view=board&status=in_progress");
+  const board = page.getByRole("region", { name: "Task board" });
+  const card = board.getByRole("article", { name: task });
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const dialog = page.getByRole("dialog", { name: "Move task to Blocked" });
+  await dialog.getByLabel("Blocked reason").fill("Waiting on a revised drawing");
+  await dialog.getByRole("button", { name: "Save status" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(board).toBeFocused();
+});
+
+test("Bokmål lead controls localize task counts and editing without translating user content", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.goto("/production/tasks?view=board");
+  const board = page.getByRole("region", { name: "Oppgavetavle" });
+  const card = board.getByRole("article", { name: task });
+  await expect(board.getByRole("heading", { name: "Pågår 1 oppgave" })).toBeVisible();
+  const settings = page.getByRole("button", { name: "Filtre og visning for prosjektoppgaver" });
+  await settings.hover();
+  await expect(page.getByRole("tooltip", { name: "Filtre og visning for prosjektoppgaver" })).toBeVisible();
+  await card.getByRole("button", { name: "Endre prioritet for " + task }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Høy" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await card.getByRole("button", { name: "Endre måldato for " + task }).click();
+  await expect(page.getByRole("button", { name: "Neste måned" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lagre dato" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await card.getByRole("button", { name: "Tildel " + task }).click();
+  await page.getByRole("textbox", { name: "Søk etter medlemmer som kan tildeles oppgaven" }).fill("Alex");
+  await expect(page.getByRole("checkbox", { name: "Tildel til Alex Example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lagre ansvarlige" })).toBeVisible();
+});
