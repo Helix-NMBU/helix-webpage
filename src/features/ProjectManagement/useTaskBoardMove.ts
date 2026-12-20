@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useEffect, useRef, useState } from "react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import type { SaveTaskStatus } from "./TaskStatus";
@@ -19,6 +20,7 @@ export function useTaskBoardMove(
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   const locked = busy || pending || !!blockedTask;
   function allowed(task: Task) {
     const current = currentTasks.get(task.id);
@@ -31,8 +33,8 @@ export function useTaskBoardMove(
     if (busy || saving.current) return;
     if (!allowed(task)) {
       notify(
-        "Task unavailable",
-        "Your access or the visible task list changed. Reload the board before trying again.",
+        t("Task unavailable"),
+        t("Your access or the visible task list changed. Reload the board before trying again."),
         { variant: "warning", href: null },
       );
       return;
@@ -43,8 +45,8 @@ export function useTaskBoardMove(
       if (await onSave(task, status, reason)) setBlockedTask(null);
     } catch (error) {
       notify(
-        "Could not change status",
-        error instanceof Error ? error.message : "Try moving the task again.",
+        t("Could not change status"),
+        error instanceof Error ? t(error.message) : t("Try moving the task again."),
         { variant: "error", href: null },
       );
     } finally {

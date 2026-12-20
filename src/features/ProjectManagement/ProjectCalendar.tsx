@@ -1,3 +1,5 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { projectDateLabel } from "./ProjectIndicators";
 import {
   Calendar,
   CalendarDay,
@@ -12,7 +14,7 @@ import {
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { cn } from "@libs/lib/utils";
-import { formatDate, osloDate } from "./model";
+import { osloDate } from "./model";
 
 export function projectCalendarMonth(date: string, minimum: string, maximum: string) {
   return (date < minimum ? minimum : date > maximum ? maximum : date).slice(0, 7);
@@ -28,13 +30,14 @@ export function ProjectCalendar({ value, onSelect, month, onMonthChange, minimum
   disabled: boolean;
   variant?: "project" | "milestone";
 }) {
+  const { language, t } = useMemberLanguage();
   const milestone = variant === "milestone";
   const navigationButton = <Button type="button" variant="ghost" size={milestone ? "icon" : "icon-sm"} className={milestone ? "size-7" : undefined} />;
 
   return (
     <Calendar
       className={cn("flex flex-col", milestone ? "gap-3" : "gap-2")}
-      locale="en-GB"
+      locale={language === "nb" ? "nb-NO" : "en-GB"}
       weekStartsOn={0}
       fixedWeeks
       today={osloDate()}
@@ -54,10 +57,10 @@ export function ProjectCalendar({ value, onSelect, month, onMonthChange, minimum
       <div className="flex items-center justify-between">
         <CalendarHeading render={<span />} className="text-sm" />
         <div className="flex">
-          <CalendarPrevious render={navigationButton} aria-label="Previous month">
+          <CalendarPrevious render={navigationButton} aria-label={t("Previous month")}>
             <IconChevronLeft className="size-4" aria-hidden="true" />
           </CalendarPrevious>
-          <CalendarNext render={navigationButton} aria-label="Next month">
+          <CalendarNext render={navigationButton} aria-label={t("Next month")}>
             <IconChevronRight className="size-4" aria-hidden="true" />
           </CalendarNext>
         </div>
@@ -83,7 +86,7 @@ export function ProjectCalendar({ value, onSelect, month, onMonthChange, minimum
                     size={milestone ? "icon" : "icon-sm"}
                     className={cn("size-8 rounded-full text-xs", outside && "text-muted-foreground", today && !selected && "ring-1 ring-border")}
                     data-day={date}
-                    aria-label={formatDate(date)}
+                    aria-label={projectDateLabel(date, language)}
                     disabled={dayDisabled}
                   />
                 </td>
