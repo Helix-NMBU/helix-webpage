@@ -147,3 +147,11 @@ test("keeps the correct shared link focused after Back and supports Bokmål at 7
   await expect(projects(page).getByLabel("Finn prosjekter")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-member-theme", "dark");
 });
+
+test("expired team and lead filters clear without leaving the project module", async ({ page }) => {
+  await page.goto("/production/projects?department=expired&lead=removed&view=list#scope");
+  await expect(chassisLink(page).first()).toBeVisible();
+  await expect(page).toHaveURL("/production/projects?view=list#scope");
+  await expect(projects(page).getByRole("columnheader", { name: /Team/ })).toBeVisible();
+  await expect(projects(page).getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
+});

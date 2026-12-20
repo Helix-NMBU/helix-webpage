@@ -85,3 +85,13 @@ it("isolates module task layout and deadline preferences without persisting priv
   await act(async () => router.navigate("/production/tasks"));
   expect(router.state.location.search).toBe("?view=board&deadline=week");
 });
+
+it("keeps the module project layout but never restores a person's name, query or team from storage", async () => {
+  const key = "helix-member-view-preferences:member:/production/projects";
+  const router = await open("/production/projects?view=timeline&lead=user&department=id&search=draft&collapsed=private");
+  expect(localStorage.getItem(key)).toBe("view=timeline");
+  await act(async () => router.navigate("/business/projects"));
+  expect(router.state.location.search).toBe("");
+  await act(async () => router.navigate("/production/projects"));
+  expect(router.state.location.search).toBe("?view=timeline");
+});

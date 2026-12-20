@@ -1,8 +1,8 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { Button } from "@libs/components/ui/button";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { osloDate } from "../ProjectManagement/model";
 import { ProjectDirectory, ProjectDetailsSheet } from "./ProjectDirectory";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -55,6 +55,19 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
   const data = moduleScope ? moduleProjects(directory, moduleScope) : directory;
   const [outsideProjectId, setOutsideProjectId] = useState<string>();
   const heading = useRestoreProjectFocus();
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!moduleScope) return;
+    const next = new URLSearchParams(location.search);
+    const team = next.get("department");
+    const lead = next.get("lead");
+    if (team && team !== "all" && !directory.departments.some(item => item.id === team)) next.delete("department");
+    if (lead && !["none", "all"].includes(lead) && !directory.members.some(item => item.id === lead)) next.delete("lead");
+    if (next.toString() !== new URLSearchParams(location.search).toString()) {
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }, [directory, location, moduleScope, navigate]);
   const [params, setParams] = useSearchParams();
   const notify = useNotify();
   const search = params.get("search") ?? "";
@@ -184,12 +197,12 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
           </span>
           {departmentId && (
             <span className="ml-3 min-w-0 truncate text-sm text-muted-foreground">
-              {department?.name ?? uiText("Unknown department")}
+              {department?.name ?? uiText("Unknown team")}
             </span>
           )}
           {departmentId && !departmentIdScope && (
             <Button variant="ghost" size="sm" onClick={() => change("department", "all")}>
-              {uiText("All departments")}
+              {uiText("All teams")}
             </Button>
           )}
           {canCreate && (

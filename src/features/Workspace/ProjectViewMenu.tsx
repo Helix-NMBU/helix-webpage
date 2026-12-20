@@ -95,10 +95,10 @@ export function ProjectViewMenu({
     },
     {
       key: "department",
-      label: t("Department"),
+      label: t("Team"),
       icon: IconBuilding,
       choices: [
-        { value: "all", label: t("All departments") },
+        { value: "all", label: t("All teams") },
         ...data.departments.map((item) => ({ value: item.id, label: item.name })),
       ],
     },
@@ -270,7 +270,7 @@ export function ProjectViewMenu({
               ...(options.view === "board" ? [] : [{ value: "none", label: t("No grouping") }]),
               { value: "status", label: t("Status") },
               { value: "priority", label: t("Priority") },
-              { value: "department", label: t("Department") },
+              { value: "department", label: t("Team") },
               { value: "lead", label: t("Lead") },
             ])}
             {field(

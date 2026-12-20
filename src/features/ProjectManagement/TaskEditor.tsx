@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canManageTask, canUpdateTaskStatus } from "./permissions";
 import { TaskStatusSelect } from "./TaskStatus";
 import { ProjectComposer } from "./ProjectComposer";
@@ -77,6 +78,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
 function ExistingProjectEditor({ project, category, members = [], busy, onSave, onClose }: ProjectEditorProps) {
   const [id] = useState(() => project?.id ?? crypto.randomUUID());
   const [revision] = useState(project?.revision ?? 0);
+  const { t } = useMemberLanguage();
   const [draft, setDraft] = useState<ProjectInput>(() => project ? { ...project } : { name: "", description: "", category, departments: [], startDate: null, deadline: null });
   const notify = useNotify();
   async function submit(event: FormEvent) {
@@ -86,12 +88,12 @@ function ExistingProjectEditor({ project, category, members = [], busy, onSave, 
     catch (error) { notify("Could not save project", error instanceof Error ? error.message : "Check the project details and try again.", { variant: "error", href: null }); }
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="max-h-[90svh] overflow-y-auto" showCloseButton={!busy}>
-    <DialogHeader><DialogTitle>{project ? "Edit project" : "New project"}</DialogTitle><DialogDescription>Group related work within the current season. Projects can span departments.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{project ? "Edit project" : "New project"}</DialogTitle><DialogDescription>{t("Group related work within the current season. Projects can span teams.")}</DialogDescription></DialogHeader>
     <form onSubmit={event => void submit(event)} className="space-y-4"><fieldset disabled={busy} className="space-y-4">
       <Field id="project-name" label="Project name"><Input id="project-name" autoFocus required maxLength={200} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></Field>
       <Field id="project-description" label="Description"><Textarea id="project-description" maxLength={2000} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></Field>
       <Field id="project-category" label="Area"><Choice id="project-category" disabled={busy} value={draft.category} options={categoryOptions} onChange={value => setDraft({ ...draft, category: value as TaskCategory })} /></Field>
-      <Field id="project-departments" label="Departments"><div id="project-departments" role="group" aria-label="Project departments" className="grid gap-2 sm:grid-cols-2">{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex items-center gap-2 text-sm"><Checkbox checked={draft.departments.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDraft(previous => ({ ...previous, departments: checked === true ? [...previous.departments, name] : previous.departments.filter(value => value !== name) }))} />{name}</label>)}</div></Field>
+      <Field id="project-departments" label={t("Teams")}><div id="project-departments" role="group" aria-label={t("Project teams")} className="grid gap-2 sm:grid-cols-2">{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex items-center gap-2 text-sm"><Checkbox checked={draft.departments.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDraft(previous => ({ ...previous, departments: checked === true ? [...previous.departments, name] : previous.departments.filter(value => value !== name) }))} />{name}</label>)}</div></Field>
       <Field id="project-priority" label="Priority"><Choice id="project-priority" disabled={busy} value={draft.priority ?? "normal"} options={TASK_PRIORITIES.map(value => ({ value, label: value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1), icon: <PriorityGlyph priority={value} /> }))} onChange={value => setDraft({ ...draft, priority: value as ProjectInput["priority"] })} /></Field>
       <Field id="project-status" label="Status"><TaskStatusSelect id="project-status" disabled={busy} value={draft.status ?? "todo"} onChange={value => setDraft({ ...draft, status: value })} /></Field>
       <Field id="project-leads" label="Leads"><AssigneePicker id="project-leads" triggerLabel="Choose project leads" assignmentRole="lead" members={members} value={draft.leadIds ?? []} disabled={busy || members.length === 0} onChange={leadIds => setDraft({ ...draft, leadIds })} /></Field>

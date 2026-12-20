@@ -7,7 +7,8 @@ const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   // Record-specific module filters live in the current history entry and expire with access.
   [/^\/(?:business|production)\/tasks\/?$/, ["view", "status", "priority", "deadline", "completed", "sort", "group", "collapsed"]],
   [/^\/tasks\/?$/, ["view", "area", "status", "project", "milestone", "sort", "group", "completed", "columns", "search", "collapsed"]],
-  [/^\/(?:(?:production|business)\/)?projects\/?$/, ["view", "department", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
+  [/^\/(?:production|business)\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
+  [/^\/projects\/?$/, ["view", "department", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
   [/^\/projects\/[^/]+\/?$/, ["view", "tab", "milestone", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
   [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
   [/^\/departments\/[^/]+\/projects\/?$/, ["view", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],

@@ -12,7 +12,7 @@ export function projectIconColor(id: string) {
 
 export const PROJECT_COLUMNS = [
   ["milestones", "Milestones"],
-  ["department", "Department"],
+  ["department", "Team"],
   ["priority", "Priority"],
   ["leads", "Lead"],
   ["start", "Start date"],
@@ -206,7 +206,7 @@ export function projectGroups(
       group === "department"
         ? project.departments.length
           ? project.departments.map((name) => ({ id: name, name }))
-          : [{ id: "none", name: t("No department") }]
+          : [{ id: "none", name: t("No team") }]
         : project.leadIds?.length
           ? project.leadIds.map((id) => ({
               id,

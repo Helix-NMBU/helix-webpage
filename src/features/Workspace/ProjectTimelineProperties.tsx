@@ -70,6 +70,7 @@ export function ProjectProperty({
 }) {
   const id = useId();
   const { directory, busy } = edit;
+  const { t } = useMemberLanguage();
   const [leads, setLeads] = useState<string[]>();
   const [departments, setDepartments] = useState<string[]>();
   const canEdit = canEditProject(project, directory);
@@ -195,7 +196,7 @@ export function ProjectProperty({
       );
     }
     case "department": {
-      const display = project.departments.join(", ") || "No department";
+      const display = project.departments.join(", ") || t("No team");
       return canEdit ? (
         <Popover
           open={!!departments}
@@ -209,7 +210,7 @@ export function ProjectProperty({
               variant="ghost"
               size="sm"
               className="h-auto w-48 max-w-52 justify-start px-1 py-1 text-left font-normal whitespace-normal"
-              aria-label={`Change departments for ${project.name}, ${display}`}
+              aria-label={t("Change teams for {name}, {teams}", { name: project.name, teams: display })}
             >
               {display}
             </Button>

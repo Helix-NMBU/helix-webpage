@@ -255,7 +255,9 @@ describe("project management interface", () => {
     load.mockRejectedValue(new ProjectRequestError("Project access is required.", 403));
     await open();
     expect(container.querySelector("h1")).toBeNull();
-    expect(document.body.textContent).toContain("Project access unavailable");
+    // The shared toaster publishes on the next turn after the denied response.
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Project access unavailable");
     expect(button("Try again")).toBeDefined();
   });
   it("limits an assignee's editor to status updates", async () => {
@@ -784,7 +786,7 @@ describe("project management interface", () => {
 
   it("offers only the fixed departments when editing a project", async () => {
     await open("production"); await click("New project");
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Departments"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Teams"]')!.click());
     const group = document.getElementById("project-departments")!;
     expect([...group.querySelectorAll('[role="checkbox"]')].map(checkbox => checkbox.getAttribute("aria-label"))).toEqual([...ORGANIZATION_DEPARTMENTS]);
     expect(group.querySelector('input[type="text"]')).toBeNull();

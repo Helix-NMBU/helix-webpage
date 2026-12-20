@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ProjectBudgetWidget } from "./ProjectBudgetWidget";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -42,10 +43,11 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 function DepartmentIcons({ names }: { names: string[] }) {
+  const { t } = useMemberLanguage();
   return names.length ? <span className="inline-flex flex-wrap items-center gap-2">{names.map(name => {
     const Icon = getDepartmentIcon(name);
     return <span key={name} title={name} role="img" aria-label={name}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></span>;
-  })}</span> : <span className="text-muted-foreground">No department</span>;
+  })}</span> : <span className="text-muted-foreground">{t("No team")}</span>;
 }
 export function ProjectSidebar({
   project,
@@ -76,6 +78,7 @@ export function ProjectSidebar({
   busy: boolean;
   onCreateMilestone: () => void;
 }) {
+  const { t } = useMemberLanguage();
   const [leadDraft, setLeadDraft] = useState(project.leadIds ?? []);
   const [departmentDraft, setDepartmentDraft] = useState(project.departments);
   const [departmentsOpen, setDepartmentsOpen] = useState(false);
@@ -138,10 +141,10 @@ export function ProjectSidebar({
           <Property label="Target date">
             {canEdit ? <ProjectDatePicker id={`project-deadline-${project.id}`} label="Set target date" value={project.deadline} minimum={project.startDate ?? "2000-01-01"} disabled={busy} inline onChange={deadline => void onSaveProject({ deadline })} /> : <TargetDate deadline={project.deadline} />}
           </Property>
-          <Property label="Department">
+          <Property label={t("Team")}>
             {canEdit ? <Popover open={departmentsOpen} onOpenChange={open => { setDepartmentsOpen(open); setDepartmentDraft(project.departments); }}>
-              <PopoverTrigger asChild><Button type="button" variant="ghost" className="-mx-2 h-auto justify-start px-2 py-1 font-normal" disabled={busy} aria-label={`Edit project departments${project.departments.length ? `: ${project.departments.join(", ")}` : ""}`}><DepartmentIcons names={project.departments} /></Button></PopoverTrigger>
-              <PopoverContent align="start" className="w-72 p-2"><div role="group" aria-label="Project departments">{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"><Checkbox checked={departmentDraft.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDepartmentDraft(values => checked === true ? [...values, name] : values.filter(value => value !== name))} />{name}</label>)}</div><div className="mt-2 flex justify-end gap-2 border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setDepartmentDraft(project.departments); setDepartmentsOpen(false); }}>Cancel</Button><Button type="button" size="sm" disabled={busy} onClick={() => void onSaveProject({ departments: departmentDraft }).then(saved => { if (saved) setDepartmentsOpen(false); })}>Save</Button></div></PopoverContent>
+              <PopoverTrigger asChild><Button type="button" variant="ghost" className="-mx-2 h-auto justify-start px-2 py-1 font-normal" disabled={busy} aria-label={t("Edit project teams for {name}", { name: project.name })}><DepartmentIcons names={project.departments} /></Button></PopoverTrigger>
+              <PopoverContent align="start" className="w-72 p-2"><div role="group" aria-label={t("Project teams")}>{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"><Checkbox checked={departmentDraft.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDepartmentDraft(values => checked === true ? [...values, name] : values.filter(value => value !== name))} />{name}</label>)}</div><div className="mt-2 flex justify-end gap-2 border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setDepartmentDraft(project.departments); setDepartmentsOpen(false); }}>Cancel</Button><Button type="button" size="sm" disabled={busy} onClick={() => void onSaveProject({ departments: departmentDraft }).then(saved => { if (saved) setDepartmentsOpen(false); })}>Save</Button></div></PopoverContent>
             </Popover> : <DepartmentIcons names={project.departments} />}
           </Property>
           <Property label="Area">
