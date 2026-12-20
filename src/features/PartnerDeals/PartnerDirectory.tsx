@@ -1,10 +1,22 @@
+import { DirectoryRecord } from "./DirectoryProfile";
+import { DirectorySort, outline } from "./DirectoryControls";
+import { DirectoryTransfer } from "./DirectoryTransfer";
+import { DirectoryFilters } from "./DirectoryFilters";
+import {
+  activeRules,
+  matchesRules,
+  parseConditions,
+  readSort,
+  writeSort,
+  compareRows,
+} from "./directory-filters";
 import { DirectoryProperty, type DirectoryActions } from "./DirectoryProperty";
 import { DeleteRecord } from "./DeleteRecord";
 import { RecordIcon } from "./RecordIcon";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { IconAdjustmentsHorizontal, IconSearch } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconSearch, IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/components/ui/empty";
 import { Input } from "@libs/components/ui/input";
@@ -17,7 +29,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@libs/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+
 import {
   Table,
   TableBody,
@@ -32,7 +44,6 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { pipelineRepository, PipelineError } from "./repository";
 import {
   DirectoryEditor,
-  DirectoryRecord,
   CompanyPicker,
   Status,
   Relation,
@@ -48,7 +59,6 @@ import {
   companyColumns,
   contactColumns,
   dealUrl,
-  compareRows,
   matches,
   money,
   summarize,
@@ -58,43 +68,6 @@ import {
 } from "./directory-model";
 import type { DirectoryRepository, PipelineData, Season } from "./types";
 
-function Choices({
-  label,
-  value,
-  options,
-  onChange,
-  primary = false,
-}: {
-  label: string;
-  value: string;
-  options: Record<string, string>;
-  onChange: (v: string) => void;
-  primary?: boolean;
-}) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        size="sm"
-        aria-label={label}
-        className={
-          primary
-            ? "font-medium"
-            : "h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground data-[size=sm]:h-7"
-        }
-      >
-        {!primary && <span className="text-muted-foreground">{label === "Sort" ? "Sort by" : label}</span>}
-        <SelectValue>{label === "Filter" && value === "all" ? "" : options[value]}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {Object.entries(options).map(([id, name]) => (
-          <SelectItem key={id} value={id}>
-            {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 const financial = ["cash", "inKind", "total"] as const;
 function valueColumn(column: Column): column is (typeof financial)[number] {
   return column === "cash" || column === "inKind" || column === "total";
@@ -142,9 +115,13 @@ function Cell({
       ) : (
         <Link
           to={"/contacts?record=new&company=" + encodeURIComponent(company.id)}
-          className="text-muted-foreground hover:underline"
+          className="inline-flex h-6 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={"New contact for " + company.name}
         >
-          Add contact
+          <span aria-hidden="true" className="mr-1">
+            +
+          </span>{" "}
+          New contact
         </Link>
       );
     case "company":
@@ -225,20 +202,25 @@ function Grid({
   for (const row of rows) for (const col of financial) totals[col] += row.sponsor[col];
   const incomplete =
     rows.some((r) => r.sponsor.unvalued) && (visible.includes("inKind") || visible.includes("total"));
-  const first = "sticky left-0 border-r bg-card px-4";
+  const first = "sticky left-0 bg-background px-4";
   return (
     <div className="min-h-0 flex-1 [&>[data-slot=table-container]]:h-full [&>[data-slot=table-container]]:overflow-auto">
       <Table
         aria-label={title}
-        className="h-full border-separate border-spacing-0 text-[13px] [&_td]:border-r [&_td]:border-b [&_td]:border-border/75 [&_td]:px-3 [&_td]:py-1 [&_th]:border-r [&_th]:border-b [&_th]:px-3"
+        className="h-full border-separate border-spacing-0 text-[13px] [&_tbody_td]:border-r [&_td]:border-b [&_td]:border-border/75 [&_td]:px-3 [&_td]:py-1 [&_th]:border-r [&_th]:border-b [&_th]:px-3"
       >
-        <TableHeader className="sticky top-0 z-20 bg-card [&_th]:h-9 [&_th]:font-medium">
+        <TableHeader className="sticky top-0 z-20 bg-background [&_th]:text-muted-foreground [&_th]:h-9 [&_th]:font-medium">
           <TableRow className="hover:bg-transparent">
             <TableHead className={first + " z-10 w-64 min-w-56"}>
               {kind === "company" ? "Company" : "Contact"}
             </TableHead>
             {visible.map((c) => (
-              <TableHead key={c} className={valueColumn(c) ? "min-w-36 text-right" : "min-w-36"}>
+              <TableHead
+                key={c}
+                className={
+                  valueColumn(c) ? "min-w-36 text-right" : c === "description" ? "min-w-56" : "min-w-40"
+                }
+              >
                 {columns[c]}
               </TableHead>
             ))}
@@ -249,9 +231,11 @@ function Grid({
             const id = recordId(row),
               name = displayName(row);
             return (
-              <TableRow key={id} className="group h-9 hover:bg-muted/40 focus-within:bg-muted/40">
-                <TableCell className={first + " z-10 max-w-72 group-hover:bg-muted"}>
-                  <DirectoryProperty row={row} column="name" actions={actions}>
+              <TableRow key={id} className="group h-9 hover:bg-muted/60 focus-within:bg-muted/60">
+                <TableCell
+                  className={first + " z-10 max-w-72 group-hover:bg-muted group-focus-within:bg-muted"}
+                >
+                  <DirectoryProperty inline row={row} column="name" actions={actions}>
                     <button
                       data-record-id={id}
                       type="button"
@@ -259,14 +243,19 @@ function Grid({
                       className="flex h-7 w-full items-center gap-2 rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       aria-label={name}
                     >
-                      <RecordIcon name={name} id={id} domain={row.company.domain} person={kind === "contact"} />
+                      <RecordIcon
+                        name={name}
+                        id={id}
+                        domain={row.company.domain}
+                        person={kind === "contact"}
+                      />
                       <span className="truncate">{name}</span>
                     </button>
                   </DirectoryProperty>
                 </TableCell>
                 {visible.map((c) => (
                   <TableCell key={c} className={"max-w-64 truncate " + (valueColumn(c) ? "text-right" : "")}>
-                    <DirectoryProperty row={row} column={c} actions={actions}>
+                    <DirectoryProperty inline row={row} column={c} actions={actions}>
                       <Cell row={row} column={c} seasons={seasons} open={() => open(row)} />
                     </DirectoryProperty>
                   </TableCell>
@@ -278,7 +267,7 @@ function Grid({
             <td colSpan={visible.length + 1} className="border-none p-0!" />
           </tr>
         </TableBody>
-        <TableFooter className="sticky bottom-0 z-20 bg-card text-xs text-muted-foreground [&_td]:h-9 [&_td]:border-t">
+        <TableFooter className="sticky bottom-0 z-20 bg-background text-xs text-muted-foreground [&_td]:h-9 [&_td]:border-t">
           <TableRow className="hover:bg-transparent">
             <TableCell className={first + " z-10"}>
               {rows.length} {rows.length === 1 ? kind : title.toLowerCase()}
@@ -316,12 +305,20 @@ export default function PartnerDirectory({
   const version = useRef(0);
   const deletedId = useRef<string | null>(null);
   const [params, setParams] = useSearchParams();
+  // A second interaction can precede the router committing a search or filter change.
+  const latestParams = useRef(params);
+  useLayoutEffect(() => {
+    latestParams.current = params;
+  }, [params]);
   const contacts = kind === "contact",
     title = contacts ? "Contacts" : "Companies";
   const selected = params.get("record"),
     creating = selected === "new";
   const query = params.get("q") ?? "";
-  const filter = params.get("filter") ?? "all";
+  const [showSearch, setShowSearch] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
+  const any = params.get("match") === "any";
   const requestedCompany = contacts ? params.get("company") : null;
   const companyId =
     requestedCompany && data?.organizations.some((c) => c.id === requestedCompany) ? requestedCompany : "all";
@@ -359,10 +356,11 @@ export default function PartnerDirectory({
   const all = useMemo(() => (data ? entries(data, kind) : []), [data, kind]);
   const entry = all.find((row) => recordId(row) === selected);
   function change(patch: Record<string, string | null>, replace = true) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(latestParams.current);
     for (const [key, value] of Object.entries(patch))
       if (value) next.set(key, value);
       else next.delete(key);
+    latestParams.current = next;
     setParams(next, { replace });
   }
   useEffect(() => {
@@ -384,7 +382,11 @@ export default function PartnerDirectory({
     const button = Array.from(
       grid.current?.querySelectorAll<HTMLButtonElement>("button[data-record-id]") ?? [],
     ).find((b) => b.dataset.recordId === lastRow.current);
-    (button ?? grid.current?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+    (
+      button ??
+      grid.current?.querySelector<HTMLInputElement>('input[type="search"]') ??
+      grid.current?.querySelector<HTMLButtonElement>("[data-directory-toolbar] button")
+    )?.focus();
     lastRow.current = null;
   }, [selected]);
   if (!data) return <section aria-label={title} aria-busy="true" />;
@@ -398,7 +400,20 @@ export default function PartnerDirectory({
     params.get("view") && Object.keys(views).includes(params.get("view")!) ? params.get("view")! : "all";
   const season = seasons.find((s) => s.id === view);
   const sponsors = !contacts && view !== "all";
-  const sort = params.get("sort") ?? (sponsors ? "value" : view === "follow" ? "next" : "name");
+  const lifetime = view === "sponsors";
+  const sorts = readSort(
+    params.get("sort") ?? (sponsors ? "value" : view === "follow" ? "next" : null),
+    kind,
+  );
+  // A view starts with an editable condition. An explicit empty array clears that default.
+  const summarized = all.map((e) => summarize(e, season?.id));
+  const rules =
+    !params.has("filter") && lifetime
+      ? summarized.some((row) => row.sponsor.count && !row.sponsor.seasons.size)
+        ? [{ field: "status" as const, operator: "is", value: "Sponsor" }]
+        : [{ field: "seasons" as const, operator: "is not empty", value: "" }]
+      : parseConditions(params.get("filter"), kind);
+  const conditions = activeRules(rules);
   const options = contacts ? contactColumns : companyColumns;
   const defaults: Column[] = contacts
     ? ["company", "jobTitle", "email", "phone", "deals", "upcoming"]
@@ -406,27 +421,33 @@ export default function PartnerDirectory({
       ? ["levels", "cash", "inKind", "total", "team", "deals"]
       : sponsors
         ? ["seasons", "cash", "inKind", "total", "team", "deals"]
-        : ["status", "seasons", "team", "deals", "domain"];
+        : ["domain", "description", "team", "status", "seasons", "deals"];
   const requested = Array.from(new Set(params.get("columns")?.split(","))).filter((c): c is Column =>
     options.includes(c as Column),
   );
   const visible = requested.length ? requested : defaults;
   const term = query.toLowerCase().trim();
-  const rows = all
-    .map((e) => summarize(e, season?.id))
+  const rows = summarized
     .filter(
       (r) =>
         (companyId === "all" || r.company.id === companyId) &&
-        (!sponsors || r.sponsor.count > 0) &&
-        (!contacts || matches(r, "", view)) &&
-        matches(r, term, filter),
+        (!season || r.sponsor.count > 0) &&
+        matches(r, term, contacts ? view : "all") &&
+        matchesRules(r, conditions, any),
     )
-    .sort((a, b) => compareRows(a, b, sort) || compareRows(a, b, "name"));
+    .sort((a, b) => compareRows(a, b, sorts));
   const show = (id?: string) => {
     if (id) lastRow.current = id;
     change({ record: id ?? null }, !!selected);
   };
-  const actions = { repo, refresh, onDenied: () => { version.current++; setData(undefined); } };
+  const actions = {
+    repo,
+    refresh,
+    onDenied: () => {
+      version.current++;
+      setData(undefined);
+    },
+  };
   const returnAfterDelete = () => {
     const index = rows.findIndex((row) => recordId(row) === selected);
     const next = rows[index + 1] ?? rows[index - 1];
@@ -459,34 +480,26 @@ export default function PartnerDirectory({
         if (keepOpen) return;
         setEditing(false);
         if (result && id && creating)
-          change({ record: id, company: null, q: null, filter: null, view: null });
+          change({ record: id, company: null, q: null, filter: null, match: null, view: null });
         else if (creating) change({ record: null });
       }}
     />
   );
-  const sorts: Record<string, string> = {
-    name: "Name A–Z",
-    reverse: "Name Z–A",
-    deals: "Most deals",
-    next: "Next follow-up",
-    ...(contacts ? { company: "Company" } : { value: "Highest value" }),
+  const searchLabel = "Search " + title.toLowerCase();
+  const openSearch = () => {
+    focusSearch.current = true;
+    setShowSearch(true);
   };
-  const filters: Record<string, string> = {
-    all: "All records",
-    ...(view === "all" ? { linked: "With deals", unlinked: "Without deals" } : {}),
-    ...(contacts
-      ? { "no-phone": "Missing phone", "no-title": "Missing job title" }
-      : { open: "With open deals", follow: "With follow-up", "no-team": "Missing contacts" }),
-  };
-  const filtered =
-    !!query ||
-    filter !== "all" ||
-    companyId !== "all" ||
-    view !== "all" ||
-    params.has("sort") ||
-    params.has("columns");
+  function returnToSearch(event: Event) {
+    if (!focusSearch.current) return;
+    event.preventDefault();
+    focusSearch.current = false;
+    searchInput.current?.focus();
+  }
+  const viewLabel = (key: string) =>
+    key === "sponsors" ? "All Sponsors (Lifetime)" : key === "all" ? "All " + title : views[key];
   return (
-    <div ref={grid} className="-m-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
+    <div ref={grid} className="-m-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {entry ? (
         <DirectoryRecord
           actions={actions}
@@ -499,7 +512,12 @@ export default function PartnerDirectory({
           onEdit={() => setEditing(true)}
           deleteAction={
             <DeleteRecord
-              key={[recordId(entry), (entry.contact ?? entry.company).revision, entry.deals.length, entry.contact ? 0 : entry.people.length].join(":")}
+              key={[
+                recordId(entry),
+                (entry.contact ?? entry.company).revision,
+                entry.deals.length,
+                entry.contact ? 0 : entry.people.length,
+              ].join(":")}
               entry={entry}
               repo={repo}
               onRefresh={refresh}
@@ -514,87 +532,161 @@ export default function PartnerDirectory({
       ) : (
         <>
           <h1 className="sr-only">{title}</h1>
-          <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2.5">
-            <Choices
-              label="View"
-              primary
-              value={view}
-              options={views}
-              onChange={(v) =>
-                change({ view: v === "all" ? null : v, sort: null, filter: null, columns: null })
-              }
-            />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <MemberIconButton icon={IconAdjustmentsHorizontal} label="View settings" variant="outline" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
-                {options.map((c) => (
-                  <DropdownMenuCheckboxItem
-                    key={c}
-                    checked={visible.includes(c)}
-                    disabled={visible.length === 1 && visible[0] === c}
-                    onSelect={(e) => e.preventDefault()}
-                    onCheckedChange={(checked) =>
-                      change({
-                        columns: (checked ? [...visible, c] : visible.filter((v) => v !== c)).join(","),
-                      })
-                    }
+          <div
+            className="shrink-0 divide-y divide-border/70 border-y border-border/70 bg-background"
+            data-directory-toolbar=""
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={outline + " min-w-0 max-w-full"}
+                    aria-label={"View: " + viewLabel(view)}
                   >
-                    {columns[c]}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => change({ columns: null })}>Reset columns</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div className="relative ml-auto w-56">
-              <IconSearch
-                size={15}
-                aria-hidden
-                className="pointer-events-none absolute top-2 left-2.5 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                aria-label={"Search " + title.toLowerCase()}
-                placeholder={"Search " + title.toLowerCase()}
-                value={query}
-                onChange={(e) => change({ q: e.target.value })}
-                className="h-8 pl-8 text-sm"
-              />
+                    <span className="truncate">{viewLabel(view)}</span>
+                    <IconChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-60">
+                  <DropdownMenuLabel>Views</DropdownMenuLabel>
+                  {Object.keys(views).map((key) => (
+                    <DropdownMenuCheckboxItem
+                      key={key}
+                      checked={view === key}
+                      onCheckedChange={() =>
+                        change({
+                          view: key === "all" ? null : key,
+                          sort: null,
+                          columns: null,
+                          filter: null,
+                          match: null,
+                        })
+                      }
+                    >
+                      {viewLabel(key)}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" className={outline}>
+                    <IconAdjustmentsHorizontal aria-hidden />
+                    View settings
+                    <IconChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={returnToSearch}>
+                  <DropdownMenuItem onSelect={openSearch}>{searchLabel}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+                  {options.map((c) => (
+                    <DropdownMenuCheckboxItem
+                      key={c}
+                      checked={visible.includes(c)}
+                      disabled={visible.length === 1 && visible[0] === c}
+                      onSelect={(e) => e.preventDefault()}
+                      onCheckedChange={(checked) =>
+                        change({
+                          columns: (checked ? [...visible, c] : visible.filter((v) => v !== c)).join(","),
+                        })
+                      }
+                    >
+                      {columns[c]}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => change({ columns: null })}>
+                    Reset columns
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setShowSearch(false);
+                      change({
+                        filter: null,
+                        match: null,
+                        q: null,
+                        company: null,
+                        columns: null,
+                        sort: null,
+                      });
+                    }}
+                  >
+                    Reset view
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <DirectoryTransfer kind={kind} rows={rows} visible={visible} data={data} actions={actions} />
+                <Button
+                  size="sm"
+                  className="h-7 gap-1.5 rounded-[8px] border-white/10 bg-[#286df3] px-2 text-sm font-[450] tracking-[-0.008em] text-white shadow-sm hover:bg-[#1f61e4]"
+                  disabled={contacts && !data.contacts}
+                  onClick={() => change({ record: "new" })}
+                >
+                  <IconPlus aria-hidden stroke={1.7} />
+                  {contacts ? "New Contact" : "New Company"}
+                </Button>
+              </div>
             </div>
-            <Button size="sm" disabled={contacts && !data.contacts} onClick={() => change({ record: "new" })}>
-              New {kind}
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-            <Choices label="Sort" options={sorts} value={sort} onChange={(v) => change({ sort: v })} />
-            <Choices
-              label="Filter"
-              options={filters}
-              value={filter}
-              onChange={(v) => change({ filter: v === "all" ? null : v })}
-            />
-            {contacts && companies.length > 0 && (
-              <CompanyPicker
-                filter
-                companies={companies}
-                value={companyId}
-                onChange={(id) => change({ company: id === "all" ? null : id })}
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+              <DirectorySort
+                kind={kind}
+                lifetime={lifetime}
+                sorts={sorts}
+                onChange={(next) => change({ sort: writeSort(next) })}
               />
-            )}
-            {filtered && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  change({ filter: null, q: null, company: null, view: null, columns: null, sort: null })
+              <span className="h-5 w-px bg-border/70" aria-hidden />
+              <DirectoryFilters
+                kind={kind}
+                lifetime={lifetime}
+                rules={rules}
+                seasons={seasons}
+                companies={companies}
+                any={any}
+                onSearch={openSearch}
+                onSearchClose={returnToSearch}
+                onChange={(next, matchAny) =>
+                  change({
+                    filter: next.length || lifetime ? JSON.stringify(next) : null,
+                    match: matchAny && next.length > 1 ? "any" : null,
+                  })
                 }
-              >
-                Reset view
-              </Button>
-            )}
+              />
+              {companyId !== "all" && (
+                <CompanyPicker
+                  filter
+                  companies={companies}
+                  value={companyId}
+                  onChange={(id) => change({ company: id === "all" ? null : id })}
+                />
+              )}
+              {(showSearch || query) && (
+                <div className="flex h-7 items-center rounded-[8px] border px-1 focus-within:ring-1 focus-within:ring-ring">
+                  <IconSearch aria-hidden className="ml-1 size-4 text-muted-foreground" />
+                  <Input
+                    ref={searchInput}
+                    type="search"
+                    aria-label={searchLabel}
+                    placeholder={searchLabel}
+                    value={query}
+                    onChange={(e) => change({ q: e.target.value })}
+                    className="h-6 w-44 border-none px-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  />
+                  <MemberIconButton
+                    label="Clear search"
+                    icon={IconX}
+                    size="icon-xs"
+                    onClick={() => {
+                      setShowSearch(false);
+                      change({ q: null });
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
           {rows.length ? (
             <Grid

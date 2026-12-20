@@ -266,7 +266,7 @@ describe("member profile and legacy CV deep links", () => {
     await act(async () => dialogButton("Save changes").click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     const card = container.querySelector(".mcv-profile-identity");
-    for (const value of ["Alex Example", "+47 12345678", "Applied Robotics", "2029", "Mechanical team member"]) expect(card?.textContent).toContain(value);
+    for (const value of ["Alex Example", "+47 123-45-678", "Applied Robotics", "2029", "Mechanical team member"]) expect(card?.textContent).toContain(value);
     const saved = JSON.parse(window.localStorage.getItem(DEMO_STORAGE_KEY)!);
     expect(saved.document.draft.headline).toBe("Mechanical engineering student");
     expect(saved.document.draft.education).toEqual(fictionalCv().education);

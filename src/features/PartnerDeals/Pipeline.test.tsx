@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -12,9 +13,12 @@ import { PipelineError, createPipelineRepository } from "./repository";
 import type { Deal, PipelineData } from "./types";
 const deal:Deal={id:"one",organizationId:"org",organizationName:"Partner",title:"Engine deal",stage:"lead",ownerMemberId:null,contactName:"Contact",contactEmail:"",startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"Private",revision:3,contributions:[{id:"contribution-1",seasonId:"s27",kind:"cash",description:"",amountOre:"120000",invoiceDate:"2026-11-01"}],deliverables:[{id:"deliverable-1",title:"Logo",description:"Logo on the car",dueDate:"2027-02-03",ownerMemberId:"m1"}]};
 const data:PipelineData={canManage:true,canReviewFunding:true,deals:[deal],organizations:[{id:"org",name:"Partner",revision:0}],seasons:[{id:"s27",code:"S27",name:"2027",startDate:"2026-08-01",endDate:"2027-07-31",status:"active"}]};
-vi.mock("../Workspace/WorkspaceContext",()=>({useWorkspace:()=>({data:{viewerId:"m1",members:[{id:"m1",name:"Morgan"}]}})}));
+vi.mock("../Workspace/WorkspaceContext",()=>({useWorkspace:()=>({data:{viewerId:"m1",departments:[{name:"Business & Marketing",memberIds:["m1"]}],members:[{id:"m1",name:"Morgan"},{id:"m2",name:"Charlie"}]}})}));
 vi.mock("./LinkedPurchases",()=>({LinkedPurchases:()=> <button type="button">Linked budget entries</button>}));
 vi.mock("./FundingRecovery",()=>({FundingRecovery:({contributionId}:{contributionId:string})=><div>Recovery for {contributionId}</div>}));
+const celebrate = vi.hoisted(() => vi.fn());
+vi.mock("canvas-confetti", () => ({default: celebrate}));
+vi.mock("./company-logo-cache", () => ({loadCompanyLogo: async () => undefined}));
 const budgetLoad = vi.hoisted(() => vi.fn());
 vi.mock("./deal-budget-links-repository", () => ({dealBudgetLinksRepository: () => ({load: budgetLoad})}));
 
@@ -22,9 +26,9 @@ vi.mock("./deal-budget-links-repository", () => ({dealBudgetLinksRepository: () 
 describe("Pipeline",()=>{
  let root:Root,container:HTMLDivElement;
  const load=vi.fn(),save=vi.fn(),createOrganization=vi.fn(),renameOrganization=vi.fn(),requestFinanceReview=vi.fn(),confirmWon=vi.fn();
- beforeEach(()=>{vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);container=document.createElement("div");document.body.append(container);root=createRoot(container);budgetLoad.mockReset().mockImplementation(async (id:string) => ({dealId:id,dealRevision:id==="one"?3:0,applicationRevision:0,seasonCode:"S27",locked:false,entries:[]}));load.mockReset().mockResolvedValue(structuredClone(data));save.mockReset().mockResolvedValue(undefined);requestFinanceReview.mockReset().mockResolvedValue(undefined);confirmWon.mockReset().mockResolvedValue(undefined);});
+ beforeEach(()=>{celebrate.mockClear();vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);container=document.createElement("div");document.body.append(container);root=createRoot(container);budgetLoad.mockReset().mockImplementation(async (id:string) => ({dealId:id,dealRevision:id==="one"?3:0,applicationRevision:0,seasonCode:"S27",locked:false,entries:[]}));load.mockReset().mockResolvedValue(structuredClone(data));save.mockReset().mockResolvedValue(undefined);requestFinanceReview.mockReset().mockResolvedValue(undefined);confirmWon.mockReset().mockResolvedValue(undefined);});
  afterEach(async()=>{await act(async()=>root.unmount());container.remove();vi.unstubAllGlobals();});
- async function render(path="/sponsor-pipeline"){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberErrors><SponsorPipeline repository={{load,save,createOrganization,renameOrganization,requestFinanceReview,confirmWon}}/><FeedbackToaster /></MemberErrors></MemberThemeProvider>}],{initialEntries:[path]});await act(async()=>root.render(<RouterProvider router={router}/>));}
+ async function render(path="/sponsor-pipeline"){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberErrors><TooltipProvider><SponsorPipeline repository={{load,save,comments:async()=>[],changeComment:vi.fn(),createOrganization,renameOrganization,requestFinanceReview,confirmWon}}/></TooltipProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider>}],{initialEntries:[path]});await act(async()=>root.render(<RouterProvider router={router}/>));}
  async function openDetail(){await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Open deal Engine deal"]')!.click());}
  async function select(stage:string){if(!document.querySelector('[data-slot="sheet-content"]'))await openDetail();const element=document.querySelector<HTMLButtonElement>('[aria-label="Stage for Engine deal"]')!;await act(async()=>element.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));const label=stage==="won"?"Won":"Lost";const option=[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent===label)!;await act(async()=>option.click());}
  const button=(name:string)=>[...document.querySelectorAll<HTMLButtonElement>("button")].find(el=>el.textContent===name||el.getAttribute("aria-label")===name)!;
@@ -85,8 +89,7 @@ describe("Pipeline",()=>{
   load.mockResolvedValueOnce({...data,contacts:[{id:"person",organizationId:"org",name:"Robin",email:"robin@example.test",revision:0}]});
   await render("/sponsor-pipeline?company=org&contact=person");
   expect(document.querySelector('[aria-label="Company"]')?.textContent).toContain("Partner");
-  expect(document.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("robin@example.test");
-  await input("#new-opportunity-title","New project");
+  expect(button("Saved contact").textContent).toContain("robin@example.test");
   await act(async()=>button("Create deal").click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({organizationId:"org",contactName:"Robin",contactEmail:"robin@example.test"}));
  });
@@ -98,35 +101,32 @@ describe("Pipeline",()=>{
   await render();
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Edit Contact for Engine deal"]')!.click());
   const selector=document.querySelector<HTMLButtonElement>('[aria-label="Saved contact"]')!;
-  await act(async()=>selector.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
+  await act(async()=>selector.click());
   const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options.map(item=>item.textContent)).toEqual(["New contact","Chris · chris@example.test"]);
+  expect(options.map(item=>item.textContent)).toEqual(["No contact","Chris · chris@example.test"]);
   await act(async()=>options[1].click());
   await act(async()=>button("Save").click());
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",expectedRevision:3,contactName:"Chris",contactEmail:"chris@example.test"}));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",expectedRevision:3,contactId:"1",contactName:"Chris",contactEmail:"chris@example.test"}));
  });
- it("clears the previous company contact and offers matching local deals before saving",async()=>{
-  const local={...deal,id:"two",organizationId:"other",organizationName:"Other",title:"Other deal",contactName:"Robin",contactEmail:"robin@example.test"};
-  load.mockResolvedValueOnce({...data,organizations:[...data.organizations,{id:"other",name:"Other",revision:0}],deals:[{...deal,contactEmail:"old@example.test"},local]});
-  await render();
-  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Edit Company for Engine deal"]')!.click());
-  const company=document.querySelector<HTMLButtonElement>('[aria-label="Company"]')!;
-  await act(async()=>company.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
-  const other=[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="Other")!;
-  await act(async()=>other.click());
-  expect(document.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe("");
-  const contacts=document.querySelector<HTMLButtonElement>('[aria-label="Saved contact"]')!;
-  await act(async()=>contacts.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
+ it("clears a contact on company change and offers only the new company's contacts",async()=>{
+  load.mockResolvedValueOnce({...data,organizations:[...data.organizations,{id:"other",name:"Other",revision:0}],
+    contacts:[{id:"person",organizationId:"other",name:"Robin",email:"robin@example.test",revision:0}]});
+  await render();await openDetail();
+  await act(async()=>button("Edit Company for Engine deal").click());
+  await act(async()=>button("Company").click());
+  await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="Other")!.click());
+  expect(button("Saved contact").textContent).toContain("No contact");
+  await act(async()=>button("Saved contact").click());
   const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(options.map(item=>item.textContent)).toEqual(["New contact","Robin · robin@example.test"]);
+  expect(options.map(item=>item.textContent)).toEqual(["No contact","Robin · robin@example.test"]);
   await act(async()=>options[1].click());
   await act(async()=>button("Save").click());
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",organizationId:"other",contactName:"Robin",contactEmail:"robin@example.test"}));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",organizationId:"other",contactId:"person",contactName:"Robin",contactEmail:"robin@example.test"}));
  });
  it("shows the requested deal card details and totals across seasons",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,ownerMemberId:"m1",sponsorLevel:"silver",probability:75,followUpOn:"2026-11-30",contributions:[...deal.contributions,{seasonId:"s28",kind:"product",description:"Components",amountOre:"50000",invoiceDate:null},{seasonId:"s28",kind:"service",description:"Support",amountOre:null,invoiceDate:null}]}],seasons:[...data.seasons,{id:"s28",code:"S28",name:"2028",startDate:"2027-08-01",endDate:"2028-07-31",status:"planning"}]});
   await render();const text=container.querySelector('[aria-label="Lead"]')!.textContent!;
-  for(const value of ["Partner", "Silver", "S27, S28", "NOK 1\u00a0200,00"]) expect(text).toContain(value);
+  for(const value of ["Partner", "Silver", "Website", "Season", "NOK 1\u00a0200,00"]) expect(text).toContain(value);
   expect(container.querySelector('[aria-label="Edit Sponsor level for Engine deal"]')).not.toBeNull();
   const badges = [...container.querySelectorAll('[data-slot="badge"]')];
   expect(badges.find(badge=>badge.textContent === "Medium")?.className).toContain("amber");
@@ -144,7 +144,7 @@ describe("Pipeline",()=>{
   await openDetail();
   const panel = document.querySelector('[data-slot="sheet-content"]')!;
   expect(panel.querySelector('[role="img"][aria-label="Morgan"]')).not.toBeNull();
-  for(const value of ["Company","Assignee","Deal value","In-kind value","unvalued items","Values total across seasons","Private","Logo"]) expect(panel.textContent).toContain(value);
+  for(const value of ["Company","Assignee","Deal value","In-kind value","Manage products and services","Values shown for S27"]) expect(panel.textContent).toContain(value);
  });
  it("totals cash by stage and pipeline view, excluding in-kind, retired and unset values", async () => {
   load.mockResolvedValueOnce({...data,deals:[
@@ -157,7 +157,7 @@ describe("Pipeline",()=>{
   expect(container.querySelector('[aria-label="Lead cash total"]')?.textContent).toBe("Value: NOK 1\u00a0470,35");
   expect(container.querySelector('[aria-label="Contacted cash total"]')?.textContent).toBe("Value: NOK 50,26");
   for (const label of ["In discussion","Proposal sent","Won","Lost"]) expect(container.querySelector(`[aria-label="${label} cash total"]`)?.textContent).toBe("Value: NOK 0,00");
-  await act(async()=>container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+  await filterBy("Filter by type","Grants");
   expect(container.querySelector('[aria-label="Lead cash total"]')?.textContent).toBe("Value: NOK 7\u00a0000,44");
   expect(container.querySelector('[aria-label="Approved cash total"]')?.textContent).toBe("Value: NOK 0,00");
  });
@@ -191,17 +191,38 @@ describe("Pipeline",()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,sponsorLevel:"silver"},{...deal,id:"grant",title:"Grant",opportunityKind:"grant",sponsorLevel:null}]});
   await render();await act(async()=>button("Pipeline filters").click());await filterBy("Filter by sponsor level","Gold");
   await act(async()=>button("Pipeline filters").click());
-  await act(async()=>container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+  await filterBy("Filter by type","Grants");
   expect(container.querySelector('[role="article"][aria-label="Grant"]')).not.toBeNull();
   await act(async()=>button("Pipeline filters").click());expect(document.querySelector('[aria-label="Filter by sponsor level"]')).toBeNull();
   for(const stage of ["Lead","Contacted","In discussion","Proposal sent","Approved","Lost"]) expect(container.querySelector(`[role="region"][aria-label="${stage} cards"]`)?.getAttribute("tabindex")).toBe("0");
+ });
+ it.each(["deal","grant"] as const)("offers Business members first and searches all members on a %s",async(kind)=>{
+  load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:kind,ownerMemberId:"m2"}]});
+  await render("/sponsor-pipeline?deal=one");
+  const panel=document.querySelector('[data-slot="sheet-content"]')!;
+  const trigger=panel.querySelector<HTMLButtonElement>('[aria-label="Edit Assignee for Engine deal"]')!;
+  expect(trigger.textContent).toContain("Charlie");
+  await act(async()=>trigger.click());
+  const options=()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options().map(o=>o.textContent)).toEqual(["Unassigned","Morgan"]);
+  await input('input[placeholder="Find someone…"]',"Charlie");
+  expect(options().map(o=>o.textContent)).toEqual(["Charlie"]);
+  await act(async()=>options()[0].click());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ownerMemberId:"m2"}));
+ });
+ it("moves a single-season contribution with the deal season",async()=>{
+  load.mockResolvedValueOnce({...data,deals:[{...deal,seasonId:"s27"}],seasons:[...data.seasons,{...data.seasons[0],id:"s28",code:"S28"}]});
+  await render();
+  await act(async()=>button("Edit Season for Engine deal").click());
+  await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="S28")!.click());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({seasonId:"s28",contributions:[expect.objectContaining({seasonId:"s28",amountOre:"120000"})]}));
  });
  it("shows and edits a deal season without inventing a contribution",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,seasonId:"s27",contributions:[]}],seasons:[...data.seasons,{id:"s28",code:"S28",name:"2028",startDate:"2027-08-01",endDate:"2028-07-31",status:"planning"}]});
   await render(); await openDetail();
   expect(document.querySelector('[aria-label="Edit Season for Engine deal"]')?.textContent).toContain("S27");
   await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="Edit Season for Engine deal"]')!.click());
-  await act(async()=>button("S28").click());
+  await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="S28")!.click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({seasonId:"s28",contributions:[]}));
  });
  it("edits a card field inline and saves the revised deal",async()=>{
@@ -221,7 +242,7 @@ describe("Pipeline",()=>{
   await act(async()=>confidence.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
   const medium = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent === "Medium")!;
   await act(async()=>medium.click());
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({probability:75,stage:"lead",contributions:expect.arrayContaining([expect.objectContaining({id:"contribution-1",invoiceDate:"2026-11-01"})])}));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({probability:75,stage:"lead",contributions:expect.arrayContaining([expect.objectContaining({id:"contribution-1",invoiceDate:null})])}));
   expect(confirmWon).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain("Deal saved");
   expect(document.body.textContent).not.toContain("The pipeline has been updated");
@@ -236,31 +257,52 @@ describe("Pipeline",()=>{
   load.mockImplementation(async()=>structuredClone(current));
   save.mockImplementation(async(input)=>{const prior=current.deals.find(item=>item.id===input.id)!;current.deals=[{...prior,...input,revision:prior.revision+1,deliverables:input.deliverables.map((item:Deal["deliverables"][number],index:number)=>({...item,id:item.id ?? `new-${index}`}))}];return {id:input.id};});
  }
- it("saves contact name and email independently on blur and Enter with only inputs",async()=>{
-  persistSaves();await render();await openDetail();
-  expect(button("Edit deal")).toBeUndefined();
-  expect(button("Save Contact name")).toBeUndefined();expect(button("Cancel Contact name")).toBeUndefined();
-  const name=document.querySelector<HTMLInputElement>('[aria-label="Contact name"]')!;
-  await act(async()=>name.focus());
-  await input('[aria-label="Contact name"]',"Alex Partner");
-  await act(async()=>name.blur());
-  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({contactName:"Alex Partner",contactEmail:"",contributions:deal.contributions,deliverables:deal.deliverables}));
-  const email=document.querySelector<HTMLInputElement>('[aria-label="Contact email"]')!;
-  await act(async()=>email.focus());await input('[aria-label="Contact email"]',"alex@example.com");
-  await act(async()=>email.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
-  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({expectedRevision:4,contactName:"Alex Partner",contactEmail:"alex@example.com"}));
-  expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
+ it("uses linked records in the agreement and a website and deal number on the card",async()=>{
+  load.mockResolvedValueOnce({...data,organizations:[{...data.organizations[0],domain:"partner.no"}],
+    deals:[{...deal,dealNumber:92,contactId:"person"}]});
+  await render();
+  expect(container.querySelector('a[href="/companies?record=org"]')?.textContent).toContain("Partner");
+  expect(container.querySelector('a[href="https://partner.no"]')?.textContent).toBe("partner.no");
+  expect(button("Open deal Partner #92").textContent).toBe("#92");
+  await act(async()=>button("Open deal Partner #92").click());
+  const panel=document.querySelector('[data-slot="sheet-content"]')!;
+  expect(panel.querySelector('a[href="/contacts?record=person"]')).not.toBeNull();
+  expect(panel.querySelector('input[type=email]')).toBeNull();
+  expect(panel.textContent).not.toContain("Private");
+  expect(panel.textContent).not.toContain("Invoice sent");
+  expect(panel.textContent).not.toContain("Deliverables");
  });
- it("keeps invalid contact input available to correct after blur",async()=>{
-  await render();await openDetail();const email=document.querySelector<HTMLInputElement>('[aria-label="Contact email"]')!;
-  await act(async()=>email.focus());await input('[aria-label="Contact email"]',"not-an-email");await act(async()=>email.blur());
-  expect(save).not.toHaveBeenCalled();await act(async()=>email.focus());expect(email.value).toBe("not-an-email");
-  await input('[aria-label="Contact email"]',"alex@example.com");await act(async()=>email.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({contactEmail:"alex@example.com"}));
+ it("edits just the amount in the existing card field and saves on blur",async()=>{
+  await render();
+  const field=container.querySelector<HTMLInputElement>('[aria-label="Edit Deal value for Engine deal"]')!;
+  expect(field.value).toBe("1\u00a0200,00");
+  await act(async()=>field.focus());
+  await input('[aria-label="Edit Deal value for Engine deal"]',"42,50");
+  expect(container.querySelector('[aria-label="Edit Deal value for Engine deal"]')).toBe(field);
+  expect(document.querySelector('[data-slot="popover-content"],[aria-label^="Season for contribution"]')).toBeNull();
+  expect(document.body.textContent).not.toContain("Invoice date");
+  await act(async()=>field.blur());
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({seasonId:"s27",contributions:[{...deal.contributions[0],invoiceDate:null,amountOre:"4250"}]}));
  });
+ it("edits the selected season of a multi-year deal without overwriting the other season",async()=>{
+  const later={...deal.contributions[0],id:"later",seasonId:"s28",amountOre:"30000",invoiceDate:null};
+  load.mockResolvedValueOnce({...data,deals:[{...deal,seasonId:"s28",contributions:[...deal.contributions,later]}],seasons:[...data.seasons,{...data.seasons[0],id:"s28",code:"S28"}]});
+  await render();
+  const field=container.querySelector<HTMLInputElement>('[aria-label="Edit Deal value for Engine deal"]')!;
+  expect(field.value).toBe("300,00");
+  await act(async()=>field.focus());
+  await input('[aria-label="Edit Deal value for Engine deal"]',"850");
+  await act(async()=>field.blur());
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({contributions:[
+    expect.objectContaining({seasonId:"s27",amountOre:"120000"}),{...later,amountOre:"85000"}]}));
+ });
+ async function openView(view: string) {
+  await act(async()=>button("Open "+view+" for Engine deal").click());
+ }
  it("keeps note edits open after a failed save and supports retry",async()=>{
   save.mockRejectedValueOnce(new PipelineError("Try again",503));
-  await render();await openDetail();
+  await render();await openView("comments");
   await act(async()=>button("Edit Negotiation notes for Engine deal").click());
   await input('textarea',"Updated negotiation notes");
   await act(async()=>button("Save Negotiation notes").click());
@@ -269,26 +311,26 @@ describe("Pipeline",()=>{
   expect(save).toHaveBeenLastCalledWith(expect.objectContaining({negotiationNotes:"Updated negotiation notes"}));
  });
  it("records partner contributions as notes without changing cash or in-kind values",async()=>{
-  await render();await openDetail();
+  await render();await openView("agreement");
   await act(async()=>button("Edit Partner contributions for Engine deal").click());
   await input('[aria-label="Partner contributions"]',"- Workshop access\n- Components for the car");
   await act(async()=>button("Save Partner contributions").click());
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({partnerNotes:"- Workshop access\n- Components for the car",contributions:deal.contributions}));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({partnerNotes:"- Workshop access\n- Components for the car",contributions:[{...deal.contributions[0],invoiceDate:null}]}));
  });
  it("groups tier benefits as a simple package and treats manual entries as add-ons",async()=>{
-  persistSaves();await render();await openDetail();
+  persistSaves();await render();await openView("tasks");
   await act(async()=>button("Edit Title for deliverable 1 for Engine deal").click());await input('[aria-label="Title for deliverable 1"]',"Logo placement");await act(async()=>button("Save Title for deliverable 1").click());
   await act(async()=>button("Add deliverable").click());await input('[aria-label="New deliverable"]',"Factory visit");await act(async()=>button("Save New deliverable").click());
   expect(save).toHaveBeenLastCalledWith(expect.objectContaining({deliverables:[expect.objectContaining({id:"deliverable-1",title:"Logo placement",description:"Logo on the car",ownerMemberId:"m1"}),expect.objectContaining({title:"Factory visit"})]}));
   await act(async()=>button("Remove deliverable 2").click());expect(save).toHaveBeenLastCalledWith(expect.objectContaining({deliverables:[expect.objectContaining({id:"deliverable-1"})]}));
  });
  it("shows the selected package list and supports collapsing it",async()=>{
-  load.mockResolvedValueOnce({...structuredClone(data),deals:[{...structuredClone(deal),seasonId:"s27",sponsorLevel:"silver",deliverables:[{title:"Logo on car and website",description:"Display logo",dueDate:null,ownerMemberId:null},{title:"Factory visit",description:"Custom visit",dueDate:null,ownerMemberId:null}]}]});await render();await openDetail();
+  load.mockResolvedValueOnce({...structuredClone(data),deals:[{...structuredClone(deal),seasonId:"s27",sponsorLevel:"silver",deliverables:[{title:"Logo on car and website",description:"Display logo",dueDate:null,ownerMemberId:null},{title:"Factory visit",description:"Custom visit",dueDate:null,ownerMemberId:null}]}]});await render();await openView("tasks");
   expect(document.body.textContent).toContain("Silver package");expect(document.body.textContent).toContain("Add-ons");expect(document.querySelector('[aria-label="Owner for deliverable 1"]')).toBeNull();
   const trigger=[...document.querySelectorAll<HTMLButtonElement>('button')].find(item=>item.textContent?.includes("Silver package"))!;await act(async()=>trigger.click());expect(document.querySelector('[aria-label="Edit Title for deliverable 1 for Engine deal"]')).toBeNull();expect(document.querySelector('[aria-label="Edit Title for deliverable 2 for Engine deal"]')).not.toBeNull();
  });
  it("cancels an inline edit with Escape while keeping the drawer open and returning focus",async()=>{
-  await render();await openDetail();await act(async()=>button("Add deliverable").click());
+  await render();await openView("tasks");await act(async()=>button("Add deliverable").click());
   const field=document.querySelector<HTMLInputElement>('[aria-label="New deliverable"]')!;
   await act(async()=>field.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true})));
   expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull();
@@ -324,6 +366,7 @@ describe("Pipeline",()=>{
   const press = async (key: string) => act(async () => card.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
   await act(async () => card.focus());
   await press(" ");
+  expect(card.hasAttribute("data-keyboard-moving")).toBe(true);
   await press("ArrowRight");
   expect(container.querySelector('[aria-label="Contacted"]')?.hasAttribute("data-over")).toBe(true);
   expect(save).not.toHaveBeenCalled();
@@ -339,14 +382,14 @@ describe("Pipeline",()=>{
  it("omits partner-specific fields on grants while keeping budget links and contact fields", async () => {
   load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:"grant",sponsorLevel:"silver",partnerNotes:"Old partner notes"}]});
   await render();
-  await act(async()=>container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+  await filterBy("Filter by type","Grants");
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Open grant Engine deal"]')!.click());
   const panel=document.querySelector('[data-slot="sheet-content"]')!;
   for(const text of ["Negotiation notes","Partner contributions","Sponsor level","In-kind value","Deal value","Old partner notes","Private"]) expect(panel.textContent).not.toContain(text);
   expect(panel.querySelector('[aria-label="Edit Sponsor level for Engine deal"]')).toBeNull();
   expect(panel.textContent).toContain("Linked budget entries");
   expect(panel.querySelector('[aria-label="Edit Grant value for Engine deal"]')).not.toBeNull();
-  expect(panel.querySelector('[aria-label="Contact name"]')).not.toBeNull();
+  expect(panel.querySelector('[aria-label="Edit Contact for Engine deal"]')).not.toBeNull();
  });
  it.each(["deal","grant"] as const)("requires acknowledgment of linked entries before confirming a %s",async(kind)=>{
   const entry={entryId:"frame",description:"Frame tubes",projectName:"Frame",departmentName:"Mechanical & Production",priority:"P2",selected:true};
@@ -354,7 +397,7 @@ describe("Pipeline",()=>{
   load.mockResolvedValue({...data,deals:[{...deal,opportunityKind:kind}]});
   await render();
   if(kind==="grant") {
-   await act(async()=>container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+   await filterBy("Filter by type","Grants");
    await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Open grant Engine deal"]')!.click());
    await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="Stage for Engine deal"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));
    await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent==="Approved")!.click());
@@ -370,6 +413,17 @@ describe("Pipeline",()=>{
   await act(async()=>checkbox.click()); expect(confirmButton.disabled).toBe(true);
   await act(async()=>checkbox.click()); await act(async()=>confirmButton.click());
   expect(confirmWon).toHaveBeenCalledWith("one",3);
+  await vi.waitFor(()=>expect(celebrate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({disableForReducedMotion:true})));
+ });
+ it("skips the celebration for reduced motion",async()=>{
+  await render();
+  await select("won");
+  const media=vi.spyOn(window,"matchMedia").mockReturnValue({matches:true} as MediaQueryList);
+  try {
+   await act(async()=>button("Confirm won").click());
+   expect(confirmWon).toHaveBeenCalledOnce();
+   expect(celebrate).not.toHaveBeenCalled();
+  } finally {media.mockRestore();}
  });
  it("blocks Won until budget links load and allows retry after a load failure",async()=>{
   budgetLoad.mockRejectedValueOnce(new Error("Unavailable"));
@@ -391,7 +445,7 @@ describe("Pipeline",()=>{
   expect(button("Confirm won").disabled).toBe(false);
   await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",4);
  });
- it("reviews and explicitly confirms Won, preserving the card when the handoff fails",async()=>{confirmWon.mockRejectedValueOnce(new PipelineError("Try again",503));await render();await select("won");expect(save).not.toHaveBeenCalled();expect(document.body.textContent).toContain("Confirm deal as won");expect(document.body.textContent).toContain("Logo on the car");expect(document.body.textContent).toContain("Owner: Morgan");expect(document.body.textContent).toContain("Due: 2027-02-03");expect(document.body.textContent).toContain("Invoice date: 2026-11-01");expect(confirmWon).not.toHaveBeenCalled();await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",3);expect(document.body.textContent).toContain("Could not confirm deal");expect(document.body.textContent).toContain("Engine deal");expect(document.querySelector('[role="dialog"]')).not.toBeNull();});
+ it("reviews and explicitly confirms Won, preserving the card when the handoff fails",async()=>{confirmWon.mockRejectedValueOnce(new PipelineError("Try again",503));await render();await select("won");expect(save).not.toHaveBeenCalled();expect(document.body.textContent).toContain("Confirm deal as won");expect(document.body.textContent).toContain("Logo on the car");expect(document.body.textContent).toContain("Owner: Morgan");expect(document.body.textContent).toContain("Due: 2027-02-03");expect(document.body.textContent).not.toContain("Invoice date");expect(confirmWon).not.toHaveBeenCalled();await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",3);expect(document.body.textContent).toContain("Could not confirm deal");expect(document.body.textContent).toContain("Engine deal");expect(document.querySelector('[role="dialog"]')).not.toBeNull();});
  it("offers authorized recovery when duplicate funding blocks confirmation",async()=>{
   confirmWon.mockRejectedValueOnce(new PipelineError("Existing funding",409,"funding_possible_duplicate"));
   await render();await select("won");await act(async()=>button("Confirm won").click());
@@ -425,10 +479,10 @@ describe("Pipeline",()=>{
  });
  it("retains unsaved edits and requires review before retrying a stale revision",async()=>{
   save.mockRejectedValueOnce(new PipelineError("This deal changed. Reload it before saving.",409));
-  await render();await openDetail();await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="Edit Deal name for Engine deal"]')!.click());
-  const title=document.querySelector<HTMLInputElement>('input[required][maxlength="200"]')!;
-  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(title,"My unsaved deal");title.dispatchEvent(new Event("input",{bubbles:true}));});
-  await act(async()=>button("Save Deal name").click());
+  await render();await openView("comments");
+  await act(async()=>button("Edit Negotiation notes for Engine deal").click());
+  await input("textarea","My unsaved deal");
+  await act(async()=>button("Save Negotiation notes").click());
   expect(document.body.textContent).toContain("Your edits are kept");
   load.mockResolvedValueOnce({...structuredClone(data),deals:[{...structuredClone(deal),revision:4,title:"Latest from colleague"}]});
   await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
@@ -436,7 +490,7 @@ describe("Pipeline",()=>{
   expect(document.body.textContent).toContain("Latest from colleague");
   expect(document.body.textContent).toContain("My unsaved deal");
   await act(async()=>button("Save my edits").click());
-  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({expectedRevision:4,title:"My unsaved deal"}));
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({expectedRevision:4,negotiationNotes:"My unsaved deal"}));
  });
  it("hides private deal data after access is denied",async()=>{load.mockRejectedValueOnce(new PipelineError("Access denied",403));await render();expect(container.textContent).not.toContain("Engine deal");await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
   expect(container.textContent).toContain("Could not load pipeline");});
@@ -454,8 +508,7 @@ describe("Pipeline",()=>{
  });
  it("sends only the explicit confirmation operation to the server",async()=>{const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({})});const repo=createPipelineRepository(async()=>"token",fetcher);await repo.confirmWon("deal-id",8);expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({action:"confirmWon",dealId:"deal-id",expectedRevision:8,confirmed:true});});
  async function fillNew(title = "New opportunity") {
-  const input = document.querySelector<HTMLTextAreaElement>('#new-opportunity-title')!;
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, title); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  if(document.querySelector("#new-opportunity-title")) await input("#new-opportunity-title",title);
   const partner = document.querySelector<HTMLButtonElement>('[aria-label="Company"]')!;
   await act(async () => partner.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent === "Partner")!.click());
@@ -468,7 +521,7 @@ describe("Pipeline",()=>{
   await act(async () => column.querySelector<HTMLButtonElement>(`[aria-label="Add deal to ${label}"]`)!.click());
   await fillNew();
   await act(async () => button("Create deal").click());
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({ title: "New opportunity", organizationId: "org", stage }));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ title: "Partner", organizationId: "org", stage }));
   expect(confirmWon).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.activeElement).toBe(column.querySelector(`[aria-label="Add deal to ${label}"]`)));
  });
@@ -486,6 +539,7 @@ describe("Pipeline",()=>{
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ stage: "proposal" }));
   expect(confirmWon).toHaveBeenCalledWith("created", 0);
   expect(document.body.textContent).toContain("Retry handoff");
+  expect(celebrate).not.toHaveBeenCalled();
   await act(async () => button("Confirm won").click());
   expect(save).toHaveBeenCalledOnce(); expect(confirmWon).toHaveBeenCalledTimes(2);
  });
@@ -493,8 +547,6 @@ describe("Pipeline",()=>{
   createOrganization.mockResolvedValueOnce("new-company");
   await render();
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Add deal to Won"]')!.click());
-  const title = document.querySelector<HTMLTextAreaElement>("#new-opportunity-title")!;
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, "Signed partnership"); title.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Company"]')!.click());
   const search = document.querySelector<HTMLInputElement>('[aria-label="Search or add a company"]')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "New Workshop"); search.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -508,16 +560,16 @@ describe("Pipeline",()=>{
  it("cancels a new Won confirmation without writing and keeps the entered form", async () => {
   await render();
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Add deal to Won"]')!.click());
-  await fillNew("Keep my draft"); await act(async () => button("Review as won").click());
+  await fillNew(); await input("#new-opportunity-notes","Keep my draft"); await act(async () => button("Review as won").click());
   const dialogs = document.querySelectorAll('[role="dialog"]');
   const confirmation = dialogs[dialogs.length - 1]!;
   await act(async () => [...confirmation.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Cancel")!.click());
   expect(save).not.toHaveBeenCalled(); expect(confirmWon).not.toHaveBeenCalled();
-  expect(document.querySelector<HTMLTextAreaElement>('#new-opportunity-title')?.value).toBe("Keep my draft");
+  expect(document.querySelector<HTMLTextAreaElement>('#new-opportunity-notes')?.value).toBe("Keep my draft");
  });
  it("adds a grant to its chosen column and confirms creation in Approved separately", async () => {
   await render();
-  await act(async () => container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await filterBy("Filter by type","Grants");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Add grant to Contacted"]')!.click());
   await fillNew("Contacted grant"); await act(async () => button("Create grant").click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ opportunityKind: "grant", stage: "contacted" }));
@@ -536,7 +588,7 @@ describe("Pipeline",()=>{
   const opener = container.querySelector<HTMLButtonElement>('[aria-label="Open deal Engine deal"]')!;
   opener.focus(); await openDetail();
   const panel = document.querySelector<HTMLElement>('[data-slot="sheet-content"]')!;
-  expect(panel.getAttribute("data-side")).toBe("right"); expect(panel.textContent).toContain("Private");
+  expect(panel.getAttribute("data-side")).toBe("right"); expect(panel.textContent).toContain("Agreement");
   expect(panel.contains(document.activeElement)).toBe(true);
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull());
@@ -549,6 +601,9 @@ describe("Pipeline",()=>{
   expect(document.querySelector('[data-slot="sheet-content"] a[href="/partner-deals?deal=one"]')).not.toBeNull();
   expect(document.querySelector('[aria-label="Stage for Engine deal"]')).toBeNull();
   expect(button("Edit deal")).toBeUndefined();
+  const panel = document.querySelector('[data-slot="sheet-content"]')!;
+  expect(panel.textContent).toContain("Invoice sent · S27");
+  expect(panel.querySelector('time[datetime="2026-11-01"]')).not.toBeNull();
  });
  it("clears an open drawer when access is revoked", async () => {
   await render(); await openDetail();
@@ -570,9 +625,8 @@ describe("Pipeline",()=>{
   await render();
   expect(container.querySelector('[role="article"][aria-label="Engine deal"]')).not.toBeNull();
   expect(container.querySelector('[role="article"][aria-label="NU funding application"]')).toBeNull();
-  const grants=container.querySelector<HTMLButtonElement>('[role="tab"][data-state="inactive"]')!;
-  await act(async()=>grants.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
-  expect(grants.getAttribute("aria-selected")).toBe("true");
+  await filterBy("Filter by type","Grants");
+  expect(button("Filter by type").textContent).toContain("Grants");
   expect(container.querySelector('[role="article"][aria-label="Engine deal"]')).toBeNull();
   expect(container.querySelector('[role="article"][aria-label="NU funding application"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="Approved"]')).not.toBeNull();

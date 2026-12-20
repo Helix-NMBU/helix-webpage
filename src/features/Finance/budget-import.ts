@@ -18,14 +18,14 @@ export function parseImportAmount(value: string): bigint | null {
 }
 
 /** Parse RFC-style quoted cells while retaining the physical starting line of each record. */
-export function parseBudgetCsv(source: string): BudgetCsvResult {
-  const limited = (message: string): BudgetCsvResult => ({ rows: [], columns: [], errors: [{ field: "csv", message }], limitError: message });
+export function parseCsvRecords(source: string) {
+  const limited = (message: string) => ({ records: [], errors: [{ field: "csv", message }], limitError: message });
   if (source.length > MAX_IMPORT_BYTES || new TextEncoder().encode(source).byteLength > MAX_IMPORT_BYTES) {
     return limited("The CSV exceeds 256 KiB. Reduce the file size and try again.");
   }
   const csv = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const errors: ImportError[] = [];
-  if (!csv.trim()) return { rows: [], columns: [], errors: [{ field: "csv", message: "Choose a nonempty CSV file." }] };
+  if (!csv.trim()) return { records: [], errors: [{ field: "csv", message: "Choose a nonempty CSV file." }] };
   const firstLine = csv.split("\n").find((value) => value.trim()) ?? "";
   const delimiter = firstLine.includes(";") ? ";" : ",";
   const records: { line: number; cells: string[] }[] = [];
@@ -53,7 +53,16 @@ export function parseBudgetCsv(source: string): BudgetCsvResult {
   if (cell || cells.length) endRow();
   if (records.length > MAX_IMPORT_ROWS + 1) return limited("The CSV exceeds 500 data rows.");
   if (errors.length >= MAX_IMPORT_ERRORS) return limited("The CSV contains too many errors. Correct the file and try again.");
-  if (!records.length) return { rows: [], columns: [], errors: [{ field: "csv", message: "Choose a nonempty CSV file." }] };
+  if (!records.length) return { records: [], errors: [{ field: "csv", message: "Choose a nonempty CSV file." }] };
+  return { records, errors };
+}
+
+export function parseBudgetCsv(source: string): BudgetCsvResult {
+  const limited = (message: string): BudgetCsvResult => ({ rows: [], columns: [], errors: [{ field: "csv", message }], limitError: message });
+  const parsed = parseCsvRecords(source);
+  if ("limitError" in parsed) return limited(parsed.limitError);
+  const { records, errors } = parsed;
+  if (!records.length) return { rows: [], columns: [], errors };
   const header = records[0].cells.map((value) => value.trim().toLowerCase());
   const columns: ImportColumn[] = [];
   for (const name of header) {

@@ -184,7 +184,7 @@ export function AppSidebar({
           <MemberIconButton
             icon={IconEdit}
             label="New chat"
-            className="size-7 rounded-full border bg-background text-sidebar-foreground/80 shadow-xs hover:bg-sidebar-accent"
+            className="size-7 rounded-full border-sidebar-border bg-background text-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent"
             disabled={disabled}
             onClick={event => onNavigate("/", event.currentTarget)}
           />

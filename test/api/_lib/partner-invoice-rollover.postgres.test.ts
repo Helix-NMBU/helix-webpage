@@ -166,6 +166,7 @@ describe.skipIf(!url)("partner invoice rollover on PostgreSQL", () => {
     const invoices = await pool.query(`select t.season, t.deadline::text, t.description, p.lead_ids from project_management.tasks t
       join project_management.projects p on p.id=t.project_id
       join partner_deals.task_links l on l.task_id=t.id where l.contribution_id=$1 and l.kind='invoice'`, [contribution]);
-    expect(invoices.rows).toEqual([{ season: "S28", lead_ids: [successor], deadline: "2027-11-01", description: expect.stringContaining("500.00 NOK") }]);
+    // The legacy forecast date must not become a deadline when Finance gets the task.
+    expect(invoices.rows).toEqual([{ season: "S28", lead_ids: [successor], deadline: null, description: expect.stringContaining("500.00 NOK") }]);
   });
 });

@@ -52,7 +52,7 @@ async function render(
         kind={kind}
         defaultStage={stage}
         data={data}
-        members={[{ id: "member", name: "Morgan" }]}
+        members={[{ id: "member", name: "Morgan", business: true }, { id: "other", name: "Chris" }]}
         busy={false}
         onSave={save}
         onCreatePartner={create}
@@ -102,12 +102,13 @@ async function chooseCompany() {
   );
 }
 
-it("opens directly in the title with only title, notes and compact property controls", async () => {
+it("focuses the company picker and uses the company's name for a deal", async () => {
   await render();
   expect(document.activeElement).toBe(
-    document.getElementById("new-opportunity-title"),
+    document.querySelector('[aria-label="Company"]'),
   );
-  expect(document.querySelectorAll("textarea")).toHaveLength(2);
+  expect(document.querySelectorAll("textarea")).toHaveLength(1);
+  expect(document.querySelector("#new-opportunity-title")).toBeNull();
   expect(document.querySelector('[aria-label="Stage"]')?.textContent).toBe(
     "Contacted",
   );
@@ -124,13 +125,12 @@ it("opens directly in the title with only title, notes and compact property cont
     expect(
       document.querySelector('[role="dialog"]')?.textContent,
     ).not.toContain(label);
-  await text("#new-opportunity-title", "Season support");
   await chooseCompany();
   await text("#new-opportunity-notes", "Follow up after the demo.");
   await click("Create deal");
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
-      title: "Season support",
+      title: "Existing Partner",
       organizationId: "company",
       negotiationNotes: "Follow up after the demo.",
       stage: "contacted",
@@ -145,7 +145,6 @@ it("opens directly in the title with only title, notes and compact property cont
 
 it("queues a new company until creation and reuses it when saving the card fails", async () => {
   await render();
-  await text("#new-opportunity-title", "New opportunity");
   await click("Company");
   await text('[aria-label="Search or add a company"]', "Acme Workshop");
   await click('Create company "Acme Workshop"');
@@ -153,10 +152,6 @@ it("queues a new company until creation and reuses it when saving the card fails
   save.mockResolvedValueOnce(false);
   await click("Create deal");
   expect(create).toHaveBeenCalledWith("Acme Workshop");
-  expect(
-    document.querySelector<HTMLTextAreaElement>("#new-opportunity-title")
-      ?.value,
-  ).toBe("New opportunity");
   expect(document.querySelector('[aria-label="Company"]')?.textContent).toBe(
     "Acme Workshop",
   );
@@ -174,24 +169,19 @@ it("queues a new company until creation and reuses it when saving the card fails
 it("does not save a card when company creation fails and preserves the input", async () => {
   create.mockResolvedValueOnce(null);
   await render();
-  await text("#new-opportunity-title", "Keep this draft");
   await click("Company");
   await text('[aria-label="Search or add a company"]', "Retry Company");
   await click('Create company "Retry Company"');
   await click("Create deal");
   expect(save).not.toHaveBeenCalled();
-  expect(
-    document.querySelector<HTMLTextAreaElement>("#new-opportunity-title")
-      ?.value,
-  ).toBe("Keep this draft");
+  expect(document.querySelector('[aria-label="Company"]')?.textContent).toBe("Retry Company");
   await click("Create deal");
   expect(create).toHaveBeenCalledTimes(2);
   expect(save).toHaveBeenCalledOnce();
 });
 
-it("keeps the company and stage for Create more, clears card-specific values and restores title focus", async () => {
+it("keeps the company and stage for Create more, clears card-specific values and restores company focus", async () => {
   await render();
-  await text("#new-opportunity-title", "First card");
   await chooseCompany();
   await text("#new-opportunity-notes", "Only for the first card.");
   await act(async () =>
@@ -205,10 +195,6 @@ it("keeps the company and stage for Create more, clears card-specific values and
     "Existing Partner",
   );
   expect(
-    document.querySelector<HTMLTextAreaElement>("#new-opportunity-title")
-      ?.value,
-  ).toBe("");
-  expect(
     document.querySelector<HTMLTextAreaElement>("#new-opportunity-notes")
       ?.value,
   ).toBe("");
@@ -217,14 +203,13 @@ it("keeps the company and stage for Create more, clears card-specific values and
   );
   await vi.waitFor(() =>
     expect(document.activeElement).toBe(
-      document.getElementById("new-opportunity-title"),
+      document.querySelector('[aria-label="Company"]'),
     ),
   );
-  await text("#new-opportunity-title", "Second card");
   await click("Create deal");
   expect(save).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      title: "Second card",
+      title: "Existing Partner",
       stage: "contacted",
       organizationId: "company",
     }),
@@ -236,25 +221,12 @@ it("keeps the company and stage for Create more, clears card-specific values and
 
 it("validates optional cash value and associates it with the selected season", async () => {
   await render();
-  await text("#new-opportunity-title", "Cash support");
   await chooseCompany();
-  await click("Deal value");
-  await text('input[id$="-amount"]', "-5");
-  await act(async () =>
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    ),
-  );
+  await text('input[aria-label="Deal value"]', "-5");
   await click("Create deal");
   expect(save).not.toHaveBeenCalled();
   expect(invalid).toHaveBeenCalled();
-  await click("Deal value");
-  await text('input[id$="-amount"]', "1250.50");
-  await act(async () =>
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    ),
-  );
+  await text('input[aria-label="Deal value"]', "1250.50");
   await click("Create deal");
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -276,7 +248,6 @@ it("validates optional cash value and associates it with the selected season", a
 
 it("changes the target column without bypassing Won confirmation", async () => {
   await render();
-  await text("#new-opportunity-title", "Signed support");
   await chooseCompany();
   const stage = document.querySelector<HTMLButtonElement>(
     '[aria-label="Stage"]',
@@ -292,9 +263,14 @@ it("changes the target column without bypassing Won confirmation", async () => {
       .click(),
   );
   expect(document.querySelector('[role="switch"]')).toBeNull();
+  await text('input[aria-label="Deal value"]', "100000");
+  expect(document.body.textContent).not.toContain("Invoice date");
   await click("Review as won");
   expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({ stage: "proposal" }),
+    expect.objectContaining({
+      stage: "proposal",
+      contributions: [expect.objectContaining({seasonId: "s27", amountOre: "10000000", invoiceDate: null})],
+    }),
     "won",
     false,
     "Existing Partner",
@@ -311,7 +287,6 @@ it("exposes confidence and sponsor level directly, saving the selected categorie
   await select("Confidence","High");
   expect(document.querySelector('[aria-label="Confidence"]')?.textContent).toBe("High");
   await select("Sponsor level","Gold");
-  await text("#new-opportunity-title","Gold support");
   await chooseCompany();
   await click("Create deal");
   expect(save).toHaveBeenCalledWith(expect.objectContaining({probability:100,sponsorLevel:"gold",stage:"contacted",deliverables:expect.arrayContaining([expect.objectContaining({title:"Helix Day stand"}),expect.objectContaining({title:"Logo on car and website"})])}),"contacted",false,"Existing Partner");
@@ -322,6 +297,17 @@ it("omits negotiation notes and sponsor level when creating a grant", async () =
   expect(document.querySelector("#new-opportunity-notes")).toBeNull();
   expect(document.querySelector('[aria-label="Sponsor level"]')).toBeNull();
   expect(document.querySelector('[aria-label="Deal value"]')).toBeNull();
-  await click("Grant value");
-  expect(document.body.textContent).toContain("Grant value (NOK)");
+  expect(document.querySelector('input[aria-label="Grant value"]')).not.toBeNull();
+});
+
+
+it.each(["grant", "deal"] as const)("limits the %s owner suggestions until searching", async kind => {
+  await render("lead", kind);
+  await click("Helix owner");
+  const options = () => [...document.querySelectorAll('[role="option"]')].map(o => o.textContent);
+  expect(options()).toEqual(["Unassigned", "Morgan"]);
+  await text('input[placeholder="Find someone…"]', "chris");
+  expect(options()).toEqual(["Chris"]);
+  await click("Chris");
+  expect(document.querySelector('[aria-label="Helix owner"]')?.textContent).toBe("Chris");
 });

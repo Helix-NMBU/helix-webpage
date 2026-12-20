@@ -1,13 +1,11 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import type { projectGroups, ProjectView } from "./project-view";
-import { useId } from "react";
+import { projectGroupChanges, acceptsProject, type projectGroups, type ProjectView } from "./project-view";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { IconPlus } from "@tabler/icons-react";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Card } from "@libs/components/ui/card";
-import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { priorities, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
-import { STATUS_LABELS, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
+import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
+import type { STATUS_LABELS } from "../ProjectManagement/types";
 import { canEditProject } from "./access";
 import { ProjectProperty, useProjectEdit } from "./ProjectTimelineProperties";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
@@ -16,12 +14,12 @@ export function ProjectBoard({
   groups,
   data,
   options,
-  onCreate,
+  renderCreate,
 }: {
   groups: ReturnType<typeof projectGroups>;
   data: WorkspaceDirectory;
   options: ProjectView;
-  onCreate?: (initial: Partial<ProjectInput>, opener: HTMLButtonElement) => void;
+  renderCreate: (id: string, name: string, busy: boolean) => ReactNode;
 }) {
   const edit = useProjectEdit(data);
   const instructions = useId();
@@ -36,26 +34,6 @@ export function ProjectBoard({
     ),
   );
   const movable = (project: WorkspaceProject) => !edit.busy && canEditProject(project, edit.directory);
-  const accepts = (column: string) => column !== "cancelled" && column !== "none";
-  function changes(
-    column: string,
-    source?: { project: WorkspaceProject; from: string },
-  ): Partial<ProjectInput> {
-    // Moving one assignment leaves the other assignments intact.
-    const move = (values: string[] = []) => [
-      ...new Set([...values.filter((v) => v !== source?.from), column]),
-    ];
-    switch (options.group) {
-      case "lead":
-        return { leadIds: move(source?.project.leadIds) };
-      case "department":
-        return { departments: move(source?.project.departments) };
-      case "priority":
-        return { priority: priorities.find((item) => item.value === column)?.value };
-      default:
-        return { status: TASK_WORKFLOW_STATUSES.find((status) => status === column) };
-    }
-  }
   return (
     <>
       <p id={instructions} className="sr-only">
@@ -69,11 +47,13 @@ export function ProjectBoard({
           const source = byId.get(id);
           return !!source && movable(source.project);
         }}
-        accepts={accepts}
+        accepts={acceptsProject}
         columnLabel={(key) => groups.find((group) => group.id === key)?.name ?? key}
         onMove={(id, column) => {
           const source = byId.get(id);
-          if (source && accepts(column)) void edit.save(source.project, changes(column, source));
+          if (source && acceptsProject(column)) {
+            void edit.save(source.project, projectGroupChanges(options.group, column, source));
+          }
         }}
         aria-describedby={instructions}
         aria-label={t("Project board")}
@@ -93,16 +73,7 @@ export function ProjectBoard({
               {options.group === "status" && <TaskStatusIcon status={value as keyof typeof STATUS_LABELS} />}
               {label}
               <span className="text-xs text-muted-foreground">{items.length}</span>
-              {onCreate && accepts(value) && (
-                <MemberIconButton
-                  icon={IconPlus}
-                  label="Create project in {group}"
-                  values={{ group: label }}
-                  className="ml-auto"
-                  disabled={edit.busy}
-                  onClick={(e) => onCreate(changes(value), e.currentTarget)}
-                />
-              )}
+              {renderCreate(value, label, edit.busy)}
             </h2>
             <div
               tabIndex={0}

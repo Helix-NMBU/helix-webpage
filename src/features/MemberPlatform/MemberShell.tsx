@@ -48,9 +48,12 @@ function Workspace({ children }: { children?: ReactNode }) {
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
   const taskBoard = /^\/(?:tasks|projects|departments\/[^/]+\/(?:tasks|projects))\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
-  const directoryIndex = /^\/(members|projects|departments)\/?$/.test(location.pathname);
+  const record = new URLSearchParams(location.search).get("record");
+  const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
+  const projectIndex = /^\/(?:departments\/[^/]+\/)?projects\/?$/.test(location.pathname);
+  const directoryIndex = projectIndex || /^\/(members|departments)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
-  const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
+  const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
   const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/(sponsor-pipeline|companies|contacts)\/?$/.test(location.pathname);
   const page = previewPage(location.pathname);
@@ -131,7 +134,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
-            ) : !directoryIndex && (
+            ) : location.pathname !== "/" && !directoryIndex && !directoryRecord && (
             <header className="flex h-16 shrink-0 items-center border-b border-border/60">
               <div className="flex min-w-0 items-center gap-2 px-4">
                 <Breadcrumb className="min-w-0">

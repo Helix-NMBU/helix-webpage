@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  IconArrowUp, IconCheck, IconChevronDown, IconClipboardCheck, IconDots, IconMailPlus,
+  IconArrowUp, IconCheck, IconChevronDown, IconClipboardCheck, IconMailPlus,
   IconNews, IconSpeakerphone, IconTimeline,
 } from "@tabler/icons-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -62,16 +62,15 @@ import { Skeleton } from "@libs/components/ui/skeleton";
 import type { Chat } from "./member-chat";
 import { useMemberLanguage } from "./MemberLanguage";
 
-function ConnectionLink({ target, label, children }: {
-  target: string;
+function ConnectionLink({ label, children }: {
   label: string;
   children: ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon-sm" className="relative rounded-full bg-card shadow-xs ring-2 ring-muted hover:z-10 hover:bg-card focus-visible:z-10 focus-visible:ring-ring">
-          <Link to={`/settings#${target}`} aria-label={label}>
+        <Button asChild variant="ghost" size="icon-sm" className="relative w-auto min-w-8 rounded-full px-1 hover:z-10 hover:bg-transparent focus-visible:z-10 focus-visible:ring-ring dark:hover:bg-transparent">
+          <Link to="/settings#app-connections" aria-label={label}>
             {children}
           </Link>
         </Button>
@@ -138,6 +137,14 @@ function ModelPicker({ selection, setSelection }: ModelSelection) {
   );
 }
 
+function ConnectionBadge({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-6 items-center justify-center rounded-full bg-card shadow-xs ring-1 ring-muted">
+      {children}
+    </span>
+  );
+}
+
 function ConnectedApps() {
   const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? "";
@@ -149,14 +156,23 @@ function ConnectedApps() {
   })));
 
   return (
-    <AvatarGroup role="group" aria-label={t("App connections")} className="isolate -space-x-1.5 text-muted-foreground">
-      {visibleApps.map(({ id, name }) => (
-        <ConnectionLink key={id} target={id === "gmail" ? "app-connections" : id} label={name}>
-          {id === "gmail" ? <GmailLogo className="size-4" /> : <img src={`/integrations/${id}.svg`} alt="" className="size-4 object-contain" />}
-        </ConnectionLink>
-      ))}
-      <ConnectionLink target="app-connections" label={t("View all app connections")}>
-        <IconDots aria-hidden="true" className="size-4" />
+    <AvatarGroup role="group" aria-label={t("App connections")} className="text-muted-foreground">
+      <ConnectionLink label={t("View all app connections")}>
+        {visibleApps.length ? (
+          <span className="flex -space-x-1.5">
+            {visibleApps.map(({ id, name }) => (
+              <ConnectionBadge key={id}>
+                {id === "gmail" ? (
+                  <GmailLogo className="size-3.5" />
+                ) : (
+                  <img src={`/integrations/${id}.svg`} alt={name} className="size-3.5 object-contain" />
+                )}
+              </ConnectionBadge>
+            ))}
+          </span>
+        ) : (
+          <span className="px-1 text-xs">{t("Connect apps")}</span>
+        )}
       </ConnectionLink>
     </AvatarGroup>
   );
@@ -220,18 +236,10 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
       )}
 
       <div className={chat ? "mx-auto w-full max-w-3xl shrink-0 px-6 pb-1" : "space-y-3"}>
-        <form
-          onSubmit={event => { event.preventDefault(); void send(text); }}
-          className={chat ? undefined : "rounded-4xl bg-muted p-1"}
-        >
-          {chat && (
-            <div className="mx-3 -mb-3 flex rounded-t-2xl bg-muted px-2 pt-1 pb-4">
-              <ConnectedApps />
-            </div>
-          )}
+        <form onSubmit={event => { event.preventDefault(); void send(text); }}>
           <InputGroup className={chat
             ? "rounded-2xl border-border/80 bg-card shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-sidebar-primary/40 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"
-            : "rounded-3xl border-border/80 bg-card shadow-sm dark:bg-card"}
+            : "rounded-3xl border-border/80 bg-card shadow-sm outline-2 outline-solid outline-muted has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"}
           >
             <InputGroupTextarea
               ref={input}
@@ -266,7 +274,7 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
             </InputGroupAddon>
           </InputGroup>
           {!chat && (
-            <div className="flex items-center justify-between gap-2 py-1 pr-3 pl-2">
+            <div className="mx-8 -mt-3 flex items-center justify-between gap-2 rounded-b-xl bg-muted px-3 pt-5 pb-1">
               {modelPicker}
               <ConnectedApps />
             </div>

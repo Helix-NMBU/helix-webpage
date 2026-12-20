@@ -5,8 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import PartnerDirectory from "./PartnerDirectory";
+import { recordModel } from "./record-model";
 import { PipelineError } from "./repository";
-import { entries, sponsorship } from "./directory-model";
+import { entries, sponsorship, summarize } from "./directory-model";
+import { matchCondition, parseConditions } from "./directory-filters";
 import type { Deal, PipelineData } from "./types";
 
 const notify = vi.hoisted(() => vi.fn());
@@ -45,6 +47,8 @@ const data: PipelineData = {
   deals: [deal, { ...deal, id: "second", title: "Gearbox", stage: "won" }],
 };
 const repo = {
+  comments: vi.fn(),
+  changeComment: vi.fn(),
   load: vi.fn(),
   deleteRecord: vi.fn(),
   saveContact: vi.fn(),
@@ -106,7 +110,7 @@ it("shows every deal, contact and the correct deal destinations on a company", a
   );
 });
 it("finds contacts by linked deal and edits the saved record by revision", async () => {
-  await render("/contacts");
+  await render("/contacts?q=Gear");
   await fill('input[type="search"]', "Gearbox");
   expect(container.textContent).not.toContain("Ben");
   await act(async () => button("Sam").click());
@@ -205,6 +209,54 @@ it("counts only active signed sponsorship contributions and splits them by seaso
   expect(sponsorship(row, "s25").count).toBe(0);
 });
 
+it("highlights the active season, accessible open tasks and valid agreement files", () => {
+  const task = {
+    id: "next", kind: "invoice" as const, title: "Invoice", status: "todo", deadline: "2027-02-12",
+    canOpen: true, deliverableId: null, contributionId: null, seasonId: "s27",
+  };
+  const cash = { seasonId: "s27", kind: "cash" as const, description: "", amountOre: "10000", invoiceDate: null };
+  const model = recordModel({
+    company, people: [contact],
+    deals: [
+      {
+        ...deal, stage: "won", agreementLink: "https://example.test/agreement", wonAt: "2026-12-10",
+        createdAt: "2026-11-10", contributions: [cash, { ...cash, seasonId: "s26" }],
+        tasks: [
+          task,
+          { ...task, id: "private", deadline: "2026-10-01", canOpen: false },
+          { ...task, id: "finished", deadline: "2026-10-02", status: "done" },
+        ],
+      },
+      { ...deal, id: "open", agreementLink: "javascript:alert(1)", contributions: [cash] },
+      { ...deal, id: "lost", stage: "lost", contributions: [cash] },
+      { ...deal, id: "grant", opportunityKind: "grant", contributions: [cash] },
+      { ...deal, id: "other", contributions: [{ ...cash, fundingOrganizationId: "other" }] },
+    ],
+  }, [{ id: "s27", code: "S27", name: "2027", status: "active", startDate: "2026-08-01", endDate: "2027-07-31" }]);
+  expect(model.value).toBe(20000n);
+  expect(model.current?.total).toBe(10000n);
+  expect(model.sponsor.total).toBe(20000n);
+  expect(model.nextTask).toBe(task);
+  expect(model.activity[0].date).toBe("2026-12-10");
+  expect(model.files.map((f) => f.href)).toEqual(["https://example.test/agreement"]);
+});
+
+it("filters the selected season using exact NOK amounts, related contacts and empty fields", () => {
+  const row = summarize({
+    company, people:[contact], deals:[{...deal, stage:"won", contributions:[
+      {seasonId:"s27",kind:"cash",amountOre:"123456",invoiceDate:null,description:"Support"},
+      {seasonId:"s28",kind:"cash",amountOre:"99999",invoiceDate:null,description:"Support"},
+    ]}],
+  },"s27");
+  expect(matchCondition(row,{field:"total",operator:"is",value:"1234,56"})).toBe(true);
+  expect(matchCondition(row,{field:"total",operator:"is greater than",value:"1234.56"})).toBe(false);
+  expect(matchCondition(row,{field:"team",operator:"contains",value:"SAM"})).toBe(true);
+  expect(matchCondition(row,{field:"domain",operator:"is empty",value:""})).toBe(true);
+  expect(matchCondition(row,{field:"seasons",operator:"is",value:"s28"})).toBe(false);
+  expect(parseConditions("no-team","company")).toEqual([{field:"team",operator:"is empty",value:""}]);
+  expect(parseConditions('[{"field":"total","operator":"contains","value":"10"}]',"company")).toEqual([]);
+});
+
 it("combines the follow-up view with a missing phone filter and ignores closed deals", async () => {
   repo.load.mockResolvedValueOnce({
     ...data,
@@ -260,7 +312,7 @@ it("creates the first company from a draft contact without losing its fields", a
   repo.load.mockResolvedValueOnce({ ...data, organizations: [], contacts: [], deals: [] });
   repo.saveCompany.mockResolvedValueOnce(company.id);
   await render("/contacts");
-  await act(async () => button("New contact").click());
+  await act(async () => button("New Contact").click());
   await fill("#record-name", "Kim");
   await fill("#record-email", "kim@example.test");
   expect(button("Create record").disabled).toBe(true);

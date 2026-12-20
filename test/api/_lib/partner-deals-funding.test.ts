@@ -23,8 +23,7 @@ beforeAll(async()=>{
  insert into neon_auth.account values('${actor}','google','sub'),('${other}','google','other');
  insert into identity.members values('${actor}','${actor}','sub','member@example.test','Member','Member'),('${other}','${other}','other','other@example.test','Other','Member');
  insert into identity.platform_roles values('platform_administrator','Admin',1);`);
- for(const file of ["011_finance_core.sql","012_finance_season_budgets.sql","013_finance_funding.sql","024_financials_member_role.sql","035_partner_deals.sql","037_partner_deal_funding.sql","039_partner_deal_funding_recovery.sql","042_partner_funding_hardening.sql"]) await pg.exec(readFileSync(new URL(`../../../db/migrations/${file}`,import.meta.url),"utf8"));
- await pg.exec("alter table partner_deals.deals add column if not exists primary_season_id uuid");
+ for(const file of ["011_finance_core.sql","012_finance_season_budgets.sql","013_finance_funding.sql","024_financials_member_role.sql","035_partner_deals.sql","037_partner_deal_funding.sql","039_partner_deal_funding_recovery.sql","042_partner_funding_hardening.sql","056_partner_deal_sponsor_level.sql","059_imported_partner_deals.sql"]) await pg.exec(readFileSync(new URL(`../../../db/migrations/${file}`,import.meta.url),"utf8"));
  await pg.exec(`insert into partner_deals.member_grants values('${actor}','business',true);
  insert into finance.seasons(code,name,start_date,end_date,status,created_by_member_id,updated_by_member_id) values
  ('S27','S27','2026-08-01','2027-07-31','active','${actor}','${actor}'),('S28','S28','2027-08-01','2028-07-31','planning','${actor}','${actor}');`);
@@ -39,6 +38,7 @@ const call=(id:string)=>pg.query('select partner_deals.attach_won_funding($1,$2)
 describe('partner deal funding',()=>{
  it('creates audited secured funding per season, never for in-kind, and retries idempotently',async()=>{
   const id=(await svc.save('actor',payload('First',[cash(current),cash(future),{seasonId:current,kind:'product',amountOre:'12345'}]))).id;
+  expect((await pg.query("select invoice_date from partner_deals.contributions where deal_id=$1 and kind='cash'",[id])).rows).toEqual([{invoice_date:null},{invoice_date:null}]);
   await call(id);await call(id);
   const rows=(await pg.query<{status:string,received_date:string|null,expected_date:string|null,amount_ore:string}>("select status,received_date,expected_date,amount_ore::text from finance.funding order by public_ref")).rows;
   expect(rows).toEqual([{status:'secured',received_date:null,expected_date:null,amount_ore:'100000'},{status:'secured',received_date:null,expected_date:null,amount_ore:'100000'}]);

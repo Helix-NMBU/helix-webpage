@@ -1,3 +1,4 @@
+import { RefundPhoneInput } from "./RefundPhoneInput";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { IconChevronDown, IconCube, IconX } from '@tabler/icons-react';
 import { Button } from '@libs/components/ui/button';
@@ -194,7 +195,13 @@ export function RegisterPurchaseDialog({ children, repository: supplied }: { chi
             <div className="grid gap-3 sm:grid-cols-2">{field('Supplier', 'supplierName', 'text', true)}{field('Purchase date', 'purchaseDate', 'date', true)}</div>
             <div className="space-y-1.5"><Label htmlFor={`${id}-reason`}>What was it for?</Label><Textarea id={`${id}-reason`} value={purchase.justification} placeholder="How will the purchase be used?" className="min-h-14 resize-y" minLength={10} maxLength={2000} required onInput={event => { const value = event.currentTarget.value; setPurchase(current => ({ ...current, justification: value })); }} /></div>
             <div className="space-y-1.5"><Label htmlFor={`${id}-payment`}>Payment</Label><Select value={purchase.paymentMethod} disabled={saving} onValueChange={value => setPurchase(current => ({ ...current, paymentMethod: value as PurchaseInput['paymentMethod'], documentKind: value === 'invoice' ? 'invoice' : current.paymentMethod === 'invoice' ? 'receipt' : current.documentKind }))}><SelectTrigger id={`${id}-payment`} className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="team_account">Team account</SelectItem><SelectItem value="outlay">I paid personally</SelectItem><SelectItem value="invoice">Unpaid invoice</SelectItem></SelectContent></Select></div>
-            {purchase.paymentMethod === 'outlay' && <div className="space-y-1.5"><Label htmlFor={`${id}-refund`}>Reimburse to</Label><Input id={`${id}-refund`} value={purchase.refundAccount || purchase.refundPhone || ''} inputMode="numeric" required aria-describedby={`${id}-refund-help`} onInput={event => { const value = event.currentTarget.value; const phone = value.replace(/\s/g, '').length === 8; setPurchase(current => ({ ...current, refundAccount: phone ? '' : value, refundPhone: phone ? value : '' })); }} /><p id={`${id}-refund-help`} className="text-xs text-muted-foreground">11-digit bank account or 8-digit phone number.</p></div>}
+            {purchase.paymentMethod === 'outlay' && <div className="space-y-1.5"><Label htmlFor={`${id}-refund`}>Reimburse to</Label>
+              <RefundPhoneInput id={`${id}-refund`} value={purchase.refundAccount || purchase.refundPhone || ''} allowBankAccount required
+                aria-describedby={`${id}-refund-help`} onChange={value => {
+                  const phone = /^\d{8}$/.test(value);
+                  setPurchase(current => ({ ...current, refundAccount: phone ? '' : value, refundPhone: phone ? value : '' }));
+                }} />
+              <p id={`${id}-refund-help`} className="text-xs text-muted-foreground">11-digit bank account or 8-digit phone number.</p></div>}
             {isInvoice && field('Invoice due date', 'invoiceDueDate', 'date', true)}
             <section aria-label="Receipt or invoice" className="space-y-2">
               <input ref={fileInput} id={`${id}-files`} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.heif" className="sr-only" tabIndex={-1} aria-label="Supporting files" disabled={saving} onChange={event => { const selected = Array.from(event.target.files ?? []); event.target.value = ''; for (const file of selected) void upload(file); }} />
