@@ -44,6 +44,7 @@ const boardTransfer = definePrimitive({
     });
     return {
       transfer,
+      beginPointer: () => { suppressClickUntil = 0; },
       suppressClick: () => pointerWasDragging || Date.now() < suppressClickUntil,
     };
   },
@@ -51,13 +52,18 @@ const boardTransfer = definePrimitive({
     root: slot({
       bind: (element, { api }) => {
         function suppressDragClick(event: MouseEvent) {
-          if (api.suppressClick()) {
+          if (event.detail > 0 && api.suppressClick()) {
             event.preventDefault();
             event.stopPropagation();
           }
         }
+        // A fresh press always starts a new interaction, even immediately after dropping.
+        element.addEventListener("pointerdown", api.beginPointer, true);
         element.addEventListener("click", suppressDragClick, true);
-        return () => element.removeEventListener("click", suppressDragClick, true);
+        return () => {
+          element.removeEventListener("pointerdown", api.beginPointer, true);
+          element.removeEventListener("click", suppressDragClick, true);
+        };
       },
     }),
     column: slot<{ value: string }>({

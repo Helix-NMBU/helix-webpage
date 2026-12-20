@@ -21,6 +21,7 @@ export function RecordIcon({
   person?: boolean;
   size?: keyof typeof sizes;
 }) {
+  const initial = name.trim()[0]?.toUpperCase();
   const logo = person ? undefined : companyLogo(domain);
   const shape = person ? "rounded-full" : size === "card" ? "rounded-[7px]" : "rounded-[5px]";
   return (
@@ -41,9 +42,11 @@ export function RecordIcon({
       )}
       <AvatarFallback
         className="rounded-[inherit] text-[length:inherit] before:content-[attr(data-initials)]"
-        data-initials={name.trim()[0]?.toUpperCase()}
+        data-initials={size === "row" ? initial : undefined}
         style={avatarFallbackStyle(id)}
-      />
+      >
+        {size !== "row" && initial}
+      </AvatarFallback>
     </Avatar>
   );
 }
