@@ -3,7 +3,9 @@ import { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentSeason } from "@libs/lib/season";
 import type { MemberFeatureState } from "./MemberFeatureAccess";
+import { getCachedGmailConnection, getCachedGmailList, setCachedGmailList } from "./gmail-session-cache";
 import MemberPlatform from "./MemberPlatform";
 import { isMemberPlatform, memberPaths } from "./routes";
 import { googleSignInRequest } from "../MemberCV/session";
@@ -496,15 +498,28 @@ describe("internal member platform", () => {
     expect(container.textContent).not.toContain("Recruiter sign in");
   });
 
-  it("refreshes recruiting on page entry while checking member access on focus", async () => {
+  it("does not load recruiting records on a direct visit without the member feature", async () => {
     session.landing.mockResolvedValue(signedIn);
     recruitment.session.mockResolvedValue({ email: signedIn.account.email });
-    recruitment.list.mockResolvedValue([{ id: "app", created_at: "2026-10-26", season: "S27", full_name: "Applicant One", email: "one@example.test", position_title: "Engineer", study_program: "Robotics" }]);
+    selfAccess.features = [];
+    await open("/recruiting");
+    expect(router.state.location.pathname).toBe("/");
+    expect(recruitment.list).not.toHaveBeenCalled();
+    expect(recruitment.positions).not.toHaveBeenCalled();
+  });
+
+  it("loads recruiting records only on page entry while checking member access on focus", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    recruitment.session.mockResolvedValue({ email: signedIn.account.email });
+    recruitment.list.mockResolvedValue([{ id: "app", created_at: "2026-10-26", season: currentSeason(), full_name: "Applicant One", email: "one@example.test", position_title: "Engineer", study_program: "Robotics" }]);
     await open("/");
-    expect(recruitment.list).toHaveBeenCalledOnce();
-    expect(recruitment.positions).toHaveBeenCalledOnce();
+    expect(recruitment.session).toHaveBeenCalledOnce();
+    expect(recruitment.list).not.toHaveBeenCalled();
+    expect(recruitment.positions).not.toHaveBeenCalled();
     await act(async () => router.navigate("/recruiting"));
     await vi.waitFor(() => expect(container.textContent).toContain("Applicant One"));
+    expect(recruitment.list).toHaveBeenCalledOnce();
+    expect(recruitment.positions).toHaveBeenCalledOnce();
     await act(async () => router.navigate("/profile"));
     const selfRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/member-access?action=self");
     expect(selfRequests()).toHaveLength(1);
@@ -513,13 +528,14 @@ describe("internal member platform", () => {
     expect(container.textContent).toContain("Applicant One");
     expect(selfRequests()).toHaveLength(2);
     expect(recruitment.session).toHaveBeenCalledOnce();
-    expect(recruitment.list).toHaveBeenCalledTimes(3);
-    expect(recruitment.positions).toHaveBeenCalledTimes(3);
+    expect(recruitment.list).toHaveBeenCalledTimes(2);
+    expect(recruitment.positions).toHaveBeenCalledTimes(2);
     recruitment.list.mockResolvedValue([]);
     await act(async () => router.navigate("/profile"));
     await act(async () => router.navigate("/recruiting"));
     expect(container.textContent).not.toContain("Applicant One");
-    expect(recruitment.list).toHaveBeenCalledTimes(4);
+    expect(recruitment.list).toHaveBeenCalledTimes(3);
+    expect(recruitment.positions).toHaveBeenCalledTimes(3);
     expect(recruitment.session).toHaveBeenCalledOnce();
   });
 
@@ -848,14 +864,20 @@ describe("internal member platform", () => {
 
   it("returns signed-in visitors from /login to / and supports sign-out", async () => {
     session.landing.mockResolvedValue(signedIn);
+    selfAccess.appConnections = { gmail: true, calendar: false };
     await open("/login");
     expect(router.state.location.pathname).toBe("/");
+    const email = signedIn.account.email;
+    setCachedGmailList(email, "inbox", { messages: [], nextPageToken: null });
+    expect(getCachedGmailConnection(email)).toBe(true);
     session.landing.mockResolvedValue(signedOut);
     await profileMenu();
     const signOut = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent?.includes("Sign out"));
     await act(async () => signOut?.click());
     expect(session.signOut).toHaveBeenCalledOnce();
     expect(router.state.location.pathname).toBe("/login");
+    expect(getCachedGmailList(email, "inbox")).toBeNull();
+    expect(getCachedGmailConnection(email)).toBeNull();
   });
 
   it("changes and remembers appearance from the profile menu", async () => {
@@ -908,6 +930,22 @@ describe("internal member platform", () => {
     await act(async () => settings?.click());
     expect(session.editorNavigate).toHaveBeenCalledWith("/settings", container.querySelector('[aria-label="Profile menu"]'));
     expect(router.state.location.pathname).toBe("/profile");
+  });
+
+  it("reuses the member's connection flags on Home and refreshes them on focus", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.appConnections = { gmail: true, calendar: false };
+    await open("/");
+    const badges = () => container.querySelector('[role="group"][aria-label="App connections"]')!;
+    expect(badges().querySelector('[aria-label="Gmail"]')).not.toBeNull();
+    await act(async () => router.navigate("/members"));
+    await act(async () => router.navigate("/"));
+    expect(badges().querySelector('[aria-label="Gmail"]')).not.toBeNull();
+    selfAccess.appConnections = { gmail: false, calendar: true };
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(badges().querySelector('[aria-label="Gmail"]')).toBeNull();
+    expect(badges().querySelector('img[alt="Google Calendar"]')).not.toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/gmail"))).toHaveLength(0);
   });
 
   it.each([true, false, null])("only shows confirmed app badges when Gmail reports %s", async connected => {
@@ -984,6 +1022,7 @@ describe("internal member platform", () => {
 
   it("keeps Gmail connected until the member confirms disconnection", async () => {
     gmailConnected = true;
+    selfAccess.appConnections = { gmail: true, calendar: false };
     session.landing.mockResolvedValue(signedIn);
     await open("/settings#app-connections");
     const toggle = container.querySelector<HTMLButtonElement>('#app-connections [role="switch"][aria-label="Gmail"]')!;
@@ -994,8 +1033,10 @@ describe("internal member platform", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(fetch).not.toHaveBeenCalledWith("/api/gmail-disconnect", expect.anything());
     await act(async () => toggle.click());
+    selfAccess.appConnections = { gmail: false, calendar: false };
     await act(async () => dialogButton("Disconnect").click());
     expect(fetch).toHaveBeenCalledWith("/api/gmail-disconnect", expect.objectContaining({ method: "POST" }));
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/member-access?action=self")).toHaveLength(2);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     await act(async () => toggle.click());
     expect(router.state.location.pathname).toBe("/mail");

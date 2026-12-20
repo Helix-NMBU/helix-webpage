@@ -19,6 +19,7 @@ export type MemberFeatureState = {
   departmentId: string | null;
   roles: PlatformRole[];
   features: string[];
+  appConnections?: { gmail: boolean; calendar: boolean };
   modelProviders?: {
     chatgpt?: { connected: boolean; availableModels: { id: string; name: string }[]; monthlyUsagePercent?: number };
   };
@@ -139,7 +140,7 @@ export function MemberFeatureAccessProvider({ userId, children }: { userId: stri
       if (refreshing) changedDuringRefresh = true;
       else refresh();
     };
-    refreshRef.current = refresh;
+    refreshRef.current = onAccessChange;
     window.addEventListener("focus", refresh);
     window.addEventListener(MEMBER_ACCESS_CHANGED, onAccessChange);
     refresh();

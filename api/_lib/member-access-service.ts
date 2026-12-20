@@ -8,7 +8,7 @@ import { parseMemberChange } from "./workspace-service.js";
 
 export type AccessRole = { key: string; label: string };
 export interface MemberAccessServices {
-  self(token: string): Promise<{ memberId: string; email: string; name: string; departmentId: string | null; roles: AccessRole[]; features: string[]; sponsorPages: SponsorPageAccess }>;
+  self(token: string): Promise<{ memberId: string; email: string; name: string; departmentId: string | null; roles: AccessRole[]; features: string[]; sponsorPages: SponsorPageAccess; appConnections: { gmail: boolean; calendar: boolean } }>;
   members(token: string): Promise<{ departments: { id: string; name: string }[]; roles: AccessRole[]; members: { id: string; email: string; name: string; departmentId: string | null; roleKeys: string[]; spaceKeys: WorkspaceSpace[] }[] }>;
   saveWorkspace(token: string, body: unknown): Promise<{ saved: true }>;
   save(token: string, memberId: string, departmentId: string | null, roleKeys: string[]): Promise<{ saved: true }>;
@@ -29,7 +29,10 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
   return {
     async self(token) {
       const { identity, memberId } = await identityAndId(token);
-      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; sponsor_pages: SponsorPageAccess }>(`select md.department_key as department_id,
+      // Home badges need only these two flags. Each integration still checks its own credentials.
+      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; sponsor_pages: SponsorPageAccess; gmail_connected: boolean; calendar_connected: boolean }>(`select md.department_key as department_id,
+        exists(select 1 from identity.gmail_connections g where g.member_id = m.id) as gmail_connected,
+        exists(select 1 from identity.calendar_connections c where c.member_id = m.id and c.gmail_email = $3) as calendar_connected,
         coalesce((select jsonb_agg(jsonb_build_object('key', r.role_key, 'label', r.label) order by r.sort_order) from identity.member_roles mr join identity.platform_roles r using (role_key) where mr.member_id = m.id), '[]'::jsonb) as roles,
         coalesce((select array_agg(f.feature_key order by pf.sort_order) from identity.member_features(m.id) f join identity.platform_features pf on pf.feature_key = f.feature_key), array[]::text[]) as features,
         jsonb_build_object(
@@ -44,7 +47,11 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
         where m.id = $1::uuid`, [memberId, identity.googleSub, identity.email]);
       const row = rows[0];
       if (!row) throw new MemberCvError(404, "Member not found.");
-      return { memberId, email: identity.email, name: identity.name, departmentId: row.department_id, roles: row.roles, features: row.features, sponsorPages: row.sponsor_pages };
+      return {
+        memberId, email: identity.email, name: identity.name, departmentId: row.department_id,
+        roles: row.roles, features: row.features, sponsorPages: row.sponsor_pages,
+        appConnections: { gmail: row.gmail_connected, calendar: row.calendar_connected },
+      };
     },
     async members(token) {
       const { memberId } = await identityAndId(token);

@@ -37,6 +37,7 @@ beforeAll(async()=>{
  insert into finance.seasons(id,code,name,start_date,end_date,status,created_by_member_id,updated_by_member_id) values('${id(20)}','S27','S27','2026-08-01','2027-07-31','active','${id(1)}','${id(1)}'),('${id(21)}','S28','S28','2027-08-01','2028-07-31','planning','${id(1)}','${id(1)}');
  insert into finance.settings(setting_key,setting_value,description,updated_by_member_id) values('current_season','"S27"','Current season','${id(1)}');`);
  await db.exec(read("058_partner_deal_space_access"));
+ await db.exec(read("003_member_gmail"));
 },60000);
 afterAll(async()=>db.close());
 it("reports the same sponsor permissions as the protected pages for each member", async () => {

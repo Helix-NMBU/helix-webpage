@@ -122,6 +122,9 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
       active = false;
     };
   }, [attempt]);
+  // Explicit sign-out can leave the member routes before the session watcher
+  // observes expiry. Keep mail across page changes only within this workspace.
+  useEffect(() => () => clearGmailSessionCache(), []);
   useEffect(() => {
     // The CV editor manages its own session expiry and unsaved input.
     if (location.pathname === "/profile") return;
