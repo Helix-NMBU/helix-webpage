@@ -1,5 +1,6 @@
 import { GmailLogo } from "./GmailLogo";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { reportMemberRender } from "./performance";
 import {
   IconArchive,
   IconArchiveOff,
@@ -637,6 +638,14 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const connected = connectedOverride ?? connectionState === "connected";
   const folder = mailFolders.find((item) => item.id === activeFolder) ?? mailFolders[0];
   const listContext = JSON.stringify([accountEmail, activeFolder, search.trim(), unreadOnly]);
+
+  useLayoutEffect(() => {
+    if (connectionState === "checking") return;
+    // The first render precedes the list request. Cached rows are disabled during refresh.
+    if (connected && (currentList.current?.context !== listContext || listLoading)) return;
+    // Keep the connect prompt out of the Inbox list distribution.
+    return reportMemberRender("/mail", connectionState === "unavailable" || listError ? "failed" : connected ? "usable" : "rendered");
+  }, [connectionState, connected, listContext, listLoading, listError]);
 
   useEffect(() => {
     if (connected && accountEmail) void loadSignature();

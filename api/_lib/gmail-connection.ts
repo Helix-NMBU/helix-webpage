@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
 
@@ -12,12 +12,12 @@ export interface GmailConnectionDb {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 
 function database(): GmailConnectionDb {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Member portal server configuration is missing.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   return {
     async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
       const result = await pool!.query(sql, params);

@@ -6,6 +6,7 @@ import { isMemberPlatform, memberPaths } from "../MemberPlatform/routes";
 import { isProjectTaskPath, isWorkspacePath } from "../ProjectManagement/routes";
 import { readMemberAccount, type MemberAccount } from "../MemberPlatform/account";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn, setLocalMemberSignedIn } from "../MemberPlatform/local-mode";
+import { measureMemberStage, memberFetch, sessionTrace } from "../MemberPlatform/performance";
 
 // neon-js rejects a protocol-less base URL. `/api/auth` is expanded to the
 // current origin so one value works for every preview and production host.
@@ -115,6 +116,11 @@ let cachedLandingUserId: string | null = null;
 let jwtCache: { token: string; refreshAt: number } | null = null;
 let jwtFlight: Promise<JwtRead> | null = null;
 let sessionRejected = false;
+
+// A diagnostic upload must never start a new login or refresh a token.
+export function cachedPerformanceToken(): string | null {
+  return !sessionRejected && jwtCache && Date.now() < jwtCache.refreshAt ? jwtCache.token : null;
+}
 
 function signedOutLanding(): MemberLanding {
   return {
@@ -246,11 +252,12 @@ async function postMemberSession(
   jwt?: string,
 ): Promise<Response | null> {
   try {
-    return await fetchImpl(MEMBER_LOGIN_PATH, {
+    const pending = memberFetch("login", MEMBER_LOGIN_PATH, {
       method: "POST",
       credentials: "include",
       headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
-    });
+    }, fetchImpl);
+    return await measureMemberStage("login", pending);
   } catch {
     console.error("Member session bootstrap failed.", { reason: "no_session_cookie", status: null });
     return null;
@@ -270,7 +277,7 @@ async function fetchMemberJwt(client: MemberClient, fetchImpl: typeof fetch): Pr
     }
   }
   try {
-    const exchanged = await fetchImpl("/api/auth/token", { method: "GET", credentials: "include" });
+    const exchanged = await memberFetch("token", "/api/auth/token", { method: "GET", credentials: "include" }, fetchImpl);
     const body = await exchanged.json().catch(() => null);
     const value = body && typeof body === "object" && "token" in body ? body.token : undefined;
     if (exchanged.ok && typeof value === "string" && value) return { token: value, status: null };
@@ -305,7 +312,7 @@ async function runMemberLanding(
   if (!client.getSession) {
     // Nothing else may observe the verifier while the JWT read is in flight.
     stripNeonAuthVerifier();
-    const jwt = await readMemberJwt(client, fetchImpl);
+    const jwt = await measureMemberStage("token", readMemberJwt(client, fetchImpl));
     const response = await postMemberSession(fetchImpl, jwt.token ?? undefined);
     if (!response) return { phase: "unavailable", token: jwt.token, userId: null, status: jwt.status, error: "Could not start your member session. Please try again." };
     if (response.ok && jwt.token) {
@@ -320,7 +327,10 @@ async function runMemberLanding(
   const restoreFetch = verifier ? holdVerifierForSessionFetch(verifier) : () => undefined;
   let pendingSession: Promise<AuthCall>;
   try {
-    pendingSession = client.getSession();
+    const trace = !verifier && client === authClient && sessionTrace(authUrl);
+    pendingSession = trace
+      ? client.getSession({ fetchOptions: { headers: { "x-helix-trace": trace } } })
+      : client.getSession();
   } catch (error) {
     stripNeonAuthVerifier();
     restoreFetch();
@@ -335,7 +345,7 @@ async function runMemberLanding(
   stripNeonAuthVerifier();
   let session: AuthCall;
   try {
-    session = await pendingSession;
+    session = await measureMemberStage("session", pendingSession);
   } catch (error) {
     const failure = memberAuthFailure(error);
     if (hadVerifier) {
@@ -359,7 +369,7 @@ async function runMemberLanding(
     await postMemberSession(fetchImpl);
     return { phase: "signed-out", token: null, userId: null, status: null, error: null };
   }
-  const jwt = await readMemberJwt(client, fetchImpl);
+  const jwt = await measureMemberStage("token", readMemberJwt(client, fetchImpl));
   const response = await postMemberSession(fetchImpl, jwt.token ?? undefined);
   if (!response) return { phase: "unavailable", token: jwt.token, userId, status: jwt.status, error: "Could not start your member session. Please try again." };
   if (response.ok && jwt.token) {

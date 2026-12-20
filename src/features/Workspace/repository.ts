@@ -1,6 +1,7 @@
 import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
+import { memberFetch } from "../MemberPlatform/performance";
 import type {
   MemberChange,
   WorkspaceDirectory,
@@ -34,7 +35,7 @@ export function createWorkspaceRepository(
         );
       throw error;
     }
-    const response = await request("/api/member-login?__module=workspace", {
+    const response = await memberFetch("workspace", "/api/member-login?__module=workspace", {
       method: change ? "POST" : "GET",
       cache: "no-store",
       headers: {
@@ -42,7 +43,7 @@ export function createWorkspaceRepository(
         ...(change ? { "Content-Type": "application/json" } : {}),
       },
       ...(change ? { body: JSON.stringify(change) } : {}),
-    });
+    }, request);
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message =

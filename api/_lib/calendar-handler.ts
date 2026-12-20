@@ -3,6 +3,7 @@ import { bearer, MemberCvError, neonCvServices, type WorkspaceIdentity } from ".
 import { createGmailConnectionStore } from "./gmail-connection.js";
 import { CALENDAR_SCOPE } from "./gmail-connect-handler.js";
 import { accessToken } from "./gmail-messages-handler.js";
+import { measureStage } from "./performance.js";
 
 const endpoint = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const fields =
@@ -69,10 +70,10 @@ export function createCalendarHandler(
       }
       const token = await accessToken(credentials.refreshToken, env, fetchImpl, true);
       async function google(url: string, init: RequestInit = {}) {
-        const response = await fetchImpl(url, {
+        const response = await measureStage("upstream", () => fetchImpl(url, {
           ...init,
           headers: { Authorization: `Bearer ${token}`, ...init.headers },
-        });
+        }));
         if (response.status === 412)
           throw new MemberCvError(
             409,
@@ -87,7 +88,7 @@ export function createCalendarHandler(
             "Google Calendar could not complete this request. Refresh and try again.",
           );
         if (response.status === 204) return {};
-        return response.json();
+        return measureStage("upstream", () => response.json());
       }
       if (req.method === "GET") {
         const timeMin = date(req.query.start);

@@ -26,6 +26,8 @@ import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
 import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
 import { useFinanceAccess } from "./FinanceAccess";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
+import { reportMemberRender } from "./performance";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
@@ -33,6 +35,26 @@ import { MemberPagePreferences } from "./MemberPagePreferences";
 import { RegisterPurchaseDialog } from "../Finance/RegisterPurchaseDialog";
 import { isManagementMember } from "../Finance/purchase-access";
 import { Button } from "@libs/components/ui/button";
+
+// Mount inside Suspense so the fallback never finishes a navigation.
+function MemberRouteTiming() {
+  const { pathname } = useLocation();
+  const workspace = useWorkspace();
+  const member = useMemberFeatureAccess();
+  const needsDirectory = pathname === "/" || /^\/(projects|members|departments)\/*$/i.test(pathname);
+  const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
+  const recruiting = /^\/recruiting\/*$/i.test(pathname);
+  const access = pathname === "/" || recruiting ? member.status : "ready";
+  useLayoutEffect(() => {
+    // Mail and Profile signal their own list or deferred module readiness.
+    if (/^\/(mail|profile)\/*$/i.test(pathname)) return;
+    if (recruiting && access !== "unavailable") return;
+    if (!needsDirectory && !recruiting) return reportMemberRender(pathname, "rendered");
+    if (access === "unavailable" || directory === "unavailable") return reportMemberRender(pathname, "failed");
+    if (access === "ready" && directory === "ready") return reportMemberRender(pathname, "usable");
+  }, [pathname, needsDirectory, recruiting, access, directory]);
+  return null;
+}
 
 function Workspace({ children }: { children?: ReactNode }) {
   const { t: uiText } = useMemberLanguage();
@@ -82,6 +104,12 @@ function Workspace({ children }: { children?: ReactNode }) {
           ? uiText("Inbox")
           : (page?.section.title ?? "Home"));
   const disabled = busy || Boolean(navigation?.editor?.busy);
+  const content = (
+    <Suspense fallback={<MemberRouteSkeleton />}>
+      {children ?? <Outlet />}
+      <MemberRouteTiming />
+    </Suspense>
+  );
 
   function go(to: string, opener?: HTMLElement) {
     if (disabled) return;
@@ -123,7 +151,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
+            {content}
           </div>
         ) : (
           <>
@@ -183,7 +211,7 @@ function Workspace({ children }: { children?: ReactNode }) {
             </header>
             )}
             <div ref={contentScroll} data-slot="member-page-content" className={`flex min-h-0 flex-1 flex-col gap-4 p-4 ${bounded ? "md:overflow-hidden" : "md:overflow-y-auto md:overscroll-none"}`}>
-              <Suspense fallback={<MemberRouteSkeleton />}>{children ?? <Outlet />}</Suspense>
+              {content}
             </div>
           </>
         )}

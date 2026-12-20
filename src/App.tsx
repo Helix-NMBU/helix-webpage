@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
 import { DeferredPage } from "@libs/components/DeferredPage";
 import { Skeleton } from "@libs/components/ui/skeleton";
@@ -7,6 +7,11 @@ import { claimNeonAuthSession, NEON_AUTH_SESSION_VERIFIER_PARAM, preloadMemberLa
 import { WorkspaceShellSkeleton } from "./features/MemberPlatform/LoadingSkeletons";
 import { isPhoneDevice, MIN_MEMBER_VIEWPORT_WIDTH } from "./features/MemberPlatform/MemberViewportGate";
 import { isMemberPlatform } from "./features/MemberPlatform/routes";
+import { reportMemberRender, trackMemberPath } from "./features/MemberPlatform/performance";
+
+function memberEntrySettled(outcome: "rendered" | "failed") {
+  if (outcome === "failed") return reportMemberRender(window.location.pathname, outcome);
+}
 
 function loadMemberPlatform() {
   const page = import("./features/MemberPlatform/MemberPlatform");
@@ -45,6 +50,7 @@ function PartnerEntry() {
 
 function AppContent() {
   const { pathname } = useLocation();
+  useLayoutEffect(() => trackMemberPath(pathname), [pathname]);
   useEffect(() => { void claimNeonAuthSession(); }, []);
   const host = resolveAppHost(window.location.hostname);
 
@@ -53,7 +59,7 @@ function AppContent() {
   }
   if (partnerEntryPaths.has(pathname)) return <PartnerEntry />;
   if (isMemberPlatform()) {
-    return <DeferredPage renderToaster key="member" load={loadMemberPlatform} fallback={<WorkspaceShellSkeleton />} />;
+    return <DeferredPage renderToaster key="member" load={loadMemberPlatform} onSettled={memberEntrySettled} fallback={<WorkspaceShellSkeleton />} />;
   }
   return <DeferredPage renderToaster key="public" load={loadPublicApp} fallback={<PageSkeleton />} />;
 }

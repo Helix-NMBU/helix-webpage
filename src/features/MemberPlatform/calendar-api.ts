@@ -1,3 +1,4 @@
+import { memberFetch } from "./performance";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 
@@ -92,7 +93,7 @@ export async function calendarRequest(
   if (isLocalMemberMode() && localMemberSignedIn()) return localCalendar(query, change);
   const token = await memberSessionToken(owner);
   const connect = query === "connect";
-  const response = await fetch("/api/gmail?action=" + (connect ? "calendarConnect" : "calendar&" + query), {
+  const response = await memberFetch("calendar", "/api/gmail?action=" + (connect ? "calendarConnect" : "calendar&" + query), {
     method: change || connect ? "POST" : "GET",
     cache: "no-store",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

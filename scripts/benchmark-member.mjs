@@ -1,5 +1,5 @@
 // VITE_NEON_AUTH_URL=/api/auth npm run build
-// node scripts/benchmark-member.mjs [--mail | --populated] [runs] [dist directory ...]
+// node scripts/benchmark-member.mjs [--mail | --populated | --telemetry] [runs] [dist directory ...]
 // All requests are fulfilled in-process or aborted. No member credentials are used.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -11,7 +11,8 @@ import { currentSeason } from "../src/libs/lib/season.ts";
 const args = process.argv.slice(2);
 const mail = args[0] === "--mail";
 const populated = args[0] === "--populated";
-if (mail || populated) args.shift();
+const telemetry = args[0] === "--telemetry";
+if (mail || populated || telemetry) args.shift();
 const runs = Number(args.shift() ?? 10);
 assert(Number.isInteger(runs) && runs > 0);
 const builds = args.length ? args : ["dist"];
@@ -76,6 +77,8 @@ async function fixturePage(browser, directory) {
   const root = resolve(directory);
   const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1500, height: 1000 }, reducedMotion: "reduce" });
   const calls = [];
+  const samples = [];
+  const traces = [];
   const errors = [];
   let onRecruiting = false;
   try {
@@ -84,8 +87,22 @@ async function fixturePage(browser, directory) {
       if (url.origin !== origin) return route.abort();
       try {
         if (url.pathname.startsWith("/api/")) {
+          if (telemetry && url.pathname === "/api/member-login" && url.searchParams.get("__module") === "performance") {
+            const req = route.request();
+            assert.equal(req.method(), "POST");
+            assert.equal(req.headers().origin, origin);
+            assert.equal(req.headers().authorization, "Bearer " + token);
+            assert.doesNotMatch(req.postData(), /fixture|@|Bearer|private|[?&]/);
+            samples.push(req.postDataJSON());
+            return await route.fulfill({ status: 204 });
+          }
+          if (telemetry) traces.push(route.request().headers()["x-helix-trace"]);
           calls.push(url.pathname + url.search);
           const json = fixture(url, onRecruiting);
+          if (telemetry) {
+            await pause(url.searchParams.get("__module") === "workspace" ? 510 : apiDelay);
+            return await route.fulfill({ json, headers: { "Server-Timing": "app;dur=15, sql;dur=10, queries;dur=3, cold;dur=0" } });
+          }
           await pause(apiDelay);
           return await route.fulfill({ json });
         }
@@ -100,10 +117,47 @@ async function fixturePage(browser, directory) {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.on("pageerror", (error) => errors.push(error.message));
-    return { page, context, calls, errors, beginVisit: () => { onRecruiting = true; } };
+    return { page, context, calls, samples, traces, errors, beginVisit: () => { onRecruiting = true; } };
   } catch (error) {
     await context.close();
     throw error;
+  }
+}
+
+// Production-shaped build, synthetic credentials and responses, all DNS blocked.
+async function checkTelemetry(browser, directory) {
+  const { page, context, samples, traces, errors } = await fixturePage(browser, directory);
+  async function check(n, kind, route) {
+    for (let i = 0; i < 200 && samples.length < n && !errors.length; i++) await pause(25);
+    assert.deepEqual(errors, []);
+    assert.equal(samples.length, n, "Build with VERCEL_ENV=production and a fixture VERCEL_GIT_COMMIT_SHA");
+    const sample = samples[n - 1];
+    assert.deepEqual([sample.kind, sample.route, sample.outcome], [kind, route, "usable"]);
+    assert.equal(new Set(samples.map(s => s.trace)).size, n);
+    return sample;
+  }
+  try {
+    await page.goto(origin + "/?test=private");
+    const home = await check(1, "initial", "/");
+    assert(home.ms >= 510);
+    assert(home.stages.session > 0 && home.stages.token > 0 && home.stages.login > 0);
+    assert.equal(home.requests.find(r => r.endpoint === "workspace").queries, 3);
+    assert(traces.length >= 5 && traces.every(value => value === home.trace));
+    await page.getByRole("button", { name: "Inbox" }).click();
+    const mail = await check(2, "spa", "/mail");
+    assert(mail.requests.some(r => r.endpoint === "gmail_list" && r.status === 200));
+    await page.goBack();
+    await check(3, "spa", "/");
+    await page.reload();
+    await check(4, "reload", "/");
+    const recruiting = page.getByRole("link", { name: "Recruiting" });
+    if (!await recruiting.isVisible()) await page.getByRole("button", { name: "Toggle Management pages" }).click();
+    await recruiting.click();
+    const list = await check(5, "spa", "/recruiting");
+    assert.equal(list.requests.filter(r => r.endpoint === "recruitment" && r.status === 200).length, 2);
+    return { samples: samples.length };
+  } finally {
+    await context.close();
   }
 }
 
@@ -205,7 +259,7 @@ for (const build of builds) await readFile(resolve(build, "index.html"));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--host-resolver-rules=MAP * ~NOTFOUND"] });
 try {
   const measure = new Map();
-  for (const build of builds) measure.set(build, mail ? await warmInbox(browser, build) : () => measureHome(browser, build));
+  for (const build of builds) measure.set(build, mail ? await warmInbox(browser, build) : () => telemetry ? checkTelemetry(browser, build) : measureHome(browser, build));
   for (let i = 0; i < runs; ++i) {
     for (const build of i % 2 ? [...builds].reverse() : builds) results.get(build).push(await measure.get(build)(i));
   }
@@ -217,7 +271,7 @@ try {
       stats[name] = { median: (sorted[Math.floor(mid)] + sorted[Math.ceil(mid)]) / 2,
         ...(runs >= 40 ? { p95: sorted[Math.ceil(0.95 * runs) - 1] } : {}), min: sorted[0], max: sorted.at(-1) };
     }
-    console.log(JSON.stringify({ build, chromium: browser.version(), runs, apiDelay, mail, populated, stats }));
+    console.log(JSON.stringify({ build, chromium: browser.version(), runs, apiDelay, mail, populated, telemetry, stats }));
   }
 } finally {
   await browser.close();

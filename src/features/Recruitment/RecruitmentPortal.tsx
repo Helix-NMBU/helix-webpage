@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { reportMemberRender } from "../MemberPlatform/performance";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { IconBriefcase } from "@tabler/icons-react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -44,6 +45,9 @@ export default function RecruitmentPortal() {
     return () => { active.current = false; generation.current += 1; };
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useLayoutEffect(() => {
+    if (!loading) return reportMemberRender("/recruiting", ready ? "usable" : "failed");
+  }, [loading, ready]);
   const seasons = [...new Set([currentSeason(), ...applications.map(a => a.season)])].sort().reverse();
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();

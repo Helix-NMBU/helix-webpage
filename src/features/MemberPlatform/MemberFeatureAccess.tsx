@@ -8,6 +8,7 @@ import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 import { useNotify } from "./MemberNotifications";
 import { MEMBER_ACCESS_CHANGED, localMemberHasPartnerSpace } from "./member-access-api";
+import { memberFetch } from "./performance";
 import type { SponsorPageAccess } from "../Workspace/access";
 
 export type PlatformRoleKey = "project_manager" | "department_lead" | "team_member" | "platform_administrator" | "financials";
@@ -77,7 +78,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
   }
 
   const token = await memberSessionToken({ current: userId });
-  const response = await fetch("/api/member-access?action=self", {
+  const response = await memberFetch("access", "/api/member-access?action=self", {
     cache: "no-store",
     credentials: "include",
     headers: { Authorization: `Bearer ${token}` },

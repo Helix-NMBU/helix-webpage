@@ -1,4 +1,4 @@
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import { defaultSignatureSettings, parseSignatureSettings, renderSignature, type SignatureSnapshot } from "../../src/features/MemberPlatform/email-signature.js";
 import { neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -57,10 +57,10 @@ export function createEmailSignatureServices(deps: { db: CvDatabase; authenticat
   };
 }
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonEmailSignatureServices(): EmailSignatureServices {
   if (!process.env.DATABASE_URL) throw new MemberCvError(503, "Email signature settings are temporarily unavailable.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(process.env.DATABASE_URL), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(process.env.DATABASE_URL), max: 1 });
   const db: CvDatabase = { async query<T>(sql: string, params?: unknown[]) { const result = await pool!.query(sql, params); return { rows: result.rows as T[] }; } };
   return createEmailSignatureServices({ db, authenticate: (token) => neonCvServices().authenticate(token) });
 }
