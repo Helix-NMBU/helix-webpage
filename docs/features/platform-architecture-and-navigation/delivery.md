@@ -9,9 +9,9 @@ Henrik approved revision 1, publication to Linear and delivery from the latest m
 | PAN-01 | [HELIX-105](https://linear.app/helixnmbu/issue/HELIX-105/pan-01-preserve-member-destinations-across-sign-in) | pan-01-return-links | None | Verified at `4d3c498` |
 | PAN-02 | [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) | pan-02-teams-members | None | Verified at `f2cc0c6` |
 | PAN-03 | [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) | pan-03-module-scope | None | Verified at `6982bfc` |
-| PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | In progress |
-| PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | In progress |
-| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | Blocked |
+| PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | Verified at `cde3189` |
+| PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | Verified at `8706c7f` |
+| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | In progress |
 | PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | Blocked |
 
 ## Execution log
@@ -37,3 +37,22 @@ Commits `e4ce966` and `cd472f9` discard delayed workspace responses and mounted 
 ### PAN-02 · HELIX-106
 
 Worker `83e7538` integrated at `f2cc0c6`. The integrated suite passed 214 tests and four browser scenarios. Team links returned to the selected tab. Favorites stayed clearable after removing the last star. Keyboard, pointer, Bokmål, dark mode and the 768 px viewport passed. Sidebar labels follow in PAN-06.
+
+### PAN-04 · HELIX-108
+
+Worker `3c49383` integrated at `cde3189`. Combined verification at `f523cac` passed 316 focused tests and 16 Chromium scenarios. List, board and timeline preserve authorized scope and count shared IDs once. Tests covered creation outside scope, a read-only account, cleared stale filters and Back focus. All four module URLs restored signed-out visits with query and fragment. Type checks and lint passed.
+
+### PAN-05 · HELIX-109
+
+Worker `c67d293` integrated at `8706c7f`. Combined verification at `f523cac` passed 316 focused tests and 16 Chromium scenarios. List and board filters, assignment restrictions, blocked reasons, edit propagation and Back focus passed. Rollover cleared the visible task and its project filter. All four module URLs restored signed-out visits with query and fragment. Type checks and lint passed.
+
+### Sidebar handoff
+
+PAN-06 started on `f523cac` in the assigned worktree with /root/teams. Both module branches started from `6982bfc`. Integration retained both save mocks in WorkspaceContext tests and the group navigation that preserves the route state and fragment. The original shared checkout remains separate.
+
+- The macOS contact test reproduced the pre-existing cursor failure. Commit `a46da95` places the caret with a collapsed selection, checks its position and keeps the original formatting assertion. The browser scenario passed.
+- Commit `5264b31` covers the empty directory on season change and late order writes. Commit `e4e20b5` selects the loopback member before view restoration removes setup parameters. The direct member route failed before this change, then four browser and 173 unit checks passed.
+- Commit `481b89d` covers all four signed-out returns and a season change. Commit `f523cac` aligns team controls and drops stale filter choices. The baseline access notification test failed again on integration. It now waits for the shared toaster and checks the actual message and recovery control.
+- The Finance workflow selection passed 198 tests across 28 suites on a temporary PostgreSQL 17.12 cluster. The four module database tests also passed on a second PostgreSQL 17.12 cluster using a temporary pg client adapter in place of PGlite. Both clusters ran only on loopback and stopped. Neither run used a hosted connection or live IDs.
+
+No feature branch push, migration against a shared database, production configuration or deployment has taken place. Check authorization before any GitHub publication.

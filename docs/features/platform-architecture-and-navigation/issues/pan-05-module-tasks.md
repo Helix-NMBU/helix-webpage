@@ -26,7 +26,7 @@ Extend task-view and board tests and `tests/browser/member-work.pw.ts`. Include 
 
 ## Status
 
-Published as [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) under HELIX-104. Implemented locally on `6982bfc` with PAN-03 integrated.
+[HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) was verified on the feature branch. Worker `c67d293` integrated at `8706c7f`. Combined verification at `f523cac` passed 316 focused tests and 16 Chromium scenarios. List and board filters, assignment restrictions, blocked reasons, edit propagation and Back focus passed. Rollover cleared the visible task and its project filter. All four module URLs restored signed-out visits with query and fragment. Type checks and lint passed.
 
 ### Verification evidence
 

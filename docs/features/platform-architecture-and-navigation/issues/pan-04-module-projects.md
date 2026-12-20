@@ -8,9 +8,9 @@ Mount both module project URLs with the existing Projects page and a fixed modul
 
 ## Acceptance criteria
 
-- [ ] All layouts show the same authorized project set for the same filters. Shared groups can repeat a card while the overall total counts it once. Clearing filters stays inside the module.
-- [ ] Open the existing detail, edit an allowed property and return. Workspace and the team reflect the same revision after refresh. The original view, focus and filters return.
-- [ ] Existing inline editing, creation and board moves obey the current server checks. A layout change makes no record mutation. A denied edit offers recovery without stale private data.
+- [x] All layouts show the same authorized project set for the same filters. Shared groups can repeat a card while the overall total counts it once. Clearing filters stays inside the module.
+- [x] Open the existing detail, edit an allowed property and return. Workspace and the team reflect the same revision after refresh. The original view, focus and filters return.
+- [x] Existing inline editing, creation and board moves obey the current server checks. A layout change makes no record mutation. A denied edit offers recovery without stale private data.
 
 ## Blocked by
 
@@ -26,7 +26,7 @@ Extend project-view tests and `tests/browser/platform.pw.ts` or `member-work.pw.
 
 ## Status
 
-Published as [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) under HELIX-104. Verified locally against `6982bfc` with PAN-03 integrated. Combined navigation checks remain open.
+[HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) was verified on the feature branch. Worker `3c49383` integrated at `cde3189`. Combined verification at `f523cac` passed 316 focused tests and 16 Chromium scenarios. List, board and timeline preserve authorized scope and count shared IDs once. Tests covered creation outside scope, a read-only account, cleared stale filters and Back focus. All four module URLs restored signed-out visits with query and fragment. Type checks and lint passed.
 
 ## Local evidence
 
