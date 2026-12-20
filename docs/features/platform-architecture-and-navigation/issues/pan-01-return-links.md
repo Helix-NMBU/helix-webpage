@@ -8,9 +8,9 @@ Use the same safe destination rules in router state and the Google callback. Cov
 
 ## Acceptance criteria
 
-- [ ] A signed-out visit to an allowed deep link returns to the same path, query and fragment through either sign-in flow. Legacy destinations still resolve.
-- [ ] External, malformed or unrecognized targets return home. A disabled or unauthorized destination cannot reveal protected content, including on Back.
-- [ ] Capture the existing allowed and denied results for the role matrix in the spec. Keep the same server checks when pages move.
+- [x] A signed-out visit to an allowed deep link returns to the same path, query and fragment through either sign-in flow. Legacy destinations still resolve.
+- [x] External, malformed or unrecognized targets return home. A disabled or unauthorized destination cannot reveal protected content, including on Back.
+- [x] Capture the existing allowed and denied results for the role matrix in the spec. Keep the same server checks when pages move.
 
 ## Blocked by
 
@@ -26,7 +26,7 @@ Exercise both sign-in paths in `session.test.ts`, `repository.test.ts` and membe
 
 ## Status
 
-Published as [HELIX-105](https://linear.app/helixnmbu/issue/HELIX-105/pan-01-preserve-member-destinations-across-sign-in) under HELIX-104. Verified locally on the PAN-01 branch based on `f1673f2`. Integration verification remains open.
+[HELIX-105](https://linear.app/helixnmbu/issue/HELIX-105/pan-01-preserve-member-destinations-across-sign-in) was verified on the feature branch. Worker `80e28f7` integrated at `4d3c498`. All 221 checks across six integrated suites passed. Local Chromium covered keyboard sign-in, an existing session and unsafe return fallback. The access matrix in PAN-01 lists the allow and deny fixtures. Module destinations passed both matchers and will be exercised in the mounted app after PAN-04 and PAN-05.
 
 ## Access baseline for integration
 
