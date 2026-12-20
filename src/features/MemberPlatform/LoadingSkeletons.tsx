@@ -87,7 +87,7 @@ export function MemberRouteSkeleton() {
 }
 
 export function WorkspaceShellSkeleton({ label = "Loading your workspace" }: { label?: string }) {
-  return <div role="status" aria-label={label} className="flex min-h-screen w-full"><aside aria-hidden="true" className="hidden w-64 shrink-0 space-y-6 border-r p-4 md:block"><Skeleton className="h-10 w-40" />{[0, 1, 2].map(group => <div key={group} className="space-y-4"><Skeleton className="h-3 w-20" />{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-3"><Skeleton className="size-4" /><Skeleton className="h-4 w-28" /></div>)}</div>)}</aside><div className="min-w-0 flex-1"><div aria-hidden="true" className="flex h-16 items-center gap-3 border-b px-6"><Skeleton className="size-5" /><Skeleton className="h-4 w-40" /></div><div className="p-6"><MemberRouteSkeleton /></div></div></div>;
+  return <div role="status" aria-label={label} className="flex min-h-screen w-full"><aside aria-hidden="true" className="hidden w-64 shrink-0 space-y-6 border-r p-4 md:block"><Skeleton className="h-10 w-40" />{[0, 1, 2].map(group => <div key={group} className="space-y-4"><Skeleton className="h-3 w-20" />{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-3"><Skeleton className="size-4" /><Skeleton className="h-4 w-28" /></div>)}</div>)}</aside><div className="min-w-0 flex-1"><div aria-hidden="true" className="flex h-member-header items-center gap-3 border-b px-6"><Skeleton className="size-5" /><Skeleton className="h-4 w-40" /></div><div className="p-6"><MemberRouteSkeleton /></div></div></div>;
 }
 
 export function ActivitySkeleton() {

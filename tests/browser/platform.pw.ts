@@ -36,6 +36,18 @@ test("member directories have a single title and keep the sidebar expanded", asy
   await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("button", { name: "Mechanical & Production" })).toBeVisible();
 });
 
+test("workspace and partner page headers match Projects", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const route of ["projects", "contacts", "companies", "sponsor-pipeline", "tasks"]) {
+    await page.goto(`/${route}?memberRole=platform_tester&testData=full`);
+    const header = page.locator(".member-workspace-content > header, .people-directory-heading");
+    for (const width of [1440, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(header, `${route} at ${width}px`).toHaveCSS("height", "44px");
+    }
+  }
+});
+
 test("members can search projects and recover from empty results", async ({ page }) => {
   await page.goto("/projects");
   const rows = page.getByRole("table", { name: "Projects list" }).getByRole("row");

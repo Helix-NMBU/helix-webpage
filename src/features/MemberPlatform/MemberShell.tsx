@@ -128,15 +128,15 @@ function Workspace({ children }: { children?: ReactNode }) {
         ) : (
           <>
             {chatId ? (
-              <header className="flex h-13 shrink-0 items-center gap-3 pl-3">
+              <header className="flex h-member-header shrink-0 items-center gap-3 pl-3">
                 {chat && <>
                   <h1 className="min-w-0 truncate text-sm font-medium">{chat.title}</h1>
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
             ) : location.pathname !== "/" && !directoryIndex && !directoryRecord && (
-            <header className="flex h-16 shrink-0 items-center border-b border-border/60">
-              <div className="flex min-w-0 items-center gap-2 px-4">
+            <header className="flex h-member-header shrink-0 items-center border-b">
+              <div className="flex min-w-0 items-center gap-2 px-5">
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList className="min-w-0 flex-nowrap">
                     {page && (
@@ -172,7 +172,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                       <BreadcrumbSeparator />
                     </>}
                     <BreadcrumbItem className="min-w-0">
-                      <BreadcrumbPage className="flex min-w-0 items-center gap-2">
+                      <BreadcrumbPage className="flex min-w-0 items-center gap-2 font-medium">
                         {project && <IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
                         <span className="truncate">{pageTitle}</span>
                       </BreadcrumbPage>

@@ -7,7 +7,7 @@
 .people-directory-heading {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--spacing-member-header);
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
 }

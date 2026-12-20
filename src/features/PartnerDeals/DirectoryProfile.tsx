@@ -282,7 +282,7 @@ export function DirectoryRecord({
       aria-label={name}
       className="@container/record flex min-h-0 flex-1 flex-col bg-background outline-none"
     >
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border/70 px-2 text-muted-foreground">
+      <div className="flex h-member-header shrink-0 items-center gap-1 border-b border-border/70 px-2 text-muted-foreground">
         <MemberIconButton label="Close record" icon={IconX} onClick={() => onShow()} />
         {index >= 0 && rows.length > 1 && (
           <>

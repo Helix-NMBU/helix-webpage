@@ -49,8 +49,10 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Keep the public website's custom color aliases available to its CSS. */
 @theme {
+  --spacing-member-header: 44px;
+
+  /* Keep the public website's custom color aliases available to its CSS. */
   --color-sponsor-main: var(--sponsor-main);
   --color-sponsor-gold: var(--sponsor-gold);
   --color-sponsor-silver: var(--sponsor-silver);
