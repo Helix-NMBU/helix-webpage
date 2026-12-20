@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagement/repository";
 import { progressCounts } from "../ProjectManagement/progress";
 import { memberSessionToken } from "../MemberCV/session";
+import { MEMBER_ACCESS_CHANGED, saveFeatureToggle } from "./member-access-api";
 import { submitMemberFeedback } from "./member-feedback";
 
 vi.mock("../MemberCV/session", () => ({ memberSessionToken: vi.fn(async () => "verified"), memberLoadFailure: vi.fn() }));
@@ -30,6 +31,21 @@ it("uses only the authenticated workspace action and treats missing receipts as 
     expect(init).toMatchObject({ cache: "no-store", referrerPolicy: "no-referrer", method: "POST", headers: { Authorization: "Bearer verified" } });
     expect(JSON.parse(init.body)).toEqual({ action: "submit_member_feedback", ...report, title: "Bug", description: "Example" });
   }
+});
+
+it.each([false, true])("refreshes access when feedback is disabled (local mode: %s)", async local => {
+  const request = vi.fn(async () => Response.json({}, { status: 403 }));
+  vi.stubGlobal("fetch", request);
+  if (local) {
+    vi.stubEnv("DEV", true);
+    vi.stubEnv("MODE", "member-local");
+    await saveFeatureToggle({ current: null }, "feedback", false);
+  }
+  const refresh = vi.fn();
+  window.addEventListener(MEMBER_ACCESS_CHANGED, refresh, { once: true });
+  await expect(submitMemberFeedback(report)).rejects.toMatchObject({ status: 403 });
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledTimes(local ? 0 : 1);
 });
 
 it.each(["token", "request", "receipt"])("bounds a stalled %s and ignores a late result", async stage => {

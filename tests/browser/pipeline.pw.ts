@@ -446,11 +446,15 @@ test("contact phone editors share a searchable country picker and national forma
   await expect(page.getByRole("option", { name: /Angola/ })).toHaveCount(0);
   await page.getByRole("option", { name: /United Kingdom/ }).click();
   await expect(country).toContainText("+44");
+  // Wait for the first picker to finish closing before moving focus to the phone field.
+  await expect(search).toHaveCount(0);
+  await expect(country).toBeFocused();
   await phone.fill("0047 46318917");
   await expect(phone).toHaveValue("463-18-917");
   await expect(country).toContainText("+47");
   await country.click();
-  await search.press("Escape");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(country).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(phone).toHaveCount(0);

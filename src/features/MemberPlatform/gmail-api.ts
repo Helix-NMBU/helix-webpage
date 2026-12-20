@@ -1,6 +1,5 @@
-import { memberSessionToken } from "../MemberCV/session";
+import { memberFeatureRequest } from "./member-access-api";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
-import { memberFetch } from "./performance";
 
 const localMessages = [
   { id: "local-welcome", threadId: "local-welcome", from: "Jordan Example <jordan@example.invalid>", replyTo: "jordan@example.invalid", subject: "Team update", date: "2026-10-26T09:00:00Z", snippet: "Here is the plan for our next team meeting.", unread: true, starred: false, body: "Hi Alex,\nHere is the plan for our next team meeting.\nReview the schedule\nJordan", htmlBody: '<div style="font:15px/1.6 Arial,sans-serif;max-width:520px;margin:auto"><h2 style="color:#243f91">Team update</h2><p>Hi Alex,</p><p>Here is the plan for our next <strong>team meeting</strong>.</p><table style="width:100%;border-collapse:collapse"><tr style="background:#f1f4fa"><td style="padding:12px">Design review</td><td style="padding:12px">10:00</td></tr><tr><td style="padding:12px">Workshop planning</td><td style="padding:12px">11:00</td></tr></table><p><a href="https://helixnmbu.no">Review the schedule</a></p><p>Jordan</p></div>' },
@@ -41,8 +40,7 @@ export async function memberGmailRequest(path: string, owner: { current: string 
     }
     return Response.json({ error: "This action is unavailable." }, { status: 400 });
   }
-  const token = await memberSessionToken(owner);
   const endpoint = path === "/api/gmail-status" ? "gmail_status"
     : /^\/api\/gmail\?action=messages(?:&|$)/.test(path) ? "gmail_list" : "gmail";
-  return memberFetch(endpoint, path, { ...init, cache: "no-store", credentials: "include", headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+  return memberFeatureRequest(path, owner, init, endpoint);
 }

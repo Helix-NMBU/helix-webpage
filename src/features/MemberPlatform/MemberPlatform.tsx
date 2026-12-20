@@ -30,7 +30,7 @@ import { MemberErrors, FeedbackToaster, useNotify } from "./MemberNotifications"
 import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
-import { MemberFeatureAccessProvider, RequireMemberFeature } from "./MemberFeatureAccess";
+import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
 import { FinanceAccessProvider } from "./FinanceAccess";
@@ -215,7 +215,7 @@ export default function MemberPlatform() {
                 <Route index element={<WorkspaceHomePreview />} />
                 <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
-                <Route path="calendar" element={<CalendarPage />} />
+                <Route path="calendar" element={<RequireEnabledFeature feature="calendar"><CalendarPage /></RequireEnabledFeature>} />
                 <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
                 <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
                 <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
@@ -235,7 +235,7 @@ export default function MemberPlatform() {
                 <Route path="teams/finance/expenses" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />
                 <Route path="teams/finance/*" element={<LegacyMemberRedirect to="/finance" />} />
                 <Route path="admin/access" element={<LegacyMemberRedirect to="/members" />} />
-                <Route path="mail" element={<MailWorkspace />} />
+                <Route path="mail" element={<RequireEnabledFeature feature="inbox"><MailWorkspace /></RequireEnabledFeature>} />
                 <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />

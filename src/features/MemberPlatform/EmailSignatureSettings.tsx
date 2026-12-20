@@ -51,7 +51,7 @@ export function EmailSignatureSettings() {
       });
     } finally { setLoading(false); }
   }, [notify]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!saved) void load(); }, [load, saved]);
 
   async function save() {
     if (!draft || !saved) return;
