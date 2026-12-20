@@ -135,7 +135,7 @@ describe.skipIf(!url)("partner invoice rollover on PostgreSQL", () => {
       join project_management.projects p on p.id=t.project_id
       where l.deal_id=$1 and t.season='S27' order by l.kind`, [deal])).rows;
     const original = await originalTasks();
-    expect(original).toMatchObject([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [signedIn ? lead : pending] }]);
+    expect(original).toMatchObject([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [lead] }]);
     expect((await pool.query("select l.contribution_id from partner_deals.funding_links l join partner_deals.contributions c on c.id=l.contribution_id where c.deal_id=$1", [deal])).rows).toHaveLength(2);
 
     const result = async (day: string) => (await pool.query(run, [day])).rows[0].result;
