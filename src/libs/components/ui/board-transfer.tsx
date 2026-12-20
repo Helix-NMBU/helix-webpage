@@ -1,6 +1,8 @@
 import { createTransfer, definePrimitive, transferMessage, type TransferDraft, type TransferLists } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/react/primitive";
 
+const controlSelector = "button, a, input, select, textarea, label, [contenteditable]";
+
 type BoardTransferOptions = {
   lists: TransferLists;
   canMove: (id: string) => boolean;
@@ -44,7 +46,7 @@ const boardTransfer = definePrimitive({
     });
     return {
       transfer,
-      beginPointer: () => { suppressClickUntil = 0; },
+      beginInteraction: () => { suppressClickUntil = 0; },
       suppressClick: () => pointerWasDragging || Date.now() < suppressClickUntil,
     };
   },
@@ -52,16 +54,23 @@ const boardTransfer = definePrimitive({
     root: slot({
       bind: (element, { api }) => {
         function suppressDragClick(event: MouseEvent) {
-          if (event.detail > 0 && api.suppressClick()) {
+          if (api.suppressClick()) {
             event.preventDefault();
             event.stopPropagation();
           }
         }
-        // A fresh press always starts a new interaction, even immediately after dropping.
-        element.addEventListener("pointerdown", api.beginPointer, true);
+        // A new press on a control is independent of the drag's synthetic click.
+        function beginPress(event: PointerEvent) {
+          if (event.target instanceof Element && event.target.closest(controlSelector)) {
+            api.beginInteraction();
+          }
+        }
+        element.addEventListener("pointerdown", beginPress, true);
+        element.addEventListener("keydown", api.beginInteraction, true);
         element.addEventListener("click", suppressDragClick, true);
         return () => {
-          element.removeEventListener("pointerdown", api.beginPointer, true);
+          element.removeEventListener("pointerdown", beginPress, true);
+          element.removeEventListener("keydown", api.beginInteraction, true);
           element.removeEventListener("click", suppressDragClick, true);
         };
       },
@@ -93,7 +102,7 @@ const boardTransfer = definePrimitive({
         },
         pointerdown: (event, { api, key }) => {
           if (event.target instanceof Element) {
-            const control = event.target.closest("button, a, input, select, textarea, label, [contenteditable]");
+            const control = event.target.closest(controlSelector);
             if (control && !control.hasAttribute("data-board-drag-handle")) return;
           }
           api.transfer.pointerdown(event, key);
