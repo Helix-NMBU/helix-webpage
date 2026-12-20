@@ -27,7 +27,7 @@ Use isolated database tests based on `test/department-access-database.test.ts`, 
 
 ## Status
 
-Published as [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) under HELIX-104. Implemented locally for integration. See the [operator procedure](../project-module-configuration.md) for schema ordering, preview and rollback.
+[HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) was verified on the feature branch. Worker `ae494fb` integrated at `6982bfc`. All 59 checks across six integrated suites passed. Both readers returned the same synthetic S27 membership. The full viewer saw 13 Production and five Business projects, including two explicit Operations associations. The restricted viewer saw four projects in total. Retry, interruption and rollback preserved 25 projects, 93 tasks, 16 budgets and financial safeguards. See [the operator procedure](../project-module-configuration.md) for migration 101. No live changes.
 
 ### Local evidence
 
