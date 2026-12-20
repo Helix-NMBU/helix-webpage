@@ -1,3 +1,4 @@
+import { sidebarDestination } from "./sidebar-destination";
 import { Suspense } from "react";
 import { MemberRouteSkeleton } from "./LoadingSkeletons";
 import { IconCube, IconReceipt } from "@tabler/icons-react";
@@ -38,6 +39,25 @@ import { RegisterPurchaseDialog } from "../Finance/RegisterPurchaseDialog";
 import { isManagementMember } from "../Finance/purchase-access";
 import { Button } from "@libs/components/ui/button";
 
+const titles: Record<string, string> = {
+  "/companies": "Companies",
+  "/contacts": "Contacts",
+  [vehicleCatalogPath]: "Vehicle systems",
+  "/finance/sponsor-reviews": "Sponsor funding reviews",
+  "/finance/funding-applications": "Funding applications",
+  "/sponsor-pipeline": "Pipeline",
+  "/partner-deals": "Agreements",
+  "/production/tasks": "Production tasks",
+  "/business/tasks": "Business & Marketing tasks",
+  "/tasks": "My tasks",
+  "/profile": "Profile",
+  "/user-guide": "User Guide",
+  "/settings": "Settings",
+  "/recruiting": "Recruiting",
+  "/calendar": "Calendar",
+  "/mail": "Inbox",
+};
+
 // Mount inside Suspense so the fallback never finishes a navigation.
 function MemberRouteTiming() {
   const { pathname } = useLocation();
@@ -68,7 +88,6 @@ function Workspace({ children }: { children?: ReactNode }) {
   const navigation = useMemberNavigation();
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
-  const profile = location.pathname === "/profile";
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
   const taskBoard = /^\/(?:(?:departments\/[^/]+|production|business)\/)?(?:tasks|projects)\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
@@ -83,6 +102,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
+  const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory);
   const { member } = useMemberFeatureAccess();
   const isAdmin = member?.roles.some(role => role.key === "platform_administrator");
   const canRegisterPurchase = isManagementMember(directory);
@@ -94,20 +114,18 @@ function Workspace({ children }: { children?: ReactNode }) {
   const departmentSubpage = department && location.pathname !== departmentPath(department.name)
     ? location.pathname.slice(departmentPath(department.name).length + 1).split("/")[0]
     : null;
-  const workspaceTitle = location.pathname.startsWith("/members") ? "Members" : location.pathname.startsWith("/projects") ? project?.name ?? "Projects" : location.pathname.startsWith("/departments") ? department ? departmentSubpage ? departmentSubpage[0].toUpperCase() + departmentSubpage.slice(1) : department.name : uiText("Departments") : null;
-  const pageTitle = (location.pathname === "/companies" ? "Companies" : location.pathname === "/contacts" ? "Contacts" : location.pathname === vehicleCatalogPath ? "Vehicle systems" : location.pathname === "/finance/sponsor-reviews" ? "Sponsor funding reviews" : location.pathname === "/sponsor-pipeline" ? "Pipeline" : location.pathname === "/partner-deals" ? "Partner agreements" : null) ?? (budgetDetail ? budgetDepartment?.name ?? "Department budget" : null) ?? financePageTitle(location.pathname) ?? workspaceTitle ?? (seasonOverview ? "Season Overview" : location.pathname.startsWith("/tasks") ? taskDetail ? "Task details" : "Tasks" : profile
-    ? "Profile"
-    : location.pathname === "/user-guide"
-      ? uiText("User Guide")
-    : location.pathname === "/settings"
-      ? uiText("Settings")
-      : location.pathname === "/recruiting"
-        ? "Recruiting"
-      : location.pathname === "/calendar"
-        ? uiText("Calendar")
-        : mail
-          ? uiText("Inbox")
-          : (page?.section.title ?? "Home"));
+  function currentTitle() {
+    const title = titles[location.pathname.replace(/\/$/, "")] ?? financePageTitle(location.pathname);
+    if (title) return uiText(title);
+    if (budgetDetail) return budgetDepartment?.name ?? uiText("Team budget");
+    if (projectDetail) return project?.name ?? uiText("Projects");
+    if (taskDetail) return uiText("Task details");
+    if (seasonOverview) return uiText("Season Overview");
+    if (departmentSubpage) return uiText(departmentSubpage === "tasks" ? "Tasks" : "Projects");
+    if (location.pathname.startsWith("/departments")) return department?.name ?? uiText("Teams");
+    return page?.section.title ?? uiText("Home");
+  }
+  const pageTitle = currentTitle();
   const disabled = busy || Boolean(navigation?.editor?.busy);
   const content = (
     <MemberPageBoundary path={location.pathname} translate={uiText}>
@@ -148,6 +166,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       <MemberPagePreferences />
       <MemberFeedbackDialog>
         <AppSidebar
+          activeUrl={activeUrl}
           variant="inset"
           onNavigate={go}
           onSignOut={() => void logout()}
@@ -183,22 +202,20 @@ function Workspace({ children }: { children?: ReactNode }) {
                       </>
                     )}
                     {budgetDetail && <>
-                      <BreadcrumbItem><BreadcrumbLink asChild><button type="button" disabled={disabled} onClick={event => go(financeRoutes.budgets, event.currentTarget)}>Budgets</button></BreadcrumbLink></BreadcrumbItem>
+                      <BreadcrumbItem><BreadcrumbLink asChild><button type="button" disabled={disabled} onClick={event => go(financeRoutes.budgets, event.currentTarget)}>{uiText("Budgets")}</button></BreadcrumbLink></BreadcrumbItem>
                       <BreadcrumbSeparator />
                     </>}
-                    {taskDetail && <>
-                      <BreadcrumbItem><BreadcrumbLink asChild><button type="button" disabled={disabled} onClick={event => go("/tasks", event.currentTarget)}>Tasks</button></BreadcrumbLink></BreadcrumbItem>
-                      <BreadcrumbSeparator />
-                    </>}
-                    {project && <>
-                      <BreadcrumbItem>
+                    {breadcrumb && <>
+                      <BreadcrumbItem className="min-w-0">
                         <BreadcrumbLink asChild>
-                          <button type="button" disabled={disabled} onClick={event => go("/projects", event.currentTarget)}>Projects</button>
+                          <button type="button" className="truncate" disabled={disabled} onClick={event => go(breadcrumb.href, event.currentTarget)}>
+                            {breadcrumb.name ?? uiText(breadcrumb.label)}
+                          </button>
                         </BreadcrumbLink>
                       </BreadcrumbItem>
                       <BreadcrumbSeparator />
                     </>}
-                    {department && departmentSubpage && <>
+                    {department && departmentSubpage && location.pathname !== vehicleCatalogPath && <>
                       <BreadcrumbItem>
                         <BreadcrumbLink asChild>
                           <button type="button" disabled={disabled} onClick={event => go(departmentPath(department.name), event.currentTarget)}>{department.name}</button>
@@ -225,7 +242,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       </SidebarInset>
       {(isAdmin || canRegisterPurchase) && <footer aria-label={uiText("Workspace actions")} className="flex h-8 shrink-0 items-center px-1">
         {isAdmin && <FeatureToggleMenu disabled={disabled} />}
-        {canRegisterPurchase && <RegisterPurchaseDialog><Button type="button" variant="ghost" size="xs" className="ml-auto gap-1.5 px-1.5 font-normal text-muted-foreground" disabled={disabled}><IconReceipt aria-hidden="true" className="size-3.5" />Register a purchase</Button></RegisterPurchaseDialog>}
+        {canRegisterPurchase && <RegisterPurchaseDialog><Button type="button" variant="ghost" size="xs" className="ml-auto gap-1.5 px-1.5 font-normal text-muted-foreground" disabled={disabled}><IconReceipt aria-hidden="true" className="size-3.5" />{uiText("Register a purchase")}</Button></RegisterPurchaseDialog>}
       </footer>}
       </div>
     </>

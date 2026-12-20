@@ -114,3 +114,27 @@ test("directory edits keep links, support cancel and save individual object attr
   await domain.press("Enter");
   await expect(page.getByRole("link", { name: "example.org" })).toBeVisible();
 });
+
+test("project and task breadcrumbs return to the filtered module and direct details use a safe fallback", async ({ page }) => {
+  const current = page.locator('[data-sidebar="content"] [aria-current="page"]');
+  const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
+  for (const kind of ["projects", "tasks"]) {
+    const project = kind === "projects";
+    const path = "/production/" + kind;
+    const target = path + (project ? "?search=Chassis#review" : "?priority=normal#review");
+    await page.goto(target);
+    const trigger = project ? page.getByRole("link", { name: "Chassis & assembly", exact: true })
+      : page.getByRole("button", { name: "Assemble suspension mounts", exact: true });
+    await trigger.press("Enter");
+    await expect(current).toHaveAttribute("href", path);
+    const back = breadcrumb.getByRole("button", { name: "Production " + kind });
+    await expect(back).toBeVisible();
+    const detail = page.url();
+    await back.click();
+    await expect(page).toHaveURL(target);
+    await expect(trigger).toBeVisible();
+    await page.goto(detail);
+    await expect(current).toHaveText(project ? "Projects" : "My tasks");
+    await expect(current).toHaveAttribute("data-sidebar", "menu-button");
+  }
+});

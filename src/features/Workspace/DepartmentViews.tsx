@@ -1,6 +1,6 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TaskListSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { Button } from "@libs/components/ui/button";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -59,6 +59,7 @@ export function DepartmentTasksPage() {
 
 function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; department: WorkspaceDirectory["departments"][number] }) {
   const [params] = useSearchParams();
+  const location = useLocation();
   const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -151,7 +152,7 @@ function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; d
       canCreate={false}
       filterLabel={null}
       onClear={() => undefined}
-      onOpen={(task: Task) => navigate(`/tasks/${task.id}`)}
+      onOpen={(task: Task) => navigate(`/tasks/${task.id}`, { state: { from: location.pathname + location.search + location.hash } })}
       onStatusChange={saveStatus}
       onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
       onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}

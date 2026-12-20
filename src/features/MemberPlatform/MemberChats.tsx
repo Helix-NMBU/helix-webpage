@@ -1,3 +1,5 @@
+import { useSidebarExpansion } from "./sidebar-expansion";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import {
   createContext,
   useCallback,
@@ -50,7 +52,8 @@ function useChatHistory() {
   const [retry, setRetry] = useState(0);
   const [current, setCurrent] = useState<Chat | null>(null);
   const [busy, setBusy] = useState(false);
-  const [expanded, setExpanded] = useState(true);
+  const { authUserId } = useMemberFeatureAccess();
+  const { open: expanded, toggle: setExpanded, reveal } = useSidebarExpansion(authUserId, "chats", chatId ?? null, true);
   const page = useRef<typeof location | null>(location);
   const revision = useRef(0);
 
@@ -132,7 +135,7 @@ function useChatHistory() {
       if (loading) void load(0);
       if (page.current === location) {
         setCurrent(chat);
-        setExpanded(true);
+        reveal();
         if (!chatId) navigate(`/chats/${id}`);
       }
       return true;
@@ -207,6 +210,7 @@ export function ChatSidebar({
   useEffect(() => {
     if (expanded) activeRow.current?.scrollIntoView?.({ block: "nearest" });
   }, [chatId, expanded, history[0]?.id]);
+  if (!history.length) return null;
   return (
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">
       <Collapsible open={expanded} onOpenChange={setExpanded} className="group/chats">

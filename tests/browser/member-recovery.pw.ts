@@ -9,6 +9,7 @@ test("a missing project module leaves the sidebar usable and offers a keyboard r
   await project.click();
   const reload = page.getByRole("button", { name: "Reload page", exact: true });
   await expect(reload).toBeVisible();
+  await expect(page.locator('[data-sidebar="content"] [aria-current="page"]')).toHaveText("Projects");
   await page.locator('[data-sidebar="menu-button"][aria-label="Projects"]').click();
   await expect(project).toBeVisible();
   await project.click();
