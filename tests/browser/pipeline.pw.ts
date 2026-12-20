@@ -12,6 +12,8 @@ test("contact and nested company dialogs blur the layer behind them", async ({ p
   await addCompany.press("Enter");
   await expect(overlays).toHaveCount(2);
   await expect(overlays.last()).toHaveCSS("backdrop-filter", /blur\([1-9]/);
+  const company = page.getByRole("dialog", { name: "Create Company" });
+  await expect(company.getByRole("textbox", { name: "Company name" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(overlays).toHaveCount(1);
   await expect(addCompany).toBeFocused();
