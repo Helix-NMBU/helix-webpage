@@ -131,8 +131,8 @@ describe("internal member platform", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
-  async function open(path: string) {
-    router = createMemoryRouter([{ path: "*", element: <MemberPlatform /> }], { initialEntries: [path] });
+  async function open(path: string, history: string[] = []) {
+    router = createMemoryRouter([{ path: "*", element: <MemberPlatform /> }], { initialEntries: [...history, path] });
     await act(async () => root.render(<RouterProvider router={router} />));
   }
   async function profileMenu() {
@@ -482,6 +482,39 @@ describe("internal member platform", () => {
     await vi.waitFor(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain("Could not update Inbox"));
   });
 
+  it("resumes a protected link when the login page finds a signed-in session", async () => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    await open("/user-guide?topic=language#language");
+    expect(router.state.location).toMatchObject({ pathname: "/user-guide", search: "?topic=language", hash: "#language" });
+  });
+
+  it("handles a next parameter when the login page finds an existing session", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/login?next=%2Fsettings%3Ftab%3Daccount%23language");
+    expect(router.state.location).toMatchObject({ pathname: "/settings", search: "?tab=account", hash: "#language" });
+  });
+
+  it("rechecks Recruiting access when returning through a legacy link", async () => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    selfAccess.features = [];
+    await open("/recruitment?tab=positions");
+    expect(router.state.location.pathname).toBe("/");
+    expect(recruitment.list).not.toHaveBeenCalled();
+    expect(recruitment.positions).not.toHaveBeenCalled();
+  });
+
+  it.each(["/calendar", "/mail"])("checks disabled features after sign-in and Back at %s", async path => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    selfAccess.featureToggles = resolveFeatureToggles({ calendar: false, inbox: false });
+    await open(path, ["/user-guide", path]);
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/user-guide");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => /^\/api\/(gmail|calendar)/.test(String(url)))).toBe(false);
+  });
+
   it.each(["/calendar", "/mail"])("redirects disabled deep links at %s without requesting Google data", async path => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.featureToggles = resolveFeatureToggles({ calendar: false, inbox: false });
@@ -652,6 +685,44 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/");
     expect(container.querySelector('[aria-label="Recruiting"]')).toBeNull();
     expect(container.textContent).not.toContain("Applications");
+  });
+
+  const id = "b85511ec-6231-4d76-b49d-30a9f54a7a63";
+  it.each([
+    "/", "/settings", "/profile", "/mail", "/calendar", "/members", `/members/${id}/created`,
+    `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
+    "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
+    "/departments/management/vehicle-systems", "/departments/management/season-structure",
+    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects",
+    "/recruiting", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
+    "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
+    "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",
+  ])("preserves %s and its query and fragment through both sign-in paths", pathname => {
+    const origin = "https://internal.helixnmbu.no";
+    const from = { pathname, search: "?q=%C3%85s&view=open", hash: "#details" };
+    const expected = pathname + from.search + from.hash;
+    expect(memberLoginDestination({ from })).toBe(expected);
+    expect(googleSignInRequest({ from }, origin).callbackURL).toBe(origin + expected);
+  });
+
+  it.each([
+    { pathname: "/settings", search: "oops" },
+    { pathname: "/profile", hash: 4 },
+    { pathname: "/calendar", search: "?q=x#bad" },
+  ])("rejects a malformed router location %j", from => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe("/");
+    expect(googleSignInRequest({ from }, origin).callbackURL).toBe(origin + "/");
+  });
+
+  it.each([
+    "/tasks/no-id", "/departments/unknown/tasks", "/departments/finance/projects/other",
+    "/teams/finance/unknown", "/teams/finance/%2f%2foutside", "/business/settings", "/%2Fexternal.example", "/%5Cexternal.example", "/login?next=/profile",
+    "/unknown/../profile", "/tasks/%2e%2e/calendar", "/mail?bad=%zz", "/ma\nil", "/settings//",
+  ])("falls back to Home for %s in both sign-in paths", from => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe("/");
+    expect(googleSignInRequest(from, origin).callbackURL).toBe(origin + "/");
   });
 
   it.each([
