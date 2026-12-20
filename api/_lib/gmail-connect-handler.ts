@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer, MemberCvError, neonCvServices, type WorkspaceIdentity } from "./member-cv-service.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
@@ -79,6 +80,7 @@ export function createGmailConnectHandler(
     try {
       const identity = await authenticate(bearer(req.headers.authorization));
       const calendar = req.query?.action === "calendarConnect";
+      await requireFeatureEnabled(calendar ? "calendar" : "inbox");
       const state = (calendar ? "calendar." : "") + randomState();
       const authorization = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authorization.search = new URLSearchParams({

@@ -4,6 +4,7 @@ import { createGmailConnectionStore } from "./gmail-connection.js";
 import { CALENDAR_SCOPE } from "./gmail-connect-handler.js";
 import { accessToken } from "./gmail-messages-handler.js";
 import { measureStage } from "./performance.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 const endpoint = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const fields =
@@ -60,6 +61,7 @@ export function createCalendarHandler(
         await store.disconnect(member.userId);
         return res.json({ connected: false });
       }
+      await requireFeatureEnabled("calendar");
       if (req.method === "GET" && req.query.status === "1") {
         return res.json({ connected: (await store.read(member.userId))?.email === member.email });
       }

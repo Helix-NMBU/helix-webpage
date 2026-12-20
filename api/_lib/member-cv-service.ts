@@ -35,7 +35,7 @@ type AuthWithMemberRow = AuthRow & { member: MemberRow | null };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
 
 let pool: TimedPool | undefined;
-function database(): CvDatabase {
+export function memberDatabase(): CvDatabase {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Member portal server configuration is missing.");
   pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
@@ -278,5 +278,5 @@ export function createCvServices(deps: {
 }
 
 export function neonCvServices(): CvServices {
-  return createCvServices({ db: database(), storage: createCvStorage() });
+  return createCvServices({ db: memberDatabase(), storage: createCvStorage() });
 }

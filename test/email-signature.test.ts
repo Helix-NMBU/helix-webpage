@@ -21,6 +21,7 @@ beforeAll(async () => {
   const migration = readFileSync(new URL("../db/migrations/010_member_email_signature.sql", import.meta.url), "utf8");
   await pg.exec(migration);
   await pg.exec(migration);
+  await pg.exec(readFileSync(new URL("../db/migrations/100_feature_toggles.sql", import.meta.url), "utf8"));
   services = createEmailSignatureServices({
     db: { query: async <T>(sql: string, params?: unknown[]) => ({ rows: (await pg.query<T>(sql, params)).rows }) },
     authenticate: async (token) => token === "admin"
@@ -28,10 +29,16 @@ beforeAll(async () => {
       : { userId: memberId, googleSub: token === "mismatch" ? "wrong-google" : "member-google", email: "member@helixnmbu.no", name: "Stale name", helixRole: "Stale role" },
   });
 });
-beforeEach(async () => { await pg.exec("delete from member_mail.signature_settings"); });
+beforeEach(async () => { await pg.exec("delete from member_mail.signature_settings; delete from identity.feature_toggles"); });
 afterAll(async () => { await pg.close(); });
 
 describe("shared member signature", () => {
+  it("denies reading and saving signatures while Inbox is disabled, even for admins", async () => {
+    await pg.exec("insert into identity.feature_toggles (feature_key, enabled) values ('inbox', false)");
+    await expect(services.read("admin")).rejects.toMatchObject({ status: 403 });
+    await expect(services.save("admin", defaultSignatureSettings, 0)).rejects.toMatchObject({ status: 403 });
+  });
+
   it("starts disabled and prevents direct browser access", async () => {
     await expect(services.read("member")).resolves.toMatchObject({ revision: 0, settings: { enabled: false }, signature: { html: "", text: "" } });
     const privileges = await pg.query("select has_table_privilege('public', 'member_mail.signature_settings', 'SELECT') as public_read, has_table_privilege('authenticated', 'member_mail.signature_settings', 'UPDATE') as browser_write");

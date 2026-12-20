@@ -1,4 +1,5 @@
 import { feedbackTitle, parseFeedback, validFeedbackId } from "../../src/features/MemberPlatform/feedback-model.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 
@@ -7,6 +8,7 @@ export class FeedbackUnavailable extends MemberCvError {
 }
 
 export async function submitFeedback(db: CvDatabase, identity: WorkspaceIdentity, body: unknown) {
+  await requireFeatureEnabled("feedback", db);
   const report = parseFeedback(body);
   if (!report) throw new MemberCvError(400, "Check the report type, title and description.");
   const project = process.env.MEMBER_FEEDBACK_PROJECT_ID;

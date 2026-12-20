@@ -2,6 +2,9 @@ import { isLocalPlatformTester } from "./local-platform-profile";
 import { isProjectMemberPreview } from "./local-member-profile-selection";
 import { localFinanceProfileSelection } from "./local-finance-profile";
 import { memberSessionToken } from "../MemberCV/session";
+import { memberFetch } from "./performance";
+import type { MemberRequest } from "./performance-contract";
+import { resolveFeatureToggles, type FeatureToggleKey } from "./feature-toggles";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 import { WORKSPACE_SPACES, type WorkspaceAccessChange, type WorkspaceSpace } from "../Workspace/access";
 import type { PlatformRole, PlatformRoleKey } from "./MemberFeatureAccess";
@@ -27,6 +30,42 @@ const departmentOptions: AccessDepartment[] = [
 ];
 const LOCAL_SPACE_ACCESS_KEY = "helix-member-local-space-access-v1";
 export const MEMBER_ACCESS_CHANGED = "helix-member-access-changed";
+
+export async function memberFeatureRequest(path: string, owner: { current: string | null }, init: RequestInit = {}, endpoint?: MemberRequest["endpoint"]) {
+  const token = await memberSessionToken(owner);
+  init.signal?.throwIfAborted();
+  const options: RequestInit = {
+    ...init, cache: "no-store", credentials: "include",
+    headers: { ...init.headers, Authorization: `Bearer ${token}` },
+  };
+  const response = endpoint ? await memberFetch(endpoint, path, options) : await fetch(path, options);
+  // An administrator may have disabled this feature while the tab was open.
+  if (response.status === 403) window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
+  return response;
+}
+
+const LOCAL_TOGGLES_KEY = "helix-member-local-feature-toggles-v1";
+
+export function localFeatureToggles() {
+  if (!isLocalMemberMode() || !localMemberSignedIn()) return resolveFeatureToggles({});
+  try { return resolveFeatureToggles(JSON.parse(localStorage.getItem(LOCAL_TOGGLES_KEY) ?? "{}")); }
+  catch { return resolveFeatureToggles({}); }
+}
+
+export async function saveFeatureToggle(owner: { current: string | null }, key: FeatureToggleKey, enabled: boolean) {
+  if (isLocalMemberMode() && localMemberSignedIn()) {
+    if (isProjectMemberPreview(true)) throw new Error("Platform administrator access is required.");
+    localStorage.setItem(LOCAL_TOGGLES_KEY, JSON.stringify({ ...localFeatureToggles(), [key]: enabled }));
+    return;
+  }
+  const response = await memberFeatureRequest("/api/member-access", owner, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "set_feature_toggle", key, enabled }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.saved !== true) throw new Error("Could not save the feature toggle.");
+}
+
 function savedLocalSpaces(): Record<string, WorkspaceSpace[]> {
   if (!isLocalMemberMode() || !localMemberSignedIn()) return {};
   try {

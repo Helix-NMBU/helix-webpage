@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createGmailCallbackHandler } from "../../../api/_lib/gmail-callback-handler.js";
 import { stateCookie } from "../../../api/_lib/gmail-connect-handler.js";
 import type { GmailConnectionStore } from "../../../api/_lib/gmail-connection.js";
+import { requireFeatureEnabled } from "../../../api/_lib/feature-toggles.js";
+import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
+
+vi.mock("../../../api/_lib/feature-toggles.js", () => ({ requireFeatureEnabled: vi.fn() }));
 
 function response() {
   let status = 200;
@@ -35,6 +39,22 @@ function store(): GmailConnectionStore {
 }
 
 describe("GET /api/gmail-callback", () => {
+  it.each([["state-1", "inbox"], ["calendar.state-1", "calendar"]])("rejects a signed %s handoff disabled during consent", async (state, key) => {
+    const saved = store();
+    const google = vi.fn();
+    const handler = createGmailCallbackHandler(env, google, () => saved, () => 100, () => saved);
+    const cookie = stateCookie("member-1", state, env.GMAIL_OAUTH_STATE_SECRET, 100);
+    const { res, result } = response();
+    vi.mocked(requireFeatureEnabled).mockRejectedValueOnce(new MemberCvError(403, "Disabled"));
+
+    await handler({ method: "GET", query: { code: "code", state }, headers: { cookie } } as unknown as VercelRequest, res);
+
+    expect(requireFeatureEnabled).toHaveBeenLastCalledWith(key);
+    expect(result().headers.Location).toBe("/");
+    expect(google).not.toHaveBeenCalled();
+    expect(saved.save).not.toHaveBeenCalled();
+  });
+
   it("exchanges the code, verifies the mailbox identity, and saves the connection", async () => {
     const saved = store();
     const fetchImpl = vi.fn()

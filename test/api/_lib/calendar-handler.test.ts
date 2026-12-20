@@ -7,6 +7,10 @@ import {
   stateCookie,
 } from "../../../api/_lib/gmail-connect-handler.js";
 import { createGmailCallbackHandler } from "../../../api/_lib/gmail-callback-handler.js";
+import { requireFeatureEnabled } from "../../../api/_lib/feature-toggles.js";
+import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
+
+vi.mock("../../../api/_lib/feature-toggles.js", () => ({ requireFeatureEnabled: vi.fn() }));
 
 const member = { userId: "one", name: "Alex", email: "alex@example.invalid", googleSub: "google-one" };
 const env = {
@@ -51,11 +55,25 @@ it("requests only Calendar and identity scopes via the signed callback", async (
   const req = request({});
   req.query.action = "calendarConnect";
   await createGmailConnectHandler(authenticate, env)(req, res);
+  expect(requireFeatureEnabled).toHaveBeenCalledWith("calendar");
   const url = new URL(vi.mocked(res.json).mock.calls[0][0].url);
   expect(url.searchParams.get("state")).toMatch(/^calendar\./);
   expect(url.searchParams.get("scope")).toBe(
     CALENDAR_SCOPE + " https://www.googleapis.com/auth/userinfo.email",
   );
+});
+
+it.each(["status", "list", "create", "update", "delete"])("blocks Calendar %s before reading credentials when disabled", async (operation) => {
+  const { handler, request, res, store, google } = setup();
+  const req = request(["list", "status"].includes(operation) ? undefined : { operation });
+  if (operation === "status") req.query.status = "1";
+  vi.mocked(requireFeatureEnabled).mockRejectedValueOnce(new MemberCvError(403, "Disabled"));
+  await handler(req, res);
+  expect(requireFeatureEnabled).toHaveBeenLastCalledWith("calendar");
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(store.read).not.toHaveBeenCalled();
+  expect(store.readCredentials).not.toHaveBeenCalled();
+  expect(google).not.toHaveBeenCalled();
 });
 
 it.each([member.email, "other@example.invalid"])(
@@ -174,7 +192,9 @@ it("requests reconnection instead of using a revoked grant", async () => {
 
 it("disconnects only the authenticated member locally without revoking their other Google grants", async () => {
   const { google, handler, request, res, store } = setup();
+  vi.mocked(requireFeatureEnabled).mockClear();
   await handler(request({ operation: "disconnect", userId: "another" }), res);
+  expect(requireFeatureEnabled).not.toHaveBeenCalled();
   expect(store.disconnect).toHaveBeenCalledWith(member.userId);
   expect(google).not.toHaveBeenCalled();
   expect(res.json).toHaveBeenCalledWith({ connected: false });

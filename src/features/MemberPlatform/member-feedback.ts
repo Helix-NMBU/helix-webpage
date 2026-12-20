@@ -1,7 +1,8 @@
-import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
+import { memberLoadFailure } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { clearProjectWorkspaceCache } from "../ProjectManagement/repository";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
+import { localFeatureToggles, memberFeatureRequest, MEMBER_ACCESS_CHANGED } from "./member-access-api";
 import { parseFeedback, type MemberFeedback } from "./feedback-model";
 
 export type { MemberFeedback };
@@ -29,13 +30,16 @@ export async function submitMemberFeedback(input: MemberFeedback): Promise<{ sub
     if (isLocalMemberMode()) {
       if (!localMemberSignedIn()) throw new FeedbackError(401);
       const { createLocalProjectRepository } = await withinDeadline(import("../ProjectManagement/local-repository"));
+      if (!localFeatureToggles().feedback) {
+        window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
+        throw new FeedbackError(403);
+      }
       const status = createLocalProjectRepository().submitFeedback(report);
       if (status !== 200) throw new FeedbackError(status);
     } else {
-      const token = await withinDeadline(memberSessionToken({ current: null }));
-      const response = await withinDeadline(fetch("/api/member-login?__module=workspace", {
-        method: "POST", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal,
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      const response = await withinDeadline(memberFeatureRequest("/api/member-login?__module=workspace", { current: null }, {
+        method: "POST", referrerPolicy: "no-referrer", signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "submit_member_feedback", ...report }),
       }));
       const data = await withinDeadline(response.json().catch(() => null));
