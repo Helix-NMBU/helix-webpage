@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
-import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
+import { WorkspaceProvider, useWorkspace, workAccessKey } from "./WorkspaceContext";
 import { directoryFixture } from "./fixtures.test-support";
 import { WorkspaceRequestError } from "./repository";
 import type { WorkspaceDirectory } from "./types";
@@ -66,4 +66,15 @@ it("drops directory and project data after a denied refresh and can recover on f
   expect(api.clear).toHaveBeenCalled();
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(container.textContent).toContain(previous.projects[0].name);
+});
+
+it("invalidates mounted work on lost visibility without resetting ordinary edits or CV drafts", () => {
+  const data = directoryFixture();
+  const fewer = { ...data, projects: data.projects.slice(1) };
+  const edited = { ...data, projects: data.projects.map(project => ({ ...project, name: "New title" })) };
+  for (const path of ["/tasks", "/tasks/id", "/projects/id", "/season-overview", "/business/tasks", "/production/tasks", "/departments/finance/tasks"]) {
+    expect(workAccessKey(path, data)).not.toBe(workAccessKey(path, fewer));
+    expect(workAccessKey(path, data)).toBe(workAccessKey(path, edited));
+  }
+  expect(workAccessKey("/profile", data)).toBe(workAccessKey("/profile", fewer));
 });

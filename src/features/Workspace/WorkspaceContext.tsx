@@ -14,9 +14,25 @@ import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagem
 import { workspaceRepository, WorkspaceRequestError } from "./repository";
 import { clearDepartmentHomeCache } from "./department-home-repository";
 import type { WorkspaceDirectory, WorkspaceRepository } from "./types";
+
 function clearWorkCaches() {
   clearProjectWorkspaceCache();
   clearDepartmentHomeCache();
+}
+
+// These pages also hold independent task or team responses. Discard those
+// responses when visibility changes, while retaining editors on normal refreshes.
+export function workAccessKey(path: string, data?: WorkspaceDirectory | null) {
+  if (!/^\/(?:tasks|season-overview|projects\/[^/]+|departments\/[^/]+|(?:business|production)\/tasks)(?:\/|$)/.test(path)) return;
+  if (!data) return "pending";
+  return JSON.stringify([
+    data.viewerId, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
+    data.departments.map(team => [
+      team.id, team.season, team.memberIds.includes(data.viewerId),
+      team.viewerIds?.includes(data.viewerId), team.leadIds?.includes(data.viewerId) || team.leadId === data.viewerId,
+    ]).sort(),
+    data.projects.map(project => [project.id, project.season, project.leadIds?.includes(data.viewerId)]).sort(),
+  ]);
 }
 
 const Context = createContext<{
@@ -107,33 +123,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (data?.projectAccess) void projectRepository().then(repo => repo.load()).catch(() => {});
   }, [data?.viewerId, data?.projectAccess]);
-  const saveMember: WorkspaceRepository["saveMember"] = async (change) => {
+  async function save(change: Parameters<WorkspaceRepository["saveProject"]>[0] | Parameters<WorkspaceRepository["saveMember"]>[0]) {
     const current = ++generation.current;
-    clearDepartmentHomeCache();
-    const next = await (await getRepository()).saveMember(change);
-    if (alive.current && generation.current === current) {
-      setData(next);
-      setLoading(false);
+    try {
+      const repo = await getRepository();
+      const next = await (change.action === "save_member" ? repo.saveMember(change) : repo.saveProject(change));
+      if (alive.current) {
+        clearWorkCaches();
+        if (generation.current === current) setData(next);
+        else void refresh();
+      }
+      return next;
+    } catch (error) {
+      if (alive.current && current === generation.current &&
+        error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
+        clearWorkCaches();
+        setData(null);
+        void refresh();
+      }
+      throw error;
+    } finally {
+      if (alive.current && generation.current === current) setLoading(false);
     }
-    return next;
-  };
-  const saveProject: WorkspaceRepository["saveProject"] = async (change) => {
-    const current = ++generation.current;
-    const next = await (await getRepository()).saveProject(change);
-    if (alive.current && generation.current === current) {
-      setData(next);
-      setLoading(false);
-    }
-    return next;
-  };
+  }
   const saveSpaceOrder: WorkspaceRepository["saveSpaceOrder"] = async (order) => {
+    const current = generation.current;
     const next = await (await getRepository()).saveSpaceOrder(order);
-    if (alive.current) setData(current => current ? { ...current, spaceOrder: next.spaceOrder } : next);
+    if (alive.current && current === generation.current) setData(value => value && { ...value, spaceOrder: next.spaceOrder });
     return next;
   };
   return (
     <Context.Provider
-      value={{ data, loading, refresh, saveMember, saveProject, saveSpaceOrder }}
+      value={{ data, loading, refresh, saveMember: save, saveProject: save, saveSpaceOrder }}
     >
       {children}
     </Context.Provider>

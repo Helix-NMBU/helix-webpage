@@ -30,7 +30,7 @@ import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Financ
 import { useFinanceAccess } from "./FinanceAccess";
 import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { reportMemberRender } from "./performance";
-import { useWorkspace } from "../Workspace/WorkspaceContext";
+import { useWorkspace, workAccessKey } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
 import { MemberPagePreferences } from "./MemberPagePreferences";
@@ -111,7 +111,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const disabled = busy || Boolean(navigation?.editor?.busy);
   const content = (
     <MemberPageBoundary path={location.pathname} translate={uiText}>
-      <Suspense fallback={<MemberRouteSkeleton />}>
+      <Suspense key={workAccessKey(location.pathname, directory)} fallback={<MemberRouteSkeleton />}>
         {children ?? <Outlet />}
         <MemberRouteTiming />
       </Suspense>
