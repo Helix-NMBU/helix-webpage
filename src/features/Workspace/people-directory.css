@@ -201,7 +201,27 @@ html[data-member-theme="dark"] :is(.project-filter, .project-display, .project-a
 .people-directory .projects-table td {
   height: 48px;
 }
-.projects-table td:first-child {
+html[data-member-theme="dark"] .project-directory:has(.projects-table[data-grouped="true"]) {
+  background: color-mix(in srgb, var(--background) 75%, var(--card));
+}
+.people-directory .projects-table[data-grouped="true"] [data-column="name"] {
+  padding-left: 38px;
+}
+.projects-table .project-group-row {
+  background: transparent;
+}
+.people-directory .projects-table .project-group-row td:first-child {
+  height: auto;
+  padding: 2px 4px;
+}
+.projects-table .project-group-row [data-slot="avatar"] {
+  width: 16px;
+  height: 16px;
+}
+.projects-table .project-group-row [data-slot="avatar-fallback"] {
+  font-size: 9px;
+}
+.projects-table td[data-column="name"] {
   min-width: 230px;
   max-width: 0;
 }

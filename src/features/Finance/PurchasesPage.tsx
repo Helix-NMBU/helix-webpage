@@ -1,3 +1,4 @@
+import { RefundPhoneInput } from "./RefundPhoneInput";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { invoiceEvidenceMessage } from "./InvoiceEvidence";
 import { ProjectPurchaseLauncher } from "./ProjectPurchaseLauncher";
@@ -70,6 +71,7 @@ function useRequestIds() {
 const emptyRequestLine = (): RequestDraftLine => ({ budgetItemId: "", description: "", estimatedNok: "" });
 
 export function PurchasesBoard() {
+  const refundId = useId();
   const session = useFinanceAccess();
   const account = useMemberAccount();
   const notify = useNotify();
@@ -578,7 +580,11 @@ export function PurchasesBoard() {
             {purchase.paymentMethod === "outlay" ? (
               <>
                 <Field label="Refund account (11 digits)" value={purchase.refundAccount ?? ""} onChange={(value) => setPurchase((current) => ({ ...current, refundAccount: value, refundPhone: "" }))} />
-                <Field label="Refund phone (8 digits)" value={purchase.refundPhone ?? ""} onChange={(value) => setPurchase((current) => ({ ...current, refundPhone: value, refundAccount: "" }))} />
+                <div className="space-y-2">
+                  <Label htmlFor={refundId}>Refund phone (8 digits)</Label>
+                  <RefundPhoneInput id={refundId} value={purchase.refundPhone ?? ""}
+                    onChange={value => setPurchase(current => ({ ...current, refundPhone: value, refundAccount: "" }))} />
+                </div>
               </>
             ) : null}
             <div className="space-y-2">

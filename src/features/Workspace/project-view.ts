@@ -1,6 +1,6 @@
 import { priorities } from "../ProjectManagement/ProjectIndicators";
 import { addDays, osloDate } from "../ProjectManagement/model";
-import { STATUS_LABELS, TASK_STATUSES } from "../ProjectManagement/types";
+import { STATUS_LABELS, TASK_STATUSES, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 
 const colors = ["text-chart-2", "text-(--success)", "text-(--forecast-moderate)", "text-(--forecast-optimistic)"];
@@ -137,6 +137,28 @@ export function visibleProjects(
           : String(left).localeCompare(String(right));
       return (options.descending ? -order : order) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
     });
+}
+
+export const acceptsProject = (column: string) => column !== "cancelled" && column !== "none";
+export function projectGroupChanges(
+  group: ProjectView["group"],
+  column: string,
+  source?: { project: WorkspaceProject; from: string },
+): Partial<ProjectInput> {
+  // Moving one assignment leaves the other assignments intact.
+  const move = (values: string[] = []) => [
+    ...new Set([...values.filter((v) => v !== source?.from), column]),
+  ];
+  switch (group) {
+    case "lead":
+      return { leadIds: move(source?.project.leadIds) };
+    case "department":
+      return { departments: move(source?.project.departments) };
+    case "priority":
+      return { priority: priorities.find((item) => item.value === column)?.value };
+    default:
+      return { status: TASK_WORKFLOW_STATUSES.find((status) => status === column) };
+  }
 }
 
 export function projectGroups(

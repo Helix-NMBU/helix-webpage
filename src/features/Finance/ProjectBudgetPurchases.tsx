@@ -1,3 +1,4 @@
+import { RefundPhoneInput } from "./RefundPhoneInput";
 import { IconX } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { preparedPurchaseInvoiceFiles } from "./prepared-invoice-fixture";
@@ -323,12 +324,10 @@ function PurchaseForm({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="project-purchase-phone">Refund phone</Label>
-                <Input
+                <RefundPhoneInput
                   id="project-purchase-phone"
                   value={purchase.refundPhone ?? ""}
-                  onChange={(e) =>
-                    setPurchase({ ...purchase, refundPhone: e.target.value })
-                  }
+                  onChange={refundPhone => setPurchase({ ...purchase, refundPhone })}
                 />
               </div>
             </>

@@ -27,6 +27,12 @@ test("member directories have a single title and keep the sidebar expanded", asy
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
   }
   await page.goto("/departments/mechanical-and-production/projects");
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  await expect(projects.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await expect(projects.locator("header").getByText("Mechanical & Production", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "breadcrumb" })).toHaveCount(0);
+
+  await page.goto("/departments/mechanical-and-production/tasks");
   await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("button", { name: "Mechanical & Production" })).toBeVisible();
 });
 
@@ -34,6 +40,8 @@ test("members can search projects and recover from empty results", async ({ page
   await page.goto("/projects");
   const rows = page.getByRole("table", { name: "Projects list" }).getByRole("row");
   await expect(rows.nth(1)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Projects I lead", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "All projects", exact: true })).toBeVisible();
   const search = page.getByRole("textbox", { name: "Find projects" });
   await search.fill("no-results-2718");
   await expect(page.getByText("No projects to show.")).toBeVisible();
@@ -62,6 +70,26 @@ test("grouped projects share a header and count each project once across layouts
   await expect(links).toHaveCount(2);
   await links.first().press("Enter");
   await expect(page).toHaveURL(/\/projects\/[^/?]+/);
+});
+
+test("project lead bars collapse independently of their prefilled create action", async ({ page }) => {
+  await page.goto("/projects?group=lead");
+  const table = page.getByRole("table", { name: "Projects list" });
+  const group = table.getByRole("button", { name: "Alex Example 4" });
+  const create = table.getByRole("button", { name: "Create project in Alex Example" });
+  const project = table.getByRole("link", { name: "Chassis & assembly" });
+  await expect(group.locator('[data-slot="avatar"]')).toBeVisible();
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(project).toHaveCount(0);
+  await create.press("Enter");
+  const leads = page.getByRole("dialog").getByRole("button", { name: "Choose project leads" });
+  await expect(leads.getByRole("img", { name: "Alex Example" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await group.press("Space");
+  await expect(project).toBeVisible();
 });
 
 test("project ordering, filters and layout settings are independent", async ({ page }) => {
@@ -164,6 +192,25 @@ for (const view of ["list", "board", "timeline"]) {
     expect(result.violations).toEqual([]);
   });
 }
+
+test("horizontal gestures over card lists scroll the board within the workspace", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1150, height: 760 });
+  for (const [path, name] of [
+    ["/departments/management/projects?view=board", "Project board"],
+    ["/tasks?view=board", "Task board"],
+    ["/sponsor-pipeline", "Pipeline board"],
+  ]) {
+    await page.goto(path + (path.includes("?") ? "&" : "?") + "memberRole=platform_tester&testData=full");
+    const board = page.getByRole("region", { name, exact: true });
+    const cards = board.getByRole("region", { name: / cards$/ }).first();
+    await cards.hover();
+    await page.mouse.wheel(320, 0);
+    await expect.poll(() => board.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await cards.evaluate(el => el.scrollTop)).toBe(0);
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  }
+});
 
 test("the timeline scrolls inside a short member window", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 480 });

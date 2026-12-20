@@ -1,3 +1,5 @@
+import { PhoneInput } from "@libs/components/ui/phone-input";
+import { savePhone, splitPhone } from "@libs/lib/phone";
 import { IconCheck } from "@tabler/icons-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -133,7 +135,7 @@ export default function ApplicationFormPage() {
   const [values, setValues] = useState({
     fullName: "",
     email: "",
-    phone: "",
+    phone: splitPhone(""),
     studyProgram: "",
     studyProgramOther: "",
     yearOfStudy: "",
@@ -180,7 +182,7 @@ export default function ApplicationFormPage() {
     { scope: containerRef },
   );
 
-  const setValue = (name: string, value: string) => {
+  const setValue = <K extends keyof typeof values>(name: K, value: typeof values[K]) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => {
       if (!prev[name]) return prev;
@@ -209,8 +211,11 @@ export default function ApplicationFormPage() {
           next.email = "Please enter a valid email address.";
         break;
       case "phone":
-        if (!/^\+?[\d\s()-]{8,}$/.test(values.phone.trim()))
-          next.phone = "Please enter a valid phone number.";
+        try {
+          if (!savePhone(values.phone)) next.phone = "Please enter a phone number.";
+        } catch (error) {
+          next.phone = (error as Error).message;
+        }
         break;
       case "studyProgram":
         if (!values.studyProgram) next.studyProgram = "Please choose your study program.";
@@ -277,7 +282,7 @@ export default function ApplicationFormPage() {
         body: JSON.stringify({
           action: "submit",
           full_name: values.fullName.trim(), email: values.email.trim().toLowerCase(),
-          phone: values.phone.trim(), study_program: values.studyProgram,
+          phone: savePhone(values.phone), study_program: values.studyProgram,
           study_program_other: values.studyProgramOther.trim(), year_of_study: Number(values.yearOfStudy),
           motivation: values.motivation.trim(), position_id: values.positionId,
           interested_departments: interested.filter(d => d !== selectedPosition?.department),
@@ -428,16 +433,13 @@ export default function ApplicationFormPage() {
                       <>
                         <label htmlFor="phone" style={questionStyle}>{currentStep.question}</label>
                         <p style={hintStyle}>So we can reach you quickly about interviews.</p>
-                        <input
+                        <PhoneInput
                           id="phone"
-                          type="tel"
                           autoFocus
-                          placeholder="+47 123 45 678"
+                          aria-invalid={Boolean(errors.phone)}
+                          className="h-12 rounded-lg border-[#03094A]/20 bg-[#03094A]/3 px-3 text-[#0C0C0C] shadow-none md:text-[15px]"
                           value={values.phone}
-                          onChange={(e) => setValue("phone", e.target.value)}
-                          style={{ ...inputStyle, borderColor: errors.phone ? "#dc2626" : undefined }}
-                          onFocus={focusBlue}
-                          onBlur={blurGrey}
+                          onChange={phone => setValue("phone", phone)}
                         />
                         {errors.phone && <p style={errorTextStyle}>{errors.phone}</p>}
                       </>

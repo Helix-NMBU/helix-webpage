@@ -31,8 +31,12 @@ describe('local sponsor workflow',()=>{
   // Completing marketing work never means an invoice was sent.
   expect((await createFinanceApi({current:null}).financing()).wonIncome).toMatchObject([{invoiceSent:false}]);
   const invoice=workspace.tasks.find(t=>t.title==='Invoice Example partner')!;
+  expect(invoice.deadline).toBeNull();
+  expect(shared.contributions.every(c=>c.invoiceDate===null)).toBe(true);
   await expect(projects.mutate({action:'set_status',id:invoice.id,expectedRevision:invoice.revision,status:'done',blockedReason:''})).rejects.toThrow('record both');
   saveLocalInvoiceProgress({taskId:invoice.id,expectedRevision:0,fundingRevision:0,sentDate:'2026-11-01',receivedDate:'2026-11-02'});
+  expect(localWonDeals().deals[0].contributions.map(c=>c.invoiceDate)).toEqual(['2026-11-01',null,null]);
+  expect((await repo.load()).deals[0].contributions[0].invoiceDate).toBe('2026-11-01');
   const completed=await projects.mutate({action:'set_status',id:invoice.id,expectedRevision:invoice.revision,status:'done',blockedReason:''});
   const sent=(await createFinanceApi({current:null}).financing()).wonIncome!;
   expect(sent).toHaveLength(1);expect(sent[0]).toMatchObject({sourceName:'Example partner',amountNok:'1000.00',invoiceSent:true});
@@ -63,9 +67,9 @@ describe('local sponsor workflow',()=>{
   await expect(repo.deleteRecord(deletion)).rejects.toMatchObject({status:409});
   const open=(await repo.load()).deals[0];
   expect(open).toMatchObject({contactId:id,contactEmail:"new@example.test"});
-  await repo.save({...editableDeal(open),contactEmail:"",contactName:""});
+  await repo.save({...editableDeal(open),contactId:null});
   const cleared=await repo.load();
-  expect(cleared.deals[0].contactId).toBeNull();
+  expect(cleared.deals[0]).toMatchObject({dealNumber:open.dealNumber,contactId:null,contactName:"",contactEmail:""});
   expect(cleared.contacts).toHaveLength(1);
   await expect(repo.deleteRecord({...deletion,expectedRevision:0})).rejects.toMatchObject({status:409});
   await repo.deleteRecord(deletion);

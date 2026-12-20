@@ -214,3 +214,43 @@ it('adds current-season grant funding through a reviewed amendment without mater
  await db.query("select partner_deals.materialize_invoices_on('2026-11-22')");
  expect((await db.query("select * from partner_deals.task_links where deal_id=$1 and kind='invoice'",[grantId])).rows).toHaveLength(0);
 });
+
+it("hands an undated invoice to Finance once and shows only the recorded sent date", async () => {
+ // This fixture omits the project budget module. Mirror 082's delegation around the real handoff.
+ await db.exec(read("078_partner_invoice_progress"));
+ await db.exec(`
+   alter function partner_deals.confirm_won(uuid,text,text,uuid,integer) rename to confirm_won_before_budget_links;
+   create function partner_deals.confirm_won(uuid,text,text,uuid,integer) returns uuid language sql as $$
+     select partner_deals.confirm_won_before_budget_links($1,$2,$3,$4,$5)
+   $$;
+   alter table project_management.projects add column if not exists lead_ids uuid[];
+ `);
+ await db.exec(read("088_partner_project_leads"));
+ await db.exec(read("097_invoice_on_send"));
+ const service=dealService(0);
+ const {id:organizationId}=await service.createOrganization("test","Undated sponsor");
+ const {id:dealId}=await service.save("test",{opportunityKind:"deal",organizationId,title:"Undated sponsor",stage:"proposal",seasonId:id(20),ownerMemberId:id(1),contactName:"",contactEmail:"",startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"",contributions:[{seasonId:id(20),kind:"cash",amountOre:"120000",invoiceDate:null}],deliverables:[]});
+ await service.confirmWon("test",dealId,0,true);
+ await service.confirmWon("test",dealId,0,true);
+ const tasks=(await db.query<{id:string;deadline:string|null;contribution_id:string}>(`select t.id,t.deadline,l.contribution_id from project_management.tasks t
+   join partner_deals.task_links l on l.task_id=t.id where l.deal_id=$1 and l.kind='invoice'`,[dealId])).rows;
+ expect(tasks).toHaveLength(1);
+ expect(tasks[0].deadline).toBeNull();
+ const agreement=async()=>(await service.load("test","shared")).deals.find(item=>(item as {id:string}).id===dealId);
+ expect(await agreement()).toMatchObject({stage:"won",contributions:[{invoiceDate:null}]});
+ const finance=dealService(1);
+ const taskId=tasks[0].id;
+ const initial=await finance.invoiceProgress("test",taskId);
+ expect(initial).toMatchObject({sentDate:null,canRecordSent:true});
+ await finance.saveInvoiceProgress("test",{taskId,expectedRevision:initial!.revision,fundingRevision:initial!.fundingRevision,sentDate:"2025-09-16",receivedDate:null});
+ expect(await agreement()).toMatchObject({contributions:[{invoiceDate:"2025-09-16"}]});
+ const terms = {
+   title:"Undated sponsor",contactName:"",contactEmail:"",startsOn:null,endsOn:null,
+   agreementLink:"https://example.com/agreement",
+   cashChanges:[{id:tasks[0].contribution_id,amountOre:"120000"}],
+   inKindChanges:[],deliverableChanges:[],newCash:[],newInKind:[],newDeliverables:[],
+ };
+ const change = await service.recordAgreementChange("test",dealId,1,"amendment","Add agreement link",terms,true);
+ await service.resolveAgreementChange("test",change.id,"Checked the updated link",true,false);
+ expect(await agreement()).toMatchObject({agreementLink:terms.agreementLink,contributions:[{invoiceDate:"2025-09-16"}]});
+});

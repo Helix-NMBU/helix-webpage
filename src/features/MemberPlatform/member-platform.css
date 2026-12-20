@@ -157,7 +157,7 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
     overscroll-behavior: none;
   }
   /* Vertical card lists must pass horizontal gestures to their board. */
-  .member-workspace-content [data-task-board] [class*="overflow-y-auto"] {
+  .member-workspace-content [data-slot="board-transfer"] [class*="overflow-y-auto"] {
     overscroll-behavior-x: auto;
   }
 }

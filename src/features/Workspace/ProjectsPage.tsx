@@ -1,4 +1,6 @@
 import { lazy, Suspense, useRef, useState } from "react";
+import { IconPlus } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { Button } from "@libs/components/ui/button";
 import { useSearchParams } from "react-router-dom";
 import { osloDate } from "../ProjectManagement/model";
@@ -14,6 +16,8 @@ import {
   projectView,
   visibleProjects,
   projectGroups,
+  acceptsProject,
+  projectGroupChanges,
 } from "./project-view";
 import { ProjectBoard } from "./ProjectBoard";
 import type { ProjectInput, ProjectMutation } from "../ProjectManagement/types";
@@ -115,6 +119,25 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
       setBusy(false);
     }
   }
+  function renderCreate(id: string, name: string, saving: boolean) {
+    if (!canCreate || !acceptsProject(id)) return null;
+    if (options.group === "department" && !data?.canManageProjects && !leadDepartments.includes(id)) return null;
+    return (
+      <MemberIconButton
+        icon={IconPlus}
+        label="Create project in {group}"
+        values={{ group: name }}
+        className="ml-auto text-muted-foreground hover:text-foreground"
+        disabled={saving || busy}
+        onFocus={warmProjectComposer}
+        onPointerEnter={warmProjectComposer}
+        onClick={(event) => {
+          opener.current = event.currentTarget;
+          setEditing(projectGroupChanges(options.group, id));
+        }}
+      />
+    );
+  }
   const board = options.view === "board";
   const timeline = scopedOptions.view === "timeline";
   return (
@@ -161,23 +184,15 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
           )}
         </header>
         <div className="people-directory-toolbar project-toolbar shrink-0 flex-wrap gap-1">
-          <div className="flex items-center gap-1">
-            {[
-              ["all", "All projects"],
-              [data.viewerId, "Projects I lead"],
-            ].map(([value, label]) => (
-              <Button
-                key={value}
-                variant="ghost"
-                size="sm"
-                aria-pressed={options.lead === value}
-                className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
-                onClick={() => change("lead", value)}
-              >
-                {uiText(label)}
-              </Button>
-            ))}
-          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={options.lead === "all"}
+            className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
+            onClick={() => change("lead", "all")}
+          >
+            {uiText("All projects")}
+          </Button>
           {timeline && (
             <>
               <Choice
@@ -221,19 +236,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
           </div>
         </div>
         {board ? (
-          <ProjectBoard
-            data={data}
-            groups={groups}
-            options={scopedOptions}
-            onCreate={
-              canCreate
-                ? (initial, button) => {
-                    opener.current = button;
-                    setEditing(initial);
-                  }
-                : undefined
-            }
-          />
+          <ProjectBoard data={data} groups={groups} options={scopedOptions} renderCreate={renderCreate} />
         ) : timeline ? (
           <ProjectTimeline
             projects={projects}
@@ -243,7 +246,14 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
             timelineRef={timelineRef}
           />
         ) : (
-          <ProjectDirectory data={data} groups={groups} options={scopedOptions} today={today} onSort={sort} />
+          <ProjectDirectory
+            data={data}
+            groups={groups}
+            options={scopedOptions}
+            today={today}
+            onSort={sort}
+            renderCreate={renderCreate}
+          />
         )}
       </section>
       {editing && canCreate && (

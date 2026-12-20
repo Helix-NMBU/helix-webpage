@@ -89,6 +89,7 @@ const boardTransfer = definePrimitive({
         tabindex: props.movable ? "0" : undefined,
         "aria-keyshortcuts": props.movable ? "Space ArrowLeft ArrowRight Escape" : undefined,
         "data-movable": props.movable ? "" : undefined,
+        "data-keyboard-moving": state.move?.pointer === false && api.transfer.moving(state, key) ? "" : undefined,
         "data-dragging": api.transfer.dragging(state, key) ? "" : undefined,
       }),
       on: {

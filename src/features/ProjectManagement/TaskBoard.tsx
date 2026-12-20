@@ -132,7 +132,6 @@ export function TaskBoard({
           const status = TASK_WORKFLOW_STATUSES.find(value => value === column);
           if (task && status) movement.move(task, status);
         }}
-        data-task-board
         aria-describedby={instructionsId}
         aria-busy={busy || movement.pending}
         role="region"

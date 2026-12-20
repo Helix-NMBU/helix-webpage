@@ -16,11 +16,13 @@ export function DirectoryProperty({
   column,
   actions,
   children,
+  inline,
 }: {
   row: Entry;
   column: Column | "name";
   actions: DirectoryActions;
   children: ReactNode;
+  inline?: boolean;
 }) {
   const { company, contact } = row;
   const record = contact ?? company;
@@ -45,8 +47,9 @@ export function DirectoryProperty({
   const field = column === "name" ? (contact ? "Contact name" : "Company name") : columns[column];
   return (
     <div className="flex min-w-0 items-center gap-1">
-      {separate && <div className="min-w-0 flex-1 truncate">{children}</div>}
       <TextProperty
+        inline={inline}
+        linkedValue={separate ? children : undefined}
         field={field}
         name={displayName(row)}
         value={value ?? ""}

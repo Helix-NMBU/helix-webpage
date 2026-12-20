@@ -1,8 +1,14 @@
 # Company logo sources
 
-The directory and Pipeline cards match the saved hostname, ignoring a leading `www.`. The nine white wordmarks already in `public/sponsor_logos` use a dark tile. The site icons in `public/company-logos` use a white tile. Both sets are served locally to avoid rate limits on directory loads. Other public hostnames use Icon Horse. Failed images keep the company initial.
+The company directory and Pipeline cards use Icon Horse to retrieve the site icon for each public website. The request includes only the normalized hostname, with no page path, query, or referrer. The app displays the icon on a white tile and falls back to the company initial if the website is missing, invalid, or the lookup fails.
 
-For a refresh, check the site's current branding and replace the matching WebP at up to 40 px on its longest edge. Keep the filename and the hostname in `company-logo.ts` in sync. Run the logo tests and the production build to check the static size budget.
+The browser shares one in-flight request per hostname and reuses the result for seven days in Cache Storage, including across page reloads. A different hostname gets its own lookup. Missing icons (HTTP 404) are retried after 15 minutes. If a refresh fails temporarily, the previous image remains available. Clearing site data clears this cache.
+
+In production, Vercel Image Optimization shares public 128-pixel icons across visitors with a minimum cache lifetime of seven days. The browser can receive an older cached version when a site changes its icon without changing its domain. Only the Icon Horse URL is passed to the optimizer. Development builds and unsupported formats use Icon Horse directly.
+
+## Historical asset sources
+
+The following files in `public/company-logos` are no longer used for company records. The public sponsor artwork is also separate from the directory and Pipeline.
 
 | Website | Source for the packaged image |
 | --- | --- |

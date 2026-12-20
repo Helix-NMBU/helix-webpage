@@ -395,7 +395,7 @@ describe("internal member platform", () => {
     expect(inbox.querySelector(".tabler-icon-inbox")).not.toBeNull();
     await act(async () => inbox.click());
     expect(router.state.location.pathname).toBe("/mail");
-    expect(inbox.getAttribute("data-active")).toBe("true");
+    await vi.waitFor(() => expect(inbox.getAttribute("data-active")).toBe("true"));
     const key = memberLanguageStorageKey(signedIn.account.email);
     try {
       window.localStorage.setItem(key, "nb");
@@ -922,7 +922,9 @@ describe("internal member platform", () => {
     expect(apps.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector('[aria-labelledby="workspace-home-title"] img[src="/Vector.png"]')).toBeNull();
     const labels = [...apps.querySelectorAll("a")].map(link => link.getAttribute("aria-label"));
-    expect(labels).toEqual(connected ? ["Gmail", "View all app connections"] : ["View all app connections"]);
+    expect(labels).toEqual(["View all app connections"]);
+    expect(!!apps.querySelector('[aria-label="Gmail"]')).toBe(connected === true);
+    expect(apps.textContent).toBe(connected ? "" : "Connect apps");
     await act(async () => apps.querySelector<HTMLAnchorElement>("a")!.click());
     expect(router.state.location.pathname).toBe("/settings");
     expect(router.state.location.hash).toBe("#app-connections");
@@ -1068,7 +1070,8 @@ describe("internal member platform", () => {
     expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"] svg')).not.toBeNull();
     expect(container.querySelector("textarea")?.placeholder).toBe("Reply…");
     expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
-    expect(container.querySelector('form [aria-label="App connections"]')).not.toBeNull();
+    expect(container.querySelector('form [aria-label="App connections"]')).toBeNull();
+    expect(container.querySelector('form [data-slot="input-group"] button[aria-label^="Select model"]')).not.toBeNull();
     expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Ask Helix"]')?.value).toBe("");
   });
 
@@ -1092,11 +1095,13 @@ describe("internal member platform", () => {
   it("continues a chat, starts a separate chat and restores both turns from the sidebar", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
+    expect(container.querySelector(".member-workspace-content > header")).toBeNull();
     const button = (label: string) => [...container.querySelectorAll("button")].find(el => el.textContent === label)!;
     const log = () => container.querySelector('[role="log"]')!;
     await act(async () => button("Team updates").click());
     const path = router.state.location.pathname;
     expect(path).toMatch(/^\/chats\//);
+    expect(container.querySelector(".member-workspace-content > header h1")?.textContent).toBe("Summarize Helix team updates");
     expect(memberLoginDestination({ from: path })).toBe(path);
     expect(memberLoginDestination({ from: "/chats/invalid" })).toBe("/");
     expect(container.querySelector('[aria-current="page"][data-sidebar="menu-button"]')?.textContent).toBe("Summarize Helix team updates");

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   IconArrowDown,
@@ -19,7 +19,9 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { preloadMemberPage } from "../MemberPlatform/member-pages";
 import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { ProjectProperty, useProjectEdit } from "./ProjectTimelineProperties";
-import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
+import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
+import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
+import { priorities, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { STATUS_LABELS } from "../ProjectManagement/types";
 import {
@@ -87,9 +89,10 @@ interface DirectoryProps {
   groups: ReturnType<typeof projectGroups>;
   today: string;
   onSort: (key: string) => void;
+  renderCreate: (id: string, name: string, busy: boolean) => ReactNode;
 }
 
-export function ProjectDirectory({ data, options, groups, today, onSort }: DirectoryProps) {
+export function ProjectDirectory({ data, options, groups, today, onSort, renderCreate }: DirectoryProps) {
   const { t } = useMemberLanguage();
   const edit = useProjectEdit(data);
   const disclosure = useListGroups();
@@ -104,6 +107,17 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
         <p className="mt-2">{t("No projects to show.")}</p>
       </div>
     );
+  }
+  function groupIcon(group: DirectoryProps["groups"][number]) {
+    if ("status" in group) return <TaskStatusIcon status={group.status} />;
+    if (options.group === "lead") {
+      const lead = data.members.find((member) => member.id === group.id);
+      return lead && <span aria-hidden="true"><MemberAvatar member={lead} /></span>;
+    }
+    if (options.group === "priority") {
+      const priority = priorities.find((item) => item.value === group.id);
+      return priority && <PriorityGlyph priority={priority.value} />;
+    }
   }
   function heading(key: string, label: string) {
     const active = options.sort === key;
@@ -126,9 +140,9 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
     );
   }
   return (
-    <Table aria-label={t("Projects list")} className="projects-table">
+    <Table aria-label={t("Projects list")} className="projects-table" data-grouped={options.group !== "none"}>
       <TableHeader>
-        <TableRow>
+        <TableRow className="hover:bg-transparent">
           {heading("name", "Name")}
           {columns.map(([key, label]) => heading(key, label))}
         </TableRow>
@@ -136,19 +150,22 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
       {groups.map((group) => (
         <TableBody key={group.id}>
           {group.name && (
-            <TableRow>
-              <TableCell colSpan={1 + columns.length} className="bg-muted/40 font-medium">
-                <ListGroup id={group.id} groups={disclosure} count={group.projects.length}>
-                  {"status" in group && <TaskStatusIcon status={group.status} />}
-                  {group.name}
-                </ListGroup>
+            <TableRow className="project-group-row">
+              <TableCell colSpan={1 + columns.length}>
+                <div className="flex items-center rounded-lg bg-sidebar pr-1 transition-colors hover:bg-muted dark:bg-card">
+                  <ListGroup variant="bar" id={group.id} groups={disclosure} count={group.projects.length}>
+                    {groupIcon(group)}
+                    <span className="truncate">{group.name}</span>
+                  </ListGroup>
+                  {renderCreate(group.id, group.name, edit.busy)}
+                </div>
               </TableCell>
             </TableRow>
           )}
           {(!group.name || disclosure.isOpen(group.id)) &&
             group.projects.map((project) => (
               <TableRow key={project.id} className="relative focus-within:bg-muted/50">
-                <TableCell>
+                <TableCell data-column="name">
                   <div className="flex min-w-0 items-center gap-1">
                     <ProjectName project={project} milestone={milestones} />
                     <ProjectProperty project={project} field="name" edit={edit} />
@@ -164,11 +181,13 @@ export function ProjectDirectory({ data, options, groups, today, onSort }: Direc
                         : undefined
                     }
                   >
-                    <ProjectProperty project={project} field={key} edit={edit} compact={key === "status"} />
-                    {key === "status" && (
-                      <span className="ml-1 tabular-nums">
+                    {key === "status" ? (
+                      <div className="flex items-center gap-1 tabular-nums">
+                        <ProjectProperty project={project} field={key} edit={edit} compact />
                         {project.total ? Math.round((project.done / project.total) * 100) + "%" : "—"}
-                      </span>
+                      </div>
+                    ) : (
+                      <ProjectProperty project={project} field={key} edit={edit} />
                     )}
                   </TableCell>
                 ))}

@@ -5,7 +5,7 @@ import { activateLocalDealBudgetLinks, ensureLocalFundingFixtures, localFundingR
 import { memberSessionToken } from "../MemberCV/session";
 import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
-import type { Deal, DealInput, PipelineData, DirectoryRepository } from "./types";
+import type { Deal, DealComment, DealInput, PipelineData, DirectoryRepository } from "./types";
 import { addLocalWonEffects, localPipelineData, linkLocalContact, readLocalPartnerState, writeLocalPartnerState } from "./local-fixture";
 export class PipelineError extends Error { constructor(message:string,public status:number,public code?:string){super(message);} }
 // Drafts display the current directory entry. Signed agreements keep the recorded terms.
@@ -20,14 +20,16 @@ function currentContacts(data:PipelineData):PipelineData {
 }
 export function createPipelineRepository(token?:()=>Promise<string>, request:typeof fetch=fetch):DirectoryRepository {
  const owner={current:null as string|null};
- async function call(body?:unknown):Promise<unknown> {
+ async function call(body?:unknown, query = "?view=pipeline"):Promise<unknown> {
   const accessToken=await (token ? token() : memberSessionToken(owner));
-  const response=await request(`/api/partner-deals${body?"":"?view=pipeline"}`,{method:body?"POST":"GET",cache:"no-store",headers:{Authorization:`Bearer ${accessToken}`,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const response=await request(`/api/partner-deals${body?"":query}`,{method:body?"POST":"GET",cache:"no-store",headers:{Authorization:`Bearer ${accessToken}`,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new PipelineError(typeof data.error === "string" ? data.error : "Please try again.",response.status, typeof data.code === "string" ? data.code : undefined);
   return data;
  }
  return {load:async()=>currentContacts(await call() as PipelineData),
+ comments:async dealId=>await call(undefined, "?view=comments&dealId="+encodeURIComponent(dealId)) as DealComment[],
+ changeComment:async (dealId,action)=>{await call({...action,dealId});},
  deleteRecord:async input=>{
    const result=await call({...input,action:"deleteDirectoryRecord",confirmed:true}) as {ok?:boolean};
    if(!result?.ok)throw new PipelineError("Could not confirm deletion.",503);
@@ -42,6 +44,30 @@ function assertLocalPipeline() {
 // Every operation rechecks the dedicated signed-in loopback development mode.
 const localRepository:DirectoryRepository={
  async load(){ensureLocalFundingFixtures();const data=localPipelineData();assertLocalPipeline();return currentContacts(data);},
+ async comments(dealId){
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   return state.comments?.[dealId] ?? [];
+ },
+ async changeComment(dealId,action){
+   const {createLocalProjectRepository}=await import("../ProjectManagement/local-repository");
+   const {viewerId}=await createLocalProjectRepository().load();
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   if(!state.deals.some(deal=>deal.id===dealId))throw new PipelineError("This deal is no longer available.",404);
+   const comments=state.comments??={};
+   const thread=comments[dealId]??=[];
+   if(action.action==="postComment"){
+     const body=action.body.trim();
+     if(!body||body.length>4000)throw new PipelineError("Enter a comment of up to 4,000 characters.",400);
+     thread.push({id:crypto.randomUUID(),authorId:viewerId,body,createdAt:new Date().toISOString()});
+   }else{
+     const index=thread.findIndex(comment=>comment.id===action.commentId&&comment.authorId===viewerId);
+     if(index<0)throw new PipelineError("This comment is unavailable or belongs to another member.",404);
+     thread.splice(index,1);
+   }
+   writeLocalPartnerState(state);
+ },
  async deleteRecord({kind,organizationId,id,expectedRevision}){
    const state=readLocalPartnerState();
    assertLocalPipeline();
@@ -100,9 +126,18 @@ const localRepository:DirectoryRepository={
  },
  async createOrganization(name){const state=readLocalPartnerState();assertLocalPipeline();const id=crypto.randomUUID();state.organizations.push({id,name:name.trim(),revision:0});writeLocalPartnerState(state);return id;},
  async renameOrganization(id,revision,name){const state=readLocalPartnerState();assertLocalPipeline();const org=state.organizations.find(o=>o.id===id);if(!org||org.revision!==revision)throw new PipelineError("This partner changed. Reload and try again.",409);if(state.deals.some(d=>d.organizationId===id&&d.stage==='won'&&d.contributions.some(c=>c.kind==='cash')))throw new PipelineError("This partner has linked funding. Ask Finance to reconcile it before changing the partner name.",409);org.name=name.trim();org.revision++;state.deals=state.deals.map(d=>d.organizationId===id?{...d,organizationName:org.name}:d);writeLocalPartnerState(state);},
- async save(input:DealInput){const state=readLocalPartnerState();assertLocalPipeline();const existing=state.deals.find(d=>d.id===input.id);if(existing&&existing.revision!==input.expectedRevision)throw new PipelineError("This deal changed. Reload and try again.",409);if(existing?.stage==='won')throw new PipelineError("This deal has been won. Reload before saving.",409);const org=state.organizations.find(o=>o.id===input.organizationId);if(!org)throw new PipelineError("Choose a partner.",400);const next={...input,id:existing?.id??crypto.randomUUID(),organizationName:org.name,revision:existing?existing.revision+1:0,createdAt:existing?.createdAt??new Date().toISOString(),contributions:input.contributions.map(c=>({...c,id:c.id??crypto.randomUUID()})),deliverables:input.deliverables.map(d=>({...d,id:d.id??crypto.randomUUID()}))} as Deal;linkLocalContact(state,next,existing);if(existing)state.deals[state.deals.indexOf(existing)]=next;else state.deals.push(next);writeLocalPartnerState(state);return {id:next.id};},
+ async save(input:DealInput){const state=readLocalPartnerState();assertLocalPipeline();const existing=state.deals.find(d=>d.id===input.id);if(existing&&existing.revision!==input.expectedRevision)throw new PipelineError("This deal changed. Reload and try again.",409);if(existing?.stage==='won')throw new PipelineError("This deal has been won. Reload before saving.",409);const org=state.organizations.find(o=>o.id===input.organizationId);if(!org)throw new PipelineError("Choose a partner.",400);
+   const contact = state.contacts?.find(c=>c.id===input.contactId && c.organizationId===org.id);
+   if(input.contactId && !contact) throw new PipelineError("This contact changed. Reopen it to review the latest details.",409);
+   const dealNumber = existing?.dealNumber ?? state.deals.reduce((max,d)=>Math.max(max,d.dealNumber??0),0)+1;
+   const next={...input,dealNumber,id:existing?.id??crypto.randomUUID(),organizationName:org.name,revision:existing?existing.revision+1:0,createdAt:existing?.createdAt??new Date().toISOString(),contributions:input.contributions.map(c=>({...c,invoiceDate:null,id:c.id??crypto.randomUUID()})),deliverables:input.deliverables.map(d=>({...d,id:d.id??crypto.randomUUID()}))} as Deal;
+   if(input.contactId !== undefined) {
+     next.contactName=contact?.name??"";
+     next.contactEmail=contact?.email??"";
+   } else linkLocalContact(state,next,existing);
+   if(existing)state.deals[state.deals.indexOf(existing)]=next;else state.deals.push(next);writeLocalPartnerState(state);return {id:next.id};},
  async requestFinanceReview(){readLocalPartnerState();throw new PipelineError("Finance review is unavailable. Try again later.",503);},
- async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
+ async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.wonAt=new Date().toISOString();deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
 };
 export function pipelineRepository():DirectoryRepository{return import.meta.env.DEV && isLocalMemberMode()?localRepository:createPipelineRepository();}
 

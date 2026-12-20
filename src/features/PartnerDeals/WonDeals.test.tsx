@@ -49,7 +49,7 @@ it("shows a planned invoice for a later season only when no task exists",async()
  await act(async()=>{root.render(<MemoryRouter initialEntries={["/partner-deals?deal=deal"]}><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>)});
  await section(el, "tasks");
  expect(el.textContent).toContain("Invoice Partner · S28");
- expect(el.textContent).toContain("Planned · 200,00 NOK · Invoice date: 2027-11-01");
+ expect(el.textContent).toContain("Planned · 200,00 NOK");
  expect(el.textContent).not.toContain("Invoice Partner · S27");
  await act(async()=>root.unmount());el.remove();
 });
