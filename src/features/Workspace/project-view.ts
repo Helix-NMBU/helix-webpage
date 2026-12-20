@@ -67,6 +67,48 @@ export function projectView(params: URLSearchParams) {
   };
 }
 export type ProjectView = ReturnType<typeof projectView>;
+
+export function projectVisibility(data: WorkspaceDirectory) {
+  return { viewer: data.viewerId, season: data.season, ids: new Set(data.projects.map(project => project.id)) };
+}
+
+export function visibleProjectParams(
+  params: URLSearchParams,
+  data: WorkspaceDirectory,
+  previous?: ReturnType<typeof projectVisibility>,
+) {
+  const next = new URLSearchParams(params);
+  const current = projectVisibility(data);
+  const changedViewer = previous && (previous.viewer !== current.viewer || previous.season !== current.season);
+  const lostProjects = previous && [...previous.ids].some(id => !current.ids.has(id));
+  const clearPrivate = changedViewer || !data.projectAccess;
+  if (clearPrivate || lostProjects) next.delete("search");
+
+  const { department, lead, group } = projectView(params);
+  if (clearPrivate || (department !== "all" && !data.departments.some(item => item.id === department))) {
+    next.delete("department");
+  } else if (params.has("department")) next.set("department", department);
+  if (clearPrivate || (!["none", "all"].includes(lead) && !data.members.some(item => item.id === lead))) {
+    next.delete("lead");
+  } else if (params.has("lead")) next.set("lead", lead);
+
+  // Team groups use names, while the department filter uses an ID.
+  if (params.has("collapsed")) {
+    const allowed = new Set<string>();
+    if (group === "status") TASK_STATUSES.forEach(status => allowed.add(status));
+    if (group === "priority") priorities.forEach(item => allowed.add(item.value));
+    if (!clearPrivate && (group === "department" || group === "lead")) {
+      allowed.add("none");
+      if (group === "department") data.departments.forEach(team => allowed.add(team.name));
+      else data.members.forEach(member => allowed.add(member.id));
+    }
+    const collapsed = params.get("collapsed")!.split(",").filter(value => allowed.has(value));
+    if (collapsed.length) next.set("collapsed", collapsed.join(","));
+    else next.delete("collapsed");
+  }
+  return next;
+}
+
 export const projectComplete = (project: WorkspaceProject) =>
   project.status === "done" || (project.total > 0 && project.done >= project.total);
 

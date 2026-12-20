@@ -14,6 +14,8 @@ import {
   PROJECT_COLUMNS,
   defaultProjectGrouping,
   projectView,
+  projectVisibility,
+  visibleProjectParams,
   moduleProjects,
   visibleProjects,
   projectGroups,
@@ -39,6 +41,19 @@ type ProjectScope = { departmentIdScope?: string; moduleScope?: ProjectModuleKey
 
 export function ProjectsPage({ departmentIdScope, moduleScope }: ProjectScope = {}) {
   const directory = useWorkspace()?.data;
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Keep only IDs while the directory reloads after a grant change.
+  const previous = useRef<ReturnType<typeof projectVisibility> | undefined>(undefined);
+  useEffect(() => {
+    if (!directory || (moduleScope && !directory.projectAccess)) return;
+    const params = new URLSearchParams(location.search);
+    const next = visibleProjectParams(params, directory, previous.current);
+    previous.current = projectVisibility(directory);
+    if (next.toString() !== params.toString()) {
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }, [directory, location, moduleScope, navigate]);
   if (!directory) return <LoadDirectory title="Projects" columns={5} />;
   if (moduleScope && !directory.projectAccess) return <Navigate to="/projects" replace />;
   return <ProjectViews
@@ -55,19 +70,6 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
   const data = moduleScope ? moduleProjects(directory, moduleScope) : directory;
   const [outsideProjectId, setOutsideProjectId] = useState<string>();
   const heading = useRestoreProjectFocus();
-  const location = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!moduleScope) return;
-    const next = new URLSearchParams(location.search);
-    const team = next.get("department");
-    const lead = next.get("lead");
-    if (team && team !== "all" && !directory.departments.some(item => item.id === team)) next.delete("department");
-    if (lead && !["none", "all"].includes(lead) && !directory.members.some(item => item.id === lead)) next.delete("lead");
-    if (next.toString() !== new URLSearchParams(location.search).toString()) {
-      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
-    }
-  }, [directory, location, moduleScope, navigate]);
   const [params, setParams] = useSearchParams();
   const notify = useNotify();
   const search = params.get("search") ?? "";
