@@ -1,3 +1,4 @@
+import { withPerformance } from "./_lib/performance.js";
 import { createCalendarHandler } from "./_lib/calendar-handler.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createGmailCallbackHandler } from "./_lib/gmail-callback-handler.js";
@@ -20,9 +21,13 @@ const handlers = {
   signature: createEmailSignatureHandler(),
 };
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   const action = typeof req.query.action === "string" ? req.query.action : "";
   const selected = handlers[action as keyof typeof handlers];
   if (!selected) return res.status(404).json({ error: "Unknown Gmail action." });
   return selected(req, res);
 }
+
+export default withPerformance(req => req.query.action === "messages" ? "gmail_list"
+  : req.query.action === "calendar" ? "calendar"
+  : req.query.action === "status" ? "gmail_status" : "gmail", handler);

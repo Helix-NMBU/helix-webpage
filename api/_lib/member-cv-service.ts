@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
+import { measureStage } from "./performance.js";
 import type { CvData, CvEnvelope, CvPublishedSnapshot, CvRecord, CvSharing } from "../../src/features/MemberCV/types.js";
 import { emptyCv, privateSharing, sharedCvData } from "../../src/features/MemberCV/model.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -33,11 +34,11 @@ type MemberRow = { id: string; google_sub: string; email: string; full_name: str
 type AuthWithMemberRow = AuthRow & { member: MemberRow | null };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 function database(): CvDatabase {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Member portal server configuration is missing.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   return {
     async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
       const result = await pool!.query(sql, params);
@@ -90,7 +91,7 @@ export function createCvServices(deps: {
   const verifySession = deps.verifySession ?? verifyNeonSession;
   const verifyGoogle = deps.verifyGoogle ?? verifyGoogleIdToken;
   return {
-    async authenticate(token) {
+    authenticate: token => measureStage("auth", async () => {
       const session = await verifySession(token);
       let auth: AuthRow | undefined;
       let member: MemberRow | undefined;
@@ -155,7 +156,7 @@ export function createCvServices(deps: {
         if (error instanceof MemberCvError) throw error;
         mapSqlError(error, "Could not prepare your private member profile. Try signing in again.");
       }
-    },
+    }),
     async read(userId) {
       try {
         const saved = await db.query(`select d.draft, d.sharing, d.revision, d.published_revision, d.published_at, d.published_path,

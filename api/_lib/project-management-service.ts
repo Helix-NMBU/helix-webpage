@@ -1,4 +1,4 @@
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import type { ProjectWorkspace } from "../../src/features/ProjectManagement/types.js";
 import { neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -88,11 +88,11 @@ export function createProjectServices(deps: { db: CvDatabase; authenticate(token
   };
 }
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonProjectDependencies(): Parameters<typeof createProjectServices>[0] {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Project management is not configured.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   return {
     db: { async query<T>(sql: string, params?: unknown[]) { return { rows: (await pool!.query(sql, params)).rows as T[] }; } },
     authenticate: token => neonCvServices().authenticate(token),

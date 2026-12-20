@@ -14,6 +14,9 @@ import { memberLanguageStorageKey } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import type { WorkspaceMember } from "../Workspace/types";
 
+const reportMemberRender = vi.hoisted(() => vi.fn(() => () => {}));
+vi.mock("./performance", async original => ({ ...await original<typeof import("./performance")>(), reportMemberRender }));
+
 const recruitment = vi.hoisted(() => ({ session: vi.fn(), list: vi.fn(), positions: vi.fn() }));
 vi.mock("../Recruitment/website-api", async original => ({ ...await original<typeof import("../Recruitment/website-api")>(), createRecruitmentApi: () => recruitment }));
 import { RecruitmentRequestError } from "../Recruitment/website-api";
@@ -89,6 +92,7 @@ describe("internal member platform", () => {
   let router: ReturnType<typeof createMemoryRouter>;
   let gmailConnected: boolean | null;
   beforeEach(() => {
+    reportMemberRender.mockClear();
     gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
@@ -132,10 +136,54 @@ describe("internal member platform", () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Profile menu"]')?.click());
   }
 
+  function holdRequest(path: string) {
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { release = resolve; });
+    vi.mocked(fetch).mockImplementation((input, init) => String(input).startsWith(path) ? pending : request(input, init));
+    return release;
+  }
+
+  it("times Home after access and workspace data, and distinguishes ordinary page renders", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const access = holdRequest("/api/member-access?action=self");
+    const directory = holdRequest("/api/member-login?__module=workspace");
+    await open("/");
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => directory(Response.json(workspaceDirectory)));
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => access(Response.json(selfAccess)));
+    await act(async () => router.navigate("/settings"));
+    expect(reportMemberRender.mock.calls).toEqual([["/", "usable"], ["/settings", "rendered"]]);
+  });
+
+  it.each(["Projects", "Departments", "Members"])("waits for %s directory data before reporting usability", async title => {
+    session.landing.mockResolvedValue(signedIn);
+    const directory = holdRequest("/api/member-login?__module=workspace");
+    const path = "/" + title.toLowerCase();
+    await open(path);
+    await vi.waitFor(() => expect(container.querySelector(`[aria-label="Loading ${title}"]`)).not.toBeNull());
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => directory(Response.json(workspaceDirectory)));
+    expect(reportMemberRender.mock.calls).toEqual([[path, "usable"]]);
+  });
+
+  it.each([200, 503])("waits for Inbox list status %s even if the initial list looks empty", async status => {
+    session.landing.mockResolvedValue(signedIn);
+    gmailConnected = true;
+    const list = holdRequest("/api/gmail?action=messages");
+    await open("/mail");
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Loading messages"]')).not.toBeNull());
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => list(Response.json({ messages: [] }, { status })));
+    await vi.waitFor(() => expect(reportMemberRender.mock.calls).toEqual([["/mail", status === 200 ? "usable" : "failed"]]));
+  });
+
   it("opens the established profile directly without requiring Advanced CV settings", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
     await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
+    expect(reportMemberRender.mock.calls).toEqual([["/profile", "rendered"]]);
     expect(container.querySelector('[data-profile-editor="sections"]')).toBeNull();
     expect(router.state.location.search).toBe("");
   });
@@ -425,6 +473,7 @@ describe("internal member platform", () => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
+    expect(reportMemberRender).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain("Private CV editor");
     expect(container.textContent).not.toContain("What are we working on");
     expect(container.querySelector('a[href="https://helixnmbu.no"]')).toBeNull();
@@ -518,6 +567,8 @@ describe("internal member platform", () => {
     expect(recruitment.positions).not.toHaveBeenCalled();
     await act(async () => router.navigate("/recruiting"));
     await vi.waitFor(() => expect(container.textContent).toContain("Applicant One"));
+    expect(reportMemberRender).toHaveBeenCalledWith("/recruiting", "usable");
+    expect(reportMemberRender).not.toHaveBeenCalledWith("/recruiting", "rendered");
     expect(recruitment.list).toHaveBeenCalledOnce();
     expect(recruitment.positions).toHaveBeenCalledOnce();
     await act(async () => router.navigate("/profile"));
@@ -1196,6 +1247,7 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/");
     expect(container.textContent).toContain("Try again");
     expect(container.textContent).not.toContain("What are we working on");
+    expect(reportMemberRender.mock.calls).toEqual([["/", "failed"]]);
     session.landing.mockResolvedValue(signedIn);
     await act(async () => container.querySelector("button")?.click());
     expect(container.textContent).toContain("What are we working on, Henrik?");

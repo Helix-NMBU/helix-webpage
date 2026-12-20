@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { ProfileContentSkeleton, WorkspaceShellSkeleton } from "./LoadingSkeletons";
 import {
   Navigate,
@@ -24,6 +24,7 @@ import { MemberThemeProvider } from "./MemberTheme";
 import { MemberNavigationProvider } from "./MemberNavigation";
 import { memberPages } from "./member-pages";
 import { MemberShell } from "./MemberShell";
+import { reportMemberRender } from "./performance";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { MemberErrors, FeedbackToaster, useNotify } from "./MemberNotifications";
 import { MemberAccountProvider } from "./MemberAccountContext";
@@ -70,17 +71,21 @@ const ProjectManagement = lazy(memberPages.ProjectManagement);
 const TaskDetailPage = lazy(() => import("../ProjectManagement/TaskDetail"));
 
 export function MemberProfileRoute() {
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
+  const onSettled = useCallback((outcome: "rendered" | "failed") => reportMemberRender(pathname, outcome), [pathname]);
   const query = new URLSearchParams(search);
   const sections = query.get("cv-editor") === "sections"
     || (isLocalMemberMode() && query.get("cv-prototype") === "1");
-  return <DeferredPage key={sections ? "sections" : "profile"} load={sections ? loadCvSections : loadMemberCV} fallback={<ProfileContentSkeleton />} />;
+  return <DeferredPage key={sections ? "sections" : "profile"} load={sections ? loadCvSections : loadMemberCV} onSettled={onSettled} fallback={<ProfileContentSkeleton />} />;
 }
 
 export function MemberAccess({ children }: { children?: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [landing, setLanding] = useState<MemberLanding | null>(null);
+  useLayoutEffect(() => {
+    if (landing?.phase === "unavailable") return reportMemberRender(location.pathname, "failed");
+  }, [landing?.phase, location.pathname]);
   const [attempt, setAttempt] = useState(0);
   const notify = useNotify();
   const retryAccess = useCallback(() => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCvRepository, CvRequestError } from "./repository";
 import {
   MEMBER_AUTH_UNAVAILABLE,
+  cachedPerformanceToken,
   claimNeonAuthSession,
   confirmMemberSession,
   ensureMemberLanding,
@@ -336,12 +337,17 @@ describe("member session claim", () => {
         token,
       };
       const bound = { current: null };
+      expect(cachedPerformanceToken()).toBeNull();
       const first = await sessionTokenFromAuth(client, bound, fetchImpl);
       expect(first).toBe(firstToken);
+      expect(cachedPerformanceToken()).toBe(firstToken);
       expect(loginAction(await ensureMemberLanding(client, fetchImpl))).toBe("profile");
       vi.setSystemTime(Date.now() + MEMBER_TOKEN_REFRESH_MARGIN_MS + 30_000);
+      expect(cachedPerformanceToken()).toBeNull();
+      expect(token).toHaveBeenCalledOnce();
       const second = await sessionTokenFromAuth(client, bound, fetchImpl);
       expect(second).toBe(freshToken);
+      expect(cachedPerformanceToken()).toBe(freshToken);
       expect(token).toHaveBeenCalledTimes(2);
       expect(memberLoginCount(fetchImpl)).toBe(1);
       expect(loginAction(await ensureMemberLanding(client, fetchImpl))).toBe("profile");
@@ -524,6 +530,7 @@ describe("member session claim", () => {
       // Even a delayed token for A cannot revive the rejected form session.
       release({ data: { token: memberJwt(expires + 3600, "member-a") } });
       await rejected;
+      expect(cachedPerformanceToken()).toBeNull();
       expect(request).not.toHaveBeenCalled();
     } finally {
       stop();

@@ -2,6 +2,7 @@ import { readLocalRecruitment, writeLocalRecruitment, localRecruitmentFile } fro
 import type { RecruitmentPosition } from "./positions";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "../MemberPlatform/local-mode";
+import { memberFetch } from "../MemberPlatform/performance";
 import { memberContact, type PositionContactMember } from "./position-contact";
 import { departmentMemberIds } from "../ProjectManagement/permissions";
 
@@ -21,7 +22,7 @@ export function createRecruitmentApi(owner: { current: string | null }) {
   async function request<T>(query: string, body?: object): Promise<T> {
     // Read a fresh member JWT for every server-authorized operation.
     const token = await memberSessionToken(owner);
-    const response = await fetch(`/api/website${query}`, {
+    const response = await memberFetch("recruitment", `/api/website${query}`, {
       method: body ? "POST" : "GET", cache: "no-store",
       headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),

@@ -1,3 +1,4 @@
+import { reportMemberRender } from "./performance";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
@@ -168,6 +169,9 @@ export function RecruitmentAccess({ children }: { children: ReactNode }) {
   const { access, retry } = useRecruitmentAccess();
   const notify = useNotify();
   const announced = useRef<Access | null>(null);
+  useEffect(() => {
+    if (access === "unavailable") return reportMemberRender("/recruiting", "failed");
+  }, [access]);
   useEffect(() => {
     if (announced.current === access) return;
     announced.current = access;

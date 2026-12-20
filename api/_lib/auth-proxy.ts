@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { measureStage } from "./performance.js";
 
 const PUBLIC_PREFIX = "/api/auth";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -361,12 +362,12 @@ export async function proxyNeonAuth(input: AuthProxyRequest): Promise<Response> 
   const cookies = forwardedAuthCookieHeader(headerValue(input.headers, "cookie"));
   if (cookies) headers.set("cookie", cookies);
   try {
-    const upstream = await (input.fetchImpl ?? fetch)(target, {
+    const upstream = await measureStage("upstream", () => (input.fetchImpl ?? fetch)(target, {
       method,
       headers,
       body: requestBody(method, input.body),
       redirect: "manual",
-    });
+    }));
     const responseHeaders = new Headers();
     responseHeaders.set("cache-control", "no-store");
     const contentType = upstream.headers.get("content-type");
@@ -401,5 +402,5 @@ export async function sendAuthProxyResponse(res: VercelResponse, response: Respo
   });
   if (cookies.length === 1) res.setHeader("set-cookie", cookies[0]);
   else if (cookies.length > 1) res.setHeader("set-cookie", cookies);
-  res.send(Buffer.from(await response.arrayBuffer()));
+  res.send(Buffer.from(await measureStage("upstream", () => response.arrayBuffer())));
 }

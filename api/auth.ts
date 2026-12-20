@@ -1,3 +1,4 @@
+import { withPerformance } from "./_lib/performance.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { proxyNeonAuth, sendAuthProxyResponse } from "./_lib/auth-proxy.js";
 
@@ -18,7 +19,7 @@ async function rawRequestBody(req: VercelRequest): Promise<Uint8Array | undefine
   return new Uint8Array(Buffer.concat(chunks));
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const response = await proxyNeonAuth({
       method: req.method,
@@ -35,3 +36,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(500).json({ error: "Member sign-in is temporarily unavailable. Try again." });
   }
 }
+
+export default withPerformance("auth", handler);

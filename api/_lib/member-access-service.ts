@@ -1,4 +1,4 @@
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import { createCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
@@ -111,11 +111,11 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
   };
 }
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonMemberAccessServices(): MemberAccessServices {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "The member service is unavailable. Please try again later.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   const db: CvDatabase = { async query<T>(sql: string, params?: unknown[]) { const result = await pool!.query(sql, params); return { rows: result.rows as T[] }; } };
   const cv = createCvServices({ db, storage: { putPdf: async () => { throw new Error("Not used"); }, remove: async () => {}, presign: async () => { throw new Error("Not used"); } } });
   return createMemberAccessServices({ db, authenticate: token => cv.authenticate(token) });

@@ -24,6 +24,7 @@ import type {
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberSignedIn } from "../MemberPlatform/local-mode";
 import { localMemberHasFinancials } from "../MemberPlatform/member-access-api";
+import { memberFetch } from "../MemberPlatform/performance";
 
 export const localBankKey = "helix-finance-local-bank-snapshot-v1";
 
@@ -69,7 +70,7 @@ export function createFinanceApi(owner: { current: string | null }) {
   const local = () => isLocalMemberMode() && localMemberSignedIn();
   async function request<T>(action: string, init?: RequestInit): Promise<T> {
     const token = await memberSessionToken(owner);
-    const response = await fetch(action.startsWith("/") ? action : `/api/finance?action=${action}`, {
+    const response = await memberFetch("finance", action.startsWith("/") ? action : `/api/finance?action=${action}`, {
       cache: "no-store",
       ...init,
       headers: {
