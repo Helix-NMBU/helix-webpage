@@ -122,10 +122,10 @@ export async function loadProjectBudgetWorkspace(db: CvDatabase, identity: Works
   if (projectId) uuid(projectId, "project");
   if (departmentId) uuid(departmentId, "department");
   try {
-    let scopes = await listProjectBudgetScopes(db, identity);
-    if (projectId) {
-      const scoped = scopes.find(scope => scope.projectId === projectId) ?? await loadProjectBudgetScope(db, identity, projectId);
-      scopes = [scoped];
+    let scopes = await listProjectBudgetScopes(db, identity, projectId);
+    if (projectId && !scopes.length) {
+      // Preserve the canonical forbidden / missing-project result for a direct lookup.
+      scopes = [await loadProjectBudgetScope(db, identity, projectId)];
     }
     if (departmentId) scopes = scopes.filter(scope => scope.responsibleDepartmentId === departmentId);
     const result = (await db.query<{ scopes: ProjectBudgetScope[]; headers: SummaryRow[]; systems: NonNullable<ProjectBudgetWorkspace["systems"]>; view_version: string }>(

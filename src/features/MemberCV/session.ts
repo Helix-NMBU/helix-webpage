@@ -110,6 +110,7 @@ type JwtRead = { token: string | null; status: number | null };
 // "unavailable" result is dropped so the next call can retry. The JWT is cached
 // separately and only while it is outside the refresh margin.
 let landingPromise: Promise<MemberLanding> | null = null;
+let preloadedLanding: Promise<MemberLanding> | null = null;
 let cachedLandingUserId: string | null = null;
 let jwtCache: { token: string; refreshAt: number } | null = null;
 let jwtFlight: Promise<JwtRead> | null = null;
@@ -127,6 +128,7 @@ function signedOutLanding(): MemberLanding {
 
 export function clearMemberLanding(): void {
   landingPromise = null;
+  preloadedLanding = null;
   cachedLandingUserId = null;
   jwtCache = null;
   jwtFlight = null;
@@ -136,6 +138,7 @@ export function clearMemberLanding(): void {
 
 function rejectMemberSession(): void {
   landingPromise = null;
+  preloadedLanding = null;
   cachedLandingUserId = null;
   jwtCache = null;
   jwtFlight = null;
@@ -370,6 +373,15 @@ async function runMemberLanding(
   return { phase: signedOut ? "signed-out" : "unavailable", token: jwt.token, userId, status, error: message };
 }
 
+// Keep even an early failure until the route consumes it. Otherwise a slow
+// module download followed by a mount would silently retry an unavailable login.
+export function preloadMemberLanding(): void {
+  if (!authClient || sessionRejected || landingPromise || preloadedLanding) return;
+  preloadedLanding = runMemberLanding(authClient, fetch, undefined);
+  // The route handles any rejection once its code arrives.
+  void preloadedLanding.catch(() => {});
+}
+
 // The one-time verifier exchange and member bootstrap share this promise,
 // including StrictMode's second mount. The JWT is read again for each request
 // once it is inside the refresh margin. A 401 or 403 drops the cache so login
@@ -387,7 +399,7 @@ export function ensureMemberLanding(
   if (sessionRejected) return Promise.resolve(signedOutLanding());
   if (!landingPromise) {
     let run: Promise<MemberLanding>;
-    run = runMemberLanding(client, fetchImpl, search).then((landing) => {
+    run = (preloadedLanding ?? runMemberLanding(client, fetchImpl, search)).then((landing) => {
       if (sessionRejected) {
         if (landingPromise === run) landingPromise = null;
         cachedLandingUserId = null;
@@ -399,6 +411,7 @@ export function ensureMemberLanding(
       if (landing.phase !== "signed-in") jwtCache = null;
       return landing;
     });
+    preloadedLanding = null;
     landingPromise = run;
   }
   return landingPromise;

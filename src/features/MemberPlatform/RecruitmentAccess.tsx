@@ -39,9 +39,9 @@ type RecruitmentSession = RecruitmentState & {
 const initialState: RecruitmentState = { access: "loading", applications: [], positions: [], loading: true, ready: false };
 const RecruitmentContext = createContext<RecruitmentSession | null>(null);
 
-// Mounted once for the authenticated member session, above the routed pages.
-// Only an explicit retry rechecks the sidebar capability. Every API operation
-// still verifies authorization on the server and can invalidate this snapshot.
+// Only check the sidebar capability here. RecruitmentPortal requests private
+// records after the route has passed both the feature and recruiter checks.
+// Every API operation still verifies authorization on the server.
 export function RecruitmentAccessProvider({ children, userId }: { children: ReactNode; userId: string }) {
   const owner = useRef<string | null>(userId);
   const api = useMemo(() => createRecruitmentApi(owner), []);
@@ -79,7 +79,6 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
   }, [api]);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => { bootstrap.current = null; refreshPending.current = null; setState(initialState); setAttempt(value => value + 1); }, []);
-  const refreshRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     active.current = true;
     const current = ++generation.current;
@@ -91,10 +90,9 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       setState({ ...initialState, access: next.access, loading: next.access === "allowed" });
       if (next.error && next.access !== "denied") failure(next.error);
       if (errorStatus(next.error) === 401) navigateRef.current("/login", { replace: true });
-      if (next.access === "allowed") void refreshRef.current();
     });
     return () => { active.current = false; generation.current += 1; };
-  }, [api, readData, failure, attempt]);
+  }, [api, failure, attempt]);
   const refresh = useCallback(() => {
     if (refreshPending.current) return refreshPending.current;
     const current = generation.current;
@@ -109,7 +107,6 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     refreshPending.current = run;
     return run;
   }, [readData, failure]);
-  refreshRef.current = refresh;
   useEffect(() => { recovery.current = state.access === "unavailable" ? retry : () => { void refresh(); }; }, [state.access, retry, refresh]);
   const removeApplication = useCallback(async (id: string, reject: boolean) => {
     const current = generation.current;

@@ -40,8 +40,8 @@ export async function loadProjectBudgetScope(
   } catch (error) { throw projectBudgetError(error); }
 }
 
-/** Scope discovery returns only projects the caller can read, never a global directory. */
-export async function listProjectBudgetScopes(db: CvDatabase, identity: WorkspaceIdentity): Promise<ProjectBudgetScope[]> {
+/** Restrict candidates before resolving each scope, keeping the same department choice as the full list. */
+export async function listProjectBudgetScopes(db: CvDatabase, identity: WorkspaceIdentity, projectId?: string): Promise<ProjectBudgetScope[]> {
   try {
     const verified = (await db.query<{ verified: boolean }>(
       "select finance.project_budget_verified_member($1::uuid,$2,$3) as verified", [identity.userId, identity.googleSub, identity.email],
@@ -53,12 +53,13 @@ export async function listProjectBudgetScopes(db: CvDatabase, identity: Workspac
           order by case when exists(select 1 from project_management.department_members dm where dm.department_id=d.id and dm.member_id=$1::uuid and dm.is_lead) then 0 else 1 end,d.id limit 1)) as responsible_department_id
        from project_management.projects p join finance.seasons s on s.code=p.season
        left join finance.project_budgets pb on pb.project_id=p.id and pb.season_id=s.id
-       where coalesce((finance.capability_flags($1::uuid)->>'purchaseRegister')::boolean,false)
-         or $1::uuid=any(p.lead_ids)
-         or exists(select 1 from project_management.departments d join project_management.department_members dm on dm.department_id=d.id
-           where d.season=p.season and d.name=any(p.departments) and dm.member_id=$1::uuid and dm.is_lead
-             and (pb.id is null or pb.responsible_department_id=d.id))
-       order by p.name,p.id`, [identity.userId],
+       where ($2::uuid is null or p.id=$2::uuid)
+         and (coalesce((finance.capability_flags($1::uuid)->>'purchaseRegister')::boolean,false)
+           or $1::uuid=any(p.lead_ids)
+           or exists(select 1 from project_management.departments d join project_management.department_members dm on dm.department_id=d.id
+             where d.season=p.season and d.name=any(p.departments) and dm.member_id=$1::uuid and dm.is_lead
+               and (pb.id is null or pb.responsible_department_id=d.id)))
+       order by p.name,p.id`, [identity.userId, projectId || null],
     );
     const scopes: ProjectBudgetScope[] = [];
     for (const row of candidates.rows) scopes.push(await loadProjectBudgetScope(db, identity, row.project_id, row.responsible_department_id));

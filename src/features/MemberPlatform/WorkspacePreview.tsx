@@ -53,6 +53,7 @@ import { mostUsedConnections } from "./app-usage";
 import { GmailLogo } from "./GmailLogo";
 import { EmailSignatureSettings } from "./EmailSignatureSettings";
 import { connectionApps, useCalendarConnection, useGmailConnection } from "./app-connections";
+import { setCachedGmailConnection } from "./gmail-session-cache";
 import { AppConnectionsSettings } from "./AppConnectionsSettings";
 import { useNotify } from "./MemberNotifications";
 import { Label } from "@libs/components/ui/label";
@@ -146,13 +147,28 @@ function ConnectionBadge({ children }: { children: ReactNode }) {
 }
 
 function ConnectedApps() {
-  const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? "";
+  const { member, status } = useMemberFeatureAccess();
+  const flags = member?.email === email ? member.appConnections : undefined;
+  useEffect(() => {
+    if (email && typeof flags?.gmail === "boolean") setCachedGmailConnection(email, flags.gmail);
+  }, [email, flags]);
+  // Local fixtures and older API responses use the integration-specific status reads.
+  if (status === "ready" && member && !member.appConnections) return <LiveConnectionBadges email={email} />;
+  return <ConnectionBadges email={email} gmail={flags?.gmail === true} calendar={flags?.calendar === true} />;
+}
+
+function LiveConnectionBadges({ email }: { email: string }) {
   const { gmailStatus } = useGmailConnection(email);
   const { calendar } = useCalendarConnection();
+  return <ConnectionBadges email={email} gmail={gmailStatus === "connected"} calendar={calendar} />;
+}
+
+function ConnectionBadges({ email, gmail, calendar }: { email: string; gmail: boolean; calendar: boolean }) {
+  const { t } = useMemberLanguage();
   const visibleApps = mostUsedConnections(email, connectionApps.map(app => ({
     ...app,
-    connected: app.id === "google-calendar" ? calendar : app.id === "gmail" && gmailStatus === "connected",
+    connected: app.id === "google-calendar" ? calendar : app.id === "gmail" && gmail,
   })));
 
   return (

@@ -14,12 +14,14 @@ import { memberGmailRequest } from "./gmail-api";
 import { clearGmailSessionCache, getCachedGmailConnection, setCachedGmailConnection } from "./gmail-session-cache";
 import { GmailLogo } from "./GmailLogo";
 import { useMemberAccount } from "./MemberAccountContext";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 
 export function AppConnectionsSettings() {
   const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? "";
+  const { reload } = useMemberFeatureAccess();
   const { gmailStatus, setGmailStatus, boundUserId } = useGmailConnection(email, getCachedGmailConnection(email));
   const navigate = useNavigate();
   const notify = useNotify();
@@ -44,6 +46,7 @@ export function AppConnectionsSettings() {
       if (disconnectCalendar) {
         await calendarRequest(owner, "", { operation: "disconnect" });
         setCalendarStatus("disconnected");
+        reload();
         return;
       }
       const response = await memberGmailRequest("/api/gmail-disconnect", boundUserId, {
@@ -54,6 +57,7 @@ export function AppConnectionsSettings() {
       clearGmailSessionCache(email);
       setCachedGmailConnection(email, false);
       setGmailStatus("disconnected");
+      reload();
     } catch {
       notify(disconnectCalendar ? "Could not disconnect Calendar." : "Could not disconnect Gmail.", "Please try again.", { variant: "error", href: "/settings#app-connections" });
     } finally {

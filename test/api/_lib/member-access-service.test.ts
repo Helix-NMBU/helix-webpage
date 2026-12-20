@@ -14,6 +14,9 @@ let seededPlatformAdmin = false;
 beforeAll(async () => {
   pg = new PGlite();
   await pg.exec("create schema identity; create table identity.members (id uuid primary key, google_sub text not null, email text not null, full_name text);");
+  for (const file of ["003_member_gmail", "094_member_calendar"]) {
+    await pg.exec(readFileSync(new URL(`../../../db/migrations/${file}.sql`, import.meta.url), "utf8"));
+  }
   await pg.exec("create schema project_management; create table project_management.access(member_id uuid primary key,active boolean default true); create schema partner_deals; create table partner_deals.space_access(member_id uuid primary key,pipeline boolean not null,agreements boolean not null);");
   await pg.exec(`
     create function partner_deals.capabilities(uuid, text, text) returns table (pipeline boolean, shared boolean)
@@ -53,6 +56,17 @@ describe("member role and feature access", () => {
       email: "member@example.test", departmentId: "electrical", roles: [{ key: "team_member", label: "Team Member" }], features: ["team.electrical"],
       sponsorPages: { pipeline: false, directory: false, agreements: false, financeReviews: false },
     });
+  });
+
+  it("reports only the current member's connection booleans, without credentials", async () => {
+    await db.query("insert into identity.gmail_connections (member_id, gmail_email, refresh_token_ciphertext, granted_scope) values ($1, 'member@example.test', 'private-token', 'mail')", [memberId]);
+    await db.query("insert into identity.calendar_connections (member_id, gmail_email, refresh_token_ciphertext, granted_scope) values ($1, 'admin@example.test', 'private-token', 'calendar')", [adminId]);
+    const member = await services.self("member");
+    expect(member.appConnections).toEqual({ gmail: true, calendar: false });
+    expect(JSON.stringify(member)).not.toContain("private-token");
+    expect((await services.self("admin")).appConnections).toEqual({ gmail: false, calendar: true });
+    await db.query("update identity.calendar_connections set gmail_email = 'old@example.test' where member_id = $1", [adminId]);
+    expect((await services.self("admin")).appConnections.calendar).toBe(false);
   });
 
   it("limits the member directory and role writes to platform administrators", async () => {
