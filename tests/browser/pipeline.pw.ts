@@ -321,6 +321,7 @@ test("company cells edit in place, cancel on Escape and filter together", async 
   await button("Add filter").click();
   await option("Domain").click();
   await option("contains").click();
+  await expect(page.getByLabel("Value 2")).toBeFocused();
   await page.getByLabel("Value 2").fill("other.no");
   await expect(page.getByText("No matches")).toBeVisible();
   await button("Combine conditions").click();
