@@ -36,9 +36,9 @@ vi.mock("./ProjectTaskList", () => ({
 }));
 vi.mock("./ProfileWork", () => ({
   ProfileIssues: ({ tasks, save }: ComponentProps<typeof ProfileIssues>) =>
-    tasks.map(task => <button key={task.id} onClick={() => void save({
+    <><input aria-label="Task draft" />{tasks.map(task => <button key={task.id} onClick={() => void save({
       action: "set_status", id: task.id, expectedRevision: task.revision, status: "done", blockedReason: "",
-    })}>{task.title}</button>),
+    })}>{task.title}</button>)}</>,
 }));
 
 let container: HTMLDivElement;
@@ -96,6 +96,16 @@ it("keeps a failed network edit recoverable without resubmitting it", async () =
   await act(async () => api.notify.mock.calls[0][2].action.onClick());
   expect(api.load).toHaveBeenCalledTimes(2);
   expect(api.mutate).toHaveBeenCalledTimes(1);
+});
+
+it("preserves a profile task draft when another project becomes visible", async () => {
+  await show(profile);
+  const draft = () => container.querySelector<HTMLInputElement>('[aria-label="Task draft"]')!;
+  draft().value = "Check the new drawings";
+  directory = { ...directory, projects: [...directory.projects, { ...directory.projects[0], id: "another" }] };
+  await show(profile);
+  expect(draft().value).toBe("Check the new drawings");
+  expect(api.load).toHaveBeenCalledTimes(1);
 });
 
 it.each(["viewer", "season", "projects", "grant"])("drops stale profile work when the %s changes", async change => {

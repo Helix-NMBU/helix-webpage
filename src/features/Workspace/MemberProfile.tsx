@@ -47,10 +47,8 @@ export default function MemberProfile() {
   const member = data.members.find((item) => item.id === memberId);
   if (!member || !["assigned", "created", "projects"].includes(view))
     return <Navigate to="/members" replace />;
-  const scope = JSON.stringify([
-    data.viewerId, data.season, data.projectAccess,
-    data.projects.map(project => [project.id, project.season]).sort(),
-  ]);
+  // The shell already drops work on lost access. Additions must preserve an open composer.
+  const scope = JSON.stringify([member.id, data.viewerId, data.season, data.projectAccess]);
   return <Profile key={scope} member={member} data={data} view={view} />;
 }
 
