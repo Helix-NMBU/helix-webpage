@@ -69,11 +69,14 @@ export function MemberPagePreferences() {
     const routeIdentity = `${user}:${location.pathname}`;
     if (handledPath.current !== routeIdentity) {
       handledPath.current = routeIdentity;
-      const merged = readPreferences(key);
+      // Keep deep-link parameters in the URL. Restore only known preferences
+      // and never carry setup switches into later navigation.
+      const saved = readPreferences(key);
+      const merged = new URLSearchParams(current);
+      for (const name of ["memberRole", "testData", "financeScenario", "budgetRole"]) merged.delete(name);
       for (const name of allowed) {
-        if (current.has(name)) {
-          merged.delete(name);
-          for (const value of current.getAll(name)) merged.append(name, value);
+        if (!current.has(name)) {
+          for (const value of saved.getAll(name)) merged.append(name, value);
         }
       }
       // Preserve the dedicated loopback budget fixture role without saving it as a page preference.
