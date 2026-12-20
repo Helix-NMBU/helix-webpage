@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import PartnerDirectory from "./PartnerDirectory";
+import { PipelineError } from "./repository";
 import { entries, sponsorship } from "./directory-model";
 import type { Deal, PipelineData } from "./types";
 
@@ -45,6 +46,7 @@ const data: PipelineData = {
 };
 const repo = {
   load: vi.fn(),
+  deleteRecord: vi.fn(),
   saveContact: vi.fn(),
   saveCompany: vi.fn(),
   createOrganization: vi.fn(),
@@ -290,4 +292,59 @@ it("clears the saved contact for repeat entry and keeps the originating company"
   expect(document.querySelector<HTMLInputElement>("#record-email")?.value).toBe("");
   expect(document.querySelector("#record-company")?.textContent).toContain(company.name);
   expect(button("Create record").disabled).toBe(true);
+});
+
+const confirmDelete = () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[data-variant="destructive"]')!;
+it("explains linked records without submitting a deletion", async () => {
+  await render("/companies?record=org");
+  await act(async () => button("Delete company").click());
+  expect(notify).toHaveBeenCalledWith("Could not delete company", expect.stringContaining("deal or grant"), expect.anything());
+  expect(repo.deleteRecord).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("keeps the confirmation retryable and deletes only the confirmed contact", async () => {
+  await render("/contacts?record=ben&q=Ben");
+  await act(async () => button("Delete contact").click());
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("ben@example.test");
+  repo.deleteRecord.mockRejectedValueOnce(new Error("network"));
+  await act(async () => confirmDelete().click());
+  expect(confirmDelete().disabled).toBe(false);
+  expect(notify).toHaveBeenCalledWith("Could not delete contact", expect.stringContaining("Try again"), expect.anything());
+  await act(async () => confirmDelete().click());
+  expect(repo.deleteRecord).toHaveBeenLastCalledWith({kind:"contact",id:"ben",organizationId:"org",expectedRevision:1});
+  expect(container.querySelector("input")?.value).toBe("Ben");
+  expect(container.textContent).toContain("No matches");
+  expect(notify).toHaveBeenLastCalledWith("Contact deleted", "Ben", expect.anything());
+});
+
+it("refreshes a stale company and clears the directory if deletion access is revoked", async () => {
+  const standalone = { ...data, contacts: [], deals: [] };
+  repo.load.mockResolvedValueOnce(standalone).mockResolvedValueOnce({
+    ...standalone, organizations: [{ ...company, name: "Updated", revision: 3 }],
+  });
+  await render("/companies?record=org");
+  await act(async () => button("Delete company").click());
+  repo.deleteRecord.mockRejectedValueOnce(new PipelineError("Changed", 409));
+  await act(async () => confirmDelete().click());
+  expect(container.textContent).toContain("Updated");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => button("Delete company").click());
+  repo.deleteRecord.mockRejectedValueOnce(new PipelineError("Denied", 403));
+  await act(async () => confirmDelete().click());
+  expect(repo.deleteRecord).toHaveBeenLastCalledWith({kind:"company",id:"org",organizationId:"org",expectedRevision:3});
+  expect(container.textContent).not.toContain("Updated");
+});
+
+it("dismisses a stale confirmation when a refresh changes the record", async () => {
+  const standalone = { ...data, contacts: [], deals: [] };
+  repo.load.mockResolvedValueOnce(standalone).mockResolvedValueOnce({
+    ...standalone, organizations: [{ ...company, name: "Renamed", revision: 3 }],
+  });
+  await render("/companies?record=org");
+  await act(async () => button("Delete company").click());
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.textContent).toContain("Renamed");
+  expect(repo.deleteRecord).not.toHaveBeenCalled();
 });

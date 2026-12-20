@@ -10,7 +10,8 @@ export type OpportunityKind = "deal" | "grant";
 export type DealContact = { jobTitle?: string; phone?: string; id:string; organizationId:string; name:string; email:string; revision:number };
 export type ContactInput = Pick<DealContact, "organizationId" | "name" | "email" | "jobTitle" | "phone"> & { id?:string; expectedRevision?:number };
 export type CompanyInput = {id?:string; expectedRevision?:number; name:string; domain:string; description:string};
-export interface DirectoryRepository extends PipelineRepository { saveCompany(input:CompanyInput):Promise<string>; saveContact(input:ContactInput):Promise<string> }
+export type DirectoryDeletion = {kind:"company"|"contact"; organizationId:string; id:string; expectedRevision:number};
+export interface DirectoryRepository extends PipelineRepository { deleteRecord(input:DirectoryDeletion):Promise<void>; saveCompany(input:CompanyInput):Promise<string>; saveContact(input:ContactInput):Promise<string> }
 export type Deal = { contactId?:string|null; opportunityKind?: OpportunityKind; id: string; organizationId: string; organizationName: string; title: string; stage: DealStage; ownerMemberId: string | null; seasonId?: string | null; sponsorLevel?: string | null; probability?: number | null; followUpOn?: string | null; createdAt?: string; contactName: string; contactEmail: string; startsOn: string | null; endsOn: string | null; agreementLink: string; negotiationNotes: string; partnerNotes?: string; revision: number; cancelledAt?:string|null; financeReviews?: {contributionId:string;status:"pending"|"linked"|"separate"|"unlinked"|"stale"}[]; contributions: Contribution[]; deliverables: Deliverable[] };
 export type DealInput = Omit<Deal,"contactId" | "organizationName" | "id" | "revision" | "stage" | "createdAt"> & { id?:string; expectedRevision?:number; stage: Exclude<DealStage,"won"> };
 export type Organization = { domain?:string; description?:string; id:string; name:string; revision:number };

@@ -28,6 +28,10 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
   return data;
  }
  return {load:async()=>currentContacts(await call() as PipelineData),
+ deleteRecord:async input=>{
+   const result=await call({...input,action:"deleteDirectoryRecord",confirmed:true}) as {ok?:boolean};
+   if(!result?.ok)throw new PipelineError("Could not confirm deletion.",503);
+ },
  saveCompany:async input=>(await call({...input,action:"saveCompany"}) as {id:string}).id,
  saveContact:async input=>(await call({...input,action:"saveContact"}) as {id:string}).id,
  save:async deal=>await call({action:"saveDeal",deal}) as {id:string},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
@@ -38,6 +42,22 @@ function assertLocalPipeline() {
 // Every operation rechecks the dedicated signed-in loopback development mode.
 const localRepository:DirectoryRepository={
  async load(){ensureLocalFundingFixtures();const data=localPipelineData();assertLocalPipeline();return currentContacts(data);},
+ async deleteRecord({kind,organizationId,id,expectedRevision}){
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   const company=kind==="company";
+   const record=company?state.organizations.find(o=>o.id===id):state.contacts?.find(c=>c.id===id);
+   if(!record)return;
+   if(record.revision!==expectedRevision || ("organizationId" in record?record.organizationId:record.id)!==organizationId)
+     throw new PipelineError("This record changed. Review the latest details before deleting it.",409);
+   const linked=company
+     ? state.contacts?.some(c=>c.organizationId===id) || state.deals.some(d=>d.organizationId===id || d.contributions.some(c=>c.fundingOrganizationId===id))
+     : state.deals.some(d=>d.contactId===id);
+   if(linked)throw new PipelineError("This record is still linked to other records.",409);
+   if(company)state.organizations=state.organizations.filter(o=>o.id!==id);
+   else state.contacts=state.contacts?.filter(c=>c.id!==id);
+   writeLocalPartnerState(state);
+ },
  async saveCompany(input){
    const state=readLocalPartnerState();
    assertLocalPipeline();

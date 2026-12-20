@@ -17,8 +17,12 @@ function imageSource(value?: string | null): string | undefined {
   } catch { return undefined; }
 }
 
+export function assigneeInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "?";
+}
+
 function MemberAvatar({ member }: { member: ProjectMember }) {
-  const initials = member.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "?";
+  const initials = assigneeInitials(member.name);
   const src = imageSource(member.avatarUrl);
   return <Avatar size="sm" title={member.name} aria-label={member.name} role="img">
     {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />}

@@ -13,11 +13,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@libs/components/ui/breadcrumb";
-import { Separator } from "@libs/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
   useSidebar,
 } from "@libs/components/ui/sidebar";
 import { ChatActions, ChatProvider, useChats } from "./MemberChats";
@@ -50,6 +48,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
   const taskBoard = /^\/(?:tasks|projects|departments\/[^/]+\/(?:tasks|projects))\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
+  const directoryIndex = /^\/(members|projects|departments)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
@@ -117,7 +116,7 @@ function Workspace({ children }: { children?: ReactNode }) {
           disabled={disabled}
         />
       </MemberFeedbackDialog>
-      <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0 md:peer-data-[state=collapsed]:ml-2">
+      <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0">
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -127,17 +126,14 @@ function Workspace({ children }: { children?: ReactNode }) {
           <>
             {chatId ? (
               <header className="flex h-13 shrink-0 items-center gap-3 pl-3">
-                <SidebarTrigger />
                 {chat && <>
                   <h1 className="min-w-0 truncate text-sm font-medium">{chat.title}</h1>
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
-            ) : (
-            <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border/60 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
+            ) : !directoryIndex && (
+            <header className="flex h-16 shrink-0 items-center border-b border-border/60">
               <div className="flex min-w-0 items-center gap-2 px-4">
-                <SidebarTrigger className="-ml-1" />
-                <Separator orientation="vertical" className="mr-2 h-4 data-vertical:self-center" />
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList className="min-w-0 flex-nowrap">
                     {page && (
@@ -199,7 +195,7 @@ function Workspace({ children }: { children?: ReactNode }) {
 
 export function MemberShell({ children }: { children?: ReactNode }) {
   return (
-    <SidebarProvider>
+    <SidebarProvider open>
       <ChatProvider><Workspace>{children}</Workspace></ChatProvider>
     </SidebarProvider>
   );

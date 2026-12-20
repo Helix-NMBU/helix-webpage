@@ -508,21 +508,21 @@
 /* Shared export fonts apply only inside the reference document preview. */
 @font-face {
   font-family: "Helix CV Lexend";
-  src: url("../../../api/_lib/fonts/HelixCV-Light.ttf") format("truetype");
+  src: url("./fonts/HelixCV-Light.woff2") format("woff2");
   font-style: normal;
   font-weight: 300;
   font-display: swap;
 }
 @font-face {
   font-family: "Helix CV Lexend";
-  src: url("../../../api/_lib/fonts/HelixCV-Medium.ttf") format("truetype");
+  src: url("./fonts/HelixCV-Medium.woff2") format("woff2");
   font-style: normal;
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: "Helix CV Lexend";
-  src: url("../../../api/_lib/fonts/HelixCV-Bold.ttf") format("truetype");
+  src: url("./fonts/HelixCV-Bold.woff2") format("woff2");
   font-style: normal;
   font-weight: 700;
   font-display: swap;

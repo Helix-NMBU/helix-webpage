@@ -34,6 +34,7 @@ export interface DealServices {
   financeReviewQueue(token: string): Promise<unknown[]>;
   resolveFinanceReview(token: string, reviewId: unknown, action: unknown, fundingId: unknown, revision: unknown, snapshot: unknown, confirmed: unknown): Promise<{ ok: true }>;
   taskDeal(token: string, taskId: unknown): Promise<{ dealId: string | null }>;
+  deleteDirectoryRecord(token:string, body:Record<string,unknown>):Promise<{ok:true}>;
   saveCompany(token:string, body:Record<string,unknown>):Promise<{id:string}>;
   saveContact(token:string, body:Record<string,unknown>):Promise<{id:string}>;
   createOrganization(token: string, name: unknown): Promise<{ id: string }>;
@@ -339,6 +340,30 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
         );
         return { dealId: access.rows[0]?.allowed ? result.rows[0].dealId : null };
       } catch (error) { return errorFor(error); }
+    },
+    async deleteDirectoryRecord(token, body) {
+      const {kind, organizationId, id, expectedRevision, confirmed} = body;
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (confirmed !== true || (kind !== "company" && kind !== "contact") ||
+          typeof id !== "string" || !uuid.test(id) || typeof organizationId !== "string" || !uuid.test(organizationId) ||
+          (kind === "company" && id !== organizationId) || !Number.isSafeInteger(expectedRevision) ||
+          Number(expectedRevision) < 0 || Number(expectedRevision) > 2147483647) {
+        throw new MemberCvError(400, "Choose a record and confirm deletion.");
+      }
+      const actor = await identity(token);
+      try {
+        await deps.db.query(
+          "select partner_deals.delete_directory_record($1::uuid,$2,$3,$4,$5::uuid,$6::uuid,$7::integer)",
+          [actor.userId, actor.googleSub, actor.email, kind, organizationId, id, expectedRevision],
+        );
+        return {ok:true};
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (message.includes("directory_linked")) throw new MemberCvError(409, "This record is still linked to other records.");
+        if (message.includes("directory_portal")) throw new MemberCvError(409, "Ask a partner administrator to review this company’s portal access first.");
+        if (message.includes("directory_conflict")) throw new MemberCvError(409, "This record changed. Review the latest details before deleting it.");
+        return errorFor(error);
+      }
     },
     async saveCompany(token, body) {
       const {id, expectedRevision, name, description} = body;

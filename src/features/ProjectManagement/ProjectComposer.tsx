@@ -52,7 +52,7 @@ export function ProjectComposer({
   members: ProjectWorkspace["members"];
   taskLeadCategories: TaskCategory[];
   initialDepartments?: string[];
-  initialProperties?: Pick<ProjectInput, "priority" | "status">;
+  initialProperties?: Partial<Pick<ProjectInput, "priority" | "status" | "departments" | "leadIds">>;
   busy: boolean;
   onSave: (mutation: ProjectMutation) => Promise<unknown>;
   onClose: () => void;
@@ -63,10 +63,10 @@ export function ProjectComposer({
     name: "",
     description: "",
     category,
-    departments: initialDepartments,
+    departments: initialProperties?.departments ?? initialDepartments,
     status: initialProperties?.status ?? "todo",
     priority: initialProperties?.priority ?? "normal",
-    leadIds: [],
+    leadIds: initialProperties?.leadIds ?? [],
     startDate: null,
     deadline: null,
   });
