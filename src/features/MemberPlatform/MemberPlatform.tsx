@@ -30,6 +30,7 @@ import { MemberErrors, FeedbackToaster, useNotify } from "./MemberNotifications"
 import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
+import { selectLocalMemberProfile } from "./local-member-profile-selection";
 import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
@@ -103,6 +104,10 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
     let active = true;
     void ensureMemberLanding()
       .then(async (next) => {
+        // Capture the fixture role before page preferences remove setup parameters.
+        if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && next.phase === "signed-in") {
+          selectLocalMemberProfile(isLocalMemberMode());
+        }
         if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode() && next.phase === "signed-in" && ["season", "forecast"].includes(new URLSearchParams(window.location.search).get("financeScenario") ?? "")) {
           try { const scenarios = await import("../Finance/local-season-scenario"); if (new URLSearchParams(window.location.search).get("financeScenario") === "forecast") await scenarios.prepareLocalPipelineForecastScenario(); else await scenarios.prepareLocalSeasonScenario(); }
           catch (error) { if (active) notify("Could not prepare test data", error instanceof Error ? error.message : "Try again.", { variant: "error", href: null, action: { label: "Try again", onClick: retryAccess } }); }

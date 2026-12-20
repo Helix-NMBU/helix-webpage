@@ -395,3 +395,11 @@ test("directory view settings have a visible label and restore keyboard focus af
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(settings).toBeFocused();
 });
+
+test("a direct Projects visit selects the local member before clearing setup parameters", async ({ page }) => {
+  await page.goto("/projects?memberRole=project_member");
+  await expect(page.getByRole("link", { name: "Chassis & assembly" }).first()).toBeVisible();
+  await expect(page).toHaveURL("/projects");
+  await expect(page.getByRole("button", { name: "+ New project", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Feature toggles" })).toHaveCount(0);
+});
