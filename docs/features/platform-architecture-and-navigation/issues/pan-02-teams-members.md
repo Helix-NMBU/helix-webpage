@@ -1,0 +1,29 @@
+# PAN-02 · Keep team work and favorite people easy to find
+
+[Platform architecture and navigation, revision 1](../spec.md) · F-02, F-03, F-10
+
+## Behavior
+
+Give members replacement paths before removing shortcuts. Keep the existing team directory order and access behavior. Place Projects and Tasks within easy reach from a team header. Add a Favorites filter to Members using existing profile preferences.
+
+## Acceptance criteria
+
+- [ ] A member can open their team, reach its project board, task list, documents, members and permitted budget, then return without losing the selected view. Existing view-only and denied states still apply.
+- [ ] The Favorites filter combines with search and can be cleared after the last favorite is removed. Switching accounts shows the correct favorites. No saved order or favorite is deleted.
+- [ ] The access editor says Team access and Feature access. Saving unchanged choices preserves existing access keys, role names, team assignments and the rule that Pipeline access includes Agreements.
+
+## Blocked by
+
+None
+
+## Shared contracts and change areas
+
+Check `Workspace/DepartmentsPage.tsx`, `DepartmentWorkspace.tsx`, `MembersPage.tsx`, `MemberAccessEditor.tsx`, `profile-preferences.ts` and member view preferences. Coordinate shared labels with PAN-06 and preference patterns with PAN-04 and PAN-05.
+
+## Verification
+
+Use directory component tests and `tests/browser/platform.pw.ts`. Exercise an ordinary member, a multi-team viewer, a lead and an authorized project manager. Try a denied direct link and an account switch. Check keyboard focus on the filter, team shortcuts and Back. Apply the parent verification matrix to changed behavior. Record results and integration evidence here and on the Linear issue.
+
+## Status
+
+Published as [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) under HELIX-104. Ready to start once delivery is authorized.
