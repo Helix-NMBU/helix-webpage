@@ -7,12 +7,12 @@ Henrik approved revision 1, publication to Linear and delivery from the latest m
 | Ticket | Linear | Branch suffix | Prerequisites | Integration |
 | --- | --- | --- | --- | --- |
 | PAN-01 | [HELIX-105](https://linear.app/helixnmbu/issue/HELIX-105/pan-01-preserve-member-destinations-across-sign-in) | pan-01-return-links | None | Verified at `4d3c498` |
-| PAN-02 | [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) | pan-02-teams-members | None | Verified at `f2cc0c6` |
+| PAN-02 | [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) | pan-02-teams-members | None | Verified after review at `7c8b078` |
 | PAN-03 | [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) | pan-03-module-scope | None | Verified at `6982bfc` |
-| PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | Verified at `cde3189` |
-| PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | Verified at `8706c7f` |
-| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | Verified at `9398703` |
-| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | Verified at `3bbf647` |
+| PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | Verified after review at `7c8b078` |
+| PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | Verified after review at `7c8b078` |
+| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | Verified after review at `7c8b078` |
+| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | Verified after review at `7c8b078` |
 
 ## Execution log
 
@@ -55,7 +55,7 @@ PAN-06 started on `f523cac` in the assigned worktree with /root/teams. Both modu
 - Commit `481b89d` covers all four signed-out returns and a season change. Commit `f523cac` aligns team controls and drops stale filter choices. The baseline access notification test failed again on integration. It now waits for the shared toaster and checks the actual message and recovery control.
 - The Finance workflow selection passed 198 tests across 28 suites on a temporary PostgreSQL 17.12 cluster. The four module database tests also passed on a second PostgreSQL 17.12 cluster using a temporary pg client adapter in place of PGlite. Both clusters ran only on loopback and stopped. Neither run used a hosted connection or live IDs.
 
-No feature branch push, migration against a shared database, production configuration or deployment has taken place. Check authorization before any GitHub publication.
+No hosted database or production configuration was changed during these rehearsals.
 
 ### PAN-06 · HELIX-110
 
@@ -69,4 +69,27 @@ Henrik explicitly authorized pushing the feature branch after review, opening on
 
 ### PAN-07 · HELIX-111
 
-Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. Full pipeline reruns, independent review and PR checks are pending.
+Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. The results follow below.
+
+## Independent review and repair
+
+[Standards, Spec and Correctness reports](review.md). The integration lead reopened the five affected issues. Workers /root/teams, /root/returns and /root/scope handled the PAN-02, PAN-04 and PAN-05 repairs. The coordinator updated the shared routes, added regression coverage and checked the integrated result.
+
+- PAN-02 · Worker `7ded7e3` integrated at `df182e3`. Denied team saves now invalidate the old snapshot and recheck access. Profiles intersect records with current visibility. A changed viewer, season or team set closes the stale access form. The profile draft regression failed before `7c8b078` and passed after it. All 20 scope and context checks passed together.
+- PAN-04 · Worker `df2f088` integrated at `dfe2aee`. Workspace and module views remove stale filters and localize project timeline and team controls. Saved tabs no longer hide a directly opened milestone.
+- PAN-05 · Worker `635991c` integrated at `48236b3`. A filtered move returns focus to the board if its card disappears. The transfer announcement omits private titles. The priority, date and assignee controls have localized labels. Tasks use the shared return-focus logic.
+- PAN-06 · Commit `311a659` uses links for destinations, preserves guarded navigation and restores origin and keyboard focus from task, milestone, project and season links. Stale filters no longer hide My tasks. Adding a project preserves existing editor state. Losing access invalidates mounted work.
+- PAN-07 · The full feature was independently reviewed against `2b31c94`. Three reviewers checked the repairs through `7c8b078`, including the profile draft follow-up. See review.md, verification.md and delivery.md for coverage, test reruns and release steps.
+
+## Final local checks
+
+Application code `7c8b078` and test revision `2ac5552` use the confirmed main base `2b31c94`. GitHub requires up-to-date `verify` and `ui` checks. The Finance PostgreSQL job also runs on pull requests to main. CI is pending at the time of this pre-push record. Follow the PR linked to HELIX-104 for the checks on its current head.
+
+- The first post-guide core run passed 2,999 tests with one Pipeline contact selection failure. Chromium reached 54 passes and one macOS caret failure before stopping that run during the repairs. Parallel work also triggered unrelated five-second test timeouts. No timeout or baseline changed. `db0021e` waits for the actual contact choices and sets the starting caret directly while retaining the keyboard edit and formatting assertion. The focused rerun passed 249 checks and three Chromium scenarios.
+- During the first repair rerun the new profile draft test reproduced the issue before the key change. A preload test also still queried the old Projects button. Both affected suites then passed all 16 checks. The final runs below used the reviewed application code.
+- The target branch has no `review:changes`, `lint:ci`, `check:ui`, `check:architecture` or Storybook command. The review command from the original checkout was run against the integration diff and its checklist applied manually. Target lint covers the files selected by its existing ESLint configuration. Type checks and tests cover the changed TypeScript. Local Chromium exercised real consumers of the shared controls in both themes. No screenshots are committed.
+- The following core run timed out on a reduced-motion Pipeline test and an anonymous sponsor request denial test. The two suites passed all 79 checks in isolation. In the browser run, 75 of 77 passed. Escape closed both contact dialogs before the nested dialog had received focus. A second filter popover could return focus while the test was opening the next menu. Commits `e133e87` and `2ac5552` check focus before proceeding and retain the dismissal, formatting and filter assertions. Both browser cases passed three consecutive runs each.
+
+### Result
+
+At `2ac5552`, `npm run verify` passed all type checks, lint, 3,017 tests, four deployment guard checks and the production build. There were 94 skips. The PostgreSQL Finance run separately passed 198 tests. `npm run verify:ui` passed all 77 Chromium scenarios. Static output was 7.86 MB of 10 MB. The function check counted 11 of 11. The 94 skipped tests include the optional real Attio snapshot and the tests that require a dedicated PostgreSQL connection. All seven Linear children were checked after closure with their native prerequisites intact. HELIX-104 remains open for merge.

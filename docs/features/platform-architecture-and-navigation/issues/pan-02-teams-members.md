@@ -31,3 +31,7 @@ Use directory component tests and `tests/browser/platform.pw.ts`. Exercise an or
 The focused suite passed 158 tests across the member platform, loading layouts, team members, budget overview and member view. It covers joined-first ordering, lead and viewer access across teams, project manager access, denied routes, account changes, clearing the final star and unchanged access choices. The access editor retains the existing service keys and checks the Pipeline and Agreements dependency in both directions.
 
 Four Playwright scenarios passed on loopback with English and Bokmål, light and dark themes, keyboard and pointer use, and the 768 px boundary. They cover navigating to the project board and task list, returning to Documents, and clearing an empty Favorites filter after visiting a profile. Application and browser type checks, repository lint and diff checks passed. This branch has no `review:changes` script. The integrated verification matrix remains with PAN-07.
+
+## Independent review and repair
+
+Worker `7ded7e3` integrated at `df182e3`. Denied team saves now invalidate the old snapshot and recheck access. Profiles intersect records with current visibility. A changed viewer, season or team set closes the stale access form. The profile draft regression failed before `7c8b078` and passed after it. All 20 scope and context checks passed together. See [the delivery log](../delivery.md) for the combined checks.

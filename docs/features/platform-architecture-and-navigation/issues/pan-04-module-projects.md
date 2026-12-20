@@ -34,3 +34,7 @@ Extend project-view tests and `tests/browser/platform.pw.ts` or `member-work.pw.
 - Five Chromium tests in `tests/browser/module-projects.pw.ts` passed on loopback. They cover grouped counts, layout changes without record writes, search and filter reset, separate route preferences, inline priority, keyboard and pointer status moves, reload, Workspace and team reads after editing, and the read-only fixture.
 - Production defaults to Production and Business & Marketing defaults to Marketing. Creating an Operations project from Business opened its Workspace detail. Moving it to Marketing and then Production retained its ID. Back focused the original shared link or the page heading when the project had moved.
 - Inspected the English light board and Bokmål dark timeline at 768 px height. The read-only browser fixture selects its local role before navigation. Integrated checks should include direct role selection, cleared private filters after revocation, module breadcrumbs and the active sidebar item.
+
+## Independent review and repair
+
+Worker `df2f088` integrated at `dfe2aee`. Workspace and module views remove stale filters and localize project timeline and team controls. Saved tabs no longer hide a directly opened milestone. See [the delivery log](../delivery.md) for the combined checks.

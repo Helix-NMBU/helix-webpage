@@ -27,3 +27,7 @@ Extend `MemberPlatform.test.tsx`, `tests/browser/platform.pw.ts`, `member-work.p
 ## Status
 
 [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) was verified on the feature branch. Worker `b37b187` integrated at `9398703`. All 194 integrated component checks and 13 browser scenarios passed. Six additional local access profiles confirmed the complete tree, agreements without Pipeline, a recruiter outside Management, a catalogue manager without projects, a member without management access and an empty Modules section hidden after access loss. Expansion, guarded navigation, Back and recovery passed in English and Bokmål.
+
+## Independent review and repair
+
+Commit `311a659` uses links for destinations, preserves guarded navigation and restores origin and keyboard focus from task, milestone, project and season links. Stale filters no longer hide My tasks. Adding a project preserves existing editor state. Losing access invalidates mounted work. See [the delivery log](../delivery.md) for the combined checks.

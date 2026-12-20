@@ -26,7 +26,7 @@ Run the integrated checks from the spec. Use `tests/browser/member-help.pw.ts` f
 
 ## Status
 
-[HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) was verified on the feature branch. Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. Full pipeline reruns, independent review and PR checks are pending.
+[HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) was verified on the feature branch. Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. See the subsequent review and verification below.
 
 ## Guide verification
 
@@ -36,3 +36,7 @@ Run the integrated checks from the spec. Use `tests/browser/member-help.pw.ts` f
 - Reviewed the light English Business article and dark Bokmål Members article at 768 px height. Automated accessibility checks covered the guide index and language article in both themes. Application and browser TypeScript checks and the configured lint command passed.
 
 The guide checks do not exercise hosted services, live configuration, deployment or rollback. Release verification and the full role matrix are tracked with the integrated changes.
+
+## Independent review and repair
+
+The full feature was independently reviewed against `2b31c94`. Three reviewers checked the repairs through `7c8b078`, including the profile draft follow-up. See review.md, verification.md and delivery.md for coverage, test reruns and release steps. See [the delivery log](../delivery.md) for the combined checks.

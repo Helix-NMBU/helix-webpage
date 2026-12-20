@@ -33,4 +33,8 @@ Extend task-view and board tests and `tests/browser/member-work.pw.ts`. Include 
 - Workspace, ProjectManagement and page-preference tests passed across 30 suites and 305 tests. Cases cover both authorized snapshots, member and season mismatch, duplicate task IDs, empty scopes, multi-team filters, unassigned tasks, stale updates, access revocation during a pending read, blocked moves, and seven Oslo calendar dates across the spring clock change.
 - The five Chromium checks in `tests/browser/module-tasks.pw.ts` passed on a dedicated loopback server. Keyboard Back restored filters, fragment, layout and focus. A blocked move required its reason and cancellation returned focus to the card. A pointer move persisted the reason on the project and team views. A shared delivery appeared once and its status reached My tasks. A regular member saw only permitted controls.
 - Inspected the English list and board and the Bokmål dark list at a 768 px viewport height. View preferences are scoped to account and path. Project, team, assignee and search terms stay in the history entry so browser Back restores the view without saving private filters to local storage.
-- Integrated navigation, breadcrumbs, shell sizing, full-access matrix and CI checks remain with PAN-06 and PAN-07. No production writes or remote changes were made for this implementation.
+- See PAN-06 and PAN-07 for integrated navigation and verification. No production writes or remote changes were made for this implementation.
+
+## Independent review and repair
+
+Worker `635991c` integrated at `48236b3`. A filtered move returns focus to the board if its card disappears. The transfer announcement omits private titles. The priority, date and assignee controls have localized labels. Tasks use the shared return-focus logic. See [the delivery log](../delivery.md) for the combined checks.
