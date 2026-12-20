@@ -5,7 +5,7 @@ export const WORKSPACE_SPACES = [
   { key: "recruiting", label: "Recruiting" },
   { key: "financials", label: "Finance" },
   { key: "pipeline", label: "Pipeline" },
-  { key: "partner-agreements", label: "Partner agreements" },
+  { key: "partner-agreements", label: "Agreements" },
 ] as const;
 export type WorkspaceSpace = typeof WORKSPACE_SPACES[number]["key"];
 export type SponsorPageAccess = { pipeline: boolean; directory: boolean; agreements: boolean; financeReviews: boolean };

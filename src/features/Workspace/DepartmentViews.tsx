@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TaskListSkeleton } from "../MemberPlatform/LoadingSkeletons";
@@ -11,12 +12,13 @@ import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManage
 import { ProjectsPage } from "./ProjectsPage";
 import { useWorkspace } from "./WorkspaceContext";
 import { LoadDirectory } from "./DirectoryComponents";
-import { departmentPath } from "./types";
+import { departmentPath, type WorkspaceDirectory } from "./types";
 
 function useDepartmentAccess() {
   const directory = useWorkspace()?.data;
   const { departmentId } = useParams();
   const navigate = useNavigate();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const department = directory?.departments.find(
     (item) => departmentPath(item.name) === `/departments/${departmentId}`,
@@ -26,25 +28,36 @@ function useDepartmentAccess() {
   );
   useEffect(() => {
     if (denied) {
-      notify("Department access required", "You can open department pages only for departments you belong to.", {
+      notify(t("Team access required"), t("You can open teams you belong to."), {
         variant: "error",
         href: null,
       });
       navigate("/departments", { replace: true });
     }
-  }, [denied, navigate, notify]);
+  }, [denied, navigate, notify, t]);
   return { directory, department, denied };
 }
 
 export function DepartmentProjectsPage() {
   const { department, denied } = useDepartmentAccess();
-  if (!department) return denied ? null : <LoadDirectory title="Projects" columns={5} />;
+  if (denied) return null;
+  if (!department) return <LoadDirectory title="Projects" columns={5} />;
   return <ProjectsPage departmentIdScope={department.id} />;
 }
 
 export function DepartmentTasksPage() {
   const { directory, department, denied } = useDepartmentAccess();
   const directorySession = useWorkspace();
+  const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  if (!directory) return directorySession?.loading
+    ? <TaskListSkeleton label={t("Loading team tasks")} board={params.get("view") === "board"} />
+    : <Button variant="outline" onClick={() => void directorySession?.refresh()}>{t("Try again")}</Button>;
+  if (denied || !department) return null;
+  return <TeamTasks key={`${directory.viewerId}:${department.id}`} directory={directory} department={department} />;
+}
+
+function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; department: WorkspaceDirectory["departments"][number] }) {
   const [params] = useSearchParams();
   const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,6 +67,7 @@ export function DepartmentTasksPage() {
   const generation = useRef(0);
   const saving = useRef(false);
   const navigate = useNavigate();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
 
   const getRepository = useCallback(
@@ -68,10 +82,10 @@ export function DepartmentTasksPage() {
       if (alive.current && generation.current === current) setWorkspace(next);
     } catch (error) {
       if (!alive.current || generation.current !== current) return;
-      notify("Could not load department tasks", error instanceof Error ? error.message : "Try again.", {
+      notify(t("Could not load team tasks"), error instanceof Error ? error.message : t("Try again."), {
         variant: "error",
         href: null,
-        action: { label: "Try again", onClick: () => void load() },
+        action: { label: t("Try again"), onClick: () => void load() },
       });
       if (error instanceof ProjectRequestError && [401, 403].includes(error.status)) {
         navigate(error.status === 401 ? "/login" : "/departments", { replace: true });
@@ -79,7 +93,7 @@ export function DepartmentTasksPage() {
     } finally {
       if (alive.current && generation.current === current) setLoading(false);
     }
-  }, [getRepository, navigate, notify]);
+  }, [getRepository, navigate, notify, t]);
 
   useEffect(() => {
     alive.current = true;
@@ -99,7 +113,7 @@ export function DepartmentTasksPage() {
       if (alive.current) setWorkspace(next);
       return true;
     } catch (error) {
-      notify("Could not update task", error instanceof Error ? error.message : "Try again.", {
+      notify("Could not update task", error instanceof Error ? error.message : t("Try again."), {
         variant: "error",
         href: null,
       });
@@ -111,9 +125,7 @@ export function DepartmentTasksPage() {
   };
   const saveStatus: SaveTaskStatus = (task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason });
 
-  if (!directory) return directorySession?.loading ? <TaskListSkeleton label="Loading department tasks" board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void directorySession?.refresh()}>Try again</Button>;
-  if (denied || !department) return null;
-  if (!workspace) return loading ? <TaskListSkeleton label="Loading department tasks" board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>Try again</Button>;
+  if (!workspace) return loading ? <TaskListSkeleton label={t("Loading team tasks")} board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
 
   const projectIds = new Set(
     directory.projects
@@ -144,7 +156,7 @@ export function DepartmentTasksPage() {
       onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
       onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
       onCreate={() => undefined}
-      heading="Tasks"
+      heading={t("Tasks")}
     />
   );
 }

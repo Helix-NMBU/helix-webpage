@@ -8,9 +8,9 @@ Give members replacement paths before removing shortcuts. Keep the existing team
 
 ## Acceptance criteria
 
-- [ ] A member can open their team, reach its project board, task list, documents, members and permitted budget, then return without losing the selected view. Existing view-only and denied states still apply.
-- [ ] The Favorites filter combines with search and can be cleared after the last favorite is removed. Switching accounts shows the correct favorites. No saved order or favorite is deleted.
-- [ ] The access editor says Team access and Feature access. Saving unchanged choices preserves existing access keys, role names, team assignments and the rule that Pipeline access includes Agreements.
+- [x] A member can open their team, reach its project board, task list, documents, members and permitted budget, then return without losing the selected view. Existing view-only and denied states still apply.
+- [x] The Favorites filter combines with search and can be cleared after the last favorite is removed. Switching accounts shows the correct favorites. No saved order or favorite is deleted.
+- [x] The access editor says Team access and Feature access. Saving unchanged choices preserves existing access keys, role names, team assignments and the rule that Pipeline access includes Agreements.
 
 ## Blocked by
 
@@ -26,4 +26,8 @@ Use directory component tests and `tests/browser/platform.pw.ts`. Exercise an or
 
 ## Status
 
-Published as [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) under HELIX-104. Ready to start once delivery is authorized.
+Published as [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) under HELIX-104. Implemented locally from `f1673f2`. Integration and the sidebar change in PAN-06 remain pending.
+
+The focused suite passed 158 tests across the member platform, loading layouts, team members, budget overview and member view. It covers joined-first ordering, lead and viewer access across teams, project manager access, denied routes, account changes, clearing the final star and unchanged access choices. The access editor retains the existing service keys and checks the Pipeline and Agreements dependency in both directions.
+
+Four Playwright scenarios passed on loopback with English and Bokmål, light and dark themes, keyboard and pointer use, and the 768 px boundary. They cover navigating to the project board and task list, returning to Documents, and clearing an empty Favorites filter after visiting a profile. Application and browser type checks, repository lint and diff checks passed. This branch has no `review:changes` script. The integrated verification matrix remains with PAN-07.

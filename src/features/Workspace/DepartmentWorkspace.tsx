@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useOptionalFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { isLocalMemberMode, localMemberSignedIn } from "../MemberPlatform/local-mode";
@@ -15,13 +16,12 @@ import {
 } from "react";
 import {
   IconBrandGoogleDrive,
-  IconCube,
   IconExternalLink,
   IconPencil,
   IconSettings,
   IconUserSquare,
 } from "@tabler/icons-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
@@ -80,6 +80,7 @@ function DepartmentSettings({
   onClose: () => void;
 }) {
   const [folder, setFolder] = useState(home.driveFolderUrl ?? "");
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,10 +96,10 @@ function DepartmentSettings({
       });
     } catch (error) {
       notify(
-        "Could not save department settings",
+        t("Could not save team settings"),
         error instanceof Error
           ? error.message
-          : "Check the department details.",
+          : t("Check the team details."),
         { variant: "error", href: null },
       );
     }
@@ -112,16 +113,16 @@ function DepartmentSettings({
     >
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>Department settings</DialogTitle>
+          <DialogTitle>{t("Team settings")}</DialogTitle>
           <DialogDescription>
-            Manage the department’s shared Google Drive folder.
+            {t("Manage the team’s shared Google Drive folder.")}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-5" onSubmit={(event) => void submit(event)}>
           <fieldset disabled={busy} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="department-drive-folder">
-                Shared Google Drive folder
+                {t("Shared Google Drive folder")}
               </Label>
               <Input
                 id="department-drive-folder"
@@ -132,8 +133,7 @@ function DepartmentSettings({
                 onChange={(event) => setFolder(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Documents stay in Google Drive. Members need access to the
-                shared folder in Google Drive.
+                {t("Documents stay in Google Drive. Members need access to the shared folder in Google Drive.")}
               </p>
             </div>
           </fieldset>
@@ -144,10 +144,10 @@ function DepartmentSettings({
               disabled={busy}
               onClick={onClose}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save settings"}
+              {t(busy ? "Saving…" : "Save settings")}
             </Button>
           </DialogFooter>
         </form>
@@ -164,15 +164,16 @@ function DriveResource({
   onConfigure: () => void;
   compact?: boolean;
 }) {
+  const { t } = useMemberLanguage();
   if (!home.driveFolderUrl)
     return (
       <div className="space-y-3 py-2">
         <p className="text-sm text-muted-foreground">
-          No shared Drive folder has been linked.
+          {t("No shared Drive folder has been linked.")}
         </p>
         {home.canEdit && (
           <Button variant="outline" size="sm" onClick={onConfigure}>
-            Link shared folder
+            {t("Link shared folder")}
           </Button>
         )}
       </div>
@@ -190,9 +191,9 @@ function DriveResource({
           className="size-5 shrink-0 text-muted-foreground"
         />
         <span>
-          <span className="block text-sm font-medium">Shared Google Drive</span>
+          <span className="block text-sm font-medium">{t("Shared Google Drive")}</span>
           <span className="mt-1 block text-xs text-muted-foreground">
-            Open the department’s documents and resources
+            {t("Open the team’s documents and resources")}
           </span>
         </span>
       </span>
@@ -229,6 +230,7 @@ export function DepartmentWorkspace({
   const canViewBudgets = canReviewBudgets || departmentAccess(department, data.viewerId) !== null;
   const selected = params.get("tab");
   const tab = selected === "documents" || selected === "members" || (selected === "budgets" && canViewBudgets) ? selected : "overview";
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const navigate = useNavigate();
   const DepartmentIcon = getDepartmentIcon(department.name);
@@ -257,12 +259,12 @@ export function DepartmentWorkspace({
       if (!alive.current || generation.current !== current) return;
       setHome(null);
       notify(
-        "Could not load department workspace",
-        error instanceof Error ? error.message : "Try again.",
+        t("Could not load team workspace"),
+        error instanceof Error ? error.message : t("Try again."),
         {
           variant: "error",
           href: null,
-          action: { label: "Try again", onClick: () => void load() },
+          action: { label: t("Try again"), onClick: () => void load() },
         },
       );
       if (
@@ -275,7 +277,7 @@ export function DepartmentWorkspace({
     } finally {
       if (alive.current && generation.current === current) setLoading(false);
     }
-  }, [getRepository, department.id, notify, navigate]);
+  }, [getRepository, department.id, notify, navigate, t]);
   useEffect(() => {
     alive.current = true;
     void load();
@@ -300,16 +302,11 @@ export function DepartmentWorkspace({
       if (!alive.current || generation.current !== current) return false;
       setHome(next);
       setEditing(false);
-      notify(
-        "Department updated",
-        "Department details have been saved.",
-        { variant: "success", href: null },
-      );
       return true;
     } catch (error) {
       if (alive.current) {
         notify(
-          "Could not save department settings",
+          t("Could not save team settings"),
           error instanceof Error
             ? error.message
             : "Your input has been kept. Try again.",
@@ -337,34 +334,44 @@ export function DepartmentWorkspace({
   }
   return (
     <section
-      aria-label={`${department.name} workspace`}
+      aria-label={t("{name} workspace", { name: department.name })}
       className="space-y-4 pb-8"
     >
       <Tabs className="flex-col" value={tab} onValueChange={selectTab}>
-        <TabsList
-          aria-label="Department workspace"
-          className="h-auto gap-2 rounded-none bg-transparent p-0"
-        >
-          <TabsTrigger
-            value="overview"
-            className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+        <header className="flex flex-wrap items-center gap-2">
+          <TabsList
+            aria-label={t("Team workspace")}
+            className="h-auto max-w-full flex-wrap gap-2 rounded-none bg-transparent p-0"
           >
-            Home
-          </TabsTrigger>
-          <TabsTrigger
-            value="documents"
-            className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
-          >
-            Documents
-          </TabsTrigger>
-          <TabsTrigger
-            value="members"
-            className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
-          >
-            Members
-          </TabsTrigger>
-          {canViewBudgets&&<TabsTrigger value="budgets" className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground">Budget</TabsTrigger>}
-        </TabsList>
+            {[
+              { value: "overview", label: "Home" },
+              { value: "documents", label: "Documents" },
+              { value: "members", label: "Members" },
+              ...(canViewBudgets ? [{ value: "budgets", label: "Budget" }] : []),
+            ].map(({ value, label }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+              >
+                {t(label)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <nav aria-label={t("Team work")} className="flex items-center gap-2">
+            {[
+              { path: "projects", label: "Projects", count: projects.length },
+              { path: "tasks", label: "Tasks", count: taskCount },
+            ].map(({ path, label, count }) => (
+              <Button key={path} asChild variant="outline" size="sm" className="rounded-full">
+                <Link to={`${departmentPath(department.name)}/${path}`}>
+                  {t(label)}
+                  <span className="text-xs text-muted-foreground">{count}</span>
+                </Link>
+              </Button>
+            ))}
+          </nav>
+        </header>
         {canViewBudgets && <TabsContent value="budgets" className="mt-7 space-y-8">
           {canReviewBudgets ? <><DepartmentBudgetsPanel departmentId={department.id}/><ProjectBudgetsPanel departmentId={department.id} title="Project budgets" /></> : <DepartmentBudgetOverview key={`${data.viewerId}:${department.id}`} departmentId={department.id} viewerId={data.viewerId} />}
         </TabsContent>}
@@ -384,7 +391,7 @@ export function DepartmentWorkspace({
                   <div className="max-w-3xl space-y-2">
                     <Textarea
                       autoFocus
-                      aria-label="Department description"
+                      aria-label={t("Team description")}
                       rows={3}
                       maxLength={2000}
                       value={descriptionDraft}
@@ -408,7 +415,7 @@ export function DepartmentWorkspace({
                           });
                         }}
                       >
-                        Save
+                        {t("Save")}
                       </Button>
                       <Button
                         size="sm"
@@ -419,7 +426,7 @@ export function DepartmentWorkspace({
                           setDescriptionEditing(false);
                         }}
                       >
-                        Cancel
+                        {t("Cancel")}
                       </Button>
                     </div>
                   </div>
@@ -428,7 +435,7 @@ export function DepartmentWorkspace({
                     <button
                       type="button"
                       className="max-w-3xl whitespace-pre-wrap text-left text-sm leading-relaxed text-muted-foreground hover:text-foreground"
-                      aria-label="Edit department description"
+                      aria-label={t("Edit team description")}
                       onClick={() => setDescriptionEditing(true)}
                     >
                       {home.description}
@@ -444,7 +451,7 @@ export function DepartmentWorkspace({
                     className="text-sm text-muted-foreground hover:text-foreground"
                     onClick={() => setDescriptionEditing(true)}
                   >
-                    Add a description…
+                    {t("Add a description…")}
                   </button>
                 ) : null}
               </div>
@@ -457,12 +464,12 @@ export function DepartmentWorkspace({
                     id="department-resources-title"
                     className="text-lg font-medium"
                   >
-                    Department resources
+                    {t("Team resources")}
                   </h2>
                   {home?.canEdit && home.driveFolderUrl && (
                     <MemberIconButton
                       icon={IconPencil}
-                      label="Edit department resources"
+                      label="Edit team resources"
                       onClick={() => setEditing(true)}
                     />
                   )}
@@ -481,20 +488,20 @@ export function DepartmentWorkspace({
                     size="sm"
                     onClick={() => void load()}
                   >
-                    Try again
+                    {t("Try again")}
                   </Button>
                 )}
               </section>
             </div>
-            <aside aria-label="Department details" className="min-w-0 space-y-8">
+            <aside aria-label={t("Team details")} className="min-w-0 space-y-8">
               <div className="space-y-3">
                 <h2 className="text-sm font-medium text-muted-foreground">
-                  Members
+                  {t("Members")}
                 </h2>
                 <button
                   type="button"
                   className="rounded-md text-left focus-visible:outline focus-visible:outline-2"
-                  aria-label={`View ${memberCount} department members`}
+                  aria-label={t("View {count} team members", { count: memberCount })}
                   onClick={() => selectTab("members")}
                 >
                   <AssigneeAvatars
@@ -507,7 +514,7 @@ export function DepartmentWorkspace({
               </div>
               <div className="space-y-3">
                 <h2 className="text-sm font-medium text-muted-foreground">
-                  Lead
+                  {t("Lead")}
                 </h2>
                 <AssigneeAvatars
                   assigneeIds={(department.leadIds ?? (department.leadId ? [department.leadId] : []))}
@@ -517,9 +524,9 @@ export function DepartmentWorkspace({
                   showNamesAtAllSizes
                 />
               </div>
-              <nav aria-label="Department quick links" className="space-y-1">
+              <nav aria-label={t("Team quick links")} className="space-y-1">
                 <h2 className="mb-2 text-sm font-medium text-muted-foreground">
-                  Go to
+                  {t("Go to")}
                 </h2>
                 <Button
                   className="w-full justify-start gap-2 px-2 font-normal"
@@ -527,7 +534,7 @@ export function DepartmentWorkspace({
                   onClick={() => selectTab("documents")}
                 >
                   <IconBrandGoogleDrive aria-hidden="true" className="size-4" />
-                  Documents
+                  {t("Documents")}
                 </Button>
                 <Button
                   className="w-full justify-start gap-2 px-2 font-normal"
@@ -535,31 +542,7 @@ export function DepartmentWorkspace({
                   onClick={() => selectTab("members")}
                 >
                   <IconUserSquare aria-hidden="true" className="size-4" />
-                  Members
-                </Button>
-                <Button
-                  className="w-full justify-start gap-2 px-2 font-normal"
-                  variant="ghost"
-                  onClick={() =>
-                    navigate(`${departmentPath(department.name)}/projects`)
-                  }
-                >
-                  <IconCube aria-hidden="true" className="size-4" />
-                  Projects
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {projects.length}
-                  </span>
-                </Button>
-                <Button
-                  className="w-full justify-start gap-2 px-2 font-normal"
-                  variant="ghost"
-                  onClick={() => navigate(`${departmentPath(department.name)}/tasks`)}
-                >
-                  <IconUserSquare aria-hidden="true" className="size-4" />
-                  Tasks
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {taskCount}
-                  </span>
+                  {t("Members")}
                 </Button>
                 {home?.canEdit && (
                   <Button
@@ -568,7 +551,7 @@ export function DepartmentWorkspace({
                     onClick={() => setEditing(true)}
                   >
                     <IconSettings aria-hidden="true" className="size-4" />
-                    Settings
+                    {t("Settings")}
                   </Button>
                 )}
               </nav>
@@ -580,10 +563,9 @@ export function DepartmentWorkspace({
           className="mx-auto mt-8 w-full max-w-6xl space-y-6 px-1 lg:px-8"
         >
           <div className="space-y-2">
-            <h1 className="text-xl font-medium">Documents</h1>
+            <h1 className="text-xl font-medium">{t("Documents")}</h1>
             <p className="text-sm text-muted-foreground">
-              Documents are stored in the department’s shared Google Drive
-              folder.
+              {t("Documents are stored in the team’s shared Google Drive folder.")}
             </p>
           </div>
           {loading && !home ? (
@@ -596,13 +578,13 @@ export function DepartmentWorkspace({
             />
           ) : (
             <Button variant="outline" onClick={() => void load()}>
-              Try again
+              {t("Try again")}
             </Button>
           )}
         </TabsContent>
         <TabsContent value="members" className="mt-8 space-y-4">
           <h1 className="text-xl font-medium">
-            Members{" "}
+            {t("Members")}{" "}
             <span className="ml-1 text-sm text-muted-foreground">
               {memberCount}
             </span>
@@ -611,10 +593,10 @@ export function DepartmentWorkspace({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">Name</TableHead>
-                  <TableHead>Department role</TableHead>
-                  <TableHead>Assigned Helix Position</TableHead>
-                  <TableHead>Joined</TableHead>
+                  <TableHead className="pl-4">{t("Name")}</TableHead>
+                  <TableHead>{t("Team role")}</TableHead>
+                  <TableHead>{t("Assigned Helix Position")}</TableHead>
+                  <TableHead>{t("Joined")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -630,7 +612,7 @@ export function DepartmentWorkspace({
                     </TableCell>
                     <TableCell>
                       {(department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(member.id) ? (
-                        <Badge variant="secondary">Lead</Badge>
+                        <Badge variant="secondary">{t("Lead")}</Badge>
                       ) : (
                         "Member"
                       )}
