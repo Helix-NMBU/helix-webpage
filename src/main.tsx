@@ -5,9 +5,11 @@ import App from './App'
 import { startMemberPerformance } from './features/MemberPlatform/performance'
 import { cachedPerformanceToken } from './features/MemberCV/session'
 import { isPhoneDevice, MIN_MEMBER_VIEWPORT_WIDTH } from './features/MemberPlatform/MemberViewportGate'
+import { guardMemberDrafts } from './features/MemberPlatform/member-recovery'
 import { isMemberPlatform } from './features/MemberPlatform/routes'
 
 if (isMemberPlatform()) {
+  guardMemberDrafts()
   if (import.meta.env.PROD && window.innerWidth >= MIN_MEMBER_VIEWPORT_WIDTH && !isPhoneDevice()) {
     startMemberPerformance(import.meta.env.MEMBER_PERFORMANCE_RELEASE, cachedPerformanceToken)
   }

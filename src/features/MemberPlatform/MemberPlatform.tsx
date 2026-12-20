@@ -76,7 +76,7 @@ export function MemberProfileRoute() {
   const query = new URLSearchParams(search);
   const sections = query.get("cv-editor") === "sections"
     || (isLocalMemberMode() && query.get("cv-prototype") === "1");
-  return <DeferredPage key={sections ? "sections" : "profile"} load={sections ? loadCvSections : loadMemberCV} onSettled={onSettled} fallback={<ProfileContentSkeleton />} />;
+  return <DeferredPage throwOnError key={sections ? "sections" : "profile"} load={sections ? loadCvSections : loadMemberCV} onSettled={onSettled} fallback={<ProfileContentSkeleton />} />;
 }
 
 export function MemberAccess({ children }: { children?: ReactNode }) {

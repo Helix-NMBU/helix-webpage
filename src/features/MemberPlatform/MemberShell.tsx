@@ -3,6 +3,7 @@ import { MemberRouteSkeleton } from "./LoadingSkeletons";
 import { IconCube, IconReceipt } from "@tabler/icons-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { MemberPageBoundary } from "./MemberPageBoundary";
 import { MemberFeedbackDialog } from "./MemberFeedbackDialog";
 import { AppSidebar } from "@libs/components/app-sidebar";
 import {
@@ -109,10 +110,12 @@ function Workspace({ children }: { children?: ReactNode }) {
           : (page?.section.title ?? "Home"));
   const disabled = busy || Boolean(navigation?.editor?.busy);
   const content = (
-    <Suspense fallback={<MemberRouteSkeleton />}>
-      {children ?? <Outlet />}
-      <MemberRouteTiming />
-    </Suspense>
+    <MemberPageBoundary path={location.pathname} translate={uiText}>
+      <Suspense fallback={<MemberRouteSkeleton />}>
+        {children ?? <Outlet />}
+        <MemberRouteTiming />
+      </Suspense>
+    </MemberPageBoundary>
   );
 
   function go(to: string, opener?: HTMLElement) {
