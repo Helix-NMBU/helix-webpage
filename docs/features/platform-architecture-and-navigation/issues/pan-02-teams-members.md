@@ -26,7 +26,7 @@ Use directory component tests and `tests/browser/platform.pw.ts`. Exercise an or
 
 ## Status
 
-Published as [HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) under HELIX-104. Implemented locally from `f1673f2`. Integration and the sidebar change in PAN-06 remain pending.
+[HELIX-106](https://linear.app/helixnmbu/issue/HELIX-106/pan-02-keep-team-work-and-favorite-people-easy-to-find) was verified on the feature branch. Worker `83e7538` integrated at `f2cc0c6`. The integrated suite passed 214 tests and four browser scenarios. Team links returned to the selected tab. Favorites stayed clearable after removing the last star. Keyboard, pointer, Bokmål, dark mode and the 768 px viewport passed. Sidebar labels follow in PAN-06.
 
 The focused suite passed 158 tests across the member platform, loading layouts, team members, budget overview and member view. It covers joined-first ordering, lead and viewer access across teams, project manager access, denied routes, account changes, clearing the final star and unchanged access choices. The access editor retains the existing service keys and checks the Pipeline and Agreements dependency in both directions.
 
