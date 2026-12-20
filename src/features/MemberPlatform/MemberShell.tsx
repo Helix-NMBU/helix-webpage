@@ -47,8 +47,6 @@ const titles: Record<string, string> = {
   "/finance/funding-applications": "Funding applications",
   "/sponsor-pipeline": "Pipeline",
   "/partner-deals": "Agreements",
-  "/production/tasks": "Production tasks",
-  "/business/tasks": "Business & Marketing tasks",
   "/tasks": "My tasks",
   "/profile": "Profile",
   "/user-guide": "User Guide",
@@ -94,7 +92,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const record = new URLSearchParams(location.search).get("record");
   const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
   const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
-  const directoryIndex = projectIndex || /^\/(members|departments)\/?$/.test(location.pathname);
+  const directoryIndex = projectIndex || /^\/(members|departments|(?:business|production)\/tasks)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();

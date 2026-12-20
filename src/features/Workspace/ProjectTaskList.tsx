@@ -99,6 +99,8 @@ export function ProjectTaskList({
   }
   function clearAll() { resetFilters(true); }
   const hidden = allTasks.length - visible.length;
+  const TitleRow = moduleKey ? "header" : "div";
+  const Heading = moduleKey ? "h1" : "h2";
   return (
     <section
       aria-label={moduleKey ? heading : t("Project tasks")}
@@ -108,13 +110,15 @@ export function ProjectTaskList({
           : "min-w-0 space-y-4"
       }
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-medium">
+      <TitleRow className={moduleKey
+        ? "-mx-4 -mt-4 flex h-member-header shrink-0 items-center justify-between gap-3 border-b px-5"
+        : "flex shrink-0 flex-wrap items-center justify-between gap-3"}>
+        <Heading className={moduleKey ? "text-sm font-medium" : "text-xl font-medium"}>
           {heading ?? t("Tasks")}{" "}
           <span className="ml-1 text-sm text-muted-foreground">
             {allTasks.length}
           </span>
-        </h2>
+        </Heading>
         <div className="flex items-center gap-2">
           <ProjectTaskViewMenu
             workspace={workspace}
@@ -134,7 +138,7 @@ export function ProjectTaskList({
             </Button>
           )}
         </div>
-      </div>
+      </TitleRow>
       <Input
         aria-label={t("Search project tasks")}
         placeholder={t("Search tasks…")}

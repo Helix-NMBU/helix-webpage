@@ -104,3 +104,17 @@ test("a regular member can update their assigned task but cannot reassign work",
   await expect(board.getByRole("button", { name: "Change status for Confirm material delivery" })).toBeEnabled();
   await expect(board.getByRole("button", { name: /^Assign / })).toHaveCount(0);
 });
+
+test("each module task page has a single 44 px title row", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 760 });
+  for (const [route, title] of [["/production/tasks", "Production tasks"], ["/business/tasks?view=board", "Business & Marketing tasks"]]) {
+    await page.goto(route);
+    const main = page.getByRole("main");
+    const region = main.getByRole("region", { name: title });
+    await expect(region).toBeVisible();
+    await expect(main.getByRole("navigation", { name: "breadcrumb" })).toHaveCount(0);
+    const heading = region.getByRole("heading", { level: 1 });
+    await expect(heading).toContainText(title);
+    await expect(region.locator("header").filter({ has: page.locator("h1") })).toHaveCSS("height", "44px");
+  }
+});
