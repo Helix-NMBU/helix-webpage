@@ -12,7 +12,7 @@ Henrik approved revision 1, publication to Linear and delivery from the latest m
 | PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | Verified at `cde3189` |
 | PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | Verified at `8706c7f` |
 | PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | Verified at `9398703` |
-| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | In progress |
+| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | Verified at `3bbf647` |
 
 ## Execution log
 
@@ -66,3 +66,7 @@ Worker `b37b187` integrated at `9398703`. All 194 integrated component checks an
 PAN-07 started from `9398703` in the assigned worktree with /root/returns. PAN-06 was integrated after `78e9eba` fixed overlapping team names. The measured 768 px overflow went from 111 px to zero for a member and 84 px to zero for an editor. All 62 browser scenarios before the sidebar switch passed. The core pipeline passed 2,983 tests, four deployment checks and the build. Its 94 skips include the optional real Attio snapshot and the separately exercised PostgreSQL cases. Static output was 7.84 MB of 10 MB.
 
 Henrik explicitly authorized pushing the feature branch after review, opening one draft PR against main and marking it ready once the checks pass. Leave the PR unmerged. Keep HELIX-104 open. No shared database or release actions are authorized.
+
+### PAN-07 · HELIX-111
+
+Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. Full pipeline reruns, independent review and PR checks are pending.

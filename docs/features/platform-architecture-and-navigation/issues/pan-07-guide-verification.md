@@ -8,9 +8,9 @@ Update the in-app instructions for the revised navigation. Verify the complete f
 
 ## Acceptance criteria
 
-- [ ] English and Bokmål articles match visible navigation, show permitted links only and preserve valid topic anchors. Remove obsolete guidance for reordering spaces and point favorite users to Members.
-- [ ] A browser walkthrough covers all role and data examples in the parent. Include direct sign-in returns, restricted APIs, task edits, cross-view counts, budget ownership and access revocation.
-- [ ] Provide reproducible preflight, configuration and rollback steps, a per-requirement evidence index and the actual local and PR check results. Any unrun external step is explicitly pending.
+- [x] English and Bokmål articles match visible navigation, show permitted links only and preserve valid topic anchors. Remove obsolete guidance for reordering spaces and point favorite users to Members.
+- [x] A browser walkthrough covers all role and data examples in the parent. Include direct sign-in returns, restricted APIs, task edits, cross-view counts, budget ownership and access revocation.
+- [x] Provide reproducible preflight, configuration and rollback steps, a per-requirement evidence index and the actual local and PR check results. Any unrun external step is explicitly pending.
 
 ## Blocked by
 
@@ -26,7 +26,7 @@ Run the integrated checks from the spec. Use `tests/browser/member-help.pw.ts` f
 
 ## Status
 
-Published as [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) under HELIX-104. Guide verification passed locally on the PAN-07 branch from `9398703`, which includes PAN-01 and PAN-06. The combined delivery evidence belongs to the integration checkout.
+[HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) was verified on the feature branch. Worker `0c08cbe` integrated at `3bbf647`. All 199 integrated tests and six Chromium guide scenarios passed, including English and Bokmål, restricted topics, valid anchors, dark mode, empty search and draft recovery at 767 to 768 px. The 11 requirements, role walkthrough, S27 fixture totals and PostgreSQL 17 and UI rollback rehearsals are in verification.md. The module header fix at `800fccf` passed four browser scenarios and 182 tests. Both Linear prerequisites are Done. Full pipeline reruns, independent review and PR checks are pending.
 
 ## Guide verification
 
