@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { TaskStatusIcon, TaskStatusIndicator } from "./ProjectIndicators";
@@ -97,6 +98,7 @@ export function TaskStatusControl({
   const saving = useRef(false);
   const id = useId();
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   const allowed = canChangeTaskStatus(task, workspace);
   const disabled = busy || pending || !allowed;
   async function save(status: TaskStatus, blockedReason = "") {
@@ -134,8 +136,8 @@ export function TaskStatusControl({
     event.preventDefault();
     if (!reason.trim() || reason.trim().length > 500) {
       notify(
-        "Add a blocking reason",
-        "Describe what is blocking this task in up to 500 characters.",
+        t("Add a blocking reason"),
+        t("Describe what is blocking this task in up to 500 characters."),
         { variant: "warning", href: null },
       );
       return;
@@ -161,9 +163,9 @@ export function TaskStatusControl({
           variant="ghost"
           size={showLabel ? "sm" : "icon-sm"}
           disabled={disabled}
-          aria-label={`Change status for ${task.title}`}
+          aria-label={t("Change status for {title}", { title: task.title })}
           aria-describedby={`${id}-current`}
-          title={STATUS_LABELS[task.status]}
+          title={t(STATUS_LABELS[task.status])}
           className={
             showLabel
               ? "-mx-2 h-8 justify-start px-2 font-normal"
@@ -171,34 +173,34 @@ export function TaskStatusControl({
           }
         >
           <TaskStatusIcon status={task.status} />
-          {showLabel && STATUS_LABELS[task.status]}
+          {showLabel && t(STATUS_LABELS[task.status])}
         </Button>
       </PopoverTrigger>
       <span id={`${id}-current`} className="sr-only">
-        Current status: {STATUS_LABELS[task.status]}
+        {t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}
       </span>
       <PopoverContent
         align="start"
         className="w-56 p-0"
-        aria-label={`Status for ${task.title}`}
+        aria-label={t("Status for {title}", { title: task.title })}
       >
         {blocking ? (
           <form onSubmit={submit} className="space-y-2 p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               <TaskStatusIcon status="blocked" />
-              Blocked
+              {t("Blocked")}
             </div>
-            <Label htmlFor={`${id}-reason`}>Blocked reason</Label>
+            <Label htmlFor={`${id}-reason`}>{t("Blocked reason")}</Label>
             <Textarea
               id={`${id}-reason`}
-              aria-label="Blocked reason"
+              aria-label={t("Blocked reason")}
               autoFocus
               required
               maxLength={500}
               disabled={disabled}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="What needs to be resolved?"
+              placeholder={t("What needs to be resolved?")}
             />
             <div className="flex justify-end gap-2">
               <Button
@@ -208,35 +210,35 @@ export function TaskStatusControl({
                 disabled={disabled}
                 onClick={() => setBlocking(false)}
               >
-                Back
+                {t("Back")}
               </Button>
               <Button type="submit" size="sm" disabled={disabled}>
-                {pending ? "Saving…" : "Save status"}
+                {pending ? t("Saving…") : t("Save status")}
               </Button>
             </div>
           </form>
         ) : (
-          <Command defaultValue={STATUS_LABELS[task.status]}>
+          <Command defaultValue={t(STATUS_LABELS[task.status])}>
             <CommandInput
               autoFocus
-              placeholder="Change status…"
-              aria-label="Find task status"
+              placeholder={t("Change status…")}
+              aria-label={t("Find task status")}
               className="h-8"
             />
-            <CommandList aria-label="Task status">
-              <CommandEmpty>No matching status.</CommandEmpty>
+            <CommandList aria-label={t("Task status")}>
+              <CommandEmpty>{t("No matching status.")}</CommandEmpty>
               <CommandGroup>
                 {TASK_WORKFLOW_STATUSES.map((status) => (
                   <CommandItem
                     key={status}
-                    value={STATUS_LABELS[status]}
-                    aria-label={STATUS_LABELS[status]}
+                    value={t(STATUS_LABELS[status])}
+                    aria-label={t(STATUS_LABELS[status])}
                     disabled={disabled}
                     onSelect={() => choose(status)}
                     className="gap-2 px-2 py-1"
                   >
                     <TaskStatusIcon status={status} />
-                    <span className="flex-1">{STATUS_LABELS[status]}</span>
+                    <span className="flex-1">{t(STATUS_LABELS[status])}</span>
                     {task.status === status && (
                       <IconCheck className="size-4" aria-hidden="true" />
                     )}

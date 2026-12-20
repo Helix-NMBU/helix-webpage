@@ -1,5 +1,6 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTaskBoardMove } from "./useTaskBoardMove";
 import { BlockedTaskDropDialog } from "./BlockedTaskDropDialog";
 import { Link } from "react-router-dom";
@@ -41,7 +42,8 @@ export function boardPropertyMutation(task: Task, changes: TaskPropertyChanges):
 }
 
 export function MilestonePill({ milestone, projectId }: { milestone: Task; projectId: string }) {
-  return <Link draggable={false} to={`/projects/${projectId}?milestone=${encodeURIComponent(milestone.id)}`} title={milestone.title} aria-label={`Open milestone ${milestone.title}`} className="relative z-10 inline-flex h-6 min-w-0 max-w-40 items-center gap-1.5 rounded-full border px-2 text-xs text-muted-foreground hover:bg-accent"><IconDiamonds aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{milestone.title}</span></Link>;
+  const { t } = useMemberLanguage();
+  return <Link draggable={false} to={`/projects/${projectId}?milestone=${encodeURIComponent(milestone.id)}`} title={milestone.title} aria-label={t("Open milestone {name}", { name: milestone.title })} className="relative z-10 inline-flex h-6 min-w-0 max-w-40 items-center gap-1.5 rounded-full border px-2 text-xs text-muted-foreground hover:bg-accent"><IconDiamonds aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{milestone.title}</span></Link>;
 }
 
 export function TaskMilestoneControl({ task, workspace, busy, onSave, compact = false, property = false }: { task: Task; workspace: ProjectWorkspace; busy: boolean; onSave: SaveTaskProperties; compact?: boolean; property?: boolean }) {
@@ -56,10 +58,11 @@ export function boardAssignmentMutation(task: Task, assigneeIds: string[]): Proj
 }
 
 export function BoardAssignees({ task, workspace, busy, onSave, onOpen }: { task: Task; workspace: ProjectWorkspace; busy: boolean; onSave?: SaveBoardAssignees; onOpen: (task: Task) => void }) {
+  const { t } = useMemberLanguage();
   const [draft, setDraft] = useState(task.assigneeIds);
   const notify = useNotify();
-  if (!onSave || !canManageTask(task, workspace)) return task.assigneeIds.length ? <AssigneeAvatars assigneeIds={task.assigneeIds} members={workspace.members} maxVisible={2} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} /> : <span role="img" aria-label={task.kind === "milestone" ? "No leads" : "Unassigned"} title={task.kind === "milestone" ? "No leads" : "Unassigned"} className="flex size-7 items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground"><IconUserPlus aria-hidden="true" className="size-4" /></span>;
-  return <AssigneePicker id={`board-assignees-${task.id}`} value={draft} members={workspace.members} onChange={setDraft} disabled={busy} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} inline inlineShowNames={false} emptyIcon triggerLabel={`${task.kind === "milestone" ? "Assign leads to" : "Assign"} ${task.title}`} onOpenChange={() => setDraft(task.assigneeIds)} onCommit={ids => {
+  if (!onSave || !canManageTask(task, workspace)) return task.assigneeIds.length ? <AssigneeAvatars assigneeIds={task.assigneeIds} members={workspace.members} maxVisible={2} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} /> : <span role="img" aria-label={t(task.kind === "milestone" ? "No leads" : "Unassigned")} title={t(task.kind === "milestone" ? "No leads" : "Unassigned")} className="flex size-7 items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground"><IconUserPlus aria-hidden="true" className="size-4" /></span>;
+  return <AssigneePicker id={`board-assignees-${task.id}`} value={draft} members={workspace.members} onChange={setDraft} disabled={busy} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} inline inlineShowNames={false} emptyIcon triggerLabel={t(task.kind === "milestone" ? "Assign leads to {title}" : "Assign {title}", { title: task.title })} onOpenChange={() => setDraft(task.assigneeIds)} onCommit={ids => {
     if (task.kind === "task" && (!task.projectId || !task.milestoneId)) {
       notify("Organize this task first", "Choose a project and milestone before assigning this task.", { variant: "warning", href: null, action: { label: "Open task", onClick: () => onOpen(task) } });
       return Promise.resolve(false);
@@ -91,6 +94,8 @@ export function TaskBoard({
   onSaveAssignees?: SaveBoardAssignees;
   onSaveProperties?: SaveTaskProperties;
 }) {
+  const { t, language } = useMemberLanguage();
+  const titles = useRef(new Map<string, HTMLButtonElement>());
   const records = tasks.filter((task) => task.kind === kind);
   const tasksById = new Map(records.map(task => [task.id, task]));
   const movement = useTaskBoardMove(tasksById, workspace, busy, onStatusChange);
@@ -114,7 +119,7 @@ export function TaskBoard({
   return (
     <>
       <p id={instructionsId} className="sr-only">
-        {`Drag ${noun}s between columns or use the status menu. Moving to Blocked requires a reason.`} To move a focused card, press Space, then Left or Right, then Space again.
+        {t(`Drag ${noun}s between columns or use the status menu. Moving to Blocked requires a reason.`)} {t("To move a focused card, press Space, then Left or Right, then Space again.")}
       </p>
       <BoardTransfer
         lists={lists}
@@ -125,7 +130,7 @@ export function TaskBoard({
         accepts={(column) => TASK_WORKFLOW_STATUSES.some(status => status === column)}
         columnLabel={(column) => {
           const status = statuses.find(value => value === column);
-          return status ? STATUS_LABELS[status] : column;
+          return status ? t(STATUS_LABELS[status]) : column;
         }}
         onMove={(id, column) => {
           const task = tasksById.get(id);
@@ -135,7 +140,7 @@ export function TaskBoard({
         aria-describedby={instructionsId}
         aria-busy={busy || movement.pending}
         role="region"
-        aria-label={kind === "milestone" ? "Milestone board" : "Task board"}
+        aria-label={t(kind === "milestone" ? "Milestone board" : "Task board")}
         tabIndex={0}
         className="flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto overscroll-x-contain pb-3"
       >
@@ -144,12 +149,12 @@ export function TaskBoard({
             <BoardTransferColumn
               key={status}
               value={status}
-              aria-label={`${STATUS_LABELS[status]} column`}
+              aria-label={t("{status} column", { status: t(STATUS_LABELS[status]) })}
               className="flex w-[22rem] flex-none flex-col rounded-xl bg-muted/60 p-2 transition-colors dark:bg-black/20 data-over:bg-accent data-over:ring-2 data-over:ring-inset data-over:ring-primary dark:data-over:bg-accent"
             >
               <h3 className="flex shrink-0 items-center gap-2 px-2 py-3 text-sm font-medium">
                 <TaskStatusIcon status={status} />
-                {STATUS_LABELS[status]}
+                {t(STATUS_LABELS[status])}
                 <span
                   className="text-xs tabular-nums text-muted-foreground"
                   aria-label={`${group.length} ${noun}${group.length === 1 ? "" : "s"}`}
@@ -163,7 +168,7 @@ export function TaskBoard({
               <div
                 tabIndex={0}
                 role="region"
-                aria-label={`${STATUS_LABELS[status]} cards`}
+                aria-label={t("{status} cards", { status: t(STATUS_LABELS[status]) })}
                 className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain px-0.5 py-1"
               >
                 {group.map((task) => {
@@ -201,6 +206,8 @@ export function TaskBoard({
                           <button
                             type="button"
                             title={task.title}
+                            ref={node => { if (node) titles.current.set(task.id, node); else titles.current.delete(task.id); }}
+                            data-task-open={task.id}
                             data-board-drag-handle
                             className="touch-pan-y min-w-0 flex-1 text-left text-sm font-medium leading-5 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                             onClick={() => onOpen(task)}
@@ -221,8 +228,8 @@ export function TaskBoard({
                               {onSaveProperties && canManageTask(task, workspace) ? <MilestonePriorityControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} compact /> : <PriorityIndicator priority={task.priority} />}
                             </span>
                           )}
-                          {show("deadline") && <span className={`relative z-10 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className="inline-flex h-6 items-center rounded-full border px-2">{task.deadline ? <TargetDate deadline={task.deadline} /> : "No target date"}</span>}</span>}
-                          {kind === "task" && show("project") && project && <Link draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={`Open project ${project.name}`} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></Link>}
+                          {show("deadline") && <span className={`relative z-10 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className="inline-flex h-6 items-center rounded-full border px-2">{task.deadline ? <TargetDate deadline={task.deadline} /> : t("No target date")}</span>}</span>}
+                          {kind === "task" && show("project") && project && <Link draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={t("Open project {name}", { name: project.name })} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></Link>}
                           {kind === "task" && show("milestone") && milestone && project && <MilestonePill milestone={milestone} projectId={project.id} />}
                           {kind === "milestone" && (
                             <span className="inline-flex h-6 shrink-0 items-center rounded-full border px-2">
@@ -249,14 +256,14 @@ export function TaskBoard({
                             </button>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>Created {new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>
+                        <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>
                       </CardContent>
                     </BoardTransferCard>
                   );
                 })}
                 {!group.length && (
                   <p className="px-2 py-4 text-xs text-muted-foreground">
-                    {`No ${noun}s`}
+                    {t(`No ${noun}s`)}
                   </p>
                 )}
               </div>
@@ -270,6 +277,10 @@ export function TaskBoard({
           task={movement.blockedTask}
           busy={busy || movement.pending}
           onClose={movement.closeBlocked}
+          onRestoreFocus={id => {
+            const title = titles.current.get(id);
+            (title?.closest<HTMLElement>('[role="article"][tabindex]') ?? title)?.focus();
+          }}
           onSave={movement.saveBlocked}
         />
       )}

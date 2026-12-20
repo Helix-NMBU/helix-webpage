@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -18,21 +19,24 @@ export function BlockedTaskDropDialog({
   busy,
   onSave,
   onClose,
+  onRestoreFocus,
 }: {
   task: Task;
   busy: boolean;
   onSave: (reason: string) => void;
   onClose: () => void;
+  onRestoreFocus: (id: string) => void;
 }) {
   const [reason, setReason] = useState("");
   const id = useId();
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!reason.trim() || reason.trim().length > 500) {
       notify(
-        "Add a blocking reason",
-        `Describe what is blocking this ${task.kind} in up to 500 characters.`,
+        t("Add a blocking reason"),
+        t(`Describe what is blocking this ${task.kind} in up to 500 characters.`),
         { variant: "warning", href: null },
       );
       return;
@@ -49,6 +53,10 @@ export function BlockedTaskDropDialog({
       <DialogContent
         className="sm:max-w-md"
         aria-busy={busy}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          onRestoreFocus(task.id);
+        }}
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();
         }}
@@ -58,21 +66,21 @@ export function BlockedTaskDropDialog({
       >
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
-            <DialogTitle>Move {task.kind} to Blocked</DialogTitle>
+            <DialogTitle>{t(task.kind === "task" ? "Move task to Blocked" : "Move milestone to Blocked")}</DialogTitle>
             <DialogDescription>{task.title}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor={id}>Blocked reason</Label>
+            <Label htmlFor={id}>{t("Blocked reason")}</Label>
             <Textarea
               id={id}
-              aria-label="Blocked reason"
+              aria-label={t("Blocked reason")}
               autoFocus
               required
               maxLength={500}
               disabled={busy}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="What needs to be resolved?"
+              placeholder={t("What needs to be resolved?")}
             />
           </div>
           <DialogFooter>
@@ -82,10 +90,10 @@ export function BlockedTaskDropDialog({
               disabled={busy}
               onClick={onClose}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save status"}
+              {busy ? t("Saving…") : t("Save status")}
             </Button>
           </DialogFooter>
         </form>

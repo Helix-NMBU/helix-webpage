@@ -223,6 +223,19 @@ describe("shared task board", () => {
     expect(onSave).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+  it("discards a pending blocked move when the task leaves the authorized board", async () => {
+    const data = initialLocalWorkspace();
+    const task = data.tasks.find(item => item.kind === "task" && item.status === "todo")!;
+    await render(data);
+    await dropTask(task.title, "Blocked");
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    await render({ ...data, tasks: data.tasks.filter(item => item.id !== task.id) });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.textContent).not.toContain(task.title);
+    await render(data);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
   it("cancels a blocked drop without changing the task", async () => {
     const data = initialLocalWorkspace();
     await render(data);

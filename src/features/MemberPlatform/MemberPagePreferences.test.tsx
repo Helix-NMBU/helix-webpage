@@ -75,3 +75,13 @@ it("retains deep-link context without saving it or restoring unknown preferences
   expect(query.has("budgetRole")).toBe(false);
   expect(localStorage.getItem(key)).not.toContain("ref");
 });
+
+it("isolates module task layout and deadline preferences without persisting private project or person filters", async () => {
+  const key = "helix-member-view-preferences:member:";
+  const router = await open("/production/tasks?view=board&deadline=week&project=secret&assignee=private&team=design&search=draft");
+  expect(localStorage.getItem(key + "/production/tasks")).toBe("view=board&deadline=week");
+  await act(async () => router.navigate("/business/tasks?status=todo"));
+  expect(router.state.location.search).toBe("?status=todo");
+  await act(async () => router.navigate("/production/tasks"));
+  expect(router.state.location.search).toBe("?view=board&deadline=week");
+});

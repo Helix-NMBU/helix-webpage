@@ -1,3 +1,7 @@
+import { moduleTaskWorkspace, moduleTeams, cleanModuleFilters } from "./module-task-scope";
+import { directoryFixture } from "./fixtures.test-support";
+import { osloDate } from "../ProjectManagement/model";
+import type { Task } from "../ProjectManagement/types";
 import { describe, expect, it } from "vitest";
 import { initialLocalWorkspace } from "../ProjectManagement/local-repository";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
@@ -75,5 +79,61 @@ describe("project task filters", () => {
       ["urgent", "high", "normal", "low"].indexOf(task.priority),
     );
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+});
+
+describe("module task scope", () => {
+  it("uses both current authorizations, counts shared tasks once, and never counts milestones", () => {
+    const data = initialLocalWorkspace();
+    const directory = directoryFixture();
+    const shared = data.tasks.find(item => item.partnerName && item.kind === "task")!;
+    data.tasks.push({ ...shared });
+    const row = directory.projects.find(project => project.id === shared.projectId)!;
+    const crossListed = { ...row, moduleKeys: ["production", "business"] as const };
+    directory.projects = [crossListed];
+    expect(moduleTaskWorkspace(directory, data, "production")?.tasks).toEqual([]);
+    data.projects = [crossListed];
+    for (const moduleKey of ["production", "business"] as const) {
+      const scope = moduleTaskWorkspace(directory, data, moduleKey)!;
+      expect(scope.tasks).toHaveLength(2);
+      expect(visibleProjectTasks(scope.tasks, options(), "", "task", scope)).toEqual([shared]);
+    }
+    const scoped = moduleTaskWorkspace(directory, { ...data, tasks: [] }, "business")!;
+    expect(scoped.projects).toHaveLength(1);
+    expect(scoped.tasks).toEqual([]);
+    expect(moduleTaskWorkspace({ ...directory, projectAccess: false }, data, "business")).toBeNull();
+    expect(moduleTaskWorkspace({ ...directory, viewerId: "new" }, data, "business")).toBeNull();
+    expect(moduleTaskWorkspace({ ...directory, season: "S28" }, data, "business")).toBeNull();
+    expect(moduleTaskWorkspace({ ...directory, projects: [] }, data, "business")?.tasks).toEqual([]);
+  });
+
+  it("combines team and project membership with multi-person assignments and removes stale filter IDs", () => {
+    const scope = moduleTaskWorkspace(directoryFixture(), initialLocalWorkspace(), "production")!;
+    const task = scope.tasks.find(item => item.kind === "task")!;
+    task.assigneeIds = scope.members.map(member => member.id);
+    for (const team of moduleTeams(scope)) {
+      for (const assignee of task.assigneeIds) {
+        const query = options(`team=${team.id}&project=${task.projectId}&assignee=${assignee}&status=${task.status}&priority=${task.priority}`);
+        expect(visibleProjectTasks(scope.tasks, query, task.title, "task", scope)).toEqual([task]);
+      }
+    }
+    const cleared = cleanModuleFilters(scope, new URLSearchParams("project=old&team=old&assignee=old&view=board"));
+    expect(cleared.toString()).toBe("view=board");
+    task.assigneeIds = [];
+    expect(visibleProjectTasks(scope.tasks, options("assignee=none"), "", "task", scope)).toEqual([task]);
+  });
+
+  it("uses seven Oslo calendar dates including today across the daylight saving boundary", () => {
+    const scope = moduleTaskWorkspace(directoryFixture(), initialLocalWorkspace(), "production")!;
+    const today = osloDate(new Date("2026-03-28T23:15:00Z"));
+    expect(today).toBe("2026-03-29");
+    const base = scope.tasks.find(item => item.kind === "task")!;
+    const tasks: Task[] = ["2026-03-28", today, "2026-04-04", "2026-04-05", null].map((deadline, index) =>
+      ({ ...base, id: String(index), deadline, status: "todo" as const }));
+    tasks.push({ ...tasks[0], id: "closed", status: "done" });
+    const visible = (deadline: string) => visibleProjectTasks(tasks, options("deadline=" + deadline), "", "task", scope, today).map(item => item.id);
+    expect(visible("overdue")).toEqual(["0"]);
+    expect(visible("week")).toEqual(["1", "2"]);
+    expect(visible("none")).toEqual(["4"]);
   });
 });
