@@ -4,14 +4,11 @@ import { DeferredPage } from "@libs/components/DeferredPage";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { getApplicationUrl, resolveAppHost } from "@libs/lib/app-hosts";
 import { claimNeonAuthSession, NEON_AUTH_SESSION_VERIFIER_PARAM, preloadMemberLanding } from "./features/MemberCV/session";
+import { MemberPageBoundary } from "./features/MemberPlatform/MemberPageBoundary";
 import { WorkspaceShellSkeleton } from "./features/MemberPlatform/LoadingSkeletons";
 import { isPhoneDevice, MIN_MEMBER_VIEWPORT_WIDTH } from "./features/MemberPlatform/MemberViewportGate";
 import { isMemberPlatform } from "./features/MemberPlatform/routes";
-import { reportMemberRender, trackMemberPath } from "./features/MemberPlatform/performance";
-
-function memberEntrySettled(outcome: "rendered" | "failed") {
-  if (outcome === "failed") return reportMemberRender(window.location.pathname, outcome);
-}
+import { trackMemberPath } from "./features/MemberPlatform/performance";
 
 function loadMemberPlatform() {
   const page = import("./features/MemberPlatform/MemberPlatform");
@@ -59,7 +56,11 @@ function AppContent() {
   }
   if (partnerEntryPaths.has(pathname)) return <PartnerEntry />;
   if (isMemberPlatform()) {
-    return <DeferredPage renderToaster key="member" load={loadMemberPlatform} onSettled={memberEntrySettled} fallback={<WorkspaceShellSkeleton />} />;
+    return (
+      <MemberPageBoundary path={pathname}>
+        <DeferredPage throwOnError load={loadMemberPlatform} fallback={<WorkspaceShellSkeleton />} />
+      </MemberPageBoundary>
+    );
   }
   return <DeferredPage renderToaster key="public" load={loadPublicApp} fallback={<PageSkeleton />} />;
 }

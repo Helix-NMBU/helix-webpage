@@ -76,7 +76,7 @@
       "destination": "/api/website?action=confirmation"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],
