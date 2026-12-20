@@ -55,6 +55,59 @@ test("admins can switch features for all members from the workspace footer", asy
   await expect(report).toBeVisible();
 });
 
+test("full navigation keeps explicit choices across reload, language and direct visits", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sidebar = page.locator('[data-slot="sidebar"]');
+  const content = sidebar.locator('[data-sidebar="content"]');
+  const button = (name: string) => content.getByRole("button", { name, exact: true });
+  await page.goto("/?memberRole=platform_tester&testData=full");
+  await expect(button("Recruiting")).toBeVisible();
+  await expect(button("Finance")).toBeVisible();
+  await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization"]);
+  await page.getByRole("button", { name: "Team updates", exact: true }).click();
+  await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization", "Chats"]);
+  await button("Home").click();
+  await expect(content.locator('[data-sidebar="group"]:not(:last-child) [data-sidebar="menu-button"]')).toHaveText([
+    "Home", "Calendar", "My tasks", "Season Overview", "Projects",
+    "Production", "Business & Marketing", "Finance", "Recruiting", "Members", "Teams",
+  ]);
+  await expect(content.getByText("Your spaces")).toHaveCount(0);
+  await expect(content.getByText("Favorites")).toHaveCount(0);
+  await expect(content.locator("[aria-keyshortcuts]")).toHaveCount(0);
+  await button("Production").press("Enter");
+  await expect(button("Production")).toBeFocused();
+  await button("Business & Marketing").click();
+  await button("Finance").press("Space");
+  await expect(content.locator('[data-sidebar="menu-sub-button"]')).toHaveText([
+    "Projects", "Tasks", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Projects", "Tasks",
+    "Income & Spend", "Budgets",
+  ]);
+  await button("Production").click();
+  await button("Toggle Modules").press("Space");
+  await expect(button("Toggle Modules")).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(button("Toggle Modules")).toHaveAttribute("aria-expanded", "false");
+  await page.evaluate(() => {
+    localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb");
+    localStorage.setItem("helix-member-theme", "dark");
+  });
+  await page.setViewportSize({ width: 768, height: 540 });
+  await page.goto("/production/tasks");
+  await expect(button("Vis eller skjul Moduler")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "true");
+  const active = content.locator('[aria-current="page"]');
+  await expect(active).toHaveText("Oppgaver");
+  await expect(active).toBeInViewport();
+  await expect(sidebar.getByRole("link", { name: "Brukerveiledning" })).toBeInViewport();
+  await button("Hjem").click();
+  await expect(button("Vis eller skjul Moduler")).toHaveAttribute("aria-expanded", "false");
+  await button("Vis eller skjul Moduler").click();
+  await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "false");
+  await expect(button("Forretning og markedsføring")).toHaveAttribute("aria-expanded", "true");
+});
+
 test("team shortcuts return to the selected tab at the member viewport boundary", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   test.setTimeout(60_000);
