@@ -1,9 +1,8 @@
 import { createAuthClient } from "@neondatabase/neon-js/auth";
 import { BetterAuthVanillaAdapter } from "@neondatabase/neon-js/auth/vanilla/adapters";
 import { clearMemberCvCache, CvRequestError } from "./repository";
-import { financeReturnPath } from "../Finance/routes";
+import { memberReturnPath } from "../MemberPlatform/return-path";
 import { isMemberPlatform, memberPaths } from "../MemberPlatform/routes";
-import { isProjectTaskPath, isWorkspacePath } from "../ProjectManagement/routes";
 import { readMemberAccount, type MemberAccount } from "../MemberPlatform/account";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn, setLocalMemberSignedIn } from "../MemberPlatform/local-mode";
 import { measureMemberStage, memberFetch, sessionTrace } from "../MemberPlatform/performance";
@@ -551,40 +550,8 @@ export async function confirmMemberSession(
   throw new Error(landing.error ?? "Sign-in failed. Use your Helix Google Workspace account.");
 }
 
-function returnCandidate(source: unknown): string | null {
-  if (typeof source === "string") return source;
-  if (!source || typeof source !== "object") return null;
-  if ("redirect" in source && typeof source.redirect === "string") return source.redirect;
-  if ("next" in source && typeof source.next === "string") return source.next;
-  if (!("from" in source)) return null;
-  const from = source.from;
-  if (typeof from === "string") return from;
-  if (!from || typeof from !== "object" || !("pathname" in from) || typeof from.pathname !== "string") return null;
-  const search = "search" in from && typeof from.search === "string" ? from.search : "";
-  const hash = "hash" in from && typeof from.hash === "string" ? from.hash : "";
-  return `${from.pathname}${search}${hash}`;
-}
-
-// A return path must be a single-slash path. `new URL` then has to stay on this origin.
 export function memberSignInCallbackUrl(source: unknown, origin: string): string {
-  const paths = memberPaths(origin);
-  const fallback = new URL(paths.home, origin).href;
-  const path = returnCandidate(source)?.trim() ?? "";
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return fallback;
-  let target: URL;
-  let allowedOrigin: string;
-  try {
-    target = new URL(path, origin);
-    allowedOrigin = new URL(origin).origin;
-  } catch {
-    return fallback;
-  }
-  if (target.origin !== allowedOrigin) return fallback;
-  if (isMemberPlatform(origin)) {
-    if (target.pathname === "/member/profile") target.pathname = paths.profile;
-    if (![paths.home, paths.profile, "/recruiting", "/sponsor-pipeline", "/companies", "/contacts", "/partner-deals", "/finance/sponsor-reviews"].includes(target.pathname) && !isProjectTaskPath(target.pathname) && !isWorkspacePath(target.pathname) && !financeReturnPath(target.pathname)) return fallback;
-  } else if (target.pathname !== "/member" && !target.pathname.startsWith("/member/")) return fallback;
-  return new URL(`${target.pathname}${target.search}${target.hash}`, origin).href;
+  return new URL(memberReturnPath(source, "callback", origin), origin).href;
 }
 
 export function googleSignInRequest(source: unknown, origin: string): {
