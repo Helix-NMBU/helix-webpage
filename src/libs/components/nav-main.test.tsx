@@ -35,17 +35,17 @@ describe("member navigation", () => {
         { title: "Finance", icon: IconWallet, id: "finance", items: [{ title: "Budgets", url: "/finance/budgets" }] },
       ]} />
     </SidebarProvider></TooltipProvider>));
-    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Projects"]')!;
+    const projects = container.querySelector<HTMLAnchorElement>('a[aria-label="Projects"][href="/projects"]')!;
     const link = container.querySelector<HTMLAnchorElement>('a[href="/finance/budgets"]')!;
     const pointer = (type: string) => new PointerEvent(type, { bubbles: true, pointerType: "mouse" });
     await act(async () => {
-      button.dispatchEvent(pointer("pointerover"));
-      button.dispatchEvent(pointer("pointerout"));
+      projects.dispatchEvent(pointer("pointerover"));
+      projects.dispatchEvent(pointer("pointerout"));
       vi.advanceTimersByTime(100);
     });
     expect(prepare).not.toHaveBeenCalled();
     await act(async () => {
-      button.dispatchEvent(pointer("pointerover"));
+      projects.dispatchEvent(pointer("pointerover"));
       vi.advanceTimersByTime(100);
     });
     expect(prepare).toHaveBeenCalledWith("/projects");
