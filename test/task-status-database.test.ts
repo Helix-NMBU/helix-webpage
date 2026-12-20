@@ -74,6 +74,7 @@ describe("task workflow persistence", () => {
     await db.exec("create schema finance; create table finance.settings(setting_key text,setting_value jsonb); create table finance.seasons(code text primary key,start_date date,end_date date,status text);");
     await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/083_season_schedules.sql", import.meta.url), "utf8"));
+    await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
     for (const [index, person] of identities.entries()) {
       await db.query('insert into neon_auth."user" values($1,$2,$3,true,false)', [
         person.userId,

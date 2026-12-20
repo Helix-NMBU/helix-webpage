@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +28,27 @@ beforeAll(async () => { pg = new PGlite(); db = { exec: sql => pg.exec(sql), que
 beforeEach(() => pg.exec("begin")); afterEach(() => pg.exec("rollback")); afterAll(() => pg.close());
 
 describe("explicit funding awards and stable P0 obligations", () => {
+  it("preserves approved ownership, payments and P0 obligations across the module upgrade", async () => {
+    const budget = await approved();
+    const app = await award(await link(await application(), budget.id));
+    const snapshot = async () => ({
+      approved: await finance.projectBudget("head", budget.id),
+      application: await finance.fundingApplication("head", app.id),
+      allocations: (await db.query("select * from finance.allocations order by id")).rows,
+      obligations: (await db.query("select * from finance.budget_obligations order by id")).rows,
+      invoices: (await db.query("select * from finance.invoice_obligations order by id")).rows,
+    });
+    const before = await snapshot();
+    expect(before.approved).toMatchObject({ approvedTotalNok: "10000.00", responsibleDepartmentId: f.department });
+    expect(before.obligations).toHaveLength(1);
+    // This suite already owns a rollback transaction for each case.
+    const migration = readFileSync(new URL("../../../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8");
+    await pg.exec(migration.replace(/^begin;|^commit;/gm, ""));
+    await pg.query("insert into project_management.project_module_overrides values($1,'business','include')", [f.project]);
+    expect(await snapshot()).toEqual(before);
+    expect(await priority()).toBe("P0");
+    await expect(safe(() => db.query("delete from project_management.projects where id=$1::uuid", [f.project]))).rejects.toMatchObject({ code: "23514" });
+  });
   it("uses current pipeline permissions for classification and a separate limited HOF projection", async () => {
     const app = await application(); const unrelated = randomUUID(); await db.query("insert into partner_deals.deals(id,title,negotiation_notes) values($1::uuid,'Private sponsor card','Secret negotiation')", [unrelated]);
     expect((await finance.fundingApplications("head")).applications).toMatchObject([{ id: app.id, title: "Research award", award: null }]);

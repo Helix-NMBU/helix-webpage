@@ -61,7 +61,7 @@ describe("User Guide without a browser", () => {
       viewerId: "one", canAdmin: true, projectAccess: true, canManageProjects: true, members: [],
       departments: [{ id: "team", name: "Management", season: "S27", revision: 1, memberIds: ["one"], leadId: "one" }],
       projects: [{
-        id: "p", season: "S27", revision: 1, name: "Car", category: "production", departments: ["Management"],
+        id: "p", season: "S27", revision: 1, name: "Car", category: "production", moduleKeys: ["production"], departments: ["Management"],
         deadline: null, description: "", leadIds: ["one"], total: 0, done: 0, milestones: [],
       }],
     },

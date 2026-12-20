@@ -24,6 +24,7 @@ beforeAll(async()=>{
  await db.exec(`insert into partner.organizations values('${id(10)}','Acme',false); insert into finance.seasons values('${id(11)}','S27','S27','2026-08-01','2027-07-31','active'); insert into finance.settings values('current_season','"S27"');`);
  await db.exec(read('035_partner_deals'));
  await db.exec(read('083_season_schedules'));
+ await db.exec(read('101_project_module_overrides'));
  await db.exec("alter table partner_deals.deals add column if not exists primary_season_id uuid");
  await db.exec('create function partner_deals.attach_won_funding(uuid,uuid) returns void language plpgsql as $$ begin return; end $$;');
  await db.exec(read('038_partner_won_handoff'));
@@ -39,7 +40,10 @@ it('creates tasks that the respective department members can see and update',asy
  const finance=createProjectServices({db,authenticate:async()=>people[1]});
  const marketingService=createProjectServices({db,authenticate:async()=>people[2]});
  expect((await finance.load('test')).tasks.some(x=>x.id===invoice)).toBe(true);
- expect((await marketingService.load('test')).tasks.some(x=>x.id===marketing)).toBe(true);
+ const delivery = await marketingService.load('test');
+ const linked = delivery.tasks.find(x=>x.id===marketing);
+ expect(linked).toBeDefined();
+ expect(delivery.projects.find(p=>p.id===linked?.projectId)?.moduleKeys).toEqual(['business']);
  expect((await marketingService.load('test')).tasks.some(x=>x.id===invoice)).toBe(false);
  await finance.mutate('test',{action:'set_status',id:invoice,expectedRevision:1,status:'in_progress',blockedReason:''});
  await marketingService.mutate('test',{action:'set_status',id:marketing,expectedRevision:1,status:'done',blockedReason:''});
