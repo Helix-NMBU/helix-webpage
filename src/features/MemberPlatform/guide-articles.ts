@@ -19,7 +19,7 @@ export const articles: readonly GuideTopic[] = [
     ], "Samtalen vises i sidepanelet når du sender den første meldingen.", "Hvis meldingen ikke ble lagret, sjekk tilkoblingen og prøv igjen i samme samtale."),
   },
   {
-    id: "calendar", group: "Navigation",
+    id: "calendar", group: "Navigation", feature: "calendar",
     en: article("Use Google Calendar", "Calendar shows your primary Google calendar.", [
       "Open Calendar below Home and connect your Helix Google account.",
       "Choose a day to see its schedule. Select New event or open an event to edit it.",
@@ -30,7 +30,7 @@ export const articles: readonly GuideTopic[] = [
     ], "Lagrede endringer vises i Google Kalender.", "Oppdater kalenderen eller koble til på nytt hvis tilgangen utløper."),
   },
   {
-    id: "inbox", group: "Navigation",
+    id: "inbox", group: "Navigation", feature: "inbox",
     en: article("Connect Gmail and use Inbox", "Members with a Gmail account can read and send email in Helix.", [
       "Open Inbox and select Connect Gmail account. Choose the intended Google account and review the permissions.",
       "Choose a folder such as Starred, Drafts, Sent or Archive. Search for a sender or filter for unread messages.",
@@ -386,13 +386,26 @@ export const articles: readonly GuideTopic[] = [
     en: article("Change the theme and check connections", "Use your account menu for appearance and app settings.", [
       "Open the menu by your name at the bottom of the sidebar. Choose Appearance and select Light or Dark.",
       "Reopen the account menu, select Settings and find App connections.",
-      "Check the Gmail account and available model providers. Select an enabled connection action and review the permissions before continuing.",
+      "Choose an available app or model provider and review the permissions before connecting.",
     ], "The theme changes immediately. Connected apps show their current status.", "If a connection action is disabled, it is unavailable for your account. Check the selected account before reconnecting."),
     nb: article("Endre tema og sjekk tilkoblinger", "Du finner utseende og appinnstillinger i kontomenyen.", [
       "Åpne menyen ved navnet ditt nederst i sidepanelet. Velg Utseende og deretter Lyst eller Mørkt.",
       "Åpne kontomenyen igjen, velg Innstillinger og finn App connections.",
-      "Sjekk Gmail-kontoen og tilgjengelige modellleverandører. Velg en aktiv tilkoblingsknapp og se gjennom tillatelsene før du fortsetter.",
+      "Velg en tilgjengelig app eller modellleverandør, og sjekk tillatelsene før du kobler til.",
     ], "Temaet endres med en gang. Tilkoblede apper viser gjeldende status.", "En deaktivert tilkoblingsknapp betyr at valget er utilgjengelig for kontoen din. Sjekk kontoen før du kobler til på nytt."),
+  },
+  {
+    id: "feature-toggles", group: "Account and help", feature: "featureToggles",
+    en: article("Turn features on or off", "Platform administrators can change which features are available to everyone, including admins.", [
+      "Select Feature toggles at the bottom left of the workspace.",
+      "Turn a switch on or off. Each change saves automatically.",
+      "Turn off Report a bug to pause new bug reports and feature requests. Existing tasks stay unchanged.",
+    ], "Disabled features disappear from navigation. Changes take effect for other members when they reload or return to the tab.", "If a change fails, reload to check the saved setting before trying again."),
+    nb: article("Slå funksjoner av eller på", "Plattformadministratorer kan endre hvilke funksjoner som er tilgjengelige for alle, også administratorer.", [
+      "Velg Funksjonsbrytere nederst til venstre i arbeidsområdet.",
+      "Slå en bryter av eller på. Hver endring lagres automatisk.",
+      "Slå av Meld fra om en feil for å stoppe nye feilrapporter og funksjonsønsker. Eksisterende oppgaver forblir uendret.",
+    ], "Deaktiverte funksjoner forsvinner fra menyen. Andre medlemmer ser endringene når de laster inn siden på nytt eller går tilbake til fanen.", "Hvis en endring mislykkes, last inn siden på nytt for å sjekke innstillingen før du prøver igjen."),
   },
   {
     id: "signature", group: "Account and help", feature: "signature",
@@ -417,7 +430,7 @@ export const articles: readonly GuideTopic[] = [
     ], "Medlemmer som åpner lenken, ser emnet på sitt eget språk hvis de har tilgang.", "Velg Tøm søket for å fjerne søkeordene eller Alle emner hvis en lenke er utilgjengelig."),
   },
   {
-    id: "feedback", group: "Account and help",
+    id: "feedback", group: "Account and help", feature: "feedback",
     en: article("Report a bug or request a feature", "Members can send feedback to the Software & Autonomous backlog.", [
       "Select Report a bug in the sidebar. Under Report type, choose Bug or Feature request.",
       "Enter a short Title. In Description, explain the steps, expected result and actual result for a bug, or describe the problem and proposed change for a feature.",

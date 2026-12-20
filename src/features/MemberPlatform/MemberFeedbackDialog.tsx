@@ -9,6 +9,7 @@ import { Label } from "@libs/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { SidebarMenuButton } from "@libs/components/ui/sidebar";
 import { Textarea } from "@libs/components/ui/textarea";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 import { FeedbackError, submitMemberFeedback, type MemberFeedback } from "./member-feedback";
@@ -19,8 +20,9 @@ function failureMessage(status: number) {
     case 413:
       return "Check the title and description and try again.";
     case 401:
-    case 403:
       return "Sign in as a Helix member to submit a report.";
+    case 403:
+      return "Reporting is unavailable for your account.";
     case 409:
       return "The submission ID is already in use. Review your report and submit it again.";
     case 503:
@@ -45,6 +47,7 @@ export function MemberFeedbackTrigger({ disabled }: { disabled: boolean }) {
 // The sidebar replaces its children below the viewport gate. Keep the draft above that switch.
 export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
   const { t } = useMemberLanguage();
+  const enabled = useMemberFeatureAccess().member?.featureToggles.feedback;
   const notify = useNotify();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<MemberFeedback["type"]>("bug");
@@ -61,6 +64,11 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  // Close on revocation, keeping any draft or uncertain receipt for a later retry.
+  useEffect(() => {
+    if (enabled === false) setOpen(false);
+  }, [enabled]);
 
   useEffect(() => {
     if (open && uncertain && !sending) submitButton.current?.focus();
@@ -80,7 +88,7 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (!enabled || inFlight.current) return;
     setValidate(true);
     if (!title.trim() || !description.trim()) {
       event.currentTarget.querySelector<HTMLElement>(!title.trim() ? "#report-title" : "#report-description")?.focus();
@@ -114,7 +122,7 @@ export function MemberFeedbackDialog({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={next => {
+    <Dialog open={open && !!enabled} onOpenChange={next => {
       if (inFlight.current) return;
       if (!next && !uncertain) reset();
       setOpen(next);

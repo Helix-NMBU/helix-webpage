@@ -11,6 +11,50 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
+test("admins can switch features for all members from the workspace footer", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/calendar");
+  const trigger = page.getByRole("button", { name: "Feature toggles" });
+  const toggles = page.getByRole("dialog", { name: "Feature toggles" });
+  const calendar = toggles.getByRole("switch", { name: "Calendar" });
+  const inbox = toggles.getByRole("switch", { name: "Inbox" });
+  const feedback = toggles.getByRole("switch", { name: "Report a bug" });
+  const report = page.getByRole("button", { name: "Report a bug" });
+  const sidebar = page.locator('[data-slot="sidebar"]');
+  await trigger.press("Enter");
+  await expect(calendar).toBeFocused();
+  await calendar.press("Space");
+  await expect(page).toHaveURL("/");
+  await expect(calendar).not.toBeChecked();
+  await expect(sidebar.getByLabel("Calendar")).toHaveCount(0);
+  await expect(sidebar.getByLabel("Inbox")).toBeVisible();
+  await inbox.click();
+  await expect(inbox).not.toBeChecked();
+  await expect(feedback).toBeChecked();
+  await expect(report).toBeVisible();
+  await feedback.click();
+  await expect(feedback).not.toBeChecked();
+  await expect(report).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await page.goto("/mail?memberRole=project_member");
+  await expect(page).toHaveURL("/");
+  await expect(trigger).toHaveCount(0);
+  await expect(report).toHaveCount(0);
+  await expect(sidebar.getByLabel("Inbox")).toHaveCount(0);
+  await page.goto("/calendar?memberRole=default");
+  await expect(page).toHaveURL("/");
+  await trigger.click();
+  await expect(calendar).not.toBeChecked();
+  await calendar.click();
+  await expect(sidebar.getByLabel("Calendar")).toBeVisible();
+  await expect(inbox).not.toBeChecked();
+  await expect(feedback).not.toBeChecked();
+  await feedback.click();
+  await expect(report).toBeVisible();
+});
+
 test("member directories have a single title and keep the sidebar expanded", async ({ page }) => {
   for (const title of ["Members", "Projects", "Departments"]) {
     await page.goto("/" + title.toLowerCase());

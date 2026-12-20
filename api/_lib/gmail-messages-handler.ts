@@ -7,6 +7,7 @@ import { escapeEmailHtml } from "../../src/features/MemberPlatform/email-signatu
 import { neonEmailSignatureServices, type EmailSignatureServices } from "./email-signature-service.js";
 import { sanitizeQuotedEmail } from "./email-html.js";
 import { measureStage } from "./performance.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 type GmailApiMessage = {
   id?: string;
@@ -220,6 +221,7 @@ async function withGmail<T>(
   run: (token: string, identity: WorkspaceIdentity) => Promise<T>,
 ): Promise<T> {
   const identity = await authenticate(bearer(req.headers.authorization));
+  await requireFeatureEnabled("inbox");
   const connection = await getStore().readCredentials(identity.userId);
   if (!connection) throw new MemberCvError(409, "Connect Gmail in Settings to view your messages.");
   const token = await accessToken(connection.refreshToken, env, fetchImpl);

@@ -1,14 +1,16 @@
 import { isLocalPlatformTester } from "./local-platform-profile";
 import { isProjectMemberPreview } from "./local-member-profile-selection";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
-import { RecruitmentPageSkeleton, TeamPageSkeleton } from "./LoadingSkeletons";
+import { MemberRouteSkeleton, RecruitmentPageSkeleton, TeamPageSkeleton } from "./LoadingSkeletons";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 import { useNotify } from "./MemberNotifications";
-import { MEMBER_ACCESS_CHANGED, localMemberHasPartnerSpace } from "./member-access-api";
 import { memberFetch } from "./performance";
+import { MEMBER_ACCESS_CHANGED, localFeatureToggles, localMemberHasPartnerSpace, saveFeatureToggle } from "./member-access-api";
+import { resolveFeatureToggles, type FeatureToggleKey, type FeatureToggles } from "./feature-toggles";
+import { clearGmailSessionCache } from "./gmail-session-cache";
 import type { SponsorPageAccess } from "../Workspace/access";
 
 export type PlatformRoleKey = "project_manager" | "department_lead" | "team_member" | "platform_administrator" | "financials";
@@ -21,6 +23,7 @@ export type MemberFeatureState = {
   roles: PlatformRole[];
   features: string[];
   appConnections?: { gmail: boolean; calendar: boolean };
+  featureToggles: FeatureToggles;
   modelProviders?: {
     chatgpt?: { connected: boolean; availableModels: { id: string; name: string }[]; monthlyUsagePercent?: number };
   };
@@ -33,13 +36,15 @@ type FeatureContextValue = {
   status: FeatureStatus;
   member: MemberFeatureState | null;
   canAccess: (feature: string) => boolean;
+  setFeatureToggle: (key: FeatureToggleKey, enabled: boolean) => Promise<void>;
   reload: () => void;
 };
 const FeatureContext = createContext<FeatureContextValue>({
   authUserId: null, status: "loading", member: null, canAccess: () => false, reload: () => undefined,
+  setFeatureToggle: async () => { throw new Error("Member access is unavailable."); },
 });
 
-const LOCAL_MEMBER: Omit<MemberFeatureState, "sponsorPages"> = {
+const LOCAL_MEMBER: Omit<MemberFeatureState, "sponsorPages" | "featureToggles"> = {
   memberId: "local-member",
   email: localMemberAccount.email,
   name: localMemberAccount.name,
@@ -58,6 +63,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
   if (isLocalMemberMode() && localMemberSignedIn()) {
     return {
       ...LOCAL_MEMBER,
+      featureToggles: localFeatureToggles(),
       ...(isProjectMemberPreview(true) ? {
         roles: [{ key: "team_member" as const, label: "Team Member" }],
         features: ["team.mechanical-production"],
@@ -88,6 +94,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
   if (!body || !Array.isArray(body.roles) || !Array.isArray(body.features)) throw new Error("The access response was incomplete.");
   return {
     ...body,
+    featureToggles: resolveFeatureToggles(body.featureToggles),
     sponsorPages: {
       directory: body.sponsorPages?.directory === true,
       pipeline: body.sponsorPages?.pipeline === true,
@@ -157,11 +164,43 @@ export function MemberFeatureAccessProvider({ userId, children }: { userId: stri
   const member = current?.member ?? null;
   const status: FeatureStatus = current ? (member ? "ready" : "unavailable") : "loading";
   const canAccess = useCallback((feature: string) => member?.features.includes(feature) ?? false, [member?.features]);
-  const value = useMemo(() => ({ authUserId: userId, status, member, canAccess, reload }), [userId, status, member, canAccess, reload]);
+  const setFeatureToggle = useCallback(async (key: FeatureToggleKey, enabled: boolean) => {
+    await saveFeatureToggle({ current: userId }, key, enabled);
+    setResult(previous => {
+      if (previous?.userId !== userId || !previous.member) return previous;
+      const featureToggles = { ...previous.member.featureToggles, [key]: enabled };
+      return { userId, member: { ...previous.member, featureToggles } };
+    });
+    // A focus refresh started before the save must not restore an old value.
+    if (request.current?.userId === userId) reload();
+  }, [reload, userId]);
+  useEffect(() => {
+    if (member?.featureToggles.inbox === false) clearGmailSessionCache(member.email);
+  }, [member?.email, member?.featureToggles.inbox]);
+  const value = useMemo(() => ({ authUserId: userId, status, member, canAccess, reload, setFeatureToggle }), [userId, status, member, canAccess, reload, setFeatureToggle]);
   return <FeatureContext.Provider value={value}>{children}</FeatureContext.Provider>;
 }
 
 export function useMemberFeatureAccess() { return useContext(FeatureContext); }
+
+export function RequireEnabledFeature({ feature, children, inline = false }: {
+  feature: FeatureToggleKey; children: ReactNode; inline?: boolean;
+}) {
+  const { member, status, reload } = useMemberFeatureAccess();
+  const enabled = member?.featureToggles[feature];
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (status !== "unavailable") setOpened(!!enabled);
+  }, [status, enabled]);
+
+  if (status === "loading") return inline ? null : <MemberRouteSkeleton />;
+  if (status === "ready" && !enabled) return inline ? null : <Navigate to="/" replace />;
+  // Suspend an open editor during a failed access refresh without discarding its draft.
+  return <>
+    {!enabled && !inline && <Button className="self-start" variant="outline" onClick={reload}>Try again</Button>}
+    {(enabled || opened) && <Activity mode={enabled ? "visible" : "hidden"}>{children}</Activity>}
+  </>;
+}
 
 export function RequireMemberFeature({ feature, children }: { feature: string; children: ReactNode }) {
   const access = useMemberFeatureAccess();

@@ -79,6 +79,7 @@ export function AppSidebar({
   const [savingOrder, setSavingOrder] = React.useState(false);
   const favorites = useProfileFavorites(workspace);
   const sponsorPages = featureAccess.member?.sponsorPages;
+  const toggles = featureAccess.member?.featureToggles;
   const businessPath = departmentPath("Business & Marketing");
   const businessDepartment = workspace?.departments?.find(department => departmentPath(department.name) === businessPath);
   const businessItems = [
@@ -170,7 +171,7 @@ export function AppSidebar({
       <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2">
         <TeamSwitcher />
         <div className="flex shrink-0 items-center gap-0.5">
-          <MemberIconButton
+          {toggles?.inbox && <MemberIconButton
             icon={IconInbox}
             label="Inbox"
             data-active={location.pathname.startsWith("/mail")}
@@ -180,7 +181,7 @@ export function AppSidebar({
             onPointerEnter={() => preloadMemberPage("/mail")}
             onFocus={() => preloadMemberPage("/mail")}
             onClick={event => onNavigate("/mail", event.currentTarget)}
-          />
+          />}
           <MemberIconButton
             icon={IconEdit}
             label="New chat"
@@ -200,12 +201,12 @@ export function AppSidebar({
               icon: IconSmartHome,
               isActive: location.pathname === "/",
             },
-            {
+            ...(toggles?.calendar ? [{
               title: uiText("Calendar"),
               url: "/calendar",
               icon: IconCalendar,
               isActive: location.pathname === "/calendar",
-            },
+            }] : []),
             {
               title: "Tasks",
               url: "/tasks",
@@ -289,9 +290,9 @@ export function AppSidebar({
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          {toggles?.feedback && <SidebarMenuItem>
             <MemberFeedbackTrigger disabled={disabled} />
-          </SidebarMenuItem>
+          </SidebarMenuItem>}
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />
         <NavUser

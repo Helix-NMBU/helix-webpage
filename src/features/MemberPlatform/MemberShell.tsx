@@ -22,6 +22,7 @@ import { ChatActions, ChatProvider, useChats } from "./MemberChats";
 import { useNotify } from "./MemberNotifications";
 import { signOutMember } from "../MemberCV/session";
 import { useMemberLanguage } from "./MemberLanguage";
+import { FeatureToggleMenu } from "./FeatureToggleMenu";
 import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
 import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
@@ -81,6 +82,9 @@ function Workspace({ children }: { children?: ReactNode }) {
   const page = previewPage(location.pathname);
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
+  const { member } = useMemberFeatureAccess();
+  const isAdmin = member?.roles.some(role => role.key === "platform_administrator");
+  const canRegisterPurchase = isManagementMember(directory);
   const department = directory?.departments?.find(item => location.pathname === departmentPath(item.name) || location.pathname.startsWith(`${departmentPath(item.name)}/`));
   const budgetDetail = location.pathname.startsWith(`${financeRoutes.budgets}/`);
   const budgetDirectory = useFinanceAccess().budgets;
@@ -216,8 +220,9 @@ function Workspace({ children }: { children?: ReactNode }) {
           </>
         )}
       </SidebarInset>
-      {isManagementMember(directory) && <footer aria-label="Purchase registration" className="flex h-8 shrink-0 items-center justify-end px-1">
-        <RegisterPurchaseDialog><Button type="button" variant="ghost" size="xs" className="gap-1.5 px-1.5 font-normal text-muted-foreground" disabled={disabled}><IconReceipt aria-hidden="true" className="size-3.5" />Register a purchase</Button></RegisterPurchaseDialog>
+      {(isAdmin || canRegisterPurchase) && <footer aria-label={uiText("Workspace actions")} className="flex h-8 shrink-0 items-center px-1">
+        {isAdmin && <FeatureToggleMenu disabled={disabled} />}
+        {canRegisterPurchase && <RegisterPurchaseDialog><Button type="button" variant="ghost" size="xs" className="ml-auto gap-1.5 px-1.5 font-normal text-muted-foreground" disabled={disabled}><IconReceipt aria-hidden="true" className="size-3.5" />Register a purchase</Button></RegisterPurchaseDialog>}
       </footer>}
       </div>
     </>

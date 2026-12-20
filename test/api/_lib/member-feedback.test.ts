@@ -98,6 +98,16 @@ it("returns only a stable receipt and creates one ordinary backlog task visible 
   expect((await submit()).status).toBe(403);
 });
 
+it.each(["bug", "feature_request"])("blocks %s submissions until feedback is re-enabled", async type => {
+  await db.query("insert into identity.feature_toggles (feature_key, enabled) values ('feedback', false)");
+  expect(await submit({ type })).toEqual({ status: 403, result: { error: "This feature is disabled." } });
+  expect((await db.query("select * from project_management.feedback_receipts")).rows).toHaveLength(0);
+  expect((await db.query("select id from project_management.tasks where project_id=$1 and kind='task'", [id(3)])).rows).toHaveLength(0);
+
+  await db.query("update identity.feature_toggles set enabled=true where feature_key='feedback'");
+  expect(await submit({ type })).toEqual({ status: 200, result: { submissionId: id(5) } });
+});
+
 it("rejects invalid reports and forged routing without writes", async () => {
   expect((await submit({}, "")).status).toBe(401);
   expect((await submit({}, "partner")).status).toBe(403);

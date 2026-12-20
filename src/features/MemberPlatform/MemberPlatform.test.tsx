@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentSeason } from "@libs/lib/season";
 import type { MemberFeatureState } from "./MemberFeatureAccess";
 import { getCachedGmailConnection, getCachedGmailList, setCachedGmailList } from "./gmail-session-cache";
+import { resolveFeatureToggles } from "./feature-toggles";
 import MemberPlatform from "./MemberPlatform";
 import { isMemberPlatform, memberPaths } from "./routes";
 import { googleSignInRequest } from "../MemberCV/session";
@@ -74,6 +75,7 @@ function financeResponse(url: string): Response {
 const signedOut = { phase: "signed-out", token: null, userId: null, status: 401, error: null };
 const signedIn = { phase: "signed-in", token: "test-token", userId: "member", status: 200, error: null, account: { name: "Henrik Engdal", email: "henrik.engdal@helixnmbu.no", role: "Admin" } };
 let selfAccess: Omit<MemberFeatureState, "sponsorPages"> = {
+  featureToggles: resolveFeatureToggles({}),
   memberId: "member", email: signedIn.account.email, name: signedIn.account.name, departmentId: "finance",
   roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
 };
@@ -105,6 +107,7 @@ describe("internal member platform", () => {
     session.editorNavigate.mockReset();
     session.editorSignOut.mockReset();
     selfAccess = {
+      featureToggles: resolveFeatureToggles({}),
       memberId: "member", email: signedIn.account.email, name: signedIn.account.name, departmentId: "finance",
       roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
     };
@@ -162,6 +165,7 @@ describe("internal member platform", () => {
     const directory = holdRequest("/api/member-login?__module=workspace");
     const path = "/" + title.toLowerCase();
     await open(path);
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => expect(container.querySelector(`[aria-label="Loading ${title}"]`)).not.toBeNull());
     expect(reportMemberRender).not.toHaveBeenCalled();
     await act(async () => directory(Response.json(workspaceDirectory)));
@@ -372,6 +376,7 @@ describe("internal member platform", () => {
     const name = container.querySelector<HTMLAnchorElement>('a[href="/members/other"]')!;
     await act(async () => name.click());
     expect(router.state.location.pathname).toBe("/members/other");
+    await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => expect(container.querySelector('[aria-label="Open details"]')).not.toBeNull());
     await vi.waitFor(() => expect(container.textContent).toContain("Assigned review"));
     expect(container.textContent).not.toContain("Created review");
@@ -436,6 +441,53 @@ describe("internal member platform", () => {
     await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
     expect(trigger.hasAttribute("aria-description")).toBe(false);
     expect(trigger.textContent).not.toContain(updated);
+  });
+
+  it.each([
+    { admin: true, management: false },
+    { admin: true, management: true },
+    { admin: false, management: true },
+    { admin: false, management: false },
+  ])("keeps toggle and purchase permissions independent for %o", async ({ admin, management }) => {
+    session.landing.mockResolvedValue(signedIn);
+    if (admin) selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
+    if (management) workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
+    await open("/");
+    const footer = container.querySelector("footer");
+    expect(!!footer?.textContent?.includes("Feature toggles")).toBe(admin);
+    expect(!!footer?.textContent?.includes("Register a purchase")).toBe(management);
+  });
+
+  it("saves just the selected toggle and keeps the last confirmed value after a failed write", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
+    await open("/");
+    await act(async () => container.querySelector<HTMLButtonElement>("footer button")!.click());
+    const calendar = container.querySelector<HTMLButtonElement>("#feature-calendar")!;
+    const inbox = container.querySelector<HTMLButtonElement>("#feature-inbox")!;
+    expect(calendar.getAttribute("aria-checked")).toBe("true");
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ saved: true }));
+    await act(async () => calendar.click());
+    expect(fetch).toHaveBeenCalledWith("/api/member-access", expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ Authorization: "Bearer test-session-token" }),
+      body: JSON.stringify({ action: "set_feature_toggle", key: "calendar", enabled: false }),
+    }));
+    expect(calendar.getAttribute("aria-checked")).toBe("false");
+    expect(container.querySelector('[data-sidebar="content"] [aria-label="Calendar"]')).toBeNull();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Unavailable" }, { status: 503 }));
+    await act(async () => inbox.click());
+    expect(inbox.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector('[data-sidebar="header"] [aria-label="Inbox"]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain("Could not update Inbox"));
+  });
+
+  it.each(["/calendar", "/mail"])("redirects disabled deep links at %s without requesting Google data", async path => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.featureToggles = resolveFeatureToggles({ calendar: false, inbox: false });
+    await open(path);
+    expect(router.state.location.pathname).toBe("/");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/gmail"))).toBe(false);
   });
 
   it("opens Inbox using the existing mail route and translates the active destination", async () => {
@@ -773,6 +825,22 @@ describe("internal member platform", () => {
     return { dialog, title, description, send, fill };
   }
 
+  it("closes an open report when disabled and lets the member resume after re-enabling", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/");
+    const { title, fill } = await reportDialog();
+    await fill(title, "My draft");
+    selfAccess.featureToggles.feedback = false;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(document.querySelector("#report-title")).toBeNull();
+    expect(container.querySelector('[data-sidebar="footer"]')?.textContent).not.toContain("Report a bug");
+
+    selfAccess.featureToggles.feedback = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(document.querySelector("#report-title")).toBeNull();
+    expect((await reportDialog()).title.value).toBe("My draft");
+  });
+
   it("validates feedback in place and cancels without leaving the editor or posting", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
@@ -996,6 +1064,11 @@ describe("internal member platform", () => {
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(badges().querySelector('[aria-label="Gmail"]')).toBeNull();
     expect(badges().querySelector('img[alt="Google Calendar"]')).not.toBeNull();
+    selfAccess.appConnections = { gmail: true, calendar: true };
+    selfAccess.featureToggles = resolveFeatureToggles({ inbox: false, calendar: false });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(badges().querySelector('[aria-label="Gmail"], img[alt="Google Calendar"]')).toBeNull();
+    expect(getCachedGmailConnection(signedIn.account.email)).toBeNull();
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/gmail"))).toHaveLength(0);
   });
 
@@ -1032,6 +1105,52 @@ describe("internal member platform", () => {
     expect(settings.querySelectorAll('[role="switch"]')).toHaveLength(4);
     expect(settings.textContent).not.toContain("ChatGPT");
     expect(container.querySelector("#model-providers #chatgpt")?.textContent).toContain("Connect ChatGPT");
+  });
+
+  it.each([
+    { inbox: false, calendar: true },
+    { inbox: true, calendar: false },
+    { inbox: false, calendar: false },
+  ])("only shows and requests enabled Google connections with %o", async ({ inbox, calendar }) => {
+    session.landing.mockResolvedValue(signedIn);
+    selfAccess.featureToggles = resolveFeatureToggles({ inbox, calendar });
+    gmailConnected = true;
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const calendarStatus = "/api/gmail?action=calendar&status=1";
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input) === calendarStatus
+      ? Response.json({ connected: true })
+      : request(input, init));
+
+    await open("/");
+    const badges = container.querySelector('[role="group"][aria-label="App connections"]')!;
+    expect(!!badges.querySelector('[aria-label="Gmail"]')).toBe(inbox);
+    expect(!!badges.querySelector('img[alt="Google Calendar"]')).toBe(calendar);
+
+    await act(async () => router.navigate("/settings"));
+    expect(!!container.querySelector("#gmail")).toBe(inbox);
+    expect(!!container.querySelector("#email-signature")).toBe(inbox);
+    expect(!!container.querySelector("#google-calendar")).toBe(calendar);
+    expect(container.querySelector("#google-drive")).not.toBeNull();
+    const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(requests.includes("/api/gmail-status")).toBe(inbox);
+    expect(requests.includes("/api/gmail?action=signature")).toBe(inbox);
+    expect(requests.includes(calendarStatus)).toBe(calendar);
+  });
+
+  it("closes the pending Gmail disconnect prompt if Inbox becomes unavailable", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    gmailConnected = true;
+    await open("/settings");
+    const toggle = container.querySelector<HTMLButtonElement>('#gmail [role="switch"]')!;
+    await act(async () => toggle.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Disconnect Gmail");
+
+    selfAccess.featureToggles = resolveFeatureToggles({ inbox: false });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector("#gmail")).toBeNull();
+    expect(container.querySelector("#google-calendar")).not.toBeNull();
+    expect(fetch).not.toHaveBeenCalledWith("/api/gmail-disconnect", expect.anything());
   });
 
   it("searches the app list and expands details for upcoming apps", async () => {

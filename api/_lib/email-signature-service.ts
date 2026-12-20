@@ -3,6 +3,7 @@ import { defaultSignatureSettings, parseSignatureSettings, renderSignature, type
 import { neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 export interface EmailSignatureServices {
   read(token: string): Promise<SignatureSnapshot>;
@@ -11,6 +12,11 @@ export interface EmailSignatureServices {
 }
 
 export function createEmailSignatureServices(deps: { db: CvDatabase; authenticate: (token: string) => Promise<WorkspaceIdentity> }): EmailSignatureServices {
+  async function authenticate(token: string) {
+    const identity = await deps.authenticate(token);
+    await requireFeatureEnabled("inbox", deps.db);
+    return identity;
+  }
   async function member(identity: WorkspaceIdentity, requireAdmin = false) {
     const { rows } = await deps.db.query<{ name: string; email: string; role: string; phone: string; admin: boolean }>(
       `select coalesce(nullif(m.full_name, ''), m.email) as name, m.email, coalesce(m.helix_role, '') as role, coalesce(d.draft->>'phone', '') as phone,
@@ -32,9 +38,9 @@ export function createEmailSignatureServices(deps: { db: CvDatabase; authenticat
   }
   return {
     forMember,
-    async read(token) { return forMember(await deps.authenticate(token)); },
+    async read(token) { return forMember(await authenticate(token)); },
     async save(token, input, expectedRevision) {
-      const identity = await deps.authenticate(token);
+      const identity = await authenticate(token);
       await member(identity, true);
       if (!Number.isSafeInteger(expectedRevision) || Number(expectedRevision) < 0) throw new MemberCvError(400, "Reload the saved signature before editing.");
       let settings;

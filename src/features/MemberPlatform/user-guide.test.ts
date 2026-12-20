@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { capabilitiesForProfiles } from "../Finance/access";
 import { guideAccess } from "./guide-access";
+import { resolveFeatureToggles } from "./feature-toggles";
 import { guideCatalog } from "./user-guide";
 
 describe("User Guide without a browser", () => {
@@ -18,7 +19,7 @@ describe("User Guide without a browser", () => {
 
   // Active MemberPlatform routes. Redirects, sign-in and inactive previews have no workflow.
   const coverage: Record<string, string[]> = {
-    "/": ["chats", "sidebar", "purchases", "feedback"],
+    "/": ["chats", "sidebar", "purchases", "feedback", "feature-toggles"],
     "/chats/:chatId": ["chats"],
     "/calendar": ["calendar"],
     "/mail": ["inbox"],
@@ -52,6 +53,7 @@ describe("User Guide without a browser", () => {
   const fullAccess = {
     member: {
       roles: [{ key: "platform_administrator", label: "Admin" }],
+      featureToggles: resolveFeatureToggles({}),
       features: ["recruitment.manage", "member_access.manage"],
       sponsorPages: { pipeline: true, directory: true, agreements: true, financeReviews: true },
     },
@@ -121,7 +123,15 @@ describe("User Guide without a browser", () => {
     const unavailable = guideCatalog(language, {});
     expect(unavailable.find("recruiting")).toBeUndefined();
     expect(unavailable.find("finance")).toBeUndefined();
-    expect(unavailable.find("feedback")).toBeDefined();
+    expect(unavailable.find("feedback")).toBeUndefined();
+  });
+
+  it("hides disabled features and limits toggle instructions to platform administrators", () => {
+    const member = { ...fullAccess.member, featureToggles: resolveFeatureToggles({ inbox: false, feedback: false }) };
+    expect(guideAccess({ ...fullAccess, member })).toMatchObject({
+      calendar: true, inbox: false, feedback: false, signature: false, featureToggles: true,
+    });
+    expect(guideAccess({ ...fullAccess, member: { ...member, roles: [] } }).featureToggles).toBe(false);
   });
 
   it("keeps the dedicated local budget roles separate from workspace permissions", () => {

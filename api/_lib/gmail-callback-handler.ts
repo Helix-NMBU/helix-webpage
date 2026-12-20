@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { CALENDAR_SCOPE, GMAIL_MODIFY_SCOPE, GMAIL_OAUTH_STATE_COOKIE, verifyStateCookie } from "./gmail-connect-handler.js";
 import { createGmailConnectionStore, type GmailConnectionStore } from "./gmail-connection.js";
 import { MemberCvError } from "./member-cv-error.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 type OAuthTokenResponse = { access_token?: unknown; refresh_token?: unknown; scope?: unknown };
 type GmailProfileResponse = { emailAddress?: unknown };
@@ -63,6 +64,8 @@ export function createGmailCallbackHandler(
     const verifiedState = verifyStateCookie(req.headers.cookie, state, configuration.stateSecret, now());
     if (!verifiedState) return res.status(400).json({ error: "The Gmail connection request expired. Start again." });
     try {
+      // Access can change while Google is showing the consent screen.
+      await requireFeatureEnabled(calendar ? "calendar" : "inbox");
       const store = calendar ? calendarStore() : getStore();
       const memberEmail = await store.memberEmail(verifiedState.memberId);
       if (!memberEmail) return res.status(403).json({ error: "The member account could not be found." });
@@ -84,6 +87,7 @@ export function createGmailCallbackHandler(
       await store.save(verifiedState.memberId, gmailEmail, tokens.refreshToken, tokens.scope);
       return res.redirect(302, "/mail?gmail=connected");
     } catch (error) {
+      if (error instanceof MemberCvError && error.status === 403) return res.redirect(302, "/");
       if (calendar) return res.redirect(302, "/calendar?connection=failed");
       const status = error instanceof MemberCvError ? error.status : 503;
       const message = error instanceof MemberCvError ? error.message : "Gmail connection could not be completed. Try again.";

@@ -1,5 +1,4 @@
-import { memberFetch } from "./performance";
-import { memberSessionToken } from "../MemberCV/session";
+import { memberFeatureRequest } from "./member-access-api";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 
 type When = { date: string; dateTime?: never } | { dateTime: string; date?: never };
@@ -91,14 +90,12 @@ export async function calendarRequest(
   change?: CalendarChange,
 ): Promise<Result> {
   if (isLocalMemberMode() && localMemberSignedIn()) return localCalendar(query, change);
-  const token = await memberSessionToken(owner);
   const connect = query === "connect";
-  const response = await memberFetch("calendar", "/api/gmail?action=" + (connect ? "calendarConnect" : "calendar&" + query), {
+  const response = await memberFeatureRequest("/api/gmail?action=" + (connect ? "calendarConnect" : "calendar&" + query), owner, {
     method: change || connect ? "POST" : "GET",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: change && JSON.stringify(change),
-  });
+  }, "calendar");
   const body = (await response.json()) as Result;
   if (!response.ok) throw new CalendarError(body.error ?? "Please try again.", response.status);
   return body;
