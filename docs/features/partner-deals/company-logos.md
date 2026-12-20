@@ -1,10 +1,10 @@
 # Company logo sources
 
-The company directory and Pipeline cards use Icon Horse to retrieve the site icon for each public website. The request includes only the normalized hostname, with no page path, query, or referrer. The app displays the icon on a white tile and falls back to the company initial if the website is missing, invalid, or the lookup fails.
+The company directory and Pipeline cards use Icon Horse to retrieve the site icon for each public website. If the first lookup fails or the image cannot be decoded, the app tries Google's favicon service. Only the normalized hostname is shared with either provider. Requests omit credentials, referrers and any path or query supplied by the user. The app displays the icon on a white tile and falls back to the company initial if the website is missing, invalid, or the lookup fails.
 
-The browser shares one in-flight request per hostname and reuses the result for seven days in Cache Storage, including across page reloads. A different hostname gets its own lookup. Missing icons (HTTP 404) are retried after 15 minutes. If a refresh fails temporarily, the previous image remains available. Clearing site data clears this cache.
+The browser shares one in-flight request per hostname and reuses the result for seven days in Cache Storage, including across page reloads. A different hostname gets its own lookup. If both sources return HTTP 404 for a new website, the browser retries after 15 minutes. If a refresh fails temporarily, the previous image remains available. Clearing site data clears this cache.
 
-In production, Vercel Image Optimization shares public 128-pixel icons across visitors with a minimum cache lifetime of seven days. The browser can receive an older cached version when a site changes its icon without changing its domain. Only the Icon Horse URL is passed to the optimizer. Development builds and unsupported formats use Icon Horse directly.
+In production, Vercel Image Optimization shares public 128-pixel icons across visitors with a minimum cache lifetime of seven days. The browser can receive an older cached version when a site changes its icon without changing its domain. The optimizer allows only the configured icon endpoints. Development builds and unsupported formats use the providers directly.
 
 ## Historical asset sources
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createDealServices } from "../../../api/_lib/partner-deals-service.js";
 import { applyFundingMutation } from "../../../api/_lib/finance-funding.js";
@@ -215,7 +215,8 @@ it('adds current-season grant funding through a reviewed amendment without mater
  expect((await db.query("select * from partner_deals.task_links where deal_id=$1 and kind='invoice'",[grantId])).rows).toHaveLength(0);
 });
 
-it("hands an undated invoice to Finance once and shows only the recorded sent date", async () => {
+describe("current partner project handoff", () => {
+beforeAll(async () => {
  // This fixture omits the project budget module. Mirror 082's delegation around the real handoff.
  await db.exec(read("078_partner_invoice_progress"));
  await db.exec(`
@@ -227,6 +228,11 @@ it("hands an undated invoice to Finance once and shows only the recorded sent da
  `);
  await db.exec(read("088_partner_project_leads"));
  await db.exec(read("097_invoice_on_send"));
+ await db.exec(read("029_pending_members_multiple_leads"));
+ await db.exec(read("098_pending_marketing_project_leads"));
+});
+
+it("hands an undated invoice to Finance once and shows only the recorded sent date", async () => {
  const service=dealService(0);
  const {id:organizationId}=await service.createOrganization("test","Undated sponsor");
  const {id:dealId}=await service.save("test",{opportunityKind:"deal",organizationId,title:"Undated sponsor",stage:"proposal",seasonId:id(20),ownerMemberId:id(1),contactName:"",contactEmail:"",startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"",contributions:[{seasonId:id(20),kind:"cash",amountOre:"120000",invoiceDate:null}],deliverables:[]});
@@ -253,4 +259,26 @@ it("hands an undated invoice to Finance once and shows only the recorded sent da
  const change = await service.recordAgreementChange("test",dealId,1,"amendment","Add agreement link",terms,true);
  await service.resolveAgreementChange("test",change.id,"Checked the updated link",true,false);
  expect(await agreement()).toMatchObject({agreementLink:terms.agreementLink,contributions:[{invoiceDate:"2025-09-16"}]});
+});
+
+it("shows unassigned deliverables to Marketing before its lead signs in", async () => {
+ const pending = id(902);
+ await db.query("insert into identity.members(id,email,full_name,verified_at) values($1,'pending@helixnmbu.no','Pending lead',null)",[pending]);
+ await db.query(`insert into project_management.department_members(department_id,member_id,access_level)
+   select id,$1,'lead' from project_management.departments where name='Business & Marketing' and season='S27'`,[pending]);
+ await setupDeal(910,'Pending lead sponsor',[20]);
+ await db.query('update partner_deals.deliverables set owner_member_id=null where deal_id=$1',[id(911)]);
+ await confirm(0,911);
+ await confirm(0,911);
+ const tasks = (await db.query<{task_id:string;lead_ids:string[];departments:string[];assignee:string|null}>(`
+   select l.task_id,p.lead_ids,p.departments,a.member_id assignee from partner_deals.task_links l
+   join project_management.tasks t on t.id=l.task_id and t.kind='task'
+   join project_management.projects p on p.id=t.project_id
+   left join project_management.task_assignees a on a.task_id=t.id
+   where l.deal_id=$1 and l.kind='marketing'`,[id(911)])).rows;
+ expect(tasks).toEqual([{task_id:expect.any(String),lead_ids:[pending],departments:['Business & Marketing'],assignee:null}]);
+ expect((await projectService(2).load('test')).tasks.some(t=>t.id===tasks[0].task_id)).toBe(true);
+ expect((await projectService(1).load('test')).tasks.some(t=>t.id===tasks[0].task_id)).toBe(false);
+ await expect(db.query("select partner_deals.confirm_won($1,null,'pending@helixnmbu.no',$2,0)",[pending,id(911)])).rejects.toThrow("deal_forbidden");
+});
 });

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   test.setTimeout(120_000);
   await page.route("https://icon.horse/**", (route) => route.abort());
+  await page.route("https://www.google.com/s2/favicons**", (route) => route.abort());
 });
 
 test("calendar supports keyboard navigation and event changes without inbox updates", async ({ page }) => {
