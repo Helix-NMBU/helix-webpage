@@ -207,7 +207,7 @@ describe("internal member platform", () => {
       await act(async () => link.focus());
       expect(router.state.location.pathname).toBe("/");
     }
-    await act(async () => router.navigate("/notifications"));
+    await act(async () => router.navigate("/calendar"));
     await act(async () => router.navigate("/"));
     expect(sponsorDataRequests()).toEqual([]);
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/member-access?action=self")).toHaveLength(1);
@@ -391,7 +391,7 @@ describe("internal member platform", () => {
   it("opens Inbox using the existing mail route and translates the active destination", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    const inbox = container.querySelector<HTMLButtonElement>('[data-sidebar="content"] [aria-label="Inbox"]')!;
+    const inbox = container.querySelector<HTMLButtonElement>('[data-sidebar="header"] [aria-label="Inbox"]')!;
     expect(inbox.querySelector(".tabler-icon-inbox")).not.toBeNull();
     await act(async () => inbox.click());
     expect(router.state.location.pathname).toBe("/mail");
@@ -404,7 +404,7 @@ describe("internal member platform", () => {
       expect(container.querySelector('[aria-label="Avdelinger"]')).not.toBeNull();
       expect(container.querySelector('a[href="/user-guide"]')?.textContent).toBe("Brukerveiledning");
       expect(container.querySelector('[aria-label="Ny samtale"]')).not.toBeNull();
-      expect(container.querySelector('[aria-label="Varsler"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Kalender"]')).not.toBeNull();
     } finally {
       window.localStorage.removeItem(key);
     }
@@ -419,7 +419,7 @@ describe("internal member platform", () => {
     }
   });
 
-  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/notifications", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
+  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/calendar", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
@@ -619,19 +619,13 @@ describe("internal member platform", () => {
     expect(googleSignInRequest("/teams/finance/budget", origin).callbackURL).toBe(`${origin}/teams/finance/budget`);
   });
 
-  it("opens Notifications from the compact sidebar header and shows the empty state", async () => {
+  it("places Calendar below Home and removes notification history", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    const header = container.querySelector('[data-sidebar="header"]')!;
-    expect(header.textContent).toBe("Helix NMBU");
-    const notifications = header.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
-    expect(notifications.hasAttribute("aria-description")).toBe(false);
-    expect(container.querySelector('[data-sidebar="content"] [aria-label="Notifications"]')).toBeNull();
-    await act(async () => notifications.click());
-    expect(router.state.location.pathname).toBe("/notifications");
-    expect(container.querySelector('[aria-label="breadcrumb"]')?.textContent).toBe("Notifications");
-    expect(container.textContent).toContain("You're all caught up");
-    expect(container.querySelector("h1")?.textContent).toBe("Notifications");
+    expect(container.querySelector('[aria-label="Notifications"]')).toBeNull();
+    expect(container.querySelector('[data-sidebar="content"] [aria-label="Calendar"]')).not.toBeNull();
+    expect(container.querySelector('[data-sidebar="content"] [aria-label="Inbox"]')).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("reviewNotifications"))).toBe(false);
   });
 
   it("uses guarded navigation to the User Guide without leaving a cancelled edit", async () => {
@@ -825,8 +819,7 @@ describe("internal member platform", () => {
     await act(async () => release(Response.json({ submissionId: report.submissionId })));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(router.state.location.pathname).toBe("/");
-    await act(async () => router.navigate("/notifications"));
-    expect(container.textContent).toContain("Report submitted");
+    expect(container.textContent).not.toContain("Report submitted");
     expect(container.querySelector('a[href^="/tasks/"]')).toBeNull();
   });
 
@@ -944,7 +937,7 @@ describe("internal member platform", () => {
     expect(document.activeElement?.id).toBe("app-connections");
     expect(container.querySelector("#google-calendar")?.textContent).toContain("Google Calendar");
     const settings = container.querySelector("#app-connections")!;
-    expect(settings.querySelectorAll('[role="switch"]:disabled')).toHaveLength(3);
+    expect(settings.querySelectorAll('[role="switch"]:disabled')).toHaveLength(2);
     expect(settings.querySelectorAll('[role="switch"]')).toHaveLength(4);
     expect(settings.textContent).not.toContain("ChatGPT");
     expect(container.querySelector("#model-providers #chatgpt")?.textContent).toContain("Connect ChatGPT");
@@ -1178,7 +1171,7 @@ describe("internal member platform", () => {
     }
     expect(memberLoginDestination({ from: "/profile" })).toBe("/profile");
   });
-  it("uses notifications for unavailable connections across the app", async () => {
+  it("shows a temporary error when a connection is unavailable", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/settings");
     expect(container.querySelector('[data-sonner-toaster]')!.closest(".member-platform")).not.toBeNull();
@@ -1188,8 +1181,7 @@ describe("internal member platform", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector('[data-sonner-toast][data-type="info"]')?.textContent).toContain("Connection unavailable");
-    await act(async () => router.navigate("/notifications"));
-    expect(container.querySelector("article")?.textContent).toContain("ChatGPT connections are currently unavailable.");
+    expect(container.querySelector('[data-sonner-toast][data-type="error"]')?.textContent).toContain("Connection unavailable");
+    expect(container.querySelector("article")).toBeNull();
   });
 });

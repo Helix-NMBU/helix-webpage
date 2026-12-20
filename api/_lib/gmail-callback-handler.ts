@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { GMAIL_MODIFY_SCOPE, GMAIL_OAUTH_STATE_COOKIE, verifyStateCookie } from "./gmail-connect-handler.js";
+import { CALENDAR_SCOPE, GMAIL_MODIFY_SCOPE, GMAIL_OAUTH_STATE_COOKIE, verifyStateCookie } from "./gmail-connect-handler.js";
 import { createGmailConnectionStore, type GmailConnectionStore } from "./gmail-connection.js";
 import { MemberCvError } from "./member-cv-error.js";
 
@@ -46,6 +46,7 @@ export function createGmailCallbackHandler(
   fetchImpl: typeof fetch = fetch,
   getStore: () => GmailConnectionStore = () => createGmailConnectionStore(),
   now = () => Date.now(),
+  calendarStore = () => createGmailConnectionStore(undefined, env, "calendar"),
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "no-store");
@@ -56,20 +57,34 @@ export function createGmailCallbackHandler(
     const state = queryValue(req.query.state);
     const code = queryValue(req.query.code);
     const oauthError = queryValue(req.query.error);
-    if (oauthError) return res.redirect(302, "/mail?gmail=denied");
+    const calendar = state?.startsWith("calendar.");
+    if (oauthError) return res.redirect(302, calendar ? "/calendar?connection=denied" : "/mail?gmail=denied");
     if (!state || !code) return res.status(400).json({ error: "The Gmail connection response was incomplete." });
     const verifiedState = verifyStateCookie(req.headers.cookie, state, configuration.stateSecret, now());
     if (!verifiedState) return res.status(400).json({ error: "The Gmail connection request expired. Start again." });
     try {
-      const store = getStore();
+      const store = calendar ? calendarStore() : getStore();
       const memberEmail = await store.memberEmail(verifiedState.memberId);
       if (!memberEmail) return res.status(403).json({ error: "The member account could not be found." });
       const tokens = await exchangeCode(code, configuration, fetchImpl);
+      if (calendar) {
+        if (!tokens.scope.split(" ").includes(CALENDAR_SCOPE)) return res.redirect(302, "/calendar?connection=denied");
+        const profile = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        });
+        const user = await profile.json() as { verified_email?: boolean; email?: string };
+        if (!profile.ok || !user.verified_email || user.email?.toLowerCase() !== memberEmail) {
+          return res.redirect(302, "/calendar?connection=account");
+        }
+        await store.save(verifiedState.memberId, memberEmail, tokens.refreshToken, tokens.scope);
+        return res.redirect(302, "/calendar");
+      }
       const gmailEmail = await gmailProfile(tokens.accessToken, fetchImpl);
       if (gmailEmail !== memberEmail) return res.status(403).json({ error: "Connect the Gmail account belonging to your Helix member account." });
       await store.save(verifiedState.memberId, gmailEmail, tokens.refreshToken, tokens.scope);
       return res.redirect(302, "/mail?gmail=connected");
     } catch (error) {
+      if (calendar) return res.redirect(302, "/calendar?connection=failed");
       const status = error instanceof MemberCvError ? error.status : 503;
       const message = error instanceof MemberCvError ? error.message : "Gmail connection could not be completed. Try again.";
       console.error("Gmail OAuth callback failed.", { status });

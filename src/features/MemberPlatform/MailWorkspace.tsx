@@ -841,7 +841,6 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       setComposeCc("");
       setComposeSubject("");
       setComposeBody("");
-      notify("Message sent", `Your ${composeMode === "reply" ? "reply" : composeMode === "forward" ? "forwarded message" : "message"} was sent.`, { href: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not send this message.";
       notify("Could not send message", message, { variant: "error", href: null });

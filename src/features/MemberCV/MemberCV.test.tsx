@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MemberCV from "./MemberCV";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
-import { MemberNotificationsProvider } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, MemberErrors } from "../MemberPlatform/MemberNotifications";
 import { generateBrowserCvPdf } from "./browser-pdf";
 import { DEMO_STORAGE_KEY, fictionalCv } from "./demo";
 import { emptyCv, privateSharing } from "./model";
@@ -19,7 +19,7 @@ function SignOutControl() {
   const navigation = useMemberNavigation();
   return <>
     <button onClick={() => navigation?.editor?.signOut()}>Sign out through account menu</button>
-    <button onClick={() => navigation?.editor?.navigate("/notifications")}>Go to notifications</button>
+    <button onClick={() => navigation?.editor?.navigate("/calendar")}>Go to calendar</button>
   </>;
 }
 
@@ -54,9 +54,9 @@ describe("member profile and legacy CV deep links", () => {
   });
   async function open(hash = "", controls?: ReactNode) {
     router = createMemoryRouter([{ path: "/login", element: <p>Log in to your account</p> }, { path: "*", element:
-      <MemberThemeProvider><MemberNotificationsProvider><MemberNavigationProvider>{controls}<MemberAccountProvider account={{ name: "Alex Example", email: "alex@example.invalid", role: "Admin", helixRole: "Mechanical team member" }}>
+      <MemberThemeProvider><MemberErrors><MemberNavigationProvider>{controls}<MemberAccountProvider account={{ name: "Alex Example", email: "alex@example.invalid", role: "Admin", helixRole: "Mechanical team member" }}>
         <MemberCV />
-      </MemberAccountProvider></MemberNavigationProvider></MemberNotificationsProvider></MemberThemeProvider>,
+      </MemberAccountProvider></MemberNavigationProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider>,
     }], { initialEntries: [`/profile?cv-editor=classic${hash}`] });
     await act(async () => root.render(<RouterProvider router={router} />));
   }
@@ -172,8 +172,7 @@ describe("member profile and legacy CV deep links", () => {
     await act(async () => toggle().click());
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(container.querySelector(".mcv-notice")).toBeNull();
-    expect(document.querySelector('[data-sonner-toaster][data-x-position="right"][data-y-position="top"]')).not.toBeNull();
-    expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain("CV visible in Talent Directory");
+    expect(document.querySelector('[data-sonner-toast][data-type="success"]')).toBeNull();
     const published = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY)!);
     expect(published.document.sharing.cv).toBe(true);
     expect(published.published.draft).toEqual(published.document.draft);
@@ -278,7 +277,7 @@ describe("member profile and legacy CV deep links", () => {
     expect(document.querySelector('[aria-label="Translations for Name"]')).toBeNull();
   });
 
-  it("reports discarded setup changes as a notification and restores the saved draft", async () => {
+  it("silently discards setup changes and restores the saved draft", async () => {
     await open();
     const before = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY)!).document.draft.education;
     await openLegacyEditor();
@@ -289,7 +288,7 @@ describe("member profile and legacy CV deep links", () => {
     await click("Close");
     await click("Discard changes");
     expect(container.querySelector('[role="alert"], .mcv-notice')).toBeNull();
-    expect(document.querySelector('[data-sonner-toast][data-type="info"]')?.textContent).toContain("Changes discarded");
+    expect(document.querySelector('[data-sonner-toast][data-type="info"]')).toBeNull();
     expect(JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY)!).document.draft.education).toEqual(before);
     await openLegacyEditor();
     await click("Next");
@@ -298,8 +297,8 @@ describe("member profile and legacy CV deep links", () => {
   });
   it("does not report an expired session when navigating away from the profile", async () => {
     await open("", <SignOutControl />);
-    await click("Go to notifications");
-    expect(router.state.location.pathname).toBe("/notifications");
+    await click("Go to calendar");
+    expect(router.state.location.pathname).toBe("/calendar");
     expect(document.querySelector('[data-sonner-toast]')?.textContent ?? "").not.toContain("Session ended");
   });
   it("shows only the education essentials and updates its title while typing", async () => {

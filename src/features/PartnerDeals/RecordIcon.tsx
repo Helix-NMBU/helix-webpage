@@ -47,9 +47,11 @@ export function RecordIcon({
           className="rounded-[inherit] bg-white object-contain p-px"
         />
       )}
-      <AvatarFallback className="rounded-[inherit] text-[length:inherit]" style={avatarFallbackStyle(id)}>
-        {name.trim()[0]?.toUpperCase()}
-      </AvatarFallback>
+      <AvatarFallback
+        className="rounded-[inherit] text-[length:inherit] before:content-[attr(data-initials)]"
+        data-initials={name.trim()[0]?.toUpperCase()}
+        style={avatarFallbackStyle(id)}
+      />
     </Avatar>
   );
 }

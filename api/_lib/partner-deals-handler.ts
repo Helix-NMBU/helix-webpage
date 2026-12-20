@@ -13,7 +13,6 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
     if (req.query.view === "invoiceProgress") return res.status(200).json(await service.invoiceProgress(token,req.query.taskId));
     if (req.query.view === "fundingApplicationCard") return res.status(200).json(await service.fundingApplicationCard(token,req.query.dealId));
     if (req.query.view === "financeReviews") return res.status(200).json(await service.financeReviewQueue(token));
-    if (req.query.view === "reviewNotifications") return res.status(200).json(await service.reviewNotifications(token));
     if (req.query.view === "taskDeal") return res.status(200).json(await service.taskDeal(token,req.query.taskId));
     if (req.query.view === "fundingCandidates") return res.status(200).json(await service.fundingCandidates(token,req.query.contributionId));
     if (req.query.view !== "pipeline" && req.query.view !== "shared") throw new MemberCvError(400,"Choose a valid deal view.");
@@ -24,7 +23,6 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
    if (req.body.action === "saveDealBudgetLinks") return res.status(200).json(await service.saveBudgetLinks(token,req.body));
    if (req.body.action === "saveFundingApplication") return res.status(200).json(await service.saveFundingApplication(token,req.body));
    if (req.body.action === "saveInvoiceProgress") return res.status(200).json(await service.saveInvoiceProgress(token,req.body));
-   if (req.body.action === "markReviewNotificationsRead") return res.status(200).json(await service.markReviewNotificationsRead(token,req.body.ids));
    if (req.body.action === "recordAgreementChange") return res.status(200).json(await service.recordAgreementChange(token,req.body.dealId,req.body.expectedRevision,req.body.kind,req.body.reason,req.body.terms,req.body.confirmed));
    if (req.body.action === "resolveAgreementChange") return res.status(200).json(await service.resolveAgreementChange(token,req.body.changeId,req.body.note,req.body.confirmed,req.body.manualConfirmed));
    if (req.body.action === "withdrawAgreementChange") return res.status(200).json(await service.withdrawAgreementChange(token,req.body.changeId,req.body.note,req.body.confirmed));

@@ -1,3 +1,4 @@
+import { ListGroup, useListGroups } from "./ListGroup";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconCube, IconRefresh } from "@tabler/icons-react";
@@ -55,12 +56,14 @@ export function PersonalTasks({
 }) {
   const [params, setParams] = useSearchParams();
   const options = personalTaskView(params);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<Task["status"]>();
+  const boardOpener = useRef<HTMLButtonElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const manageable = workspace.projects.filter(project => canManageProject(project, workspace));
   const selected = manageable.find(project => project.id === options.project);
   const today = osloDate();
   const assigned = assignedTasks(workspace);
+  const disclosure = useListGroups();
   const groups = personalTaskGroups(
     workspace,
     options.view === "board" ? { ...options, group: "status" } : options,
@@ -101,7 +104,7 @@ export function PersonalTasks({
         </h1>
         <div className="flex items-center gap-2">
           {manageable.length > 0 && (
-            <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating(true)}>
+            <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating("todo")}>
               New task
             </Button>
           )}
@@ -128,11 +131,12 @@ export function PersonalTasks({
         <TaskComposer
           workspace={workspace}
           projectId={selected?.id ?? null}
+          initialStatus={creating}
           initialMilestoneId={options.milestone}
           busy={busy || loading}
           onSave={onCreate}
-          onClose={() => setCreating(false)}
-          onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}
+          onClose={() => setCreating(undefined)}
+          onCloseAutoFocus={event => { event.preventDefault(); (boardOpener.current ?? trigger.current)?.focus(); boardOpener.current = null; }}
         />
       )}
       {!manageable.length && (
@@ -151,6 +155,7 @@ export function PersonalTasks({
       >
         {options.view === "board" ? (
           <TaskBoard
+            onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
             workspace={workspace}
             busy={busy || loading}
@@ -184,19 +189,13 @@ export function PersonalTasks({
             {groups.map((group) => (
               <TableBody key={group.id} aria-label={group.label || "Tasks"}>
                 {group.label && (
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableCell
-                      colSpan={columns}
-                      className="px-4 py-2 text-xs text-muted-foreground"
-                    >
-                      {group.label}
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 tabular-nums">
-                        {group.tasks.length}
-                      </span>
+                  <TableRow>
+                    <TableCell colSpan={columns} className="p-0">
+                      <ListGroup id={group.id} groups={disclosure} count={group.tasks.length}>{group.label}</ListGroup>
                     </TableCell>
                   </TableRow>
                 )}
-                {group.tasks.map((task) => {
+                {(!group.label || disclosure.isOpen(group.id)) && group.tasks.map((task) => {
                   const closed =
                     task.status === "done" || task.status === "cancelled";
                   const project = projects.get(task.projectId ?? "");

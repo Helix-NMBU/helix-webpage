@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { IconChevronDown, IconDots, IconLogout, IconSettings, IconBrightness, IconUser } from "@tabler/icons-react";
 import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
 import { Button } from "@libs/components/ui/button";
@@ -49,6 +49,7 @@ export function NavUser({
   const trigger = useRef<HTMLButtonElement>(null);
   const name = account?.name || account?.email || uiText("Helix member");
   const assignedPosition = position?.trim() ? position : undefined;
+  const profile = useId();
   const initials = accountInitials(name);
   const [open, setOpen] = useState(false);
   return (
@@ -59,17 +60,17 @@ export function NavUser({
             <SidebarMenuButton
               ref={trigger}
               size="lg"
+              id={profile}
               aria-description={assignedPosition}
+              aria-labelledby={`${profile} ${profile}-details`}
               aria-label={uiText("Profile menu")}
               className="h-10 py-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar className="h-8 w-8">
-                <AvatarFallback style={avatarFallbackStyle(account?.email || name)}>
-                  {initials}
-                </AvatarFallback>
+                <AvatarFallback aria-hidden="true" data-initials={initials} className="before:content-[attr(data-initials)]" style={avatarFallbackStyle(account?.email || name)} />
               </Avatar>
               <div className="grid min-w-0 flex-1 text-left text-[13px] leading-tight">
-                <span className="truncate font-medium" title={account?.email}>
+                <span id={profile + "-details"} className="truncate font-medium" title={account?.email}>
                   {name}
                 </span>
                 {assignedPosition && (

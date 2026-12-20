@@ -89,7 +89,7 @@ export function ProjectTaskViewMenu({
           </Field>
           <Field
             id="project-task-assignee"
-            label={options.view === "board" ? "Lead" : "Assignee"}
+            label="Assignee"
           >
             <Choice
               id="project-task-assignee"
@@ -98,8 +98,7 @@ export function ProjectTaskViewMenu({
               options={[
                 {
                   value: "all",
-                  label:
-                    options.view === "board" ? "All leads" : "All assignees",
+                  label: "All assignees",
                 },
                 { value: "none", label: "Unassigned" },
                 ...workspace.members.map((member) => ({
@@ -143,9 +142,7 @@ export function ProjectTaskViewMenu({
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="project-task-completed" className="font-normal">
-            {options.view === "board"
-              ? "Completed milestones"
-              : "Completed tasks"}
+            Completed tasks
           </Label>
           <Switch
             id="project-task-completed"
@@ -156,7 +153,7 @@ export function ProjectTaskViewMenu({
           />
         </div>
         <Button variant="ghost" className="w-full border-t" onClick={onReset}>
-          Reset {options.view === "board" ? "milestone" : "task"} filters
+          Reset task filters
         </Button>
       </PopoverContent>
     </Popover>

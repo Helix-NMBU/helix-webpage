@@ -52,7 +52,7 @@ import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { mostUsedConnections } from "./app-usage";
 import { GmailLogo } from "./GmailLogo";
 import { EmailSignatureSettings } from "./EmailSignatureSettings";
-import { connectionApps, useGmailConnection } from "./app-connections";
+import { connectionApps, useCalendarConnection, useGmailConnection } from "./app-connections";
 import { AppConnectionsSettings } from "./AppConnectionsSettings";
 import { useNotify } from "./MemberNotifications";
 import { Label } from "@libs/components/ui/label";
@@ -60,7 +60,7 @@ import { ChatThread } from "./ChatThread";
 import { useChats } from "./MemberChats";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import type { Chat } from "./member-chat";
-import { platformText, useMemberLanguage, type PlatformLanguage } from "./MemberLanguage";
+import { useMemberLanguage } from "./MemberLanguage";
 
 function ConnectionLink({ target, label, children }: {
   target: string;
@@ -142,9 +142,10 @@ function ConnectedApps() {
   const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? "";
   const { gmailStatus } = useGmailConnection(email);
+  const { calendar } = useCalendarConnection();
   const visibleApps = mostUsedConnections(email, connectionApps.map(app => ({
     ...app,
-    connected: app.id === "gmail" && gmailStatus === "connected",
+    connected: app.id === "google-calendar" ? calendar : app.id === "gmail" && gmailStatus === "connected",
   })));
 
   return (
@@ -359,7 +360,6 @@ export function TeamWorkspacePreview() {
 
 function CvLanguageSettings() {
   const { language, setLanguage, t } = useMemberLanguage();
-  const notify = useNotify();
   return (
     <Card className="shadow-none">
       <CardHeader>
@@ -367,10 +367,7 @@ function CvLanguageSettings() {
       </CardHeader>
       <CardContent>
         <Label className="sr-only" htmlFor="cv-interface-language">{t("CV interface language")}</Label>
-        <Select value={language} onValueChange={(next: PlatformLanguage) => {
-          setLanguage(next);
-          notify(platformText(next, "Language updated"), platformText(next, "Your language preference is saved in this browser."), { id: "platform-language", href: null });
-        }}>
+        <Select value={language} onValueChange={setLanguage}>
           <SelectTrigger id="cv-interface-language" className="w-full sm:w-64"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="nb">Norsk bokmål</SelectItem></SelectContent>
         </Select>
@@ -427,7 +424,7 @@ export function MemberSettingsPreview() {
               <p className="font-medium">{chatGPT.name}</p>
               <p className="text-sm text-muted-foreground">{chatGPTConnected ? "Connected" : "Not connected"}</p>
             </div>
-            {!chatGPTConnected && <Button size="sm" variant="outline" onClick={() => notify("Connection unavailable", "ChatGPT connections are currently unavailable. Please try again later.", { id: "chatgpt-connection", variant: "info", href: "/settings#chatgpt" })}>
+            {!chatGPTConnected && <Button size="sm" variant="outline" onClick={() => notify("Connection unavailable", "ChatGPT connections are currently unavailable. Please try again later.", { id: "chatgpt-connection", variant: "error", href: "/settings#chatgpt" })}>
               Connect ChatGPT
             </Button>}
           </div>

@@ -1,7 +1,7 @@
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
-  IconBell,
+  IconCalendar,
   IconEdit,
   IconFileText,
   IconLayoutKanban,
@@ -37,11 +37,11 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@libs/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
+import { MemberIconButton } from "@/features/MemberPlatform/MemberIconButton";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
-import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
+import { useNotify } from "@/features/MemberPlatform/MemberNotifications";
 import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { getDepartmentIcon } from "@/features/Workspace/department-icons";
@@ -71,10 +71,6 @@ export function AppSidebar({
   function revealCurrentPage() {
     content.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
   }
-  const unread = useMemberNotifications()?.unread ?? 0;
-  const notificationLabel = unread === 1
-    ? uiText("1 unread notification")
-    : unread ? uiText("{count} unread notifications", { count: unread }) : uiText("Notifications");
   const recruitment = useRecruitmentAccess();
   const finance = useFinanceAccess();
   const featureAccess = useMemberFeatureAccess();
@@ -189,35 +185,24 @@ export function AppSidebar({
       <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2 group-data-[collapsible=icon]:flex-col">
         <TeamSwitcher />
         <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SidebarMenuButton
-                aria-label={uiText("Notifications")}
-                aria-description={unread ? notificationLabel : undefined}
-                isActive={location.pathname === "/notifications"}
-                className="relative size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
-                disabled={disabled}
-                onClick={event => onNavigate("/notifications", event.currentTarget)}
-              >
-                <IconBell aria-hidden="true" className="size-4!" />
-                {unread > 0 && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
-              </SidebarMenuButton>
-            </TooltipTrigger>
-            <TooltipContent side="right">{notificationLabel}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SidebarMenuButton
-                aria-label={uiText("New chat")}
-                className="size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
-                disabled={disabled}
-                onClick={event => onNavigate("/", event.currentTarget)}
-              >
-                <IconEdit aria-hidden="true" className="size-4!" />
-              </SidebarMenuButton>
-            </TooltipTrigger>
-            <TooltipContent side="right">{uiText("New chat")}</TooltipContent>
-          </Tooltip>
+          <MemberIconButton
+            icon={IconInbox}
+            label="Inbox"
+            data-active={location.pathname.startsWith("/mail")}
+            aria-current={location.pathname.startsWith("/mail") ? "page" : undefined}
+            className="text-sidebar-foreground/80 hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
+            disabled={disabled}
+            onPointerEnter={() => preloadMemberPage("/mail")}
+            onFocus={() => preloadMemberPage("/mail")}
+            onClick={event => onNavigate("/mail", event.currentTarget)}
+          />
+          <MemberIconButton
+            icon={IconEdit}
+            label="New chat"
+            className="size-7 rounded-full border bg-background text-sidebar-foreground/80 shadow-xs hover:bg-sidebar-accent"
+            disabled={disabled}
+            onClick={event => onNavigate("/", event.currentTarget)}
+          />
         </div>
       </SidebarHeader>
       <SidebarContent ref={content} className="gap-1 group-data-[collapsible=icon]:overflow-y-auto">
@@ -231,10 +216,10 @@ export function AppSidebar({
               isActive: location.pathname === "/",
             },
             {
-              title: uiText("Inbox"),
-              url: "/mail",
-              icon: IconInbox,
-              isActive: location.pathname.startsWith("/mail"),
+              title: uiText("Calendar"),
+              url: "/calendar",
+              icon: IconCalendar,
+              isActive: location.pathname === "/calendar",
             },
             {
               title: "Tasks",

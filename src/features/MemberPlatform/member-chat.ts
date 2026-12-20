@@ -13,7 +13,7 @@ export function chatReply(question: string) {
   if (/campaign|kampanje/i.test(question))
     return "Start with one audience and one goal.\n\n1. Pick the story you want to tell and the action you want readers to take.\n2. Assign a writer, a photographer and a reviewer.\n3. Set a publication date and a deadline for the first draft.\n4. Review the results a week after launch.";
   if (/approv|godkjen/i.test(question))
-    return "Open Notifications for review requests. In Tasks, check your assignments and upcoming deadlines.";
+    return "In Tasks, check your assignments and upcoming deadlines.";
   if (/production|produksjon/i.test(question))
     return "Open Projects and select the relevant project to review its milestones. For a production meeting, list the next deadline, the person responsible and any parts still needed.";
   if (/update|oppdater/i.test(question))

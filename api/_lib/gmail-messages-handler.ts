@@ -64,7 +64,7 @@ function folderQuery(folder: string): { labelIds?: string[]; q?: string; include
   }
 }
 
-async function accessToken(refreshToken: string, env: GmailEnv, fetchImpl: Fetch): Promise<string> {
+export async function accessToken(refreshToken: string, env: GmailEnv, fetchImpl: Fetch, calendar = false): Promise<string> {
   const clientId = env.GMAIL_GOOGLE_CLIENT_ID?.trim();
   const clientSecret = env.GMAIL_GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) throw new MemberCvError(503, "Gmail connection is not configured yet.");
@@ -75,10 +75,10 @@ async function accessToken(refreshToken: string, env: GmailEnv, fetchImpl: Fetch
   });
   const body = await response.json().catch(() => null) as { access_token?: unknown; error?: unknown } | null;
   if (response.status === 400 && body?.error === "invalid_grant") {
-    throw new MemberCvError(401, "Your Gmail access has expired. Reconnect Gmail in Settings.");
+    throw new MemberCvError(401, calendar ? "Reconnect Google Calendar." : "Your Gmail access has expired. Reconnect Gmail in Settings.");
   }
   if (!response.ok || typeof body?.access_token !== "string") {
-    throw new MemberCvError(502, "Google could not authorize access to your Gmail messages.");
+    throw new MemberCvError(502, calendar ? "Google could not authorize Calendar access." : "Google could not authorize access to your Gmail messages.");
   }
   return body.access_token;
 }

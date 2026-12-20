@@ -20,7 +20,7 @@ describe("User Guide without a browser", () => {
   const coverage: Record<string, string[]> = {
     "/": ["chats", "sidebar", "purchases", "feedback"],
     "/chats/:chatId": ["chats"],
-    "/notifications": ["notifications"],
+    "/calendar": ["calendar"],
     "/mail": ["inbox"],
     "/tasks": ["tasks"],
     "/tasks/:taskId": ["tasks"],
@@ -79,7 +79,7 @@ describe("User Guide without a browser", () => {
     expect(planning.text).toContain("Milestones");
     expect(planning.text).toMatch(/Tasks.*List.*New task/);
     expect(planning.result).toContain(language === "en" ? "list" : "listen");
-    expect(guide.find("projects")?.text).toContain(language === "en" ? "Board shows only milestones" : "Board viser bare milepæler");
+    expect(guide.find("projects")?.text).toContain(language === "en" ? "List and Board show the same tasks" : "List og Board viser de samme oppgavene");
 
     const members = guide.find("members")!;
     expect(members.text).toMatch(/Add filter.*Admin.*Member/);

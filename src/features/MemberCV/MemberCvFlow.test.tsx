@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import { MemberProfileRoute } from "../MemberPlatform/MemberPlatform";
 import { MemberAccountProvider } from "../MemberPlatform/MemberAccountContext";
 import { MemberNavigationProvider } from "../MemberPlatform/MemberNavigation";
-import { MemberNotificationsProvider } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, MemberErrors } from "../MemberPlatform/MemberNotifications";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import { emptyCv, privateSharing } from "./model";
 import { clearMemberCvCache } from "./repository";
@@ -50,11 +50,11 @@ it.each([
     return Response.json(envelope);
   }));
   const router = createMemoryRouter([{ path: "/profile", element:
-    <MemberThemeProvider><MemberNotificationsProvider><MemberNavigationProvider>
+    <MemberThemeProvider><MemberErrors><MemberNavigationProvider>
       <MemberAccountProvider account={{ name: "Test Member", email: "member@example.invalid", role: "Member", helixRole: "Engineering lead" }}>
         <MemberProfileRoute />
       </MemberAccountProvider>
-    </MemberNavigationProvider></MemberNotificationsProvider></MemberThemeProvider>,
+    </MemberNavigationProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider>,
   }], { initialEntries: [`/profile${search}`] });
   const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")]
     .find(item => item.textContent?.trim() === name || item.getAttribute("aria-label") === name)!;

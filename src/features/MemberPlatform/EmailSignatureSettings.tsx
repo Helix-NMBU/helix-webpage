@@ -61,7 +61,6 @@ export function EmailSignatureSettings() {
       const result = await emailSignatureRequest(owner, { settings, revision: saved.revision });
       setSaved(result);
       setDraft(result.settings);
-      notify("Email signature saved", "New messages, replies, and forwards will use the shared signature.", { href: null });
     } catch (error) {
       notify("Could not save signature", error instanceof Error ? error.message : "Please try again.", { variant: "error", href: null });
     } finally { setBusy(false); }
@@ -91,7 +90,6 @@ export function EmailSignatureSettings() {
               <div className="flex items-center gap-3"><Switch id="signature-enabled" checked={draft.enabled} onCheckedChange={(enabled) => setDraft({ ...draft, enabled })} /><Label htmlFor="signature-enabled" className="text-xs">Automatically add signature</Label></div>
               <Button type="button" variant="outline" size="sm" onClick={() => {
                 setDraft({ ...structuredClone(defaultSignatureSettings), enabled: draft.enabled });
-                notify("Helix design loaded", "Save the signature to apply this design to every member.", { variant: "info", href: null });
               }}>Use Helix design</Button>
             </div>
             <SignatureDisclosure title="Organization logo" summary={draft.logoUrl ? "Configured" : "None"}>

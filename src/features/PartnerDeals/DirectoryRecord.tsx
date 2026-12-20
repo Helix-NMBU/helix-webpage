@@ -1,3 +1,4 @@
+import { DirectoryProperty, type DirectoryActions } from "./DirectoryProperty";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { IconChevronUp, IconChevronDown, IconX, IconPencil } from "@tabler/icons-react";
@@ -143,6 +144,7 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 type ProfileProps = {
+  actions: DirectoryActions;
   entry: Entry;
   rows: Row[];
   view: string;
@@ -150,7 +152,7 @@ type ProfileProps = {
   onShow: (id?: string) => void;
   onEdit: () => void;
 };
-export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: ProfileProps) {
+export function DirectoryRecord({ actions, entry, rows, view, seasons, onShow, onEdit }: ProfileProps) {
   const { contact, company, people, deals } = entry;
   const { status, sponsor, upcoming } = summarize(entry);
   const index = rows.findIndex((row) => recordId(row) === recordId(entry));
@@ -242,21 +244,21 @@ export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: 
                 <Property label="Company">
                   <Relation kind="company" id={company.id} name={company.name} domain={company.domain} />
                 </Property>
-                <Property label="Job title">{contact.jobTitle || "—"}</Property>
-                <Property label="Email">{contact.email}</Property>
-                <Property label="Phone">{contact.phone || "—"}</Property>
+                <Property label="Job title"><DirectoryProperty row={entry} column="jobTitle" actions={actions}>{contact.jobTitle || "—"}</DirectoryProperty></Property>
+                <Property label="Email"><DirectoryProperty row={entry} column="email" actions={actions}>{contact.email}</DirectoryProperty></Property>
+                <Property label="Phone"><DirectoryProperty row={entry} column="phone" actions={actions}>{contact.phone || "—"}</DirectoryProperty></Property>
               </>
             ) : (
               <>
                 <Property label="Status">
                   <Status value={status} />
                 </Property>
-                <Property label="Domain">{company.domain ? <Domain value={company.domain} /> : "—"}</Property>
-                {company.description && (
-                  <Property label="Description">
-                    <span className="whitespace-pre-wrap">{company.description}</span>
-                  </Property>
-                )}
+                <Property label="Domain"><DirectoryProperty row={entry} column="domain" actions={actions}>{company.domain ? <Domain value={company.domain} /> : "—"}</DirectoryProperty></Property>
+                <Property label="Description">
+                  <DirectoryProperty row={entry} column="description" actions={actions}>
+                    <span className="whitespace-pre-wrap">{company.description || "—"}</span>
+                  </DirectoryProperty>
+                </Property>
                 {!!sponsor.seasons.size && (
                   <Property label="Seasons">
                     <Seasons ids={sponsor.seasons} seasons={seasons} />
@@ -463,7 +465,6 @@ export function DirectoryEditor({
             jobTitle: jobTitle.trim(),
           })
         : await repo.saveCompany({ ...base, domain: host ?? "", description: description.trim() });
-      notify(contact ? "Contact saved" : "Company saved", name.trim(), { variant: "success", href: null });
       await onSaved(id, createMore);
       if (createMore) {
         setName("");

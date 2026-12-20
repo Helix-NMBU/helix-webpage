@@ -51,9 +51,13 @@ export function ProjectViewMenu({ data, options, onChange, onReset, hideDepartme
         })),
       ])}
       {field("group", "Grouping", [
+        { value: "status", label: uiText("Status") },
+        { value: "priority", label: uiText("Priority") },
+        ...(options.view === "board" ? [] : [
         { value: "none", label: uiText("No grouping") },
         { value: "department", label: uiText("Department") },
         { value: "lead", label: uiText("Lead") },
+        ]),
       ])}
       {field("sort", "Ordering", [
         { value: "deadline", label: uiText("Target date") },

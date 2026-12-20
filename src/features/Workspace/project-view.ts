@@ -1,3 +1,5 @@
+import { STATUS_LABELS, TASK_STATUSES } from "../ProjectManagement/types";
+import { priorities } from "../ProjectManagement/ProjectIndicators";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 
 export const PROJECT_COLUMNS = [
@@ -12,12 +14,12 @@ export const PROJECT_COMPLETION_OPTIONS = [
   { value: "empty", label: "No tasks yet" },
 ];
 
-export function defaultProjectGrouping(view: "list" | "timeline") {
-  return view === "timeline" ? "department" : "none";
+export function defaultProjectGrouping(view: "list" | "timeline" | "board") {
+  return view === "board" ? "status" : view === "timeline" ? "department" : "none";
 }
 
 export function projectView(params: URLSearchParams) {
-  const view: "list" | "timeline" = params.get("view") === "timeline" ? "timeline" : "list";
+  const view: "list" | "timeline" | "board" = params.get("view") === "board" ? "board" : params.get("view") === "timeline" ? "timeline" : "list";
   const completion = params.get("completion");
   return {
     view,
@@ -26,7 +28,7 @@ export function projectView(params: URLSearchParams) {
     priority: params.get("priority") ?? "all",
     completion: PROJECT_COMPLETION_OPTIONS.find(option => option.value === completion)?.value ?? "all",
     sort: params.get("sort") ?? "deadline",
-    group: params.get("group") ?? defaultProjectGrouping(view),
+    group: view === "board" && params.get("group") !== "priority" ? "status" : params.get("group") ?? defaultProjectGrouping(view),
     scale: params.get("scale") === "month" ? "month" : params.get("scale") === "quarter" ? "quarter" : "year",
     columns: PROJECT_COLUMNS.map(([key]) => key).filter(key => !params.has("columns") || params.get("columns")!.split(",").includes(key)),
   };
@@ -52,6 +54,13 @@ export function visibleProjects(data: WorkspaceDirectory, options: ProjectView, 
   });
 }
 export function projectGroups(projects: WorkspaceProject[], data: WorkspaceDirectory, group: string) {
+  if (group === "priority" || group === "status") {
+    const choices = group === "priority" ? priorities : TASK_STATUSES.map(value => ({ value, label: STATUS_LABELS[value] }));
+    return choices.map(({ value, label }) => ({
+      id: value, name: label,
+      projects: projects.filter(item => (group === "priority" ? item.priority ?? "normal" : item.status ?? "todo") === value),
+    })).filter(entry => entry.projects.length > 0);
+  }
   if (group !== "department" && group !== "lead") return [{ id: "all", name: "", projects }];
   const groups = new Map<string, { id: string; name: string; projects: WorkspaceProject[] }>();
   for (const project of projects) {

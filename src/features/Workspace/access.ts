@@ -1,4 +1,4 @@
-import type { MemberChange } from "./types.js";
+import type { MemberChange, WorkspaceDirectory, WorkspaceProject } from "./types.js";
 
 export const WORKSPACE_SPACES = [
   { key: "season-overview", label: "Season Overview" },
@@ -16,4 +16,10 @@ export interface WorkspaceAccessChange {
   departments: MemberChange["departments"];
   spaceKeys: WorkspaceSpace[];
   partnerSpacesConfigured?: boolean;
+}
+
+export function canEditProject(project: WorkspaceProject, directory: WorkspaceDirectory) {
+  return directory.canAdmin || directory.canManageProjects || directory.departments.some(department =>
+    project.departments.includes(department.name) &&
+    (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(directory.viewerId));
 }

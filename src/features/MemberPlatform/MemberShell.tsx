@@ -49,7 +49,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const profile = location.pathname === "/profile";
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
-  const taskBoard = location.pathname === "/tasks" && new URLSearchParams(location.search).get("view") === "board";
+  const taskBoard = /^\/(?:tasks|projects|departments\/[^/]+\/(?:tasks|projects))\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = (/^\/projects\/?$/.test(location.pathname) || /^\/departments\/[^/]+\/projects\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
@@ -74,8 +74,8 @@ function Workspace({ children }: { children?: ReactNode }) {
       ? uiText("Settings")
       : location.pathname === "/recruiting"
         ? "Recruiting"
-      : location.pathname === "/notifications"
-        ? "Notifications"
+      : location.pathname === "/calendar"
+        ? uiText("Calendar")
         : mail
           ? uiText("Inbox")
           : (page?.section.title ?? "Home"));

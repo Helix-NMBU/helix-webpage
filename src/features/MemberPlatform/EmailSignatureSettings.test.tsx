@@ -71,7 +71,7 @@ describe("email signature settings", () => {
     expect(container.querySelector<HTMLInputElement>('[aria-label="Signature line 1"]')!.value).toBe("Best regards, {member.name}");
     await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(mocks.request.mock.calls[1][1]).toMatchObject({ revision: 1, settings: { lines: [expect.objectContaining({ text: "Best regards, {member.name}" }), ...defaultSignatureSettings.lines.slice(1)] } });
-    expect(mocks.notify).toHaveBeenCalledWith("Email signature saved", expect.any(String), expect.any(Object));
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
   it("shows members a preview without administrative inputs or save actions", async () => {
     mocks.admin = false;

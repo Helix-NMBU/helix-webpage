@@ -132,9 +132,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || (positionVersions.current.get(saved.id) ?? 0) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: [...value.positions.filter(row => row.id !== saved.id), saved] }));
-      notify("Position saved", saved.visible ? "This position is visible on the website." : "This position is hidden from the website.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const setPositionVisibility = useCallback(async (id: string, visible: boolean) => {
     const current = generation.current;
     const version = nextPositionVersion(positionVersions.current, id);
@@ -144,9 +143,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || positionVersions.current.get(id) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: value.positions.map(position => position.id === id ? saved : position) }));
-      notify("Position saved", saved.visible ? "This position is visible on the website." : "This position is hidden from the website.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const deletePosition = useCallback(async (id: string) => {
     const current = generation.current;
     const version = nextPositionVersion(positionVersions.current, id);
@@ -156,9 +154,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || positionVersions.current.get(id) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: value.positions.filter(row => row.id !== id) }));
-      notify("Position deleted", "Existing applications have been kept.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const value = useMemo(() => ({ ...state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility }),
     [state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility]);
   return <RecruitmentContext.Provider value={value}>{children}</RecruitmentContext.Provider>;

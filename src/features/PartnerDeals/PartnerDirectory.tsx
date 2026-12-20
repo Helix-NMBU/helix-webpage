@@ -1,3 +1,4 @@
+import { DirectoryProperty, type DirectoryActions } from "./DirectoryProperty";
 import { RecordIcon } from "./RecordIcon";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -203,6 +204,7 @@ function Cell({
 }
 
 function Grid({
+  actions,
   rows,
   visible,
   kind,
@@ -210,6 +212,7 @@ function Grid({
   seasons,
   open,
 }: {
+  actions: DirectoryActions;
   rows: Row[];
   visible: Column[];
   kind: Kind;
@@ -247,20 +250,24 @@ function Grid({
             return (
               <TableRow key={id} className="group h-9 hover:bg-muted/40 focus-within:bg-muted/40">
                 <TableCell className={first + " z-10 max-w-72 group-hover:bg-muted"}>
-                  <button
-                    data-record-id={id}
-                    type="button"
-                    onClick={() => open(row)}
-                    className="flex h-7 w-full items-center gap-2 rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                    aria-label={name}
-                  >
-                    <RecordIcon name={name} id={id} domain={row.company.domain} person={kind === "contact"} />
-                    <span className="truncate">{name}</span>
-                  </button>
+                  <DirectoryProperty row={row} column="name" actions={actions}>
+                    <button
+                      data-record-id={id}
+                      type="button"
+                      onClick={() => open(row)}
+                      className="flex h-7 w-full items-center gap-2 rounded text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                      aria-label={name}
+                    >
+                      <RecordIcon name={name} id={id} domain={row.company.domain} person={kind === "contact"} />
+                      <span className="truncate">{name}</span>
+                    </button>
+                  </DirectoryProperty>
                 </TableCell>
                 {visible.map((c) => (
                   <TableCell key={c} className={"max-w-64 truncate " + (valueColumn(c) ? "text-right" : "")}>
-                    <Cell row={row} column={c} seasons={seasons} open={() => open(row)} />
+                    <DirectoryProperty row={row} column={c} actions={actions}>
+                      <Cell row={row} column={c} seasons={seasons} open={() => open(row)} />
+                    </DirectoryProperty>
                   </TableCell>
                 ))}
               </TableRow>
@@ -415,6 +422,7 @@ export default function PartnerDirectory({
     if (id) lastRow.current = id;
     change({ record: id ?? null }, !!selected);
   };
+  const actions = { repo, refresh, onDenied: () => { version.current++; setData(undefined); } };
   const editor = (creating || editing) && (
     <DirectoryEditor
       key={selected}
@@ -463,6 +471,8 @@ export default function PartnerDirectory({
     <div ref={grid} className="-m-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
       {entry ? (
         <DirectoryRecord
+          actions={actions}
+          key={recordId(entry)}
           entry={entry}
           rows={rows}
           view={views[view]}
@@ -557,6 +567,7 @@ export default function PartnerDirectory({
           </div>
           {rows.length ? (
             <Grid
+              actions={actions}
               rows={rows}
               title={title}
               kind={kind}
