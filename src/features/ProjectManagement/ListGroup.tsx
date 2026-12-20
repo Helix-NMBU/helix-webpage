@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { IconCaretDownFilled, IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 
 export function useListGroups() {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const collapsed = (params.get("collapsed") ?? "").split(",").filter(Boolean);
   return {
     isOpen: (id: string) => !collapsed.includes(id),
@@ -13,7 +14,7 @@ export function useListGroups() {
       const ids = collapsed.includes(id) ? collapsed.filter((value) => value !== id) : [...collapsed, id];
       if (ids.length) next.set("collapsed", ids.join(","));
       else next.delete("collapsed");
-      setParams(next, { replace: true });
+      setParams(next, { replace: true, state });
     },
   };
 }

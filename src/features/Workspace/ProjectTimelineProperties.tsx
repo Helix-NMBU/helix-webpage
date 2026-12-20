@@ -4,6 +4,7 @@ import { Checkbox } from "@libs/components/ui/checkbox";
 import { DatePicker } from "@libs/components/ui/date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@libs/components/ui/select";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { TextProperty } from "../MemberPlatform/TextProperty";
 import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssignees";
@@ -28,6 +29,7 @@ import { canEditProject } from "./access";
 
 export function useProjectEdit(directory: WorkspaceDirectory) {
   const session = useWorkspace();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
   async function save(project: WorkspaceProject, changes: Partial<ProjectInput>) {
@@ -42,9 +44,9 @@ export function useProjectEdit(directory: WorkspaceDirectory) {
       });
       return true;
     } catch (error) {
-      notify("Could not save project", error instanceof Error ? error.message : "Try again.", {
+      notify(t("Could not save project"), error instanceof Error ? error.message : t("Try again."), {
         variant: "error",
-        action: { label: "Reload projects", onClick: () => void session.refresh() },
+        action: { label: t("Reload projects"), onClick: () => void session.refresh() },
       });
       return false;
     } finally {

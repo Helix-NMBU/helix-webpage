@@ -136,7 +136,7 @@ export function ProjectDetail({
   const generation = useRef(0);
   const alive = useRef(false);
   const saving = useRef(false);
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab =
     selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget"
@@ -230,23 +230,29 @@ export function ProjectDetail({
   );
   const canCreate = !!workspace && canManageProject(project, workspace);
   const canEdit = canEditProject(project, directory);
+  function updateView(next: URLSearchParams) {
+    navigate({ search: next.toString(), hash: location.hash }, {
+      state: location.state,
+      replace: Boolean(location.state?.from),
+    });
+  }
   function selectTab(value: string) {
     const next = new URLSearchParams(params);
     if (value === "tasks") next.delete("tab");
     else next.set("tab", value);
-    setParams(next);
+    updateView(next);
   }
   function selectMilestone(id: string) {
     const next = new URLSearchParams(params);
     if (selectedMilestone === id) next.delete("milestone");
     else next.set("milestone", id);
     next.delete("tab");
-    setParams(next);
+    updateView(next);
   }
   function clearMilestone() {
     const next = new URLSearchParams(params);
     next.delete("milestone");
-    setParams(next);
+    updateView(next);
   }
   async function save(change: ProjectMutation): Promise<boolean> {
     if (saving.current) return false;

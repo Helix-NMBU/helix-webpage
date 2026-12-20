@@ -9,10 +9,10 @@ import { directoryFixture } from "./fixtures.test-support";
 import { WorkspaceRequestError } from "./repository";
 import type { WorkspaceDirectory } from "./types";
 
-const api = vi.hoisted(() => ({ load: vi.fn(), clear: vi.fn(), saveOrder: vi.fn() }));
+const api = vi.hoisted(() => ({ load: vi.fn(), clear: vi.fn(), saveOrder: vi.fn(), saveProject: vi.fn() }));
 vi.mock("./repository", async importOriginal => ({
   ...await importOriginal<typeof import("./repository")>(),
-  workspaceRepository: async () => ({ load: api.load, saveSpaceOrder: api.saveOrder }),
+  workspaceRepository: async () => ({ load: api.load, saveSpaceOrder: api.saveOrder, saveProject: api.saveProject }),
 }));
 vi.mock("../ProjectManagement/repository", () => ({
   clearProjectWorkspaceCache: api.clear,
@@ -30,6 +30,7 @@ function VisibleProjects() {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   api.load.mockReset();
+  api.saveProject.mockReset();
   api.clear.mockClear();
   container = document.createElement("div");
   root = createRoot(container);
@@ -68,6 +69,32 @@ it("drops directory and project data after a denied refresh and can recover on f
   expect(api.clear).toHaveBeenCalled();
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(container.textContent).toContain(previous.projects[0].name);
+});
+
+it("removes denied project data while rechecking permissions and recovers on refresh", async () => {
+  const previous = directoryFixture();
+  const project = previous.projects[0];
+  let finish!: (data: WorkspaceDirectory) => void;
+  const checking = new Promise<WorkspaceDirectory>(resolve => { finish = resolve; });
+  api.load.mockResolvedValueOnce(previous).mockReturnValueOnce(checking).mockResolvedValueOnce(previous);
+  api.saveProject.mockRejectedValueOnce(new WorkspaceRequestError("Denied", 403));
+  let workspace!: NonNullable<ReturnType<typeof useWorkspace>>;
+  function Editor() {
+    workspace = useWorkspace()!;
+    return <VisibleProjects />;
+  }
+  await act(async () => root.render(<MemoryRouter><WorkspaceProvider><Editor /></WorkspaceProvider></MemoryRouter>));
+  expect(container.textContent).toContain(project.name);
+  await act(async () => {
+    await expect(workspace.saveProject({
+      action: "save_project", id: project.id, expectedRevision: project.revision, project,
+    })).rejects.toMatchObject({ status: 403 });
+  });
+  expect(container.textContent).toBe("No directory");
+  await act(async () => finish({ ...previous, projectAccess: false, projects: [] }));
+  expect(container.textContent).not.toContain(project.name);
+  await act(async () => workspace.refresh());
+  expect(container.textContent).toContain(project.name);
 });
 
 it("invalidates mounted work on lost visibility without resetting ordinary edits or CV drafts", () => {
