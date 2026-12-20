@@ -8,9 +8,9 @@ Apply the approved tree after Teams, favorite people and both shared views are a
 
 ## Acceptance criteria
 
-- [ ] Workspace, Modules and Organization replace the previous grouping. Your spaces, its reorder control and sidebar Favorites disappear without erasing stored preferences. Empty parents disappear.
-- [ ] Verify the full tree and restricted variants. An agreements-only viewer, a recruiter outside Management and an engineer without catalogue access each see the correct links.
-- [ ] Keyboard and pointer expansion persists by member and stable key across reload and language changes. A direct link reveals the active child. Back and guarded navigation preserve the prior work.
+- [x] Workspace, Modules and Organization replace the previous grouping. Your spaces, its reorder control and sidebar Favorites disappear without erasing stored preferences. Empty parents disappear.
+- [x] Verify the full tree and restricted variants. An agreements-only viewer, a recruiter outside Management and an engineer without catalogue access each see the correct links.
+- [x] Keyboard and pointer expansion persists by member and stable key across reload and language changes. A direct link reveals the active child. Back and guarded navigation preserve the prior work.
 
 ## Blocked by
 
@@ -26,4 +26,4 @@ Extend `MemberPlatform.test.tsx`, `tests/browser/platform.pw.ts`, `member-work.p
 
 ## Status
 
-Published as [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) under HELIX-104. Blocked pending integration of PAN-02, PAN-04 and PAN-05.
+[HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) was verified on the feature branch. Worker `b37b187` integrated at `9398703`. All 194 integrated component checks and 13 browser scenarios passed. Six additional local access profiles confirmed the complete tree, agreements without Pipeline, a recruiter outside Management, a catalogue manager without projects, a member without management access and an empty Modules section hidden after access loss. Expansion, guarded navigation, Back and recovery passed in English and Bokmål.

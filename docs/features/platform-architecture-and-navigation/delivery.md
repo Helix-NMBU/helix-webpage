@@ -11,12 +11,12 @@ Henrik approved revision 1, publication to Linear and delivery from the latest m
 | PAN-03 | [HELIX-107](https://linear.app/helixnmbu/issue/HELIX-107/pan-03-resolve-project-membership-in-each-module) | pan-03-module-scope | None | Verified at `6982bfc` |
 | PAN-04 | [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) | pan-04-module-projects | PAN-03 | Verified at `cde3189` |
 | PAN-05 | [HELIX-109](https://linear.app/helixnmbu/issue/HELIX-109/pan-05-open-shared-task-lists-and-boards-by-module) | pan-05-module-tasks | PAN-03 | Verified at `8706c7f` |
-| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | In progress |
-| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | Blocked |
+| PAN-06 | [HELIX-110](https://linear.app/helixnmbu/issue/HELIX-110/pan-06-switch-the-sidebar-to-workspace-modules-and-organization) | pan-06-sidebar | PAN-02, PAN-04, PAN-05 | Verified at `9398703` |
+| PAN-07 | [HELIX-111](https://linear.app/helixnmbu/issue/HELIX-111/pan-07-update-the-user-guide-and-verify-the-complete-navigation) | pan-07-guide-verification | PAN-01, PAN-06 | In progress |
 
 ## Execution log
 
-Initial dispatch uses the approved documentation commit on the verified base. PAN-01, PAN-02 and PAN-03 go to workers /root/returns, /root/teams and /root/scope respectively. Reserve loopback ports 5311 through 5317 for workers in ticket order, 5310 for integration and 54196 for the integrated Playwright suite. The feature remains local pending integrated verification and independent review.
+Initial dispatch uses the approved documentation commit on the verified base. PAN-01, PAN-02 and PAN-03 go to workers /root/returns, /root/teams and /root/scope respectively. Reserve loopback ports 5311 through 5317 for workers in ticket order, 5310 for integration and 54196 for the integrated Playwright suite. See [acceptance evidence and release order](verification.md).
 
 ### PAN-01 · HELIX-105
 
@@ -56,3 +56,13 @@ PAN-06 started on `f523cac` in the assigned worktree with /root/teams. Both modu
 - The Finance workflow selection passed 198 tests across 28 suites on a temporary PostgreSQL 17.12 cluster. The four module database tests also passed on a second PostgreSQL 17.12 cluster using a temporary pg client adapter in place of PGlite. Both clusters ran only on loopback and stopped. Neither run used a hosted connection or live IDs.
 
 No feature branch push, migration against a shared database, production configuration or deployment has taken place. Check authorization before any GitHub publication.
+
+### PAN-06 · HELIX-110
+
+Worker `b37b187` integrated at `9398703`. All 194 integrated component checks and 13 browser scenarios passed. Six additional local access profiles confirmed the complete tree, agreements without Pipeline, a recruiter outside Management, a catalogue manager without projects, a member without management access and an empty Modules section hidden after access loss. Expansion, guarded navigation, Back and recovery passed in English and Bokmål.
+
+### Guide handoff
+
+PAN-07 started from `9398703` in the assigned worktree with /root/returns. PAN-06 was integrated after `78e9eba` fixed overlapping team names. The measured 768 px overflow went from 111 px to zero for a member and 84 px to zero for an editor. All 62 browser scenarios before the sidebar switch passed. The core pipeline passed 2,983 tests, four deployment checks and the build. Its 94 skips include the optional real Attio snapshot and the separately exercised PostgreSQL cases. Static output was 7.84 MB of 10 MB.
+
+Henrik explicitly authorized pushing the feature branch after review, opening one draft PR against main and marking it ready once the checks pass. Leave the PR unmerged. Keep HELIX-104 open. No shared database or release actions are authorized.
