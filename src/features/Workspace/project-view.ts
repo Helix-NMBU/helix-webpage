@@ -1,6 +1,6 @@
 import { priorities } from "../ProjectManagement/ProjectIndicators";
 import { addDays, osloDate } from "../ProjectManagement/model";
-import { STATUS_LABELS, TASK_STATUSES, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
+import { STATUS_LABELS, TASK_STATUSES, TASK_WORKFLOW_STATUSES, type ProjectInput, type ProjectModuleKey } from "../ProjectManagement/types";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 
 const colors = ["text-chart-2", "text-(--success)", "text-(--forecast-moderate)", "text-(--forecast-optimistic)"];
@@ -75,6 +75,18 @@ export function projectDue(project: WorkspaceProject, today: string) {
   if (projectComplete(project) || project.status === "cancelled") return null;
   if (project.deadline < today) return "overdue";
   return project.deadline <= addDays(today, 7) ? "week" : null;
+}
+
+// Scope the directory once, including the timeline range and details sheet.
+// Explicit membership overrides the category. Filters never determine membership.
+export function moduleProjects(data: WorkspaceDirectory, module: ProjectModuleKey): WorkspaceDirectory {
+  if (!data.projectAccess) return { ...data, projects: [] };
+  const projects = new Map<string, WorkspaceProject>();
+  for (const project of data.projects) {
+    if (data.season && project.season !== data.season) continue;
+    if (project.moduleKeys?.includes(module)) projects.set(project.id, project);
+  }
+  return { ...data, projects: [...projects.values()] };
 }
 
 export function visibleProjects(

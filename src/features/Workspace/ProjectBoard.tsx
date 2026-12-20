@@ -1,7 +1,7 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { projectGroupChanges, acceptsProject, type projectGroups, type ProjectView } from "./project-view";
 import { useId, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { ProjectLink as Link } from "./ProjectLink";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Card } from "@libs/components/ui/card";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
@@ -37,7 +37,7 @@ export function ProjectBoard({
   return (
     <>
       <p id={instructions} className="sr-only">
-        Move a project with Space, Left or Right, then Space to drop. Escape cancels.
+        {t("Move a project with Space, Left or Right, then Space to drop. Escape cancels.")}
       </p>
       <BoardTransfer
         lists={Object.fromEntries(
@@ -66,7 +66,7 @@ export function ProjectBoard({
           <BoardTransferColumn
             key={value}
             value={value}
-            aria-label={label + " column"}
+            aria-label={t("{group} column", { group: label })}
             className="flex w-[22rem] flex-none flex-col rounded-xl bg-muted/60 p-2 dark:bg-black/20 data-over:bg-accent data-over:ring-2 data-over:ring-inset data-over:ring-primary"
           >
             <h2 className="flex h-11 shrink-0 items-center gap-2 px-2 text-sm font-medium">
@@ -78,7 +78,7 @@ export function ProjectBoard({
             <div
               tabIndex={0}
               role="region"
-              aria-label={label + " cards"}
+              aria-label={t("{group} cards", { group: label })}
               className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain px-0.5 py-1"
             >
               {items.map((project) => (

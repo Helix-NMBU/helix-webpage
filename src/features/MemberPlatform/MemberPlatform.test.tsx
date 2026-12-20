@@ -172,6 +172,17 @@ describe("internal member platform", () => {
     expect(reportMemberRender.mock.calls).toEqual([[path, "usable"]]);
   });
 
+  it.each(["/production/projects", "/business/projects"])("requires project access for %s", async path => {
+    session.landing.mockResolvedValue(signedIn);
+    const directory = holdRequest("/api/member-login?__module=workspace");
+    await open(path);
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => directory(Response.json({ ...workspaceDirectory, projectAccess: false })));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
+    expect(container.querySelector('[aria-label="Production projects"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Business & Marketing projects"]')).toBeNull();
+  });
+
   it.each([200, 503])("waits for Inbox list status %s even if the initial list looks empty", async status => {
     session.landing.mockResolvedValue(signedIn);
     gmailConnected = true;

@@ -26,4 +26,11 @@ Extend project-view tests and `tests/browser/platform.pw.ts` or `member-work.pw.
 
 ## Status
 
-Published as [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) under HELIX-104. Blocked pending integration of PAN-03.
+Published as [HELIX-108](https://linear.app/helixnmbu/issue/HELIX-108/pan-04-open-shared-project-lists-boards-and-timelines-by-module) under HELIX-104. Verified locally against `6982bfc` with PAN-03 integrated. Combined navigation checks remain open.
+
+## Local evidence
+
+- The 262 focused Vitest checks passed, including shared IDs, explicit exclusions and inclusions, independent season and module filters, denied navigation, and permission loss during an edit. Application and browser TypeScript checks and the repository lint command passed.
+- Five Chromium tests in `tests/browser/module-projects.pw.ts` passed on loopback. They cover grouped counts, layout changes without record writes, search and filter reset, separate route preferences, inline priority, keyboard and pointer status moves, reload, Workspace and team reads after editing, and the read-only fixture.
+- Production defaults to Production and Business & Marketing defaults to Marketing. Creating an Operations project from Business opened its Workspace detail. Moving it to Marketing and then Production retained its ID. Back focused the original shared link or the page heading when the project had moved.
+- Inspected the English light board and Bokmål dark timeline at 768 px height. The read-only browser fixture selects its local role before navigation. Integrated checks should include direct role selection, cleared private filters after revocation, module breadcrumbs and the active sidebar item.

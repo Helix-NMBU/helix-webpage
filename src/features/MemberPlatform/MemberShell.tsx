@@ -43,7 +43,7 @@ function MemberRouteTiming() {
   const { pathname } = useLocation();
   const workspace = useWorkspace();
   const member = useMemberFeatureAccess();
-  const needsDirectory = pathname === "/" || /^\/(projects|members|departments)\/*$/i.test(pathname);
+  const needsDirectory = pathname === "/" || /^\/(projects|members|departments|(?:production|business)\/(?:projects|tasks))\/*$/i.test(pathname);
   const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
   const recruiting = /^\/recruiting\/*$/i.test(pathname);
   const access = pathname === "/" || recruiting ? member.status : "ready";
@@ -71,10 +71,10 @@ function Workspace({ children }: { children?: ReactNode }) {
   const profile = location.pathname === "/profile";
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
-  const taskBoard = /^\/(?:tasks|projects|departments\/[^/]+\/(?:tasks|projects))\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
+  const taskBoard = /^\/(?:(?:departments\/[^/]+|production|business)\/)?(?:tasks|projects)\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
   const record = new URLSearchParams(location.search).get("record");
   const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
-  const projectIndex = /^\/(?:departments\/[^/]+\/)?projects\/?$/.test(location.pathname);
+  const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
   const directoryIndex = projectIndex || /^\/(members|departments)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";

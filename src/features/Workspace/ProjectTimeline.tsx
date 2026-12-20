@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { ProjectLink as Link } from "./ProjectLink";
 import { IconArrowLeft, IconArrowRight, IconChevronRight, IconCube } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";

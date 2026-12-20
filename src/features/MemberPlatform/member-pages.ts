@@ -25,6 +25,8 @@ export const memberPages = {
 const destinations = new Map<string, () => Promise<unknown>>([
   ["/members", memberPages.MembersPage],
   ["/projects", memberPages.ProjectsPage],
+  ["/production/projects", memberPages.ProjectsPage],
+  ["/business/projects", memberPages.ProjectsPage],
   ["/departments", memberPages.DepartmentsPage],
   ["/tasks", memberPages.ProjectManagement],
   ["/season-overview", memberPages.ProjectManagement],

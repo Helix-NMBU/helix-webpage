@@ -239,6 +239,8 @@ export default function MemberPlatform() {
                 <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
+                <Route path="production/projects" element={<ProjectsPage moduleScope="production" />} />
+                <Route path="business/projects" element={<ProjectsPage moduleScope="business" />} />
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />
                 <Route path="departments/:departmentId/tasks" element={<DepartmentTasksPage />} />

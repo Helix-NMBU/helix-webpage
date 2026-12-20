@@ -1,9 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { directoryFixture } from "./fixtures.test-support";
-import { projectGroups, projectView, visibleProjects } from "./project-view";
+import { moduleProjects, projectGroups, projectView, visibleProjects } from "./project-view";
 import { milestonePositions, offscreenProject, timelinePointerDate, timelinePointerPosition, timelineRange, timelineTicks } from "./ProjectTimeline";
 
 describe("project views", () => {
+  it.each(["list", "board", "timeline"])("scopes %s before filters and counts shared projects once", view => {
+    const data = directoryFixture();
+    const shared = data.projects[0];
+    data.projects = [
+      { ...shared, moduleKeys: ["production", "business"] },
+      { ...shared, moduleKeys: ["production", "business"] },
+      { ...shared, id: "excluded", moduleKeys: [] },
+      { ...shared, id: "included", name: "Business plan", category: "operations", moduleKeys: ["business"] },
+      { ...shared, id: "other-season", season: "S26" },
+    ];
+    data.season = "S27";
+    const business = moduleProjects(data, "business");
+    const production = moduleProjects(data, "production");
+    const options = projectView(new URLSearchParams({ view, group: "department", module: "business" }));
+    expect(visibleProjects(business, options, "plan").map(p => p.id)).toEqual(["included"]);
+    expect(visibleProjects(business, options, "")).toHaveLength(2);
+    expect(visibleProjects(production, options, "plan")).toEqual([]);
+    const cleared = visibleProjects(production, options, "");
+    expect(cleared.map(p => p.id)).toEqual([shared.id]);
+    const groups = projectGroups(cleared, production, options.group, undefined, view === "board");
+    expect(groups.flatMap(group => group.projects.map(p => p.id))).toEqual([shared.id, shared.id]);
+    expect(moduleProjects({ ...data, projectAccess: false }, "business").projects).toEqual([]);
+    expect(data.projects).toHaveLength(5);
+  });
+
   it("keeps the pointer guide at the project column edge when hovering the project area", () => {
     expect(timelinePointerPosition(100, 304)).toBe(304);
     expect(timelinePointerPosition(450, 304)).toBe(450);
