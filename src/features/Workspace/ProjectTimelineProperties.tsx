@@ -209,7 +209,7 @@ export function ProjectProperty({
               disabled={busy}
               variant="ghost"
               size="sm"
-              className="h-auto w-48 max-w-52 justify-start px-1 py-1 text-left font-normal whitespace-normal"
+              className="h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
               aria-label={t("Change teams for {name}, {teams}", { name: project.name, teams: display })}
             >
               {display}

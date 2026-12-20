@@ -229,8 +229,10 @@ html[data-member-theme="dark"] .project-directory:has(.projects-table[data-group
   color: var(--muted-foreground);
   font-size: 13px;
 }
-.projects-table [data-column="department"] {
-  max-width: clamp(120px, 13vw, 200px);
+.people-directory .projects-table td[data-column="department"]:not(:first-child) {
+  min-width: clamp(148px, 13vw, 200px);
+  max-width: clamp(148px, 13vw, 200px);
+  white-space: normal;
 }
 .projects-table [data-column="leads"] > div {
   max-width: 148px;

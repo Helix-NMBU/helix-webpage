@@ -155,3 +155,14 @@ test("expired team and lead filters clear without leaving the project module", a
   await expect(projects(page).getByRole("columnheader", { name: /Team/ })).toBeVisible();
   await expect(projects(page).getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
 });
+
+test("team names fit their cells for members and project editors at 768 px", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 740 });
+  for (const role of ["project_member", "platform_tester"]) {
+    await page.goto("/production/projects?memberRole=" + role);
+    const team = projects(page).locator('td[data-column="department"]').first();
+    await expect(team).toContainText("Mechanical & Production, Electronics");
+    await expect(team.getByRole("button")).toHaveCount(role === "project_member" ? 0 : 1);
+    await expect.poll(() => team.evaluate(cell => cell.scrollWidth - cell.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
