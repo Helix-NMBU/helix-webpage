@@ -108,7 +108,7 @@ export function PipelineToolbar({
   const season = seasons.find((s) => s.id === seasonId);
   const visibleFields = cardFields.filter((field) => kind === "deal" || field !== "In-kind value");
   return (
-    <div className="shrink-0 divide-y divide-border/70 border-y border-border/70 bg-background">
+    <div className="shrink-0 divide-y divide-border/70 border-b border-border/70 bg-background">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -533,7 +533,7 @@ export default function PartnerDirectory({
         <>
           <h1 className="sr-only">{title}</h1>
           <div
-            className="shrink-0 divide-y divide-border/70 border-y border-border/70 bg-background"
+            className="shrink-0 divide-y divide-border/70 border-b border-border/70 bg-background"
             data-directory-toolbar=""
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
