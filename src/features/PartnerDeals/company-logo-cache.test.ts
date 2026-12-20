@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadCompanyLogo } from "./company-logo-cache";
 import { companyLogo } from "./company-logo";
 
-const url = companyLogo("https://nmbu.no/private")!;
+const logo = companyLogo("https://nmbu.no/private")!;
 const icon = (body: string) => new Response(body, { headers: { "content-type": "image/png" } });
 const request = vi.fn<typeof fetch>();
 
@@ -27,34 +27,38 @@ afterEach(() => {
 
 it("shares simultaneous requests and refreshes after a week", async () => {
   request.mockResolvedValueOnce(icon("first")).mockResolvedValueOnce(icon("updated"));
-  const [card, directory] = await Promise.all([loadCompanyLogo(url), loadCompanyLogo(url)]);
+  const [card, directory] = await Promise.all([loadCompanyLogo(logo), loadCompanyLogo(logo)]);
   expect(card).toBe(directory);
   vi.advanceTimersByTime(6 * 86400000);
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("first");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("first");
   expect(request).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(86400000);
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("updated");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("updated");
   expect(request).toHaveBeenCalledTimes(2);
 });
 
 it("retries missing logos after fifteen minutes", async () => {
-  request.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(icon("found"));
-  expect(await loadCompanyLogo(url)).toBeUndefined();
-  expect(await loadCompanyLogo(url)).toBeUndefined();
-  expect(request).toHaveBeenCalledTimes(1);
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(icon("found"));
+  expect(await loadCompanyLogo(logo)).toBeUndefined();
+  expect(await loadCompanyLogo(logo)).toBeUndefined();
+  expect(request).toHaveBeenCalledTimes(2);
   vi.advanceTimersByTime(15 * 60000);
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("found");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("found");
 });
 
 it("retains a previous icon through a transient failure and retries the refresh", async () => {
   request
     .mockResolvedValueOnce(icon("first"))
     .mockRejectedValueOnce(new Error("offline"))
+    .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(icon("next"));
-  await loadCompanyLogo(url);
+  await loadCompanyLogo(logo);
   vi.advanceTimersByTime(7 * 86400000);
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("first");
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("next");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("first");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("next");
 });
 
 it("shows the icon when persistent browser storage is blocked", async () => {
@@ -64,17 +68,37 @@ it("shows the icon when persistent browser storage is blocked", async () => {
     },
   });
   request.mockResolvedValueOnce(icon("direct"));
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("direct");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("direct");
 });
 
 it("uses the shared optimizer in production and falls back for unsupported images", async () => {
   vi.stubEnv("PROD", true);
   request.mockResolvedValueOnce(new Response(null, { status: 400 })).mockResolvedValueOnce(icon("original"));
-  expect(await (await loadCompanyLogo(url))?.text()).toBe("original");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("original");
   expect(request.mock.calls.map(([source]) => source)).toEqual([
-    `/_vercel/image?url=${encodeURIComponent(url)}&w=128&q=75`,
-    url,
+    `/_vercel/image?url=${encodeURIComponent(logo.primary)}&w=128&q=75`,
+    logo.primary,
   ]);
   for (const [, options] of request.mock.calls)
     expect(options).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer" });
+});
+
+it("shares and caches the second website icon when the optimizer returns a 404", async () => {
+  vi.stubEnv("PROD", true);
+  request.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(icon("backup"));
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("backup");
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("backup");
+  expect(request.mock.calls.map(([source]) => source)).toEqual(
+    [logo.primary, logo.fallback].map(source => `/_vercel/image?url=${encodeURIComponent(source)}&w=128&q=75`),
+  );
+});
+
+it("recovers from an optimizer outage and invalid image responses", async () => {
+  vi.stubEnv("PROD", true);
+  request.mockRejectedValueOnce(new Error("timeout"))
+    .mockResolvedValueOnce(new Response("not an icon"))
+    .mockResolvedValueOnce(icon(""))
+    .mockResolvedValueOnce(icon("recovered"));
+  expect(await (await loadCompanyLogo(logo))?.text()).toBe("recovered");
+  expect(request.mock.calls[3][0]).toBe(logo.fallback);
 });

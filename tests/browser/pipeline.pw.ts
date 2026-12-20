@@ -40,12 +40,26 @@ test("a saved company website supplies one cached logo across directory and pipe
 }) => {
   test.setTimeout(120_000);
   const requests: string[] = [];
+  const backups: string[] = [];
+  await page.route("https://www.google.com/s2/favicons**", async (route) => {
+    const url = route.request().url();
+    backups.push(url);
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    if (url.includes("missing.no")) return route.fulfill({ status: 404, headers });
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      headers,
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>',
+    });
+  });
   await page.route("https://icon.horse/**", async (route) => {
     const request = route.request();
     requests.push(request.url());
     expect(request.headers().referer).toBeUndefined();
     const headers = { "Access-Control-Allow-Origin": "*" };
-    if (request.url().includes("missing.no")) return route.fulfill({ status: 404, headers });
+    if (request.url().includes("broken.no"))
+      return route.fulfill({ contentType: "image/png", headers, body: "broken" });
+    if (request.url().includes("missing.no") || request.url().includes("mhtech.no")) return route.fulfill({ status: 404, headers });
     await route.fulfill({
       contentType: "image/svg+xml",
       headers,
@@ -89,6 +103,10 @@ test("a saved company website supplies one cached logo across directory and pipe
     await expect(avatar.locator("img")).toBeVisible();
     await expect(avatar.locator("img")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   }
+  expect(backups).toEqual(["https://www.google.com/s2/favicons?domain=www.mhtech.no&sz=128"]);
+  await updateWebsite("broken.no");
+  await expect(avatar.locator("img")).toBeVisible();
+  expect(backups[backups.length - 1]).toContain("domain=broken.no");
   await updateWebsite("missing.no");
   await expect.poll(() => requests[requests.length - 1]).toContain("/missing.no/");
   await expect(avatar).toHaveText("S");
@@ -266,6 +284,7 @@ test("deal comments survive reopening and the author can delete a post", async (
 test("company cells edit in place, cancel on Escape and filter together", async ({ page }) => {
   test.setTimeout(120_000);
   await page.route("https://icon.horse/**", (route) => route.abort());
+  await page.route("https://www.google.com/s2/favicons**", (route) => route.abort());
   await page.goto("/companies?memberRole=platform_tester&testData=full");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const name = "Summit engineering";

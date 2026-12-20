@@ -86,10 +86,20 @@ describe.skipIf(!url)("partner invoice rollover on PostgreSQL", () => {
     expect((await pool.query("select 1 from partner_deals.funding_links")).rowCount).toBe(0);
   });
 
-  it("assigns verified department leads to projects created by a reviewed amendment", async () => {
+  it.each([true, false])("routes amended deliverables with a signed-in Marketing lead = %s", async (signedIn) => {
     const client = await pool.connect();
     try {
       await client.query("begin");
+      const pending = randomUUID();
+      await client.query(`insert into identity.members(id,email,full_name,verified_at)
+        values ($1,'pending-lead@helixnmbu.no','Pending lead',null)`, [pending]);
+      await client.query(`insert into project_management.department_members(department_id,member_id,access_level)
+        select id,$1,'lead' from project_management.departments where season='S27' and name in ('Business & Marketing','Finance')`, [pending]);
+      if (!signedIn) {
+        await client.query(`update project_management.department_members dm set access_level='member'
+          from project_management.departments d where d.id=dm.department_id and dm.member_id=$1
+          and d.season='S27' and d.name='Business & Marketing'`, [lead]);
+      }
       const amended = randomUUID();
       await client.query("insert into partner.organizations(id,name) values ($1,'Amended partner')", [amended]);
       await client.query(`insert into partner_deals.deals(id,organization_id,title,stage,won_at,won_by_member_id,created_by_member_id,updated_by_member_id)
@@ -108,7 +118,7 @@ describe.skipIf(!url)("partner invoice rollover on PostgreSQL", () => {
       const tasks = await client.query(`select l.kind, p.lead_ids from partner_deals.task_links l
         join project_management.tasks t on t.id=l.task_id
         join project_management.projects p on p.id=t.project_id where l.deal_id=$1 order by l.kind`, [amended]);
-      expect(tasks.rows).toEqual([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [lead] }]);
+      expect(tasks.rows).toEqual([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [signedIn ? lead : pending] }]);
     } finally {
       await client.query("rollback");
       client.release();
@@ -125,7 +135,7 @@ describe.skipIf(!url)("partner invoice rollover on PostgreSQL", () => {
       join project_management.projects p on p.id=t.project_id
       where l.deal_id=$1 and t.season='S27' order by l.kind`, [deal])).rows;
     const original = await originalTasks();
-    expect(original).toMatchObject([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [lead] }]);
+    expect(original).toMatchObject([{ kind: "invoice", lead_ids: [lead] }, { kind: "marketing", lead_ids: [signedIn ? lead : pending] }]);
     expect((await pool.query("select l.contribution_id from partner_deals.funding_links l join partner_deals.contributions c on c.id=l.contribution_id where c.deal_id=$1", [deal])).rows).toHaveLength(2);
 
     const result = async (day: string) => (await pool.query(run, [day])).rows[0].result;
