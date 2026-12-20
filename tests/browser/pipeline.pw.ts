@@ -207,6 +207,7 @@ test("dragging the company link lifts the card and saves the stage without follo
   const card = page.getByRole("article", { name: /^Summit engineering #/ });
   const link = card.getByRole("link", { name: "Summit engineering" });
   const target = page.locator('[data-pipeline-column][aria-label="Contacted"]');
+  await page.getByRole("region", { name: "Pipeline board", exact: true }).waitFor();
   await expect(link).toBeVisible();
   const from = (await link.boundingBox())!;
   const to = (await target.boundingBox())!;

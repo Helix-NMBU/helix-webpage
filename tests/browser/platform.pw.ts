@@ -256,16 +256,16 @@ test("partner sign-in remains accessible on a phone without a member session", a
   expect(result.violations).toEqual([]);
 });
 
-test("directory view settings have a named icon, a tooltip and keyboard focus recovery", async ({ page }) => {
+test("directory view settings have a visible label and restore keyboard focus after dismissal", async ({ page }) => {
   await page.goto("/companies");
-  const settings = page.getByRole("button", { name: "View settings" });
-  await expect(settings.locator('svg[aria-hidden="true"]')).toBeVisible();
-  await expect(settings).toHaveText("");
-  await settings.hover();
-  await expect(page.getByRole("tooltip")).toHaveText("View settings");
-  await page.mouse.move(0, 0);
-  await settings.focus();
-  await expect(page.getByRole("tooltip")).toHaveText("View settings");
+  const settings = page.getByRole("button", { name: "View settings", exact: true });
+  await settings.waitFor();
+  await expect(settings).toHaveText("View settings");
+  await expect(settings).toHaveAttribute("aria-haspopup", "menu");
+  await settings.click();
+  await expect(page.getByRole("menu").getByText("Visible columns")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
   await settings.press("Enter");
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Escape");
