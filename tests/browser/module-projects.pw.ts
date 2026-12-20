@@ -148,6 +148,34 @@ test("keeps the correct shared link focused after Back and supports Bokmål at 7
   await expect(page.locator("html")).toHaveAttribute("data-member-theme", "dark");
 });
 
+test("localizes project editors and timeline links without changing project names", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.goto("/production/projects?view=list");
+  const team = projects(page).getByRole("button", { name: `Endre team for ${chassis}` });
+  await team.click();
+  await expect(page.getByRole("button", { name: "Lagre", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Avbryt", exact: true }).click();
+  await expect(team).toBeFocused();
+
+  await page.goto("/production/projects?view=timeline&group=none");
+  const row = page.getByLabel(`Tidslinje for ${chassis}`, { exact: true });
+  await expect(row.getByLabel(`Endre status for ${chassis}`)).toBeVisible();
+  await row.getByLabel(`Endre prioritet for ${chassis}`).click();
+  await expect(page.getByRole("option", { name: "Haster" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("link", { name: `Åpne prosjektet ${chassis}` })).toHaveCount(1);
+  await chassisLink(page).click();
+  await page.getByRole("button", { name: `Rediger team for ${chassis}` }).click();
+  await expect(page.getByRole("button", { name: "Lagre", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Avbryt", exact: true }).click();
+});
+
+test("the Workspace list drops expired private filters and retains the requested view", async ({ page }) => {
+  await page.goto("/projects?department=expired&lead=removed&group=lead&collapsed=removed&view=list#scope");
+  await expect(chassisLink(page).first()).toBeVisible();
+  await expect(page).toHaveURL("/projects?group=lead&view=list#scope");
+});
+
 test("expired team and lead filters clear without leaving the project module", async ({ page }) => {
   await page.goto("/production/projects?department=expired&lead=removed&view=list#scope");
   await expect(chassisLink(page).first()).toBeVisible();
