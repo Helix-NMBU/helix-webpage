@@ -8,11 +8,17 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagement/repository";
 import { workspaceRepository, WorkspaceRequestError } from "./repository";
 import { clearDepartmentHomeCache } from "./department-home-repository";
 import type { WorkspaceDirectory, WorkspaceRepository } from "./types";
+function clearWorkCaches() {
+  clearProjectWorkspaceCache();
+  clearDepartmentHomeCache();
+}
+
 const Context = createContext<{
   data: WorkspaceDirectory | null;
   loading: boolean;
@@ -58,7 +64,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (alive.current && current === generation.current) setData(next);
     } catch (error) {
       if (alive.current && current === generation.current) {
-        if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) { clearDepartmentHomeCache(); setData(null); }
+        if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
+          clearWorkCaches();
+          setData(null);
+        }
         failure(error);
       }
     } finally {
@@ -73,14 +82,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       alive.current = false;
       generation.current++;
-      clearProjectWorkspaceCache();
-      clearDepartmentHomeCache();
+      clearWorkCaches();
     };
   }, [refresh]);
   useEffect(() => {
-    const updated = () => { clearProjectWorkspaceCache(); clearDepartmentHomeCache(); void refresh(); };
+    const updated = () => {
+      clearWorkCaches();
+      void refresh();
+    };
+    const accessChanged = () => {
+      // An explicit grant change invalidates the open directory while we recheck it.
+      setData(null);
+      updated();
+    };
     window.addEventListener("helix-workspace-updated", updated);
-    return () => window.removeEventListener("helix-workspace-updated", updated);
+    window.addEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
+    window.addEventListener("focus", updated);
+    return () => {
+      window.removeEventListener("helix-workspace-updated", updated);
+      window.removeEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
+      window.removeEventListener("focus", updated);
+    };
   }, [refresh]);
   useEffect(() => {
     if (data?.projectAccess) void projectRepository().then(repo => repo.load()).catch(() => {});

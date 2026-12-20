@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
+import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
+import { directoryFixture } from "./fixtures.test-support";
+import { WorkspaceRequestError } from "./repository";
+import type { WorkspaceDirectory } from "./types";
+
+const api = vi.hoisted(() => ({ load: vi.fn(), clear: vi.fn() }));
+vi.mock("./repository", async importOriginal => ({
+  ...await importOriginal<typeof import("./repository")>(),
+  workspaceRepository: async () => ({ load: api.load }),
+}));
+vi.mock("../ProjectManagement/repository", () => ({
+  clearProjectWorkspaceCache: api.clear,
+  projectRepository: async () => ({ load: async () => ({}) }),
+}));
+
+let container: HTMLDivElement;
+let root: Root;
+function VisibleProjects() {
+  const data = useWorkspace()?.data;
+  return <div>{data?.projects.map(project => project.name).join(", ") ?? "No directory"}</div>;
+}
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  api.load.mockReset();
+  api.clear.mockClear();
+  container = document.createElement("div");
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+});
+function show() {
+  return act(async () => root.render(<MemoryRouter><WorkspaceProvider><VisibleProjects /></WorkspaceProvider></MemoryRouter>));
+}
+
+it("discards an older directory read when access changes and clears the cached project list", async () => {
+  const previous = directoryFixture();
+  let finish!: (data: WorkspaceDirectory) => void;
+  const delayed = new Promise<WorkspaceDirectory>(resolve => { finish = resolve; });
+  api.load.mockResolvedValueOnce(previous).mockReturnValueOnce(delayed)
+    .mockResolvedValueOnce({ ...previous, projects: [], projectAccess: false });
+  await show();
+  expect(container.textContent).toContain(previous.projects[0].name);
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
+  expect(container.textContent).not.toContain(previous.projects[0].name);
+  expect(api.clear).toHaveBeenCalled();
+  await act(async () => finish(previous));
+  expect(container.textContent).not.toContain(previous.projects[0].name);
+});
+
+it("drops directory and project data after a denied refresh and can recover on focus", async () => {
+  const previous = directoryFixture();
+  api.load.mockResolvedValueOnce(previous).mockRejectedValueOnce(new WorkspaceRequestError("Denied", 403))
+    .mockResolvedValueOnce(previous);
+  await show();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(container.textContent).toBe("No directory");
+  expect(api.clear).toHaveBeenCalled();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(container.textContent).toContain(previous.projects[0].name);
+});
