@@ -80,7 +80,7 @@ let selfAccess: Omit<MemberFeatureState, "sponsorPages"> = {
   roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
 };
 const departmentDirectory = ["Business & Marketing", "Finance", "Mechanical & Production"].map((name, index) => ({
-  id: `department-${index}`, name, season: "S27", revision: 1, leadId: null, memberIds: ["member"],
+  id: `department-${index}`, name, season: "S27", revision: 1, leadId: null as string | null, memberIds: ["member"],
 }));
 const workspaceDirectory = {
   viewerId: "member", canAdmin: false, projectAccess: true, canManageProjects: false,
@@ -111,6 +111,8 @@ describe("internal member platform", () => {
       memberId: "member", email: signedIn.account.email, name: signedIn.account.name, departmentId: "finance",
       roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
     };
+    workspaceDirectory.projectAccess = true;
+    workspaceDirectory.viewerId = "member";
     workspaceDirectory.departments = [...departmentDirectory];
     financialsAllowed = true;
     workspaceDirectory.members = [];
@@ -160,10 +162,10 @@ describe("internal member platform", () => {
     expect(reportMemberRender.mock.calls).toEqual([["/", "usable"], ["/settings", "rendered"]]);
   });
 
-  it.each(["Projects", "Departments", "Members"])("waits for %s directory data before reporting usability", async title => {
+  it.each(["Projects", "Teams", "Members"])("waits for %s directory data before reporting usability", async title => {
     session.landing.mockResolvedValue(signedIn);
     const directory = holdRequest("/api/member-login?__module=workspace");
-    const path = "/" + title.toLowerCase();
+    const path = title === "Teams" ? "/departments" : "/" + title.toLowerCase();
     await open(path);
     await act(async () => vi.dynamicImportSettled());
     await vi.waitFor(() => expect(container.querySelector(`[aria-label="Loading ${title}"]`)).not.toBeNull());
@@ -297,18 +299,28 @@ describe("internal member platform", () => {
       return request(input, init);
     });
     await open("/members");
+    await act(async () => vi.dynamicImportSettled());
     const edit = container.querySelector<HTMLButtonElement>('[aria-label="Edit Other Member"]')!;
     expect(edit.querySelector("svg")).not.toBeNull();
     expect(edit.textContent).toBe("");
     await act(async () => edit.click());
     await act(async () => vi.dynamicImportSettled());
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("Department access");
-    expect(dialog.textContent).toContain("Space access");
+    expect(dialog.textContent).toContain("Team access");
+    expect(dialog.textContent).toContain("Feature access");
     for (const space of ["Season Overview", "Recruiting", "Finance"]) expect(dialog.textContent).toContain(space);
     expect(dialog.textContent).not.toContain("Assigned Helix Position");
-    const adminLabel = [...dialog.querySelectorAll("label")].find(label => label.textContent === "Finance" && label.querySelector('[role="checkbox"]'))!;
-    await act(async () => adminLabel.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
+    const feature = (name: string) => [...dialog.querySelectorAll("label")].find(label =>
+      label.textContent === name && label.querySelector('[role="checkbox"]'),
+    )!.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
+    const save = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(save.disabled).toBe(true);
+    await act(async () => feature("Pipeline").click());
+    expect(feature("Agreements").getAttribute("aria-checked")).toBe("true");
+    await act(async () => feature("Agreements").click());
+    expect(feature("Pipeline").getAttribute("aria-checked")).toBe("false");
+    expect(save.disabled).toBe(true);
+    await act(async () => feature("Finance").click());
     await act(async () => dialog.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/member-access", expect.objectContaining({
       method: "POST", body: JSON.stringify({ action: "save_workspace_access", memberId: "other", expectedRevision: 1, departments: departmentDirectory.map(d => ({ id: d.id, revision: d.revision, member: false, lead: false, access: null })), spaceKeys: ["financials"], partnerSpacesConfigured: true }),
@@ -324,8 +336,8 @@ describe("internal member platform", () => {
     }));
     try {
       await open("/departments");
-      await vi.waitFor(() => expect(container.querySelector('table[aria-label="Departments"]')).not.toBeNull());
-      const table = container.querySelector('table[aria-label="Departments"]')!;
+      await vi.waitFor(() => expect(container.querySelector('table[aria-label="Teams"]')).not.toBeNull());
+      const table = container.querySelector('table[aria-label="Teams"]')!;
       expect([...table.querySelectorAll("th")].map(cell => cell.textContent))
         .toEqual(["Name", "Leads", "Membership", "Members", "Active projects"]);
       const rows = [...table.querySelectorAll("tbody tr")];
@@ -336,6 +348,96 @@ describe("internal member platform", () => {
       expect(Boolean(rows[1].querySelector("td button"))).toBe(manager);
     } finally {
       workspaceDirectory.canManageProjects = false;
+    }
+  });
+
+  it("keeps lead and viewer access distinct for members of multiple teams", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.departments = departmentDirectory.map(d => ({
+      ...d,
+      memberIds: d.name === "Business & Marketing" ? [] : ["member"],
+      leadId: d.name === "Finance" ? "member" : null,
+      viewerIds: d.name === "Mechanical & Production" ? ["member"] : [],
+    }));
+    await open("/departments");
+    await act(async () => vi.dynamicImportSettled());
+    const rows = [...container.querySelectorAll('table[aria-label="Teams"] tbody tr')];
+    expect(rows.map(row => row.querySelector("td button")?.textContent)).toEqual(["Mechanical & Production", "Finance", undefined]);
+    expect(rows[0].textContent).toContain("Viewer");
+    expect(rows[1].textContent).toContain("Lead");
+  });
+
+  it.each(["", "/tasks", "/projects"])("redirects denied team links before mounting team content (%s)", async suffix => {
+    session.landing.mockResolvedValue(signedIn);
+    // Disable the independent workspace-wide prefetch to isolate denied route reads.
+    workspaceDirectory.projectAccess = false;
+    workspaceDirectory.departments = departmentDirectory.map(d => ({ ...d, memberIds: [] }));
+    await open("/departments/finance" + suffix);
+    await act(async () => vi.dynamicImportSettled());
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/departments"));
+    expect(container.querySelector('[aria-label="Team workspace"]')).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).startsWith("/api/projects"))).toBe(false);
+  });
+
+  it("combines viewer favorites with search and role, and leaves the empty filter clearable", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const defaults = { helixRole: null, joinedAt: null, lastSeenAt: null, revision: 1 };
+    workspaceDirectory.members = [
+      { ...defaults, id: "first", name: "Sam One", role: "Member" },
+      { ...defaults, id: "second", name: "Sam Two", role: "Member" },
+      { ...defaults, id: "third", name: "Sam Three", role: "Admin" },
+      { ...defaults, id: "fourth", name: "Alex Four", role: "Member" },
+    ];
+    const key = "helix-profile-preferences:member";
+    const stars = JSON.stringify({ first: { favorite: true }, third: { favorite: true }, fourth: { favorite: true } });
+    localStorage.setItem(key, stars);
+    try {
+      await open("/members?search=Sam&roles=Member&sort=joined");
+      await act(async () => vi.dynamicImportSettled());
+      const toggle = () => [...container.querySelectorAll<HTMLButtonElement>("main button")].find(button => button.textContent === "Favorites")!;
+      const names = () => [...container.querySelectorAll("tbody a")].map(link => link.textContent);
+      await act(async () => toggle().click());
+      expect(names()).toEqual(["Sam One"]);
+      expect(localStorage.getItem(key)).toBe(stars);
+      await act(async () => {
+        localStorage.setItem(key, "{}");
+        window.dispatchEvent(new Event("helix-profile-preferences"));
+      });
+      expect(names()).toEqual([]);
+      expect(toggle().getAttribute("aria-pressed")).toBe("true");
+      await act(async () => toggle().click());
+      expect(names()).toEqual(["Sam One", "Sam Two"]);
+      expect(router.state.location.search).toBe("?search=Sam&roles=Member&sort=joined");
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("shows only the signed-in viewer’s stars when reopening the same directory", async () => {
+    const defaults = { helixRole: null, joinedAt: null, lastSeenAt: null, revision: 1 };
+    workspaceDirectory.members = [
+      { ...defaults, id: "first", name: "Sam One", role: "Member" },
+      { ...defaults, id: "second", name: "Sam Two", role: "Member" },
+    ];
+    const accounts = [
+      { viewer: "member", star: "first", expected: "Sam One" },
+      { viewer: "another", star: "second", expected: "Sam Two" },
+    ];
+    try {
+      for (const { viewer, star } of accounts) {
+        localStorage.setItem("helix-profile-preferences:" + viewer, JSON.stringify({ [star]: { favorite: true } }));
+      }
+      for (const { viewer, expected } of [...accounts, accounts[0]]) {
+        workspaceDirectory.viewerId = viewer;
+        selfAccess = { ...selfAccess, memberId: viewer };
+        session.landing.mockResolvedValue({ ...signedIn, userId: viewer });
+        await open("/members?favorites=1");
+        await act(async () => vi.dynamicImportSettled());
+        expect([...container.querySelectorAll("tbody a")].map(link => link.textContent)).toEqual([expected]);
+        await act(async () => root.render(null));
+      }
+    } finally {
+      for (const { viewer } of accounts) localStorage.removeItem("helix-profile-preferences:" + viewer);
     }
   });
 

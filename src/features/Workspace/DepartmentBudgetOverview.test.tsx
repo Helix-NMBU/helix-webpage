@@ -67,11 +67,11 @@ it("opens approved allocations in Budget without discarding a Home draft", async
   const data = directoryFixture(), department = { ...data.departments[0], leadId: "other-lead", leadIds: ["other-lead"], memberIds: [data.viewerId] };
   data.departments = [department];
   await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberErrors><DepartmentWorkspace department={department} data={data} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
-  await act(async () => (container.querySelector('[aria-label="Edit department description"]') as HTMLButtonElement).click());
-  const sidebar = container.querySelector('aside[aria-label="Department details"]')!;
+  await act(async () => (container.querySelector('[aria-label="Edit team description"]') as HTMLButtonElement).click());
+  const sidebar = container.querySelector('aside[aria-label="Team details"]')!;
   expect(sidebar.querySelector('[aria-labelledby="department-budget-title"]')).toBeNull();
   expect(repository.load).not.toHaveBeenCalled();
-  const draft = container.querySelector('[aria-label="Department description"]') as HTMLTextAreaElement;
+  const draft = container.querySelector('[aria-label="Team description"]') as HTMLTextAreaElement;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(draft, "Unfinished department description");
     draft.dispatchEvent(new Event("input", { bubbles: true }));
@@ -83,7 +83,7 @@ it("opens approved allocations in Budget without discarding a Home draft", async
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("NOK 9,900.75");
   await act(async () => ([...container.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === "Home") as HTMLButtonElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  expect((container.querySelector('[aria-label="Department description"]') as HTMLTextAreaElement).value).toBe("Unfinished department description");
+  expect((container.querySelector('[aria-label="Team description"]') as HTMLTextAreaElement).value).toBe("Unfinished department description");
 });
 
 it("retains a labelled last value after a network failure then removes amounts after revocation", async () => {
@@ -180,7 +180,7 @@ it("opens the approved overview from a member's Budget deep link without private
   expect(container.querySelector('table[aria-label="Approved project allocations"]')?.textContent).toContain("Chassis & assembly");
   expect(container.textContent).toContain("NOK 8,900.75");
   expect(gates.packets).not.toHaveBeenCalled(); expect(gates.projects).not.toHaveBeenCalled();
-  expect(container.querySelector('aside[aria-label="Department details"]')).toBeNull();
+  expect(container.querySelector('aside[aria-label="Team details"]')).toBeNull();
 });
 it("keeps nonmember Finance reviewers in their authorized workflow without reading the membership-only overview", async () => {
   gates.finance = true;

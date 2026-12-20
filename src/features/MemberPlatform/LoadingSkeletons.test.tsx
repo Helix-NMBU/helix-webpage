@@ -17,7 +17,7 @@ describe("page loading layouts", () => {
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
   it.each([
     ["/tasks", "My tasks"], ["/tasks/123", "Properties"], ["/season-overview", "Progress"],
-    ["/departments/mechanical-production", "Department resources"], ["/departments/mechanical-production?tab=documents", "Documents"], ["/projects/123", "Loading project"], ["/projects/123?tab=activity", "Activity"], ["/projects/123?tab=tasks", "Tasks"],
+    ["/departments", "Teams"], ["/departments/mechanical-production", "Team resources"], ["/departments/mechanical-production?tab=documents", "Documents"], ["/projects/123", "Loading project"], ["/projects/123?tab=activity", "Activity"], ["/projects/123?tab=tasks", "Tasks"],
     ["/finance/budgets", "Budgets"], ["/recruiting", "Recruiting"], ["/settings", "App connections"],
     ["/calendar", "Calendar"], ["/profile", "Profile"],
   ])("shows the relevant layout while opening %s", async (path, expected) => {

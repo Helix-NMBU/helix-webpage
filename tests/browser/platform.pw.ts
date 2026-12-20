@@ -55,9 +55,76 @@ test("admins can switch features for all members from the workspace footer", asy
   await expect(report).toBeVisible();
 });
 
+test("team shortcuts return to the selected tab at the member viewport boundary", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  test.setTimeout(60_000);
+  const team = "/departments/mechanical-and-production";
+  await page.goto(team);
+  const documents = page.getByRole("tab", { name: "Documents" });
+  await documents.click();
+  for (const label of ["Projects", "Tasks"]) {
+    const shortcut = page.getByRole("navigation", { name: "Team work" }).getByRole("link", { name: label });
+    await expect(shortcut).toBeInViewport({ ratio: 1 });
+    await shortcut.focus();
+    await expect(shortcut).toBeFocused();
+    await shortcut.press("Enter");
+    await expect(page).toHaveURL(team + "/" + label.toLowerCase());
+    if (label === "Projects") {
+      await page.getByRole("button", { name: "Project display settings" }).click();
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("region", { name: "Project board" }).getByRole("link", { name: "Chassis & assembly" })).toBeVisible();
+      // Changing layout adds its own history entry.
+      await page.goBack();
+      await expect(page.getByRole("table", { name: "Projects list" })).toBeVisible();
+    } else {
+      await expect(page.getByRole("region", { name: "Project tasks" })).toBeVisible();
+    }
+    await page.goBack();
+    await expect(documents).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+test("favorite members stay clearable after removing the last star", async ({ page }) => {
+  await page.goto("/members?search=Sam");
+  const main = page.getByRole("main");
+  const sam = main.getByRole("link", { name: "Sam Example" });
+  const favorites = main.getByRole("button", { name: "Favorites", exact: true });
+  await sam.click();
+  await main.getByRole("switch", { name: "Add to favorites" }).click();
+  await page.goBack();
+  await favorites.press("Space");
+  await expect(favorites).toBeFocused();
+  await expect(favorites).toHaveAttribute("aria-pressed", "true");
+  await sam.click();
+  await main.getByRole("switch", { name: "Remove from favorites" }).click();
+  await main.getByRole("link", { name: "Members", exact: true }).click();
+  await expect(main.getByText("No members match your search or filters.")).toBeVisible();
+  await favorites.click();
+  await expect(sam).toBeVisible();
+  await expect(page).toHaveURL("/members?search=Sam");
+});
+
+test("team and Favorites controls use Bokmål in dark mode", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb");
+    localStorage.setItem("helix-member-theme", "dark");
+  });
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/departments");
+  await expect(page.locator("html")).toHaveAttribute("data-member-theme", "dark");
+  await page.getByRole("table", { name: "Team" }).getByRole("button", { name: "Mechanical & Production" }).click();
+  const work = page.getByRole("navigation", { name: "Teamets arbeid" });
+  await expect(work.getByRole("link", { name: "Prosjekter" })).toBeInViewport({ ratio: 1 });
+  await expect(work.getByRole("link", { name: "Oppgaver" })).toBeInViewport({ ratio: 1 });
+  await page.goto("/members");
+  await page.getByRole("button", { name: "Favoritter" }).click();
+  await expect(page.getByText("Ingen medlemmer samsvarer med søket eller filtrene.")).toBeVisible();
+});
+
 test("member directories have a single title and keep the sidebar expanded", async ({ page }) => {
-  for (const title of ["Members", "Projects", "Departments"]) {
-    await page.goto("/" + title.toLowerCase());
+  for (const title of ["Members", "Projects", "Teams"]) {
+    await page.goto(title === "Teams" ? "/departments" : "/" + title.toLowerCase());
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(main.getByText(title, { exact: true })).toHaveCount(1);

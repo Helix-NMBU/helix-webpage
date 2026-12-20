@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useEffect } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { DepartmentHomeSkeleton } from "../MemberPlatform/LoadingSkeletons";
@@ -12,6 +13,7 @@ export function DepartmentHomePage() {
   const data = workspace?.data;
   const { departmentId } = useParams();
   const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const selected = data?.departments.find(
     (d) => departmentPath(d.name) === `/departments/${departmentId}`,
@@ -22,12 +24,12 @@ export function DepartmentHomePage() {
   useEffect(() => {
     if (denied)
       notify(
-        "Department access required",
-        "You can open departments that you belong to.",
+        t("Team access required"),
+        t("You can open teams you belong to."),
         { variant: "error", href: null },
       );
-  }, [denied, notify]);
-  if (!data) return workspace?.loading ? <DepartmentHomeSkeleton tab={params.get("tab")} /> : <LoadDirectory title="Departments" columns={5} />;
+  }, [denied, notify, t]);
+  if (!data) return workspace?.loading ? <DepartmentHomeSkeleton tab={params.get("tab")} /> : <LoadDirectory title="Teams" columns={5} />;
   if (!selected || denied) return <Navigate to="/departments" replace />;
-  return <DepartmentWorkspace key={selected.id} department={selected} data={data} />;
+  return <DepartmentWorkspace key={`${data.viewerId}:${selected.id}`} department={selected} data={data} />;
 }

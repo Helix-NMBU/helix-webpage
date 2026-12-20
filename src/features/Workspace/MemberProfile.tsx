@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -61,6 +62,7 @@ function Profile({
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   const { preferences, toggle } = useProfilePreferences(data.viewerId);
   const detailsKey = "helix-profile-details:" + data.viewerId;
   const [details, setDetails] = useState(() => {
@@ -177,8 +179,8 @@ function Profile({
       className="size-6 text-muted-foreground"
       role="switch"
       aria-checked={!!settings.favorite}
-      aria-label={settings.favorite ? "Remove from favorites" : "Add to favorites"}
-      title={settings.favorite ? "Remove from favorites" : "Add to favorites"}
+      aria-label={t(settings.favorite ? "Remove from favorites" : "Add to favorites")}
+      title={t(settings.favorite ? "Remove from favorites" : "Add to favorites")}
       onClick={() => toggle(member.id, "favorite")}
     >
       {settings.favorite ? <IconStarFilled className="text-amber-500" /> : <IconStar />}
@@ -229,7 +231,7 @@ function Profile({
         </h1>
         {!self && favorite}
         <Link className="ml-auto px-2 text-xs text-muted-foreground hover:text-foreground" to={back}>
-          Members
+          {t("Members")}
         </Link>
       </header>
       <div className="flex h-11 shrink-0 items-center justify-between gap-1 px-2">

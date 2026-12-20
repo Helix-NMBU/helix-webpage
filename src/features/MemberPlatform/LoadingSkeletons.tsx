@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "./MemberLanguage";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { useLocation } from "react-router-dom";
 import type { FinancePageId } from "../Finance/routes";
@@ -61,6 +62,7 @@ export function SignatureSkeleton({ editor = false }: { editor?: boolean }) {
   return <div role="status" aria-label="Loading signature" className="space-y-3">{editor && <><div className="flex justify-between"><Skeleton className="h-5 w-40" /><Skeleton className="h-8 w-28" /></div>{[0, 1, 2].map(i => <div key={i} className="flex items-center justify-between rounded-md border p-3"><Skeleton className="h-4 w-36" /><Skeleton className="h-4 w-14" /></div>)}</>}<div className="flex items-start gap-4 rounded-md border p-4"><Skeleton className="size-12 rounded" /><div className="space-y-2"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-28" /><Skeleton className="h-3 w-40" /></div></div></div>;
 }
 export function MemberRouteSkeleton() {
+  const { t } = useMemberLanguage();
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
   const board = params.get("view") === "board";
@@ -82,7 +84,7 @@ export function MemberRouteSkeleton() {
   else if (pathname === "/settings") content = <SettingsPageSkeleton />;
   else if (pathname === "/calendar") content = <section aria-label="Calendar" className="space-y-4"><Skeleton className="h-8 w-52" /><Skeleton className="h-[65vh] w-full rounded-xl" /></section>;
   else if (pathname.startsWith("/teams/")) content = <TeamPageSkeleton />;
-  else if (["/members", "/projects", "/departments"].includes(pathname)) content = <div className="space-y-4"><h1 className="text-lg font-medium capitalize">{pathname.slice(1)}</h1><Skeleton className="h-8 w-56" />{pathname === "/projects" && timeline ? <TimelineSkeleton /> : <Rows columns={5} />}</div>;
+  else if (["/members", "/projects", "/departments"].includes(pathname)) content = <div className="space-y-4"><h1 className="text-lg font-medium">{t(pathname === "/departments" ? "Teams" : pathname === "/members" ? "Members" : "Projects")}</h1><Skeleton className="h-8 w-56" />{pathname === "/projects" && timeline ? <TimelineSkeleton /> : <Rows columns={5} />}</div>;
   return content;
 }
 
@@ -95,14 +97,16 @@ export function ActivitySkeleton() {
 }
 
 export function ResourceSkeleton() {
-  return <div role="status" aria-label="Loading department resources" className="flex max-w-xl items-center justify-between gap-4 rounded-lg border p-4"><div className="flex items-center gap-3"><Skeleton className="size-5 shrink-0" /><div className="space-y-2"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-56 max-w-full" /></div></div><Skeleton className="size-4" /></div>;
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t("Loading team resources")} className="flex max-w-xl items-center justify-between gap-4 rounded-lg border p-4"><div className="flex items-center gap-3"><Skeleton className="size-5 shrink-0" /><div className="space-y-2"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-56 max-w-full" /></div></div><Skeleton className="size-4" /></div>;
 }
 export function ProjectDetailSkeleton({ label = "Loading project", tab, board = false }: { label?: string; tab?: string | null; board?: boolean }) {
   return <section role="status" aria-label={label} className="flex min-h-0 flex-1 flex-col gap-4"><div className="flex gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-24 rounded-full" />)}</div><div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]"><div className="space-y-6 py-2">{tab === "tasks" ? <TaskListSkeleton label="Loading project tasks" board={board} /> : tab === "activity" ? <ActivitySkeleton /> : <><Skeleton className="h-7 w-2/3" /><div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-3/4" /></div><div className="grid grid-cols-3 gap-5 border-y py-5">{[0, 1, 2].map(i => <div key={i} className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-6 w-10" /></div>)}</div><Skeleton className="h-9 w-24" /></>}</div><aside className="space-y-5 border-t px-4 pt-4 md:border-l md:border-t-0">{[0, 1, 2, 3, 4].map(i => <div key={i} className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-4 w-32" /></div>)}</aside></div></section>;
 }
-export function DepartmentHomeSkeleton({ label = "Loading department", tab }: { label?: string; tab?: string | null }) {
-  if (tab === "members" || tab === "documents") return <section role="status" aria-label={label} className="space-y-8"><div className="flex gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-24 rounded-full" />)}</div><h1 className="text-xl font-medium">{tab === "members" ? "Members" : "Documents"}</h1>{tab === "members" ? <Rows columns={4} /> : <ResourceSkeleton />}</section>;
-  return <section role="status" aria-label={label} className="space-y-8"><div className="flex gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-24 rounded-full" />)}</div><div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_18rem]"><div className="space-y-8"><div className="space-y-3"><Skeleton className="h-8 w-56" /><Skeleton className="h-4 w-3/4" /></div><div className="space-y-4"><h2 className="text-lg font-medium">Department resources</h2><ResourceSkeleton /></div></div><aside className="space-y-6">{[0, 1, 2].map(i => <div key={i} className="space-y-3"><Skeleton className="h-4 w-24" /><Skeleton className="h-8 w-32" /></div>)}</aside></div></section>;
+export function DepartmentHomeSkeleton({ label, tab }: { label?: string; tab?: string | null }) {
+  const { t } = useMemberLanguage();
+  if (tab === "members" || tab === "documents") return <section role="status" aria-label={label ?? t("Loading team")} className="space-y-8"><div className="flex gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-24 rounded-full" />)}</div><h1 className="text-xl font-medium">{t(tab === "members" ? "Members" : "Documents")}</h1>{tab === "members" ? <Rows columns={4} /> : <ResourceSkeleton />}</section>;
+  return <section role="status" aria-label={label ?? t("Loading team")} className="space-y-8"><div className="flex gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-24 rounded-full" />)}</div><div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_18rem]"><div className="space-y-8"><div className="space-y-3"><Skeleton className="h-8 w-56" /><Skeleton className="h-4 w-3/4" /></div><div className="space-y-4"><h2 className="text-lg font-medium">{t("Team resources")}</h2><ResourceSkeleton /></div></div><aside className="space-y-6">{[0, 1, 2].map(i => <div key={i} className="space-y-3"><Skeleton className="h-4 w-24" /><Skeleton className="h-8 w-32" /></div>)}</aside></div></section>;
 }
 export function ProfileContentSkeleton() {
   return <section role="status" aria-label="Loading profile" className="space-y-6"><div className="space-y-6 rounded-xl border bg-card p-6"><div className="flex items-center gap-4"><Skeleton className="size-16 rounded-xl" /><div className="space-y-2"><Skeleton className="h-5 w-44" /><Skeleton className="h-4 w-36" /><Skeleton className="h-4 w-48" /></div></div><div className="grid grid-cols-2 gap-5 border-t pt-5">{[0, 1].map(i => <div key={i} className="space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-4 w-32" /></div>)}</div></div><div className="space-y-4"><h2 className="text-xl font-medium">CV</h2><div className="flex items-center justify-between gap-4 rounded-xl border bg-card p-5"><div className="space-y-3"><Skeleton className="h-5 w-36" /><Skeleton className="h-5 w-44" /></div><div className="flex gap-2"><Skeleton className="size-8" /><Skeleton className="size-8" /></div></div></div></section>;

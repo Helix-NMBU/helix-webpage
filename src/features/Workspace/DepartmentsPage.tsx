@@ -28,7 +28,7 @@ export function DepartmentsPage() {
   const workspace = useWorkspace();
   const data = workspace?.data;
   const navigate = useNavigate();
-  if (!data) return <LoadDirectory title="Departments" columns={5} />;
+  if (!data) return <LoadDirectory title="Teams" columns={5} />;
   const departments = ORGANIZATION_DEPARTMENTS.map((name) =>
     data.departments.find((d) => d.name === name),
   )
@@ -39,12 +39,12 @@ export function DepartmentsPage() {
         Number(a.memberIds.includes(data.viewerId)),
     );
   return (
-    <section aria-label={t("Departments")} className="people-directory">
+    <section aria-label={t("Teams")} className="people-directory">
       <header className="people-directory-heading">
-        <h1 className="text-sm font-medium">{t("Departments")}</h1>
+        <h1 className="text-sm font-medium">{t("Teams")}</h1>
         <span className="ml-2 text-xs text-muted-foreground">{departments.length}</span>
       </header>
-      <Table aria-label={t("Departments")}>
+      <Table aria-label={t("Teams")}>
         <TableHeader>
           <TableRow>
             <TableHead>{t("Name")}</TableHead>
@@ -136,7 +136,7 @@ export function DepartmentsPage() {
             );
           })}
           {!departments.length && (
-            <NoResults columns={5}>{t("No departments to show.")}</NoResults>
+            <NoResults columns={5}>{t("No teams to show.")}</NoResults>
           )}
         </TableBody>
       </Table>
