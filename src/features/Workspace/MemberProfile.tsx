@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -21,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/pop
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from "@libs/components/ui/command";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
-import { projectRepository, ProjectRequestError } from "../ProjectManagement/repository";
+import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "../ProjectManagement/repository";
 import type { ProjectWorkspace, ProjectMutation } from "../ProjectManagement/types";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "./WorkspaceContext";
@@ -35,18 +35,23 @@ import "./member-profile.css";
 
 export default function MemberProfile() {
   const { memberId, view = "assigned" } = useParams();
+  const { t } = useMemberLanguage();
   const directory = useWorkspace();
   const data = directory?.data;
   if (!data)
     return directory?.loading ? (
       <Skeleton className="m-3 h-10" />
     ) : (
-      <Button onClick={() => void directory?.refresh()}>Try again</Button>
+      <Button onClick={() => void directory?.refresh()}>{t("Try again")}</Button>
     );
   const member = data.members.find((item) => item.id === memberId);
   if (!member || !["assigned", "created", "projects"].includes(view))
     return <Navigate to="/members" replace />;
-  return <Profile key={data.viewerId} member={member} data={data} view={view} />;
+  const scope = JSON.stringify([
+    data.viewerId, data.season, data.projectAccess,
+    data.projects.map(project => [project.id, project.season]).sort(),
+  ]);
+  return <Profile key={scope} member={member} data={data} view={view} />;
 }
 
 function Profile({
@@ -73,7 +78,19 @@ function Profile({
     }
   });
   const [switching, setSwitching] = useState(false);
-  const [work, setWork] = useState<ProjectWorkspace>();
+  const [snapshot, setWork] = useState<ProjectWorkspace>();
+  // Directory and task requests may resolve in either order. Never expose a
+  // removed project via the issue rows, milestone filters or task composer.
+  const work = useMemo(() => {
+    if (!snapshot || !data.projectAccess) return;
+    const visible = new Set(data.projects.filter(p => p.season === snapshot.season).map(p => p.id));
+    const projects = snapshot.projects.filter(p => p.season === snapshot.season && visible.has(p.id));
+    const ids = new Set(projects.map(project => project.id));
+    const tasks = snapshot.tasks.filter(task => task.season === snapshot.season && (!task.projectId || ids.has(task.projectId)));
+    return { ...snapshot, projects, tasks };
+  }, [data, snapshot]);
+  const refresh = useWorkspace()?.refresh;
+  const mounted = useRef(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
@@ -87,60 +104,64 @@ function Profile({
       typeof location.state?.directorySearch === "string" ? location.state.directorySearch : "",
   };
   const back = "/members" + (state.directorySearch ? "?" + state.directorySearch : "");
+  const checkScope = useCallback((next: ProjectWorkspace) => {
+    if (next.viewerId !== data.viewerId || (data.season && next.season !== data.season)) {
+      throw new ProjectRequestError("Please reopen the workspace.", 403);
+    }
+    return next;
+  }, [data.viewerId, data.season]);
+  const fail = useCallback((error: unknown, reload?: () => void) => {
+    const status = error instanceof ProjectRequestError ? error.status : 0;
+    const denied = [401, 403, 404].includes(status);
+    if (!reload || denied) {
+      clearProjectWorkspaceCache();
+      setWork(undefined);
+      setFailed(true);
+    }
+    if (status === 401) navigate("/login", { replace: true });
+    else if (denied) void refresh?.();
+    notify(t(reload ? "Could not update task" : "Could not load tasks"),
+      error instanceof Error ? t(error.message) : t("Try again."), {
+        variant: "error", href: null,
+        action: reload && !denied ? { label: t("Reload"), onClick: reload } : undefined,
+      });
+  }, [navigate, notify, refresh, t]);
   const load = useCallback(async () => {
+    if (!mounted.current || !data.projectAccess || saving.current) return;
     const request = ++generation.current;
     setFailed(false);
-    if (!data.projectAccess) {
-      setWork(undefined);
-      return;
-    }
     try {
       const next = await (await projectRepository()).load();
-      if (request !== generation.current) return;
-      if (next.viewerId !== data.viewerId) throw new Error("Please reopen the workspace.");
-      setWork(next);
+      if (request === generation.current) setWork(checkScope(next));
     } catch (error) {
-      if (request !== generation.current) return;
-      setFailed(true);
-      setWork(undefined);
-      notify("Could not load tasks", error instanceof Error ? error.message : "Try again.", {
-        variant: "error",
-        href: null,
-      });
+      if (request === generation.current) fail(error);
     }
-  }, [data.viewerId, data.projectAccess, notify]);
+  }, [data.projectAccess, checkScope, fail]);
   useEffect(() => {
+    mounted.current = true;
     void load();
     return () => {
+      mounted.current = false;
       generation.current++;
     };
   }, [load]);
   async function save(mutation: ProjectMutation) {
-    if (saving.current || !data.projectAccess) return false;
+    if (!mounted.current || saving.current || !work) return false;
     saving.current = true;
     setBusy(true);
-    const request = generation.current;
+    generation.current++;
     try {
       const next = await (await projectRepository()).mutate(mutation);
+      if (!mounted.current) return false;
+      setWork(checkScope(next));
       window.dispatchEvent(new Event("helix-workspace-updated"));
-      if (generation.current !== request || next.viewerId !== data.viewerId) return false;
-      setWork(next);
       return true;
     } catch (error) {
-      if (request !== generation.current) return false;
-      if (error instanceof ProjectRequestError && [401, 403].includes(error.status)) {
-        setWork(undefined);
-        setFailed(true);
-      }
-      notify("Could not save task", error instanceof Error ? error.message : "Try again.", {
-        variant: "error",
-        href: null,
-        action: { label: "Reload tasks", onClick: () => void load() },
-      });
+      if (mounted.current) fail(error, () => void load());
       return false;
     } finally {
       saving.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   function toggleDetails() {
@@ -267,7 +288,7 @@ function Profile({
           {data.projectAccess && !work ? (
             failed ? (
               <Button variant="outline" className="m-auto" onClick={() => void load()}>
-                Try again
+                {t("Try again")}
               </Button>
             ) : (
               <Skeleton aria-label="Loading issues" className="h-9" />
@@ -285,7 +306,7 @@ function Profile({
               }
             />
           ) : !data.projectAccess || !work ? (
-            <p className="m-auto text-muted-foreground">Project access required</p>
+            <p className="m-auto text-muted-foreground">{t("Project access required")}</p>
           ) : (
             <ProfileIssues
               key={member.id + view}

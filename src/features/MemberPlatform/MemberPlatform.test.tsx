@@ -565,8 +565,8 @@ describe("internal member platform", () => {
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input) !== "/api/projects") return request(input, init);
       return new Response(JSON.stringify({ ...work, viewerId: "member", canManage: false, tasks: [
-        { ...task, title: "Assigned review", assigneeIds: ["other"], creatorId: "member" },
-        { ...task, id: "created", title: "Created review", assigneeIds: [], creatorId: "other" },
+        { ...task, projectId: null, title: "Assigned review", assigneeIds: ["other"], creatorId: "member" },
+        { ...task, projectId: null, id: "created", title: "Created review", assigneeIds: [], creatorId: "other" },
       ] }));
     });
     workspaceDirectory.members = [{ id: "other", name: "Other Member", helixRole: "Engineer", role: "Member", joinedAt: null, lastSeenAt: null, revision: 1 }];

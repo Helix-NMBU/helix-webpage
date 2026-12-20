@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
@@ -24,7 +24,11 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
   const access = useMemberFeatureAccess();
   const notify = useNotify();
   const owner = useRef(access.authUserId);
-  owner.current = access.authUserId;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [originalSpaces, setOriginalSpaces] = useState<WorkspaceSpace[] | null>(null);
   const [spaceKeys, setSpaceKeys] = useState<WorkspaceSpace[]>([]);
@@ -32,6 +36,12 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
   const [roleOverride, setRoleOverride] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
+  const loadError = useEffectEvent((error: unknown) => {
+    notify(t("Could not load member access"), error instanceof Error ? t(error.message) : t("Try again."), {
+      id: "member-access-editor", variant: "error", href: null,
+      action: { label: t("Try again"), onClick: retry },
+    });
+  });
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -44,17 +54,14 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
       setSpaceKeys(assignment.spaceKeys);
     }).catch(error => {
       if (!active) return;
-      notify("Could not load member access", error instanceof Error ? error.message : "Please try again.", {
-        id: "member-access-editor", variant: "error", href: null,
-        action: { label: "Try again", onClick: retry },
-      });
+      loadError(error);
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [attempt, member.id, notify, retry]);
+  }, [attempt, member.id]);
 
   const changed = originalSpaces && (spaceKeys.length !== originalSpaces.length || spaceKeys.some(key => !originalSpaces.includes(key)) || departments.some(choice => {
-    const d = data.departments.find(d => d.id === choice.id)!;
-    return choice.access !== departmentAccess(d, member.id);
+    const d = data.departments.find(d => d.id === choice.id);
+    return d && choice.access !== departmentAccess(d, member.id);
   }));
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -62,10 +69,10 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
     setBusy(true);
     try {
       await saveWorkspaceAccess(owner, { memberId: member.id, expectedRevision: member.revision, departments, spaceKeys });
-      onSaved();
+      if (mounted.current) onSaved();
     } catch (error) {
-      notify("Could not save member access", error instanceof Error ? error.message : "Please try again.", { variant: "error", href: null });
-    } finally { setBusy(false); }
+      if (mounted.current) notify(t("Could not save member access"), error instanceof Error ? t(error.message) : t("Try again."), { variant: "error", href: null });
+    } finally { if (mounted.current) setBusy(false); }
   }
 
   if (loading) return <div role="status" aria-label={t("Loading member access")} className="space-y-5"><div className="space-y-3"><h3 className="font-medium">{t("Team access")}</h3><Skeleton className="h-4 w-4/5" />{data.departments.map(department => <div key={department.id} className="flex items-center justify-between rounded-md border p-2"><span className="text-sm">{department.name}</span><Skeleton className="h-9 w-36" /></div>)}</div><div className="space-y-3"><h3 className="font-medium">{t("Feature access")}</h3>{WORKSPACE_SPACES.map(space => <div key={space.key} className="flex items-center gap-2"><Skeleton className="size-4" /><span className="text-sm">{t(space.label)}</span></div>)}</div><div className="flex justify-end"><Skeleton className="h-9 w-24" /></div></div>;
@@ -76,7 +83,8 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
       <p className="text-sm text-muted-foreground">{t("Leads manage team content and work. Members can update their assigned task statuses. Viewers have read-only access.")}</p>
       {roleOverride && <p className="text-sm text-muted-foreground">{t("Their platform role grants full management access to every team. Team membership can be chosen independently.")}</p>}
       {data.departments.map(department => {
-        const choice = departments.find(d => d.id === department.id)!;
+        const choice = departments.find(d => d.id === department.id);
+        if (!choice) return null;
         return <div key={department.id} className="flex items-center justify-between gap-3 rounded-md border p-2 text-sm">
           <Label htmlFor={`department-access-${department.id}`} className="font-normal">{department.name}</Label>
           <Select value={choice.access ?? "none"} disabled={busy} onValueChange={value => {

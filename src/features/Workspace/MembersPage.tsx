@@ -1,3 +1,4 @@
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useProfileFavorites } from "./profile-preferences";
 import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
@@ -157,12 +158,23 @@ function MemberEditor({
 }
 
 export function MembersPage() {
+  const data = useWorkspace()?.data;
+  const access = useMemberFeatureAccess();
+  const canManageAccess = access.canAccess("member_access.manage");
+  if (!data) return <LoadDirectory title="Members" columns={4} />;
+  // Keep drafts during ordinary refreshes. A different viewer, season or set
+  // of teams must never submit the previous editor's assignments.
+  const scope = JSON.stringify([
+    access.authUserId, data.viewerId, data.season, data.canAdmin, canManageAccess,
+    data.departments.map(team => [team.id, team.season]).sort(),
+  ]);
+  return <MemberDirectory key={scope} data={data} canManageAccess={canManageAccess} />;
+}
+
+function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; canManageAccess: boolean }) {
   const { t } = useMemberLanguage();
   const disclosure = useListGroups();
   const workspace = useWorkspace();
-  const access = useMemberFeatureAccess();
-  const canManageAccess = access.canAccess("member_access.manage");
-  const data = workspace?.data;
   const notify = useNotify();
 
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -174,7 +186,6 @@ export function MembersPage() {
   const options = memberView(params);
   const favorites = useProfileFavorites(data);
   const favoritesOnly = params.get("favorites") === "1";
-  if (!data) return <LoadDirectory title="Members" columns={4} />;
   const canEdit = data.canAdmin || canManageAccess;
   const groups = memberGroups(favoritesOnly ? { ...data, members: favorites } : data, options, search);
   const columnCount = 1 + options.columns.length + (canEdit ? 1 : 0);
@@ -201,8 +212,8 @@ export function MembersPage() {
       setEditing(null);
     } catch (error) {
       notify(
-        "Could not save member",
-        error instanceof Error ? error.message : "Try again.",
+        t("Could not save member"),
+        error instanceof Error ? t(error.message) : t("Try again."),
         { variant: "error", href: null },
       );
     } finally {
@@ -226,10 +237,22 @@ export function MembersPage() {
               {t("Favorites")}
               {favoritesOnly && <IconX aria-hidden="true" className="size-3" />}
             </Button>
-          <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon-sm" className="relative rounded-full" aria-label={t("Add filter")} title={t("Add filter")}><IconFilter2 aria-hidden="true" className="size-4" />{options.roles.length > 0 && <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" />}</Button></DropdownMenuTrigger>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <MemberIconButton
+                icon={IconFilter2}
+                label="Add filter"
+                variant="outline"
+                data-active={options.roles.length > 0}
+                className="relative rounded-full data-[active=true]:after:absolute data-[active=true]:after:right-0.5 data-[active=true]:after:top-0.5 data-[active=true]:after:size-1.5 data-[active=true]:after:rounded-full data-[active=true]:after:bg-primary"
+              />
+            </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>{t("Role")}</DropdownMenuLabel>{(["Admin", "Member"] as const).map(role => <DropdownMenuCheckboxItem key={role} checked={options.roles.includes(role)} onSelect={event => event.preventDefault()} onCheckedChange={checked => changeView("roles", (["Admin", "Member"] as const).filter(item => item === role ? checked : options.roles.includes(item)).join(","))}>{role}<span className="ml-auto text-xs text-muted-foreground">{data.members.filter(member => member.role === role).length}</span></DropdownMenuCheckboxItem>)}{options.roles.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => changeView("roles", "")}>{t("Clear role filter")}</DropdownMenuItem></>}</DropdownMenuContent>
           </DropdownMenu>
-        <Popover><PopoverTrigger asChild><Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label={t("Display options")} title={t("Display options")}><IconAdjustmentsHorizontal aria-hidden="true" className="size-4" /></Button></PopoverTrigger>
+        <Popover>
+          <PopoverTrigger asChild>
+            <MemberIconButton icon={IconAdjustmentsHorizontal} label="Display options" variant="outline" className="rounded-full" />
+          </PopoverTrigger>
           <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-5">
             <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
               <Field id="members-group" label={t("Grouping")}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: t("No grouping") }, { value: "department", label: t("Team") }, { value: "role", label: t("Role") }]} /></Field>
@@ -301,16 +324,14 @@ export function MembersPage() {
                 </TableCell>}
                 {canEdit && (
                   <TableCell>
-                    <Button
-                      variant="ghost"
+                    <MemberIconButton
+                      icon={IconPencil}
+                      label="Edit {name}"
+                      values={{ name: m.name }}
                       size="icon"
                       className="relative z-10"
-                      title={t("Edit {name}", { name: m.name })}
-                      aria-label={t("Edit {name}", { name: m.name })}
                       onClick={event => { opener.current = event.currentTarget; setEditing(m); }}
-                    >
-                      <IconPencil className="size-4" aria-hidden="true" />
-                    </Button>
+                    />
                   </TableCell>
                 )}
               </TableRow>
@@ -323,7 +344,7 @@ export function MembersPage() {
           </TableBody>
         </Table>
       </section>
-      {editing && canEdit && (
+      {editing && canEdit && data.members.some(member => member.id === editing.id) && (
         <MemberEditor
           key={editing.id}
           onCloseAutoFocus={restoreFocus}
