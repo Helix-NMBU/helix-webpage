@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { IconPencil } from "@tabler/icons-react";
-import { Button } from "@libs/components/ui/button";
-import { DialogClose, DialogFooter } from "@libs/components/ui/dialog";
+import { HistoryForm } from "../HistoryForm";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
@@ -47,10 +46,7 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
     reviewed.expectedStock !== current.expectedStock;
   const recorded = submittedId !== undefined && view.eventIds.includes(submittedId);
   const valid = action !== "report" || (fitted.includes(componentId) && (!selection || !!task));
-  return <form className="grid min-w-0 gap-4" onChange={invalidate} onSubmit={event => {
-    event.preventDefault();
-    if (!valid || recorded || changed || pending || busy || reload) return;
-    const data = new FormData(event.currentTarget);
+  function saveDraft(data: FormData) {
     const km = Number(data.get("km"));
     const field = (name: string) => String(data.get(name) ?? "");
     let draft: TestAction;
@@ -65,43 +61,38 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
     const id = crypto.randomUUID();
     setSubmittedId(id);
     void submit({ ...draft, id, season: view.season, buildId: view.buildId, ...reviewed });
-  }}>
-    <fieldset disabled={pending || busy || recorded || changed || !!reload} className="grid min-w-0 gap-4">
-      {action === "record" && <>
-        <Label className="grid gap-2">{t("Run time")}<Input name="time" type="datetime-local" step={1} required /></Label>
-        <Label className="grid gap-2">{t("Setup")}<Input name="setup" maxLength={600} required /></Label>
-      </>}
-      {(action === "record" || action === "correct") && <Label className="grid gap-2">
-        {t("Distance (km)")}<Input name="km" type="number" step="0.001" min="0" required
-          defaultValue={action === "correct" ? props.run.metres / 1000 : undefined} />
-      </Label>}
-      {action === "record" && <>
-        <Label className="grid gap-2">{t("Result")}<Input name="result" maxLength={600} required /></Label>
-        <Label className="grid gap-2">{t("Feedback (optional)")}<Input name="feedback" maxLength={600} /></Label>
-      </>}
-      {action === "report" && <>
-        <Choice label="Fitted component" value={componentId} onChange={value => { invalidate(); setComponent(value); }}
-          options={view.components.filter(c => fitted.includes(c.id)).map(c => ({ value: c.id, label: c.serial }))} />
-        <Label className="grid gap-2">{t("Blocking issue")}<Input name="description" maxLength={600} required /></Label>
-        <Choice label="Follow-up task (optional)" value={task?.id ?? (selection ? "unavailable" : "")} onChange={value => {
-          invalidate();
-          const chosen = view.tasks.find(item => item.id === value);
-          setSelection(chosen && { id: chosen.id, revision: chosen.revision });
-        }}
-          options={[{ value: "", label: t("No follow-up task") },
-            ...view.tasks.map(item => ({ value: item.id, label: item.title, detail: item.project }))]} />
-      </>}
-      {action === "resolve" && <p className="text-sm">{t("Resolve this issue? The linked task will not change.")}</p>}
-    </fieldset>
-    {changed && !reload && !recorded && <p className="text-sm">{t("Test history or inventory changed. Review the current details.")}</p>}
-    <DialogFooter>
-      <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t(recorded ? "Close" : "Cancel")}</Button></DialogClose>
-      {reload ? <Button key="reload" type="button" disabled={busy} onClick={reload}>{t("Reload saved version")}</Button> :
-        !recorded && changed ? <Button key="review" type="button" disabled={pending || busy}
-          onClick={() => { invalidate(); setReviewed(current); }}>{t("Use current details")}</Button> :
-        !recorded && <Button key="save" type="submit" disabled={!valid || pending || busy}>{t(labels[action])}</Button>}
-    </DialogFooter>
-  </form>;
+  }
+  return <HistoryForm busy={busy} pending={pending} recorded={recorded} valid={valid} changed={changed}
+    reload={reload} onChange={invalidate} onSubmit={saveDraft}
+    saveLabel={labels[action]}
+    reviewMessage={t("Test history or inventory changed. Review the current details.")}
+    review={() => { invalidate(); setReviewed(current); }}>
+    {action === "record" && <>
+      <Label className="grid gap-2">{t("Run time")}<Input name="time" type="datetime-local" step={1} required /></Label>
+      <Label className="grid gap-2">{t("Setup")}<Input name="setup" maxLength={600} required /></Label>
+    </>}
+    {(action === "record" || action === "correct") && <Label className="grid gap-2">
+      {t("Distance (km)")}<Input name="km" type="number" step="0.001" min="0" required
+        defaultValue={action === "correct" ? props.run.metres / 1000 : undefined} />
+    </Label>}
+    {action === "record" && <>
+      <Label className="grid gap-2">{t("Result")}<Input name="result" maxLength={600} required /></Label>
+      <Label className="grid gap-2">{t("Feedback (optional)")}<Input name="feedback" maxLength={600} /></Label>
+    </>}
+    {action === "report" && <>
+      <Choice label="Fitted component" value={componentId} onChange={value => { invalidate(); setComponent(value); }}
+        options={view.components.filter(c => fitted.includes(c.id)).map(c => ({ value: c.id, label: c.serial }))} />
+      <Label className="grid gap-2">{t("Blocking issue")}<Input name="description" maxLength={600} required /></Label>
+      <Choice label="Follow-up task (optional)" value={task?.id ?? (selection ? "unavailable" : "")} onChange={value => {
+        invalidate();
+        const chosen = view.tasks.find(item => item.id === value);
+        setSelection(chosen && { id: chosen.id, revision: chosen.revision });
+      }}
+        options={[{ value: "", label: t("No follow-up task") },
+          ...view.tasks.map(item => ({ value: item.id, label: item.title, detail: item.project }))]} />
+    </>}
+    {action === "resolve" && <p className="text-sm">{t("Resolve this issue? The linked task will not change.")}</p>}
+  </HistoryForm>;
 }
 
 export function TestDialog(props: Props) {

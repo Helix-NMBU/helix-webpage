@@ -40,7 +40,8 @@ export type SupplyAction =
   | { action: "release_remaining"; id: string }
   | { action: "release"; id: string };
 // Only validation can select an existing allocation for an in-place increase.
-export type SupplyMutation = Exclude<SupplyAction, { action: "release_remaining" }>
+export type SupplyMutation = Exclude<SupplyAction, { action: "release_remaining" | "sponsor" | "allocate" }>
+  | { action: "reserve"; quantity: number; lineId: string | null; entryId: string | null }
   | { action: "increase" | "settle"; id: string; quantity: number };
 export type SupplyChange = SupplyAction & { expected: string };
 
@@ -117,7 +118,7 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyMu
   if (action === "sponsor") {
     checkQuantity(change.quantity);
     if (change.quantity > view.required - view.committed) stale();
-    return { action, quantity: change.quantity };
+    return { action: "reserve", quantity: change.quantity, lineId: null, entryId: null };
   }
   if (action === "release_remaining") {
     const allocation = editor.allocations.find(a => a.id === change.id);
@@ -149,5 +150,5 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyMu
   checkQuantity(quantity);
   if (quantity > line.available || quantity > view.required - view.committed) stale();
   if (existing) return { action: "increase", id: existing.id, quantity };
-  return { action, ...target, lineId, quantity };
+  return { action: "reserve", entryId: entry.id, lineId, quantity };
 }

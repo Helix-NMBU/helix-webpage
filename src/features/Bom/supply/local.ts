@@ -1,6 +1,5 @@
 import { createLocalProjectBudgetRepository } from "../../Finance/project-budget-local";
-import type { ProjectBudgetDetail } from "../../Finance/project-budget-types";
-import type { LocalPurchaseState } from "../../Finance/local-finance-read";
+import { allocationsFor, localFinance } from "./local-read";
 import { isLocalMemberMode, localMemberSignedIn } from "../../MemberPlatform/local-mode";
 import type { BomWorkspace } from "../types";
 import { ProjectRequestError } from "../../ProjectManagement/repository";
@@ -8,73 +7,6 @@ import { readLocalBomProject } from "../local-projects";
 import { BomError } from "../model";
 import { delivered, demand, supplyView, validateChange, type SupplyChange } from "./model";
 import { localSupply, supplyKey } from "./storage";
-
-function localFinance(season: string) {
-  const { budgets }: { budgets: ProjectBudgetDetail[] } = JSON.parse(
-    localStorage.getItem("helix-project-budgets-local-v1") ?? '{"budgets":[]}',
-  );
-  const purchases: LocalPurchaseState = JSON.parse(localStorage.getItem("helix-project-purchases-local-v1") ?? "{}");
-  const eligible = budgets
-    .filter((b) => b.seasonCode === season && b.approvedVersionId)
-    .flatMap((b) =>
-      (b.approvedVersion?.entries ?? []).flatMap((e) =>
-        e.budgetItemId && !e.removed && e.status !== "cancelled"
-          ? [
-              {
-                project: b.projectId,
-                id: e.budgetItemId,
-                label: [e.publicRef, e.description].filter(Boolean).join(" · "),
-                approval: b.approvedVersionId,
-              },
-            ]
-          : [],
-      ),
-    );
-  const registered = Object.values(purchases.records ?? {}).flatMap((p) =>
-    (purchases.overrides?.[p.id]?.status ?? p.status) === "voided"
-      ? []
-      : p.purchase.lines.flatMap((line, index) => {
-          const project = line.projectId ?? p.projectId;
-          const entry = eligible.find((e) => e.project === project && e.id === line.budgetItemId);
-          return entry && !line.unbudgeted && (!p.projectId || p.projectId === project)
-            ? [
-                {
-                  project,
-                  entryId: entry.id,
-                  id: p.id + "-line-" + (index + 1),
-                  label: p.publicRef + "-L" + (index + 1) + " · " + line.description,
-                  quantity: Math.floor(Number(line.quantity || "1")),
-                },
-              ]
-            : [];
-        }),
-  );
-  return { eligible, registered };
-}
-
-function allocationsFor(
-  bom: BomWorkspace,
-  records: ReturnType<typeof localSupply>,
-  registered: ReturnType<typeof localFinance>["registered"],
-) {
-  return records.flatMap((item) => {
-    const placement = bom.placements.find((p) => p.id === item.placementId);
-    return item.allocations.map((a) => ({
-      ...a,
-      project: item.projectId,
-      placementId: item.placementId,
-      valid:
-        !!placement &&
-        placement.revisionId === a.revisionId &&
-        placement.unit === a.unit &&
-        (a.lineId === null ||
-          ((item.binding?.entryId === a.entryId || delivered(a) === a.quantity) &&
-            registered.some(
-              (line) => line.project === item.projectId && line.id === a.lineId && line.entryId === a.entryId,
-            ))),
-    }));
-  });
-}
 
 // As in bom_stock_receipts, validate current eligibility before accepting a
 // delivery. The inventory caller separately checks the target branch.
@@ -141,12 +73,11 @@ export function localSupplyRequest(projectId: string, placementId: string, chang
         case "unbind":
           current.binding = null;
           break;
-        case "allocate":
-        case "sponsor":
+        case "reserve":
           current.allocations.push({
             id: crypto.randomUUID(),
-            lineId: action.action === "allocate" ? action.lineId : null,
-            entryId: action.action === "allocate" ? action.entryId : null,
+            lineId: action.lineId,
+            entryId: action.entryId,
             quantity: action.quantity,
             revisionId,
             unit,

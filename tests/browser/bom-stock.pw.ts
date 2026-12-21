@@ -1,18 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
+import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page, installed = false) {
-  await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
-  const ids = await page.evaluate(installed => {
-    const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
-    const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
-    const buildId = crypto.randomUUID(), placementId = crypto.randomUUID(), revisionId = crypto.randomUUID();
+  const hub = await seedWheelHub(page);
+  const ids = await page.evaluate(({ buildId, placementId, revisionId, installed }) => {
     const projectId = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!).projects[0].id;
-    localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
-      version: 1, builds: [{ id: buildId, name: "Track car" }],
-      revisions: [{ id: revisionId, kind: "part", name: "Wheel hub", partNumber: "HUB", revision: "A", source: "make", drawingUrl: null }],
-      placements: [{ id: placementId, buildId, revisionId, subsystemId, quantity: 1, unit: "pcs", ownerId: null, parentId: null }],
-    } }));
     localStorage.setItem("helix-local-bom-projects-v1:S27", JSON.stringify({ [projectId]: { linkVersion: 1, placementIds: [placementId] } }));
     localStorage.setItem("helix-local-bom-supply-v1:S27", JSON.stringify([{
       projectId, placementId, version: 1, binding: null, allocations: [{
@@ -36,7 +28,7 @@ async function seed(page: Page, installed = false) {
       ]));
     }
     return { key, first: placementId, second };
-  }, installed);
+  }, { ...hub, installed });
   await page.reload();
   await page.getByRole("tab", { name: "Inventory", exact: true }).press("Enter");
   return ids;
