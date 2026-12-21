@@ -1,4 +1,6 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { canBrowseProjectBom } from "../Bom/access";
+import { ProjectBom } from "../Bom/ProjectBom";
 import { InvoiceTaskProgress } from "../PartnerDeals/InvoiceTaskProgress";
 import { canManageTask, canUpdateTaskStatus } from "./permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -124,7 +126,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
       if (!alive.current) return false;
       const forbidden = error instanceof ProjectRequestError && [401, 403].includes(error.status);
       if (forbidden) { setWorkspace(null); setDenied(true); setEditing(false); }
-      notify("Could not save task", `${error instanceof Error ? error.message : "Please try again."}${forbidden ? "" : " Your input has been kept."}`, {
+      notify(t("Could not save task"), [t(error instanceof Error ? error.message : "Please try again."), !forbidden && t("Your input has been kept.")].filter(Boolean).join(" "), {
         variant: "error", href: null,
         action: error instanceof ProjectRequestError && error.status === 401
           ? { label: "Sign in", onClick: () => navigate("/login") }
@@ -151,6 +153,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
         <h1 className="max-w-4xl break-words text-2xl font-semibold tracking-tight">{canUpdate ? <button type="button" className="rounded text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Edit task details" onClick={() => setEditing(true)}>{task.title}</button> : task.title}</h1>
         <p className="max-w-4xl whitespace-pre-wrap break-words text-base leading-7 text-foreground/90">{task.description || "No description yet."}</p>
         <InvoiceTaskProgress taskId={task.id} />
+        {project && !task.followUpDealId && canBrowseProjectBom(directory?.data, project.id) && project.season === task.season &&
+          <ProjectBom key={`${project.id}-${task.revision}`} projectId={project.id} taskId={task.id} />}
       </article>
       <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
         <PropertyWidget title="Properties">

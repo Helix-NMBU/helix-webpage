@@ -1,6 +1,7 @@
 import { BomError } from "./model.js";
 import type { BomWorkspace } from "./types.js";
 
+export type BomTaskLink = { id: string; title: string; placementIds: string[] };
 export type BomProjectScope = {
   bom: BomWorkspace;
   projectId: string;
@@ -8,19 +9,22 @@ export type BomProjectScope = {
   linkVersion: number;
   canManage: boolean;
   placementIds: string[];
+  tasks: (BomTaskLink & { revision: number; canManage: boolean })[];
 };
 export type BomProjectIndex = {
   season: string;
-  projects: { id: string; name: string; placementIds: string[] }[];
+  projects: { id: string; name: string; placementIds: string[]; tasks: BomTaskLink[] }[];
 };
 export type ProjectLinkChange = {
-  action: "link" | "unlink";
   season: string;
   placementId: string;
   expectedVersion: number;
   expectedRevision: number;
   expectedLinkVersion: number;
-};
+} & (
+  | { action: "link" | "unlink" }
+  | { action: "link_task" | "unlink_task"; taskId: string; expectedTaskRevision: number }
+);
 
 export function projectLinkId(value: unknown) {
   if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)) {
@@ -30,22 +34,42 @@ export function projectLinkId(value: unknown) {
 }
 
 export function changeProjectLinks(scope: BomProjectScope, input: unknown) {
-  if (!scope.canManage) throw new BomError("Project management access is required.", 403);
   const change = input as Partial<ProjectLinkChange> | null;
-  if (!change || (change.action !== "link" && change.action !== "unlink") ||
+  if (!change || !change.action || !["link", "unlink", "link_task", "unlink_task"].includes(change.action) ||
       typeof change.season !== "string" || ![change.expectedVersion, change.expectedRevision, change.expectedLinkVersion]
         .every(value => Number.isInteger(value) && Number(value) >= 0)) {
     throw new BomError("Choose a project and a placement.");
   }
   const placementId = projectLinkId(change.placementId);
+  let task: BomProjectScope["tasks"][number] | undefined;
+  if (change.action === "link_task" || change.action === "unlink_task") {
+    const id = projectLinkId(change.taskId);
+    task = scope.tasks.find(item => item.id === id);
+    if (!task?.canManage) throw new BomError("Task management access is required.", 403);
+    if (task.revision !== change.expectedTaskRevision || !scope.placementIds.includes(placementId)) {
+      throw new BomError("The task or project placement changed. Reload before saving.", 409);
+    }
+  } else {
+    if ("taskId" in change) throw new BomError("Choose a project and a placement.");
+    if (!scope.canManage) throw new BomError("Project management access is required.", 403);
+  }
   if (scope.bom.closed) throw new BomError("This season is closed.", 409);
-  const ids = new Set(scope.placementIds);
+  const ids = new Set((task ?? scope).placementIds);
+  const adding = change.action === "link" || change.action === "link_task";
   if (scope.bom.season !== change.season || scope.bom.version !== change.expectedVersion ||
       scope.revision !== change.expectedRevision || scope.linkVersion !== change.expectedLinkVersion ||
-      !scope.bom.placements.some(item => item.id === placementId) || ids.has(placementId) === (change.action === "link")) {
+      !scope.bom.placements.some(item => item.id === placementId) || ids.has(placementId) === adding) {
     throw new BomError("The project or placement changed. Reload before saving.", 409);
   }
-  if (change.action === "link") ids.add(placementId);
+  if (change.action === "unlink" && scope.tasks.some(item => item.placementIds.includes(placementId))) {
+    throw new BomError("Unlink this placement from its tasks first.", 409);
+  }
+  if (adding) ids.add(placementId);
   else ids.delete(placementId);
-  return { placementId, action: change.action, placementIds: [...ids], linkVersion: scope.linkVersion + 1 };
+  const next: BomProjectScope = {
+    ...scope, linkVersion: scope.linkVersion + 1,
+    placementIds: task ? scope.placementIds : [...ids],
+    tasks: scope.tasks.map(item => item === task ? { ...item, placementIds: [...ids] } : item),
+  };
+  return { placementId, taskId: task?.id, adding, next };
 }
