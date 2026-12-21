@@ -26,6 +26,8 @@ import {
 } from "@libs/components/ui/select";
 import { Textarea } from "@libs/components/ui/textarea";
 import { canChangeTaskStatus } from "./task-status-permissions";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
+import { taskControlKey, useTaskRevisionReview } from "./useTaskRevisionReview";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
   STATUS_LABELS,
@@ -78,33 +80,37 @@ export type SaveTaskStatus = (
   blockedReason: string,
 ) => Promise<boolean>;
 
-export function TaskStatusControl({
-  task,
-  workspace,
-  busy,
-  onSave,
-  showLabel = false,
-}: {
+type StatusProps = {
   task: Task;
   workspace: ProjectWorkspace;
   busy: boolean;
   onSave: SaveTaskStatus;
   showLabel?: boolean;
-}) {
+};
+
+export function TaskStatusControl(props: StatusProps) {
+  const { task, workspace } = props;
+  const allowed = task.season === workspace.season && (task.followUpDealId
+    ? task.assigneeIds.includes(workspace.viewerId)
+    : canChangeTaskStatus(task, workspace));
+  return <StatusPopover key={taskControlKey(task, workspace) + ":" + allowed} {...props} allowed={allowed} />;
+}
+
+function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: StatusProps & { allowed: boolean }) {
   const [open, setOpen] = useState(false);
   const [blocking, setBlocking] = useState(false);
-  const [reason, setReason] = useState(task.blockedReason);
+  const [draft, setDraft] = useState<string>();
+  const reason = draft ?? task.blockedReason;
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const id = useId();
   const notify = useNotify();
   const { t } = useMemberLanguage();
-  const allowed = task.followUpDealId
-    ? task.assigneeIds.includes(workspace.viewerId)
-    : canChangeTaskStatus(task, workspace);
   const disabled = busy || pending || !allowed;
+  const review = useTaskRevisionReview(task.revision, disabled);
+  const cannotSave = disabled || review.required;
   async function save(status: TaskStatus, blockedReason = "") {
-    if (disabled || saving.current) return;
+    if (cannotSave || saving.current) return;
     saving.current = true;
     setPending(true);
     try {
@@ -123,7 +129,7 @@ export function TaskStatusControl({
     }
   }
   function choose(status: TaskStatus) {
-    if (disabled) return;
+    if (cannotSave) return;
     if (status === "blocked") {
       setBlocking(true);
       return;
@@ -136,6 +142,7 @@ export function TaskStatusControl({
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (cannotSave) return;
     if (!reason.trim() || reason.trim().length > 500) {
       notify(
         t("Add a blocking reason"),
@@ -150,12 +157,12 @@ export function TaskStatusControl({
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (!disabled && !saving.current) {
-          setOpen(next);
-          if (next) {
-            setBlocking(false);
-            setReason(task.blockedReason);
-          }
+        if (next && (disabled || saving.current)) return;
+        setOpen(next);
+        setDraft(undefined);
+        if (next) {
+          review.begin();
+          setBlocking(false);
         }
       }}
     >
@@ -183,13 +190,20 @@ export function TaskStatusControl({
       </span>
       <PopoverContent
         align="start"
-        className="w-56 p-0"
+        className="max-h-[var(--radix-popover-content-available-height)] w-56 gap-0 overflow-y-auto p-0"
+        onInteractOutside={allowToastAction}
         aria-label={t("Status for {title}", { title: task.title })}
       >
+        {review.control && <div className="space-y-2 border-b p-3 text-sm [overflow-wrap:anywhere]">
+          <p className="font-medium">{task.title}</p>
+          <p>{t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}</p>
+          {task.blockedReason && <p className="whitespace-pre-wrap">{task.blockedReason}</p>}
+          {review.control}
+        </div>}
         {task.followUpDealId ? (
           <div className="space-y-3 p-3">
             <p className="text-sm">{t("Completing this follow-up clears its date in Pipeline.")}</p>
-            <Button type="button" size="sm" disabled={disabled} onClick={() => choose("done")}>
+            <Button type="button" size="sm" disabled={cannotSave} onClick={() => choose("done")}>
               {t("Complete follow-up")}
             </Button>
           </div>
@@ -208,7 +222,7 @@ export function TaskStatusControl({
               maxLength={500}
               disabled={disabled}
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => setDraft(event.target.value)}
               placeholder={t("What needs to be resolved?")}
             />
             <div className="flex justify-end gap-2">
@@ -221,7 +235,7 @@ export function TaskStatusControl({
               >
                 {t("Back")}
               </Button>
-              <Button type="submit" size="sm" disabled={disabled}>
+              <Button type="submit" size="sm" disabled={cannotSave}>
                 {pending ? t("Saving…") : t("Save status")}
               </Button>
             </div>
@@ -242,7 +256,7 @@ export function TaskStatusControl({
                     key={status}
                     value={t(STATUS_LABELS[status])}
                     aria-label={t(STATUS_LABELS[status])}
-                    disabled={disabled}
+                    disabled={cannotSave}
                     onSelect={() => choose(status)}
                     className="gap-2 px-2 py-1"
                   >

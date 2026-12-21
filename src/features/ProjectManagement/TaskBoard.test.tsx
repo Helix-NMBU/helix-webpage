@@ -85,6 +85,36 @@ describe("shared task board", () => {
     expect(onSaveAssignees).toHaveBeenCalledTimes(2);
     expect(onOpen).not.toHaveBeenCalled();
   });
+  it("keeps assignment choices through a conflict and shows current saved avatars after dismissal", async () => {
+    const data = initialLocalWorkspace();
+    const [first, second] = data.members;
+    const task = { ...data.tasks.find(item => item.kind === "task")!, assigneeIds: [first.id] };
+    await render({ ...data, tasks: [task] });
+    const trigger = () => container.querySelector<HTMLButtonElement>(`[aria-label="Assign ${task.title}"]`)!;
+    const save = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')]
+      .find(button => button.textContent === "Save assignees")!;
+    await act(async () => trigger().click());
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="Assign ${second.name}"]`)!.click());
+    onSaveAssignees.mockResolvedValueOnce(false);
+    await act(async () => save().click());
+    const latest = { ...task, revision: task.revision + 1, assigneeIds: [second.id] };
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toContain("Assigned to " + second.name);
+    expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("true");
+    expect(save().disabled).toBe(true);
+    expect(onSaveAssignees).toHaveBeenCalledOnce();
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="checkbox"]:not([aria-label])')!.click());
+    await act(async () => save().click());
+    expect(onSaveAssignees).toHaveBeenLastCalledWith(latest, [first.id, second.id]);
+    expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + second.name);
+    await render({ ...data, tasks: [{ ...latest, revision: latest.revision + 1, assigneeIds: [first.id] }] });
+    expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + first.name);
+    await act(async () => trigger().click());
+    expect(save().disabled).toBe(false);
+    await render({ ...data, canManage: false, departments: [], tasks: [latest] });
+    expect(document.querySelector('[aria-label="Task assignees"]')).toBeNull();
+    expect(trigger()).toBeNull();
+  });
   it("shows a non-interactive unassigned indicator without management permission", async () => {
     const data = initialLocalWorkspace();
     const task = data.tasks.find(item => item.kind === "task")!;
