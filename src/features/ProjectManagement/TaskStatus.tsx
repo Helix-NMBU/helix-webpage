@@ -225,7 +225,7 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
               maxLength={500}
               disabled={disabled}
               value={reason}
-              onChange={(event) => change(event.target.value)}
+              onChange={(event) => change({ field: "reason", value: event.target.value })}
               placeholder={t("What needs to be resolved?")}
             />
             <div className="flex justify-end gap-2">

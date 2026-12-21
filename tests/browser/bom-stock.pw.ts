@@ -335,3 +335,25 @@ test("rejects invalid dates, retired serial reuse and installation after the tar
   await expect(page.getByRole("option", { name: /HUB · A/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /HUB · B/ })).toHaveCount(0);
 });
+
+test("preserves the original subsystem when a placement moves after removal", async ({ page }) => {
+  const { first } = await seed(page, true);
+  const remove = { name: "Remove component", exact: true };
+  await page.getByRole("button", remove).click();
+  await page.getByRole("dialog").getByRole("button", remove).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const history = page.getByRole("button", { name: /Movement history/ });
+  await history.click();
+  const removal = page.getByText(/Remove component · HUB/);
+  await expect(removal).toContainText("Dashboard");
+  const original = await removal.innerText();
+  await page.getByRole("tab", { name: "Placements" }).click();
+  await page.getByRole("button", { name: new RegExp("Edit placement · HUB.*" + first.slice(0, 8)) }).first().click();
+  await page.getByRole("combobox", { name: "Subsystem", exact: true }).click();
+  await page.getByRole("option", { name: "Spaceframe" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
+  await history.click();
+  await expect(removal).toHaveText(original);
+});

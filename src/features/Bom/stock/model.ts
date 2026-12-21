@@ -1,4 +1,4 @@
-import { BomError, canEditSubsystem, placementQuantities } from "../model.js";
+import { bomId, isPastTimestamp, BomError, canEditSubsystem, placementQuantities } from "../model.js";
 import type { Receipt } from "../supply/model.js";
 import type { BomWorkspace } from "../types.js";
 
@@ -22,6 +22,8 @@ export type StockChange = StockAction & {
 };
 
 export type StockMovement = {
+  subsystemId?: string | null;
+  subsystemName?: string | null;
   id: string;
   action: StockAction["action"];
   at: string;
@@ -90,8 +92,7 @@ function invalid(): never {
 }
 
 export function stockId(value: unknown): string {
-  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)) invalid();
-  return value;
+  return bomId(value, "Check the stock movement details.");
 }
 
 function field(value: unknown) {
@@ -116,17 +117,22 @@ function requirePlacement(bom: BomWorkspace, buildId: string, id: string) {
 export function stockMovement(bom: BomWorkspace, view: StockView, input: unknown): StockMovement {
   const change = input as StockChange;
   if (!change || typeof change !== "object") invalid();
-  const { action, at, buildId, placementId, id } = change;
+  const { action, at } = change;
+  const buildId = stockId(change.buildId);
+  const placementId = stockId(change.placementId);
+  const id = stockId(change.id);
   if (bom.closed) throw new BomError("This season is closed.", 409);
   if (buildId !== view.buildId || change.season !== bom.season || change.expectedVersion !== bom.version ||
       change.expectedCount !== view.movements.length || view.movements.some(row => row.id === id)) stale();
-  const placement = requirePlacement(bom, buildId, stockId(placementId));
-  if (typeof at !== "string" || !/^\d{4}-/.test(at) || !Number.isFinite(Date.parse(at)) ||
-      new Date(at).toISOString() !== at || at < "0001-" || Date.parse(at) > Date.now()) {
+  const placement = requirePlacement(bom, buildId, placementId);
+  const subsystem = bom.subsystems.find(item => item.id === placement.subsystemId);
+  if (!subsystem) stale();
+  if (!isPastTimestamp(at)) {
     throw new BomError("Enter a valid movement time in the past.");
   }
   const row: StockMovement = {
-    id: stockId(id), action, at, placementId, revisionId: placement.revisionId, unit: placement.unit,
+    subsystemId: subsystem.id, subsystemName: subsystem.name,
+    id, action, at, placementId, revisionId: placement.revisionId, unit: placement.unit,
     quantity: 1, location: null, serial: null, batchId: null, componentId: null, receiptId: null,
   };
   const { batches, components } = stockState(view.movements);

@@ -1,4 +1,4 @@
-import { BomError, placementQuantities, revisionLabel } from "../model.js";
+import { BomError, bomId, placementQuantities, revisionLabel } from "../model.js";
 import type { BomProjectScope } from "../project-links.js";
 
 export type Entry = { id: string; label: string; approval: string | null };
@@ -14,8 +14,11 @@ export type Allocation = {
   unit: string;
   receipts: Receipt[];
 };
-export function delivered(allocation: Allocation) {
+export function delivered(allocation: Pick<Allocation, "receipts">) {
   return allocation.receipts.reduce((total, receipt) => total + receipt.quantity, 0);
+}
+export function hasOpenPurchase(a: Allocation) {
+  return !!a.lineId && delivered(a) < a.quantity;
 }
 export type SupplyData = {
   canManage: boolean;
@@ -34,9 +37,11 @@ export type SupplyAction =
   | { action: "allocate"; entryId: string; approval: string | null; lineId: string; quantity: number }
   | { action: "sponsor"; quantity: number }
   | { action: "receive"; id: string; receiptId: string; quantity: number }
+  | { action: "release_remaining"; id: string }
   | { action: "release"; id: string };
 // Only validation can select an existing allocation for an in-place increase.
-export type SupplyMutation = SupplyAction | { action: "increase"; id: string; quantity: number };
+export type SupplyMutation = Exclude<SupplyAction, { action: "release_remaining" }>
+  | { action: "increase" | "settle"; id: string; quantity: number };
 export type SupplyChange = SupplyAction & { expected: string };
 
 export function demand(scope: BomProjectScope, id: string) {
@@ -98,16 +103,15 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyMu
   const { action } = change;
   if (action === "receive") {
     checkQuantity(change.quantity);
-    if (typeof change.receiptId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(change.receiptId))
-      throw new BomError("Check the supply details.");
+    const receiptId = bomId(change.receiptId, "Check the supply details.");
     const allocation = editor.allocations.find((a) => a.id === change.id);
     if (!allocation) stale();
-    const prior = allocation.receipts.find((r) => r.id === change.receiptId);
+    const prior = allocation.receipts.find((r) => r.id === receiptId);
     if (prior && prior.quantity === change.quantity) return null;
     if (prior || change.expected !== editor.version || !allocation.valid) stale();
     if (change.quantity > allocation.quantity - delivered(allocation))
       throw new BomError("The delivery exceeds the remaining allocation.");
-    return { action, id: allocation.id, receiptId: change.receiptId, quantity: change.quantity };
+    return { action, id: allocation.id, receiptId, quantity: change.quantity };
   }
   if (change.expected !== editor.version) stale();
   if (action === "sponsor") {
@@ -115,12 +119,19 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyMu
     if (change.quantity > view.required - view.committed) stale();
     return { action, quantity: change.quantity };
   }
+  if (action === "release_remaining") {
+    const allocation = editor.allocations.find(a => a.id === change.id);
+    if (!allocation) stale();
+    const quantity = delivered(allocation);
+    if (!quantity || quantity >= allocation.quantity) stale();
+    return { action: "settle", id: allocation.id, quantity };
+  }
   if (action === "release") {
     if (!editor.allocations.some((item) => item.id === change.id && !item.receipts.length)) stale();
     return { action, id: change.id };
   }
   if (action === "unbind") {
-    if (!editor.binding || editor.allocations.some((a) => a.lineId && a.valid)) stale();
+    if (!editor.binding || editor.allocations.some(hasOpenPurchase)) stale();
     return { action };
   }
   if (action !== "bind" && action !== "allocate") throw new BomError("Check the supply details.");

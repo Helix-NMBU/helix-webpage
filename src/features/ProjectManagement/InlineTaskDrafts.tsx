@@ -1,9 +1,14 @@
+import { Button } from "@libs/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { canManageTask, canUpdateTaskStatus } from "./permissions";
 import type { ProjectWorkspace, Task } from "./types";
 import { taskControlKey, useTaskRevisionReview } from "./useTaskRevisionReview";
 
-type Draft = { key: string; initial: number; value: string | string[] };
+type Edit = { field: "reason"; value: string } | { field: "assignees"; value: string[] };
+type Draft = { key: string; initial: number } & Edit;
+export type DraftRecovery = { tasks: Task[]; clearFilters: () => void };
 const DraftContext = createContext<{
   workspace: ProjectWorkspace;
   draft: Draft | null;
@@ -12,12 +17,15 @@ const DraftContext = createContext<{
 
 // A status change moves a record under a different React parent. Keep the
 // active editor above groups, but never restore it outside its authorized rows.
-export function InlineTaskDrafts({ workspace, tasks, canAssign, children }: {
+export function InlineTaskDrafts({ workspace, tasks, canAssign, children, recovery }: {
+  recovery?: DraftRecovery;
   workspace: ProjectWorkspace; tasks: Task[]; canAssign: boolean; children: ReactNode;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
-  const task = draft && tasks.find(item => taskControlKey(item, workspace) === draft.key);
-  const allowed = task && task.season === workspace.season && (typeof draft?.value === "string"
+  const { t } = useMemberLanguage();
+  const visible = draft && tasks.find(item => taskControlKey(item, workspace) === draft.key);
+  const task = visible ?? (draft && recovery?.tasks.find(item => taskControlKey(item, workspace) === draft.key));
+  const allowed = task && task.season === workspace.season && (draft?.field === "reason"
     ? canUpdateTaskStatus(task, workspace)
     : canAssign && canManageTask(task, workspace));
   useEffect(() => {
@@ -25,6 +33,21 @@ export function InlineTaskDrafts({ workspace, tasks, canAssign, children }: {
   }, [draft, allowed]);
   return <DraftContext.Provider value={{ workspace, draft: allowed ? draft : null, setDraft }}>
     {children}
+    {allowed && task && !visible && draft && recovery && <Dialog open onOpenChange={open => { if (!open) setDraft(null); }}>
+      <DialogContent data-task-dialog="" showCloseButton={false}
+        onEscapeKeyDown={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{t("This task no longer matches your filters")}</DialogTitle>
+          <DialogDescription>{task.title}</DialogDescription>
+        </DialogHeader>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{draft.field === "reason" ? draft.value :
+          draft.value.map(id => workspace.members.find(member => member.id === id)?.name ?? t("Inactive member")).join(", ") || t("Unassigned")}</p>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setDraft(null)}>{t("Discard changes")}</Button>
+          <Button onClick={recovery.clearFilters}>{t("Clear filters and review")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>}
   </DraftContext.Provider>;
 }
 
@@ -34,12 +57,11 @@ export function useInlineTaskDraft(task: Task, field: "reason" | "assignees", bu
   const key = shared ? taskControlKey(task, shared.workspace) : task.id;
   const current = shared ? shared.draft : local;
   const setDraft = shared ? shared.setDraft : setLocal;
-  const matches = (draft: Draft | null) => draft?.key === key &&
-    (field === "reason" ? typeof draft.value === "string" : Array.isArray(draft.value));
+  const matches = (draft: Draft | null) => draft?.key === key && draft.field === field;
   const draft = matches(current) ? current : null;
   const review = useTaskRevisionReview(task.revision, busy, draft?.initial);
-  function change(value: string | string[]) {
-    setDraft({ key, initial: review.initial, value });
+  function change(edit: Edit) {
+    setDraft({ key, initial: review.initial, ...edit });
   }
   function clear() {
     setDraft(previous => matches(previous) ? null : previous);

@@ -68,7 +68,7 @@ function allocationsFor(
         placement.revisionId === a.revisionId &&
         placement.unit === a.unit &&
         (a.lineId === null ||
-          (item.binding?.entryId === a.entryId &&
+          ((item.binding?.entryId === a.entryId || delivered(a) === a.quantity) &&
             registered.some(
               (line) => line.project === item.projectId && line.id === a.lineId && line.entryId === a.entryId,
             ))),
@@ -152,6 +152,9 @@ export function localSupplyRequest(projectId: string, placementId: string, chang
             unit,
             receipts: [],
           });
+          break;
+        case "settle":
+          current.allocations.find(a => a.id === action.id)!.quantity = action.quantity;
           break;
         case "increase":
           current.allocations.find(a => a.id === action.id)!.quantity += action.quantity;

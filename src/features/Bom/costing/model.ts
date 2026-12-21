@@ -1,4 +1,4 @@
-import { BomError, placementQuantities } from "../model.js";
+import { bomId, BomError, placementQuantities } from "../model.js";
 import type { BomBuild, BomPlacement, BomRevision, BomWorkspace } from "../types.js";
 
 export type Settings = { event: string; rules: string; scope: string; currency: string };
@@ -30,8 +30,7 @@ function invalid(): never { throw new BomError("Check the report fields and evid
 function conflict(): never { throw new BomError("The build or report changed. Reload before saving.", 409); }
 
 export function costId(value: unknown): string {
-  if (typeof value !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) return invalid();
-  return value;
+  return bomId(value, "Check the report fields and evidence.");
 }
 
 function text(value: unknown, max = 120): string {
@@ -138,8 +137,8 @@ export function ready(report: Report) {
 
 export async function costReport(data: BomWorkspace, buildId: string, id: string, report: Report | null, change?: Change) {
   const build = requireBuild(data, buildId);
-  costId(id);
-  if (report && (report.season !== data.season || report.build.id !== buildId || report.id !== id)) return conflict();
+  id = costId(id);
+  if (report && (report.season !== data.season || report.build.id !== build.id || report.id !== id)) return conflict();
   if (change === undefined) return report && !report.frozenAt ? review(data, report) : report;
   if (!change || data.closed || report?.frozenAt || change.season !== data.season ||
     change.bomVersion !== data.version || change.expectedVersion !== (report?.version ?? 0)) return conflict();

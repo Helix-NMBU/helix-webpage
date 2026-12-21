@@ -48,10 +48,10 @@ export function createStockService(deps: BomDependencies) {
         }
         await db.query(`insert into project_management.bom_stock_movements
           (season_code,build_id,position,id,action,occurred_at,placement_id,revision_id,unit,quantity,
-            receipt_id,batch_id,component_id,serial,location,recorded_by)
-          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+            receipt_id,batch_id,component_id,serial,location,recorded_by,subsystem_id,subsystem_name)
+          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [season, buildId, movements.length + 1, m.id, m.action, m.at, m.placementId, m.revisionId, m.unit,
-            m.quantity, m.receiptId, m.batchId, m.componentId, m.serial, m.location, actor.userId]);
+            m.quantity, m.receiptId, m.batchId, m.componentId, m.serial, m.location, actor.userId, m.subsystemId, m.subsystemName]);
         return stockView(bom, buildId, [...movements, m], rows);
       });
     } catch (error) {

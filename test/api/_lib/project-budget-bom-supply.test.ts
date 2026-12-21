@@ -85,12 +85,13 @@ beforeAll(async () => {
     create table neon_auth.account(id uuid primary key default gen_random_uuid(),"accountId" text,"providerId" text,"userId" uuid references neon_auth."user"(id),"idToken" text,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());`);
   const path = new URL("../../../db/migrations/", import.meta.url);
   for (const filename of readdirSync(path)
-    .filter((name) => /^\d{3}_.+\.sql$/.test(name) && name < "107")
+    .filter((name) => /^\d{3}_.+\.sql$/.test(name) && name < "108")
     .sort()) {
     await exec(readFileSync(new URL(filename, path), "utf8"));
   }
   await exec(readFileSync(new URL("111_bom_stock.sql", path), "utf8"));
   await exec(readFileSync(new URL("112_bom_testing.sql", path), "utf8"));
+  await exec(readFileSync(new URL("114_bom_movement_history.sql", path), "utf8"));
   const user = (name: string) => ({
     name,
     userId: name === "lead" ? lead : id(2),
@@ -306,6 +307,21 @@ it("reserves registered quantities across builds under the current approval and 
   const refreshed = await get(winner);
   expect(refreshed.editor!.lines.find((l) => l.id === lineId)?.label).toContain("Renamed line");
   expect(refreshed.editor!.allocations.find((a) => a.lineId === lineId)).toMatchObject({ quantity: 4, valid: true });
+  // A changed design must allow the buyer to return just the unreceived balance.
+  await db.query("update project_management.bom_placements set unit='sets' where id=$1", [winner]);
+  const settle = { action: "release_remaining", id: allocation.id, expected: (await get(winner)).editor!.version };
+  await expect(supply("member", project, winner, settle)).rejects.toMatchObject({ status: 403 });
+  const settled = await supply("lead", project, winner, settle);
+  expect(settled.editor!.allocations.find(a => a.id === allocation.id)).toMatchObject({
+    quantity: 1, valid: false, receipts: [{ id: id(70), quantity: 1 }],
+  });
+  await expect(supply("lead", project, winner, settle)).rejects.toMatchObject({ status: 409 });
+  const reallocate = { ...change, quantity: 3, expected: (await get(loser)).editor!.version };
+  const attempts = await Promise.allSettled([1, 2].map(() => supply("lead", project, loser, reallocate)));
+  expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+  await db.query("update project_management.bom_placements set unit='pcs' where id=$1", [winner]);
+  expect((await get(winner)).editor!.lines.find(l => l.id === lineId)?.available).toBe(0);
+  expect((await get(winner)).committed).toBe(3);
   await db.query(
     "update finance.purchases set status='voided',void_reason='Wrong parts',voided_at=now(),voided_by_member_id=$1 where id=$2",
     [lead, id(31)],
@@ -338,6 +354,9 @@ it("counts split deliveries once across projects, independent of payment, and ke
   expect(initial.editor!.entries).toEqual([]);
   const sponsored = await donated({ action: "sponsor", quantity: 2, expected: initial.editor!.version });
   expect(sponsored).toMatchObject({ committed: 2, received: 0, outstanding: 6, editor: { binding: null } });
+  const detach = () => db.query("delete from project_management.bom_project_links where project_id=$1 and placement_id=$2",
+    [donatedProject, placement]);
+  await expect(detach()).rejects.toMatchObject({ code: "23503" });
   const donation = {
     action: "receive",
     id: sponsored.editor!.allocations[0].id,
@@ -396,6 +415,11 @@ it("counts split deliveries once across projects, independent of payment, and ke
     "update finance.purchases set status='voided',void_reason='Wrong parts',voided_at=now(),voided_by_member_id=$1 where id=$2",
     [lead, id(45)],
   );
+  await detach();
+  await expect(donated()).rejects.toMatchObject({ status: 403 });
+  expect(await stock()).toEqual([{ id: id(60), revision_id: id(16), quantity: 2 }]);
+  await db.query("insert into project_management.bom_project_links(season_code,project_id,placement_id) values ('S27',$1,$2)",
+    [donatedProject, placement]);
   const voided = await buy();
   expect(voided).toMatchObject({ invalidated: true, committed: 2, received: 2, outstanding: 4 });
   expect(voided.editor!.allocations[0].receipts.map((r) => r.quantity)).toEqual([2, 1]);
@@ -463,6 +487,7 @@ it("accepts a sponsored receipt once and serializes competing withdrawals under 
   await save({ ...swap, action: "remove" });
   await save({ ...swap, id: id(84), expectedCount: 6, componentId: id(81) });
   const { movements } = await inventory("lead", buildId);
+  expect(movements[0]).toMatchObject({ subsystemId: expect.any(String), subsystemName: expect.any(String) });
   expect(stockState(movements, base.at).components.map(c => c.placementId)).toEqual([placementId, null]);
   expect(stockState(movements).components.map(c => c.placementId)).toEqual([null, placementId]);
   expect(await totals()).toEqual(before);
