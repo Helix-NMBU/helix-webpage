@@ -11,6 +11,7 @@ import { addDays, osloDate, validateProjectMilestones, validateProject, validate
 import { canonicalDepartment, fixedDepartmentRecords, fixedProjectDepartments } from "./departments";
 import { progressEvent } from "./progress";
 import { localInvoiceProgress, localPartnerWorkspace } from "../PartnerDeals/local-fixture";
+import { statusIncludesTaskType } from "./task-status-request";
 import { ProjectRequestError } from "./repository";
 import { TASK_CATEGORIES, type ProjectRepository, type ProjectWorkspace, type Task, type TaskCategory } from "./types";
 
@@ -178,7 +179,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         const previous = workspace.tasks.find(item => item.id === mutation.id);
         if (previous && previous.season !== workspace.season) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "save_task" && (!canManageTask(mutation.task, workspace) || (previous && !canManageTask(previous, workspace)))) throw new ProjectRequestError("A Department Lead grant for this area is required to create, edit or assign tasks.", 403);
-        if (mutation.action === "set_status" && ("taskType" in mutation || "task" in mutation)) throw new ProjectRequestError("Status changes cannot edit the task type.", 400);
+        if (mutation.action === "set_status" && statusIncludesTaskType(mutation)) throw new ProjectRequestError("Status changes cannot edit the task type.", 400);
         if (mutation.action === "set_status" && !previous) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "set_status" && previous && !canUpdateTaskStatus(previous, workspace)) throw new ProjectRequestError("You can update only your assigned tasks.", 403);
         const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason }, { allowUnorganized: mutation.action === "set_status" });
