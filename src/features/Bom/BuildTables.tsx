@@ -1,0 +1,133 @@
+import { IconChevronRight } from "@tabler/icons-react";
+import type { ReactNode } from "react";
+import { Button } from "@libs/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { revisionLabel, type SaveBom } from "./BomForms";
+import type { BuildSummary, PlacementNode } from "./build-summary";
+import { PlacementActions } from "./PlacementActions";
+import type { BomRevision, BomWorkspace } from "./types";
+
+function Heading({ title, count, detail, children }: { title: string; count: number; detail?: string; children: ReactNode }) {
+  return <Collapsible defaultOpen role="presentation">
+    <div role="row" className="border-b bg-muted/40">
+      <div role="cell" aria-colspan={5}>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className={"group h-auto w-full justify-start rounded-none px-2 py-2 text-left whitespace-normal [overflow-wrap:anywhere]" + (detail ? " pl-6" : "")}>
+            <Chevron />{title} <span className="text-muted-foreground">({count})</span>
+            {detail && <span className="ml-auto font-normal text-muted-foreground">{detail}</span>}
+          </Button>
+        </CollapsibleTrigger>
+      </div>
+    </div>
+    <CollapsibleContent role="presentation">{children}</CollapsibleContent>
+  </Collapsible>;
+}
+
+function Chevron() {
+  return <IconChevronRight aria-hidden="true" className="size-4 shrink-0 transition-transform group-aria-expanded:rotate-90" />;
+}
+
+export function RevisionName({ item, count }: { item: BomRevision; count?: number }) {
+  const { t } = useMemberLanguage();
+  const url = item.drawingUrl && URL.canParse(item.drawingUrl) ? new URL(item.drawingUrl) : null;
+  return <div className="min-w-0 space-y-1 whitespace-normal [overflow-wrap:anywhere]">
+    {count ? <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-1 rounded text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      <Chevron /> {revisionLabel(item)} <span className="text-muted-foreground">({count})</span>
+    </CollapsibleTrigger> : <p className="font-medium">{revisionLabel(item)}</p>}
+    <p className="text-xs text-muted-foreground">
+      {t(item.kind === "assembly" ? "Assembly" : "Part")} · {t(item.source === "buy" ? "Buy" : "Make")}
+      {url?.protocol === "https:" && !url.username && !url.password && <> · <a className="underline underline-offset-2"
+        href={url.href} target="_blank" rel="noopener noreferrer">{t("Drawing")}</a></>}
+    </p>
+  </div>;
+}
+
+type PlacementProps = {
+  data: BomWorkspace;
+  save: SaveBom;
+  reload?: () => void;
+};
+const columns = "grid grid-cols-[minmax(0,1fr)_5rem_5rem_2rem] @3xl:grid-cols-[minmax(0,1fr)_9rem_8rem_10rem_3rem] items-center gap-2 border-b p-2 [overflow-wrap:anywhere]";
+
+function PlacementRow({ node, depth, people, ...props }: PlacementProps & {
+  node: PlacementNode; depth: number; people: Map<string, string>;
+}) {
+  const { t } = useMemberLanguage();
+  const { placement, revision, quantity, children } = node;
+  const owner = placement.ownerId ? people.get(placement.ownerId) ?? t("Unknown member") : t("Unassigned");
+  const row = <div role="row" className={columns + " hover:bg-muted/50"}>
+    <div role="cell" style={{ paddingLeft: Math.min(depth, 8) * 16 }}>
+      <RevisionName item={revision} count={children.length} />
+      <p className="mt-1 text-xs text-muted-foreground @3xl:hidden">{t("Placement owner")} · {owner}</p>
+    </div>
+    <div role="cell">{placement.quantity} {placement.unit}</div>
+    <div role="cell" className="font-medium">{quantity} {placement.unit}</div>
+    <div role="cell" className="hidden @3xl:block">{owner}</div>
+    <div role="cell"><PlacementActions {...props} placement={placement} revision={revision} /></div>
+  </div>;
+  if (!children.length) return row;
+  return <Collapsible role="presentation" defaultOpen>
+    {row}
+    <CollapsibleContent role="presentation">
+      {children.map(child => <PlacementRow key={child.placement.id} {...props} node={child} depth={depth + 1} people={people} />)}
+    </CollapsibleContent>
+  </Collapsible>;
+}
+
+function EmptyBuild() {
+  const { t } = useMemberLanguage();
+  return <p className="py-10 text-center text-sm text-muted-foreground">{t("This build has no placements yet.")}</p>;
+}
+
+export function Placements({ summary, ...props }: PlacementProps & { summary: BuildSummary }) {
+  const { t } = useMemberLanguage();
+  const people = new Map(props.data.members.map(item => [item.id, item.name]));
+  if (!summary.systems.size) return <EmptyBuild />;
+  return <div className="@container">
+    <div role="table" className="text-sm tabular-nums" aria-label={t("Placements")}>
+      <div role="row" className={columns + " font-medium"}>
+        {["Part or assembly", "Quantity per parent", "Build quantity"].map(title =>
+          <div role="columnheader" key={title}>{t(title)}</div>)}
+        <div role="columnheader" className="hidden @3xl:block">{t("Placement owner")}</div>
+        <div role="columnheader" className="sr-only">{t("Actions")}</div>
+      </div>
+      {[...summary.systems].map(([id, system]) => <Heading key={id} title={system.name} count={system.count}>
+        {[...system.branches.values()].map(({ subsystem, roots, count }) =>
+          <Heading key={subsystem.id} title={subsystem.name} count={count}
+            detail={t("Responsible") + " · " + (subsystem.owners.map(person => person.name).join(", ") || t("Unassigned"))}>
+            {roots.map(node => <PlacementRow key={node.placement.id} {...props} node={node} depth={1} people={people} />)}
+          </Heading>)}
+      </Heading>)}
+    </div>
+  </div>;
+}
+
+export function BuildTotals({ summary }: { summary: BuildSummary }) {
+  const { t } = useMemberLanguage();
+  if (!summary.totals.length) return <EmptyBuild />;
+  return <div role="table" aria-label={t("Totals")} className="text-sm tabular-nums [overflow-wrap:anywhere]">
+    <div role="row" className="grid grid-cols-[1fr_8rem_10rem] gap-2 border-b p-2 font-medium">
+      {["Part or assembly", "Build quantity", "Placements"].map(title => <div role="columnheader" key={title}>{t(title)}</div>)}
+    </div>
+    {summary.totals.map(({ revision, unit, quantity, uses }) =>
+      <Collapsible key={revision.id + ":" + unit} role="rowgroup" className="border-b">
+        <div role="row" className="grid grid-cols-[1fr_8rem_10rem] items-center gap-2 p-2">
+          <div role="cell"><RevisionName item={revision} /></div>
+          <div role="cell" className="font-medium">{quantity} {unit}</div>
+          <div role="cell"><CollapsibleTrigger asChild>
+            <Button variant="ghost" size="sm" className="group" aria-label={t("Where used · {name} ({count})", { name: revisionLabel(revision), count: uses.length })}>
+              <Chevron /> {t("Where used")} ({uses.length})
+            </Button>
+          </CollapsibleTrigger></div>
+        </div>
+        <CollapsibleContent role="presentation">
+          {uses.map(node => <div role="row" key={node.placement.id} className="grid grid-cols-[1fr_8rem_10rem] gap-2 bg-muted/40 p-2 text-muted-foreground">
+            <div role="cell" className="pl-4 [overflow-wrap:anywhere]">{summary.location(node)}</div>
+            <div role="cell">{node.quantity} {unit}</div>
+            <div role="cell">{node.placement.id.slice(0, 8)}</div>
+          </div>)}
+        </CollapsibleContent>
+      </Collapsible>)}
+  </div>;
+}

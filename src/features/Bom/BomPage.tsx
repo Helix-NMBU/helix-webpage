@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Skeleton } from "@libs/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
+import { summarizeBuild } from "./build-summary";
+import { BuildTotals, Placements, RevisionName } from "./BuildTables";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
@@ -11,50 +12,10 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
-import { BomEntry, Choice, revisionLabel } from "./BomForms";
+import { BomEntry, Choice } from "./BomForms";
 import { canEditSubsystem } from "./model";
 import { bomRepository } from "./repository";
-import type { BomChange, BomRevision, BomWorkspace } from "./types";
-
-function RevisionName({ item }: { item: BomRevision }) {
-  const { t } = useMemberLanguage();
-  const url = item.drawingUrl && URL.canParse(item.drawingUrl) ? new URL(item.drawingUrl) : null;
-  return <div className="min-w-40 max-w-xs space-y-1 whitespace-normal [overflow-wrap:anywhere]">
-    <p className="font-medium">{revisionLabel(item)}</p>
-    <p className="text-xs text-muted-foreground">
-      {t(item.kind === "assembly" ? "Assembly" : "Part")} · {t(item.source === "buy" ? "Buy" : "Make")}
-      {url?.protocol === "https:" && !url.username && !url.password && <> · <a className="underline underline-offset-2"
-        href={url.href} target="_blank" rel="noopener noreferrer">{t("Drawing")}</a></>}
-    </p>
-  </div>;
-}
-
-function Placements({ data, buildId }: { data: BomWorkspace; buildId: string }) {
-  const { t } = useMemberLanguage();
-  const rows = data.placements.filter(row => row.buildId === buildId);
-  const placements = new Map(rows.map(row => [row.id, row]));
-  const revisions = new Map(data.revisions.map(item => [item.id, item]));
-  const subsystems = new Map(data.subsystems.map(item => [item.id, item]));
-  const people = new Map(data.members.map(item => [item.id, item.name]));
-  if (!rows.length) return <p className="py-10 text-center text-sm text-muted-foreground">{t("This build has no placements yet.")}</p>;
-  return <Table aria-label={t("Placements")}>
-    <TableHeader><TableRow>
-      {["Part or assembly", "Subsystem", "Parent assembly", "Quantity per parent", "Placement owner"].map(title => <TableHead key={title}>{t(title)}</TableHead>)}
-    </TableRow></TableHeader>
-    <TableBody>{rows.map(row => {
-      const parent = row.parentId && placements.get(row.parentId);
-      const subsystem = subsystems.get(row.subsystemId);
-      const revision = revisions.get(row.revisionId)!;
-      return <TableRow key={row.id}>
-        <TableCell><RevisionName item={revision} /></TableCell>
-        <TableCell>{subsystem?.name}<p className="text-xs text-muted-foreground">{subsystem?.owners.map(person => person.name).join(", ") || t("Unassigned")}</p></TableCell>
-        <TableCell>{parent ? revisions.get(parent.revisionId)?.name : "–"}</TableCell>
-        <TableCell className="tabular-nums">{row.quantity} {row.unit}</TableCell>
-        <TableCell>{row.ownerId ? people.get(row.ownerId) ?? t("Unknown member") : t("Unassigned")}</TableCell>
-      </TableRow>;
-    })}</TableBody>
-  </Table>;
-}
+import type { BomChange, BomWorkspace } from "./types";
 
 function BuildView({ data, save, refresh, loading, conflict }: {
   data: BomWorkspace; save: (change: BomChange) => Promise<boolean>; refresh: () => void; loading: boolean; conflict: boolean;
@@ -62,6 +23,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
   const { t } = useMemberLanguage();
   const [params, setParams] = useSearchParams();
   const build = data.builds.find(item => item.id === params.get("build")) ?? data.builds[0];
+  const summary = useMemo(() => build && summarizeBuild(data, build.id), [data, build]);
   const [tab, setTab] = useState("placements");
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
@@ -92,13 +54,15 @@ function BuildView({ data, save, refresh, loading, conflict }: {
         {build && editable && data.revisions.length > 0 && <BomEntry key={build.id} {...props} action="place_revision" />}
       </div>
     </header>
-    {!build ? <p className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
+    {!summary ? <p className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList aria-label={t("Bill of materials")}>
-          <TabsTrigger value="placements">{t("Placements")}</TabsTrigger>
+          <TabsTrigger data-bom-placements-tab="" value="placements">{t("Placements")}</TabsTrigger>
+          <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="placements"><Placements data={data} buildId={build.id} /></TabsContent>
+        <TabsContent value="placements"><Placements data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
             <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="py-3"><RevisionName item={item} /></li>)}</ul>}
