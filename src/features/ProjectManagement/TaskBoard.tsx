@@ -290,7 +290,7 @@ export function TaskBoard({
       </BoardTransfer>
       {movement.blockedTask && (
         <BlockedTaskDropDialog
-          key={`${movement.blockedTask.id}-${movement.blockedTask.revision}`}
+          key={movement.blockedTask.id}
           task={movement.blockedTask}
           busy={busy || movement.pending}
           onClose={movement.closeBlocked}

@@ -104,6 +104,8 @@ export const taskNorwegian: Record<string, string> = {
   "Task unavailable": "Oppgaven er utilgjengelig",
   "Your access or the visible task list changed. Reload the board before trying again.": "Tilgangen din eller oppgavelisten er endret. Last inn tavlen på nytt og prøv igjen.",
   "Could not change status": "Kunne ikke endre status",
+  "I reviewed the updated record and my changes.": "Jeg har gått gjennom den oppdaterte oppføringen og endringene mine.",
+  "Saved values for fields you edited": "Lagrede verdier for felt du har endret",
   "Try moving the task again.": "Prøv å flytte oppgaven på nytt.",
   "Try again. Your input has been kept.": "Prøv igjen. Det du har skrevet, er tatt vare på.",
   "Open the invoice task and record both the invoice sent date and payment received date before marking it done.": "Åpne fakturaoppgaven og registrer når fakturaen ble sendt og betalingen mottatt før du markerer oppgaven som ferdig.",

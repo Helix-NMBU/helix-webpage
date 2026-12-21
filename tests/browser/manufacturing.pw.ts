@@ -132,3 +132,58 @@ test("a member cannot move another owner's manufacturing task", async ({ page })
   await page.goto("/production/tasks?type=manufacturing&view=board");
   await expect(card).toHaveCount(1);
 });
+
+test("conflict reloads preserve blocked reasons and task types until the new revision is reviewed", async ({ page }) => {
+  const { taskId } = await seed(page);
+  async function revise(nextTitle: string) {
+    await page.evaluate(({ taskId, nextTitle }) => {
+      const key = "helix-member-local-projects-v1";
+      const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+      const task = work.tasks.find(item => item.id === taskId)!;
+      task.title = nextTitle;
+      task.revision++;
+      localStorage.setItem(key, JSON.stringify(work));
+    }, { taskId, nextTitle });
+  }
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  const card = page.getByRole("article", { name: title });
+  await expect(card).toHaveAttribute("data-movable", "");
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const blocking = page.getByRole("dialog", { name: "Move task to Blocked" });
+  const reason = "Check the assembly drawing";
+  await blocking.getByLabel("Blocked reason").fill(reason);
+  await revise("Fit the revised suspension mounts");
+  const move = blocking.getByRole("button", { name: "Save status" });
+  await move.click();
+  await expect(blocking).toContainText("Fit the revised suspension mounts");
+  await expect(blocking.getByLabel("Blocked reason")).toHaveValue(reason);
+  await expect(move).toBeDisabled();
+  await expect(blocking.getByRole("checkbox")).toBeEnabled();
+  await blocking.getByRole("checkbox").press("Space");
+  await move.click();
+  await expect(page.getByLabel("Blocked cards")).toContainText("Fit the revised suspension mounts");
+  await page.goto("/tasks/" + taskId);
+  await page.getByRole("article", { name: "Task content" }).getByRole("button", { name: "Fit the revised suspension mounts", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit task" });
+  const type = editor.getByRole("combobox", { name: "Task type", exact: true });
+  await type.click();
+  await page.getByRole("option", { name: "Assembly", exact: true }).click();
+  await revise("Install suspension mounts");
+  const save = editor.getByRole("button", { name: "Save task" });
+  await save.click();
+  await page.locator("[data-sonner-toast] [data-button]").filter({ hasText: "Reload task" }).click();
+  await expect(editor.getByLabel("Title", { exact: true })).toHaveValue("Install suspension mounts");
+  await expect(type).toHaveText("Assembly");
+  await expect(editor.getByLabel("Blocked reason")).toHaveValue(reason);
+  await expect(save).toBeDisabled();
+  await editor.getByRole("checkbox").check();
+  await save.click();
+  await expect(editor).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.goto("/production/tasks?type=assembly");
+  await expect(page.getByText("Install suspension mounts", { exact: true })).toBeVisible();
+  await expect(page.getByText("Montering", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filtre og visning for prosjektoppgaver" }).click();
+  await expect(page.getByRole("combobox", { name: "Oppgavetype", exact: true })).toHaveText("Montering");
+});

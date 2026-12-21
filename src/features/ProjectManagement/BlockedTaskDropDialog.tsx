@@ -12,7 +12,9 @@ import {
 import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import type { Task } from "./types";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
+import { useTaskRevisionReview } from "./useTaskRevisionReview";
+import { STATUS_LABELS, type Task } from "./types";
 
 export function BlockedTaskDropDialog({
   task,
@@ -29,10 +31,12 @@ export function BlockedTaskDropDialog({
 }) {
   const [reason, setReason] = useState("");
   const id = useId();
+  const review = useTaskRevisionReview(task.revision, busy);
   const notify = useNotify();
   const { t } = useMemberLanguage();
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy || review.required) return;
     if (!reason.trim() || reason.trim().length > 500) {
       notify(
         t("Add a blocking reason"),
@@ -52,6 +56,8 @@ export function BlockedTaskDropDialog({
     >
       <DialogContent
         className="sm:max-w-md"
+        data-task-dialog=""
+        onInteractOutside={allowToastAction}
         aria-busy={busy}
         onCloseAutoFocus={event => {
           event.preventDefault();
@@ -67,7 +73,10 @@ export function BlockedTaskDropDialog({
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{t(task.kind === "task" ? "Move task to Blocked" : "Move milestone to Blocked")}</DialogTitle>
-            <DialogDescription>{task.title}</DialogDescription>
+            <DialogDescription className="break-words">
+              {task.title}
+              {review.control && <> · {t(STATUS_LABELS[task.status])}{task.blockedReason && " · " + task.blockedReason}</>}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor={id}>{t("Blocked reason")}</Label>
@@ -83,6 +92,7 @@ export function BlockedTaskDropDialog({
               placeholder={t("What needs to be resolved?")}
             />
           </div>
+          {review.control}
           <DialogFooter>
             <Button
               type="button"
@@ -92,7 +102,7 @@ export function BlockedTaskDropDialog({
             >
               {t("Cancel")}
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || review.required}>
               {busy ? t("Saving…") : t("Save status")}
             </Button>
           </DialogFooter>
