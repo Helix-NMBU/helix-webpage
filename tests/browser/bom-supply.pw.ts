@@ -319,3 +319,138 @@ test("failed focus refresh keeps supply drafts read-only until recovery and acce
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("No placements linked to this project.")).toBeVisible();
 });
+
+test("two buyers preserve unrelated drafts across focus refresh and conflict recovery", async ({ page, context }) => {
+  test.setTimeout(75000);
+  await seed(page);
+  const openSupply = async (buyer: Page) => {
+    await buyer.getByRole("button", { name: /Supply · PLUG/ }).click();
+    return buyer.getByRole("dialog", { name: "Supply", exact: true });
+  };
+  const selectLine = async (buyer: Page, line: RegExp) => {
+    await buyer.getByRole("combobox", { name: "Purchase line" }).click();
+    await buyer.getByRole("option", { name: line }).click();
+  };
+  const draft = await openSupply(page);
+  await draft.getByRole("combobox", { name: "Approved budget entry" }).click();
+  await page.getByRole("option", { name: /Dash plugs/ }).click();
+  await draft.getByRole("button", { name: "Link budget entry", exact: true }).click();
+  await selectLine(page, /Batch B/);
+  const line = draft.getByRole("combobox", { name: "Purchase line" });
+  const quantity = draft.getByRole("spinbutton", { name: "Quantity", exact: true });
+  await quantity.fill("2");
+  await draft.getByRole("button", { name: "Add sponsored supply" }).click();
+  const sponsored = draft.getByLabel("Sponsored quantity");
+  await sponsored.fill("1");
+
+  const buyer = await context.newPage();
+  const url = new URL(page.url());
+  url.searchParams.set("budgetRole", "head_of_finance");
+  await buyer.goto(url.href);
+  const other = await openSupply(buyer);
+  await selectLine(buyer, /Batch A/);
+  await other.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("1");
+  await other.getByRole("button", { name: "Allocate" }).click();
+  await expect(other.locator("dl div").filter({ hasText: "Committed" })).toContainText("1 pcs");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const committed = draft.locator("dl div").filter({ hasText: "Committed" });
+  await expect(committed).toContainText("1 pcs");
+  await expect(line).toContainText("Batch B");
+  await expect(quantity).toHaveValue("2");
+  await expect(sponsored).toHaveValue("1");
+
+  await selectLine(buyer, /Batch A/);
+  await other.getByLabel("Additional quantity").fill("1");
+  await other.getByRole("button", { name: "Increase allocation" }).click();
+  await expect(other.locator("dl div").filter({ hasText: "Committed" })).toContainText("2 pcs");
+  // Submit the still-open tab without bringing it to the front first.
+  const allocate = draft.getByRole("button", { name: "Allocate" });
+  await expect(allocate).toBeEnabled();
+  await allocate.dispatchEvent("click");
+  await draft.getByRole("button", { name: "Reload saved version" }).press("Enter");
+  await expect(committed).toContainText("2 pcs");
+  await expect(line).toContainText("Batch B");
+  await expect(quantity).toHaveValue("2");
+  await expect(sponsored).toHaveValue("1");
+
+  const amount = draft.getByRole("listitem").filter({ hasText: "Batch A" }).getByLabel("Delivery quantity");
+  await amount.fill("1");
+  await other.getByLabel("Delivery quantity").fill("1");
+  await other.getByRole("button", { name: /Record receipt/ }).click();
+  await expect(other.locator("dl div").filter({ hasText: "Received" })).toContainText("1 pcs");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(draft.locator("dl div").filter({ hasText: "Received" })).toContainText("1 pcs");
+  await expect(amount).toHaveValue("1");
+  await allocate.click();
+  await expect(committed).toContainText("4 pcs");
+  await expect(quantity).toHaveValue("");
+  await expect(sponsored).toHaveValue("1");
+  await expect(amount).toHaveValue("1");
+  await buyer.close();
+});
+
+test("a lost sponsorship response requires checking saved quantities and clears only that draft", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("button", { name: /Supply · PLUG/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Supply", exact: true });
+  const entry = dialog.getByRole("combobox", { name: "Approved budget entry" });
+  await entry.click();
+  await page.getByRole("option", { name: /Dash plugs/ }).click();
+  await dialog.getByRole("button", { name: "Add sponsored supply" }).click();
+  const sponsored = dialog.getByLabel("Sponsored quantity");
+  await sponsored.fill("1");
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      write.call(this, key, value);
+      if (key === "helix-local-bom-supply-v1:S27") {
+        Storage.prototype.setItem = write;
+        throw new TypeError("Response lost");
+      }
+    };
+  });
+  const submit = dialog.getByRole("button", { name: "Add commitment" });
+  await submit.click();
+  await dialog.getByRole("button", { name: "Reload saved version" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "Keep draft" })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(sponsored).toHaveValue("1");
+  await dialog.getByRole("button", { name: "Clear draft" }).click();
+  await expect(sponsored).toHaveCount(0);
+  await expect(entry).toContainText("Dash plugs");
+  await expect(dialog.locator("dl div").filter({ hasText: "Committed" })).toContainText("1 pcs");
+});
+
+for (const revokeProject of [false, true]) {
+  test(`a denied supply write rechecks ${revokeProject ? "revoked" : "readable"} project access without focus`, async ({ page }) => {
+    await seed(page);
+    const trigger = page.getByRole("button", { name: /Supply · PLUG/ });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Supply", exact: true });
+    await dialog.getByRole("combobox", { name: "Approved budget entry" }).click();
+    await page.getByRole("option", { name: /Dash plugs/ }).click();
+    await page.evaluate(revoked => {
+      localStorage.setItem("helix-member-local-profile-v1", "project_member");
+      if (revoked) {
+        const key = "helix-member-local-projects-v1";
+        const work = JSON.parse(localStorage.getItem(key)!);
+        work.projects[0].departments = ["Electronics"];
+        localStorage.setItem(key, JSON.stringify(work));
+      }
+    }, revokeProject);
+    await dialog.getByRole("button", { name: "Link budget entry", exact: true }).click();
+    if (revokeProject) {
+      await expect(page).toHaveURL("/projects");
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
+    } else {
+      await dialog.getByRole("button", { name: "Try again" }).click();
+      await expect(dialog).toContainText("Outstanding");
+      await expect(dialog).not.toContainText(/Dash plugs|Add sponsored supply/);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeVisible();
+      await expect(page.getByRole("button", { name: /Unlink placement/ })).toHaveCount(0);
+    }
+  });
+}
