@@ -9,6 +9,7 @@ import { IconCube, IconDiamonds, IconPlus, IconUserPlus } from "@tabler/icons-re
 import { Card, CardContent } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { InlineTaskDrafts } from "./InlineTaskDrafts";
 import { taskControlKey } from "./useTaskRevisionReview";
 import { AssigneeAvatars, TaskAssigneePicker } from "./TaskAssignees";
 import { canManageTask } from "./permissions";
@@ -125,7 +126,7 @@ export function TaskBoard({
   const today = osloDate();
   const show = (property: PersonalTaskColumn) => columns.includes(property);
   return (
-    <>
+    <InlineTaskDrafts workspace={workspace} tasks={records} canAssign={show("assignee") && !!onSaveAssignees}>
       <p id={instructionsId} className="sr-only">
         {t(`Drag ${noun}s between columns or use the status menu. Moving to Blocked requires a reason.`)} {t("To move a focused card, press Space, then Left or Right, then Space again.")}
       </p>
@@ -304,6 +305,6 @@ export function TaskBoard({
           onSave={movement.saveBlocked}
         />
       )}
-    </>
+    </InlineTaskDrafts>
   );
 }

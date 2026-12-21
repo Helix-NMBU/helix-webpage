@@ -1,7 +1,7 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useState, type ReactNode } from "react";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
-import { useTaskRevisionReview } from "./useTaskRevisionReview";
+import { useInlineTaskDraft } from "./InlineTaskDrafts";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@libs/components/ui/avatar";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
@@ -54,8 +54,7 @@ export function TaskAssigneePicker({ id, task, members, disabled, triggerLabel, 
   onCommit: (ids: string[]) => Promise<boolean>;
 }) {
   const { t } = useMemberLanguage();
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const review = useTaskRevisionReview(task.revision, disabled);
+  const { value, change, clear, review } = useInlineTaskDraft(task, "assignees", disabled);
   const lead = task.kind === "milestone";
   const saved = review.control && task.assigneeIds.map(id => members.find(member => member.id === id)?.name ?? t("Inactive member")).join(", ");
   const control = review.control && <div className="space-y-2 border-t p-2 text-sm [overflow-wrap:anywhere]">
@@ -65,19 +64,17 @@ export function TaskAssigneePicker({ id, task, members, disabled, triggerLabel, 
   </div>;
   return <AssigneePicker id={id} members={members} inline inlineShowNames={!compact} emptyIcon={compact}
     triggerLabel={triggerLabel} assignmentRole={lead ? "lead" : "assignee"} disabled={disabled}
-    value={draft ?? task.assigneeIds} onChange={setDraft}
-    onOpenChange={open => {
-      setDraft(null);
-      if (open) review.begin();
-    }}
-    review={{ required: review.required, control }} onCommit={onCommit} />;
+    value={Array.isArray(value) ? value : task.assigneeIds} onChange={change}
+    onOpenChange={open => open ? review.begin() : clear()}
+    review={{ required: review.required, control, hasDraft: value !== undefined }} onCommit={onCommit} />;
 }
 
 export function AssigneePicker({ id, value, members, onChange, disabled = false, assignmentRole = "assignee", inline = false, inlineShowNames = true, inlineMaxVisible = 3, inlineShowOverflowCount = true, emptyIcon = false, circular = false, compact = false, triggerLabel, groupLabel, optionLabel, onOpenChange, onCommit, review, maxSelected = MAX_TASK_ASSIGNEES }: {
-  review?: { required: boolean; control: ReactNode };
+  review?: { required: boolean; control: ReactNode; hasDraft: boolean };
   id: string; value: string[]; members: ProjectMember[]; onChange: (ids: string[]) => void; disabled?: boolean; assignmentRole?: "assignee" | "lead" | "member"; inline?: boolean; inlineShowNames?: boolean; inlineMaxVisible?: number; inlineShowOverflowCount?: boolean; emptyIcon?: boolean; circular?: boolean; compact?: boolean; triggerLabel?: string; groupLabel?: string; optionLabel?: (name: string) => string; onOpenChange?: (open: boolean) => void; onCommit?: (ids: string[]) => Promise<boolean>; maxSelected?: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = opened || !!review?.hasDraft;
   const [search, setSearch] = useState("");
   const notify = useNotify();
   const { t } = useMemberLanguage();
@@ -112,7 +109,7 @@ export function AssigneePicker({ id, value, members, onChange, disabled = false,
     </Button></PopoverTrigger>
     <span id={`${id}-summary`} className="sr-only">{summary}.</span>
     <PopoverContent align="start" onInteractOutside={review ? allowToastAction : undefined}
-      className={(review ? "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto " : "") + (compact ? "w-64 p-1.5" : "w-72 p-2")}><div className="p-1"><Input autoFocus aria-label={t("Search members to assign")} placeholder={t("Search members…")} value={search} onChange={event => setSearch(event.target.value)} /></div>
+      className={(review ? "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto " : "") + (compact ? "w-64 p-1.5" : "w-72 p-2")}><div className="p-1"><Input autoFocus={!review?.required} aria-label={t("Search members to assign")} placeholder={t("Search members…")} value={search} onChange={event => setSearch(event.target.value)} /></div>
       <div className="mt-1 max-h-64 overflow-y-auto" role="group" aria-label={groupLabel ?? t(assignmentRole === "member" ? "Department members" : assignmentRole === "lead" ? "Milestone leads" : "Task assignees")}>
         {filtered.map(member => <label key={member.id} className={`flex cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent ${compact ? "py-1.5" : "py-2"}`}>
           <Checkbox aria-label={optionLabel?.(member.name) ?? t(assignmentRole === "member" ? "Add {name} to department" : assignmentRole === "lead" ? "Assign {name} as lead" : "Assign {name}", { name: member.name })} checked={value.includes(member.id)} disabled={disabled} onCheckedChange={() => toggle(member.id)} /><MemberAvatar member={member} /><span className="truncate">{member.name}</span>

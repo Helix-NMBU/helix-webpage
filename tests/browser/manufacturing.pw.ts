@@ -222,9 +222,9 @@ test("long competing blocked reasons leave the review and footer reachable in a 
   await expect(page.getByText("Waiting for bolts", { exact: true })).toBeVisible();
 });
 
-test("Production requires review of saved inline reasons and assignments after conflicts", async ({ page }) => {
+async function reviewMovedTask(page: Page, query: string) {
   const { taskId } = await seed(page);
-  await page.goto("/production/tasks?type=manufacturing&group=none");
+  await page.goto("/production/tasks?type=manufacturing" + query);
   const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
   await page.getByRole("button", { name: "Change status for " + title }).click();
   await page.getByRole("option", { name: "Blocked", exact: true }).click();
@@ -241,6 +241,7 @@ test("Production requires review of saved inline reasons and assignments after c
   const status = page.getByRole("button", { name: "Save status" });
   await status.click();
   await expect(review).toBeEnabled();
+  await expect(review).toBeFocused();
   await expect(status).toBeDisabled();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("Check the material");
   await expect(page.getByLabel("Blocked reason", { exact: true })).toHaveValue("Check the jig");
@@ -255,16 +256,25 @@ test("Production requires review of saved inline reasons and assignments after c
     const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
     const task = work.tasks.find(item => item.id === taskId)!;
     task.revision++;
+    task.status = "in_progress";
+    task.blockedReason = "";
     task.assigneeIds = [];
     localStorage.setItem(key, JSON.stringify(work));
   }, taskId);
   const assign = page.getByRole("button", { name: "Save assignees", exact: true });
   await assign.click();
   await expect(review).toBeEnabled();
+  await expect(review).toBeFocused();
   await expect(assign).toBeDisabled();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("Unassigned");
   await expect(page.getByRole("checkbox", { name: "Assign Sam Example" })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAccessibleDescription("Unassigned.");
-});
+}
+
+for (const [layout, query] of [["grouped list", ""], ["board", "&view=board"], ["ungrouped list", "&group=none"]]) {
+  test("Production keeps inline drafts for review when tasks move in the " + layout, async ({ page }) => {
+    await reviewMovedTask(page, query);
+  });
+}

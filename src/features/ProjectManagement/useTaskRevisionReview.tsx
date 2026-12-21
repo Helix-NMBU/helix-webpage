@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Label } from "@libs/components/ui/label";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
@@ -10,20 +10,23 @@ export function taskControlKey(task: Task, workspace: ProjectWorkspace) {
 }
 
 // A later reload must never inherit confirmation for a previous revision.
-export function useTaskRevisionReview(revision: number, busy: boolean) {
+export function useTaskRevisionReview(revision: number, busy: boolean, draftRevision?: number) {
   const { t } = useMemberLanguage();
   const id = useId();
-  const [initial, setInitial] = useState(revision);
+  const [initial, setInitial] = useState(draftRevision ?? revision);
   const [confirmed, setConfirmed] = useState<number>();
   const changed = initial !== revision;
   const required = changed && confirmed !== revision;
+  const focusReview = useCallback((node: HTMLButtonElement | null) => {
+    if (draftRevision !== undefined && required && !busy) node?.focus();
+  }, [draftRevision, required, busy]);
   const control = changed && <div className="flex items-center gap-2">
-    <Checkbox id={id} checked={!required} disabled={busy} onCheckedChange={checked => setConfirmed(checked === true ? revision : undefined)} />
+    <Checkbox ref={focusReview} id={id} checked={!required} disabled={busy} onCheckedChange={checked => setConfirmed(checked === true ? revision : undefined)} />
     <Label htmlFor={id}>{t("I reviewed the updated record and my changes.")}</Label>
   </div>;
   function begin() {
     setInitial(revision);
     setConfirmed(undefined);
   }
-  return { required, control, begin };
+  return { required, control, begin, initial };
 }
