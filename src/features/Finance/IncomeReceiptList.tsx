@@ -108,7 +108,7 @@ export function IncomeReceiptList({ records, seasonCode }: { records: IncomeRece
     </div>
     {visible.length === 0 ? <p className="text-sm text-muted-foreground">
       {records.length === 0 ? "No payments registered for this season yet." : "No income matches your search."}
-    </p> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    </p> : <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
       {visible.map(record => <Card key={record.id} role="article" size="sm" className="min-w-0 gap-3">
         <CardHeader>
           <h3 id={incomeHeadingId(record)} tabIndex={-1} className="break-words font-medium">{record.source}</h3>

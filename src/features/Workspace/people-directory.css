@@ -1,10 +1,27 @@
 .people-directory {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
-  min-height: calc(100% + 2rem);
-  flex: none;
+  min-height: 0;
   margin: -1rem;
 }
+/* Keep the title and filters outside the scroll area, even when the toolbar wraps. */
+.people-directory > [data-slot="table-container"] {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 2rem;
+}
+.people-directory > [data-slot="table-container"] > table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--background);
+}
 .people-directory-toolbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   padding: 8px 12px 0 4px;
@@ -62,10 +79,6 @@ html[data-member-theme="dark"] .people-directory .member-role-badge {
   background: color-mix(in oklch, var(--chart-1) 15%, transparent);
 }
 
-/* Keep long timelines scrollable inside the bounded member shell. */
-.people-directory.projects-timeline {
-  flex: 1;
-}
 .people-directory-toolbar [data-slot="select-trigger"] {
   width: auto;
   height: 2rem;

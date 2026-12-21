@@ -58,19 +58,19 @@ function ManagementPurchases() {
   }, [attempt, notify, repository, t]);
 
   return (
-    <section className="people-directory" aria-label={t("Purchases")}>
+    <section className="people-directory @container" aria-label={t("Purchases")}>
       <DirectoryHeader
         title={t("Purchases")}
         count={lines ? new Set(lines.map((line) => line.purchaseId)).size : undefined}
       >
         <RegisterPurchaseDialog repository={repository}>
-          <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground">
+          <Button size="sm" className="ml-auto">
             {t("Register a purchase")}
           </Button>
         </RegisterPurchaseDialog>
       </DirectoryHeader>
       {failed ? (
-        <Button className="m-4" variant="outline" onClick={() => setAttempt((value) => value + 1)}>
+        <Button className="m-4 self-start" variant="outline" onClick={() => setAttempt((value) => value + 1)}>
           {t("Try again")}
         </Button>
       ) : !lines ? (
@@ -78,12 +78,12 @@ function ManagementPurchases() {
       ) : !lines.length ? (
         <p className="py-12 text-center text-sm text-muted-foreground">{t("No purchases to show")}</p>
       ) : (
-        <Table aria-label={t("Purchases")}>
+        <Table aria-label={t("Purchases")} className="min-w-0!">
           <TableHeader>
             <TableRow>
               <TableHead className="w-auto!">{t("Purchase date")}</TableHead>
-              <TableHead>{t("Reference")}</TableHead>
-              <TableHead>{t("Supplier")}</TableHead>
+              <TableHead className="@max-3xl:hidden">{t("Reference")}</TableHead>
+              <TableHead className="@max-3xl:hidden">{t("Supplier")}</TableHead>
               <TableHead className="w-full">{t("Description")}</TableHead>
               <TableHead className="text-right">{t("Amount (NOK)")}</TableHead>
             </TableRow>
@@ -91,10 +91,16 @@ function ManagementPurchases() {
           <TableBody>
             {lines.map((line) => (
               <TableRow key={line.id}>
-                <TableCell>{line.purchaseDate}</TableCell>
-                <TableCell>{line.publicRef}</TableCell>
-                <TableCell>{line.supplierName}</TableCell>
-                <TableCell className="whitespace-normal wrap-anywhere">{line.description}</TableCell>
+                <TableCell>
+                  {line.purchaseDate}
+                  <div className="text-xs text-muted-foreground @3xl:hidden"><span className="sr-only">{t("Reference")} </span>{line.publicRef}</div>
+                </TableCell>
+                <TableCell className="@max-3xl:hidden">{line.publicRef}</TableCell>
+                <TableCell className="min-w-40! whitespace-normal wrap-anywhere @max-3xl:hidden">{line.supplierName}</TableCell>
+                <TableCell className="whitespace-normal wrap-anywhere">
+                  {line.description}
+                  <div className="text-xs text-muted-foreground @3xl:hidden"><span className="sr-only">{t("Supplier")} </span>{line.supplierName}</div>
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{line.amountNok}</TableCell>
               </TableRow>
             ))}

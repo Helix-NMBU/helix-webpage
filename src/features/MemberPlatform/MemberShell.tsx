@@ -25,7 +25,6 @@ import { ChatActions, ChatProvider, useChats } from "./MemberChats";
 import { useNotify } from "./MemberNotifications";
 import { signOutMember } from "../MemberCV/session";
 import { useMemberLanguage } from "./MemberLanguage";
-import { FeatureToggleMenu } from "./FeatureToggleMenu";
 import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
 import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
@@ -89,7 +88,8 @@ function Workspace({ children }: { children?: ReactNode }) {
   const record = new URLSearchParams(location.search).get("record");
   const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
   const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
-  const directoryIndex = projectIndex || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions)|(?:business|production)\/tasks)\/?$/.test(location.pathname);
+  const agreementsIndex = /^\/partner-deals\/?$/.test(location.pathname) && !new URLSearchParams(location.search).get("deal");
+  const directoryIndex = projectIndex || agreementsIndex || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions)|(?:business|production)\/tasks)\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
@@ -99,8 +99,6 @@ function Workspace({ children }: { children?: ReactNode }) {
   const directory = useWorkspace()?.data;
   const workKey = useWorkAccessKey(location.pathname, directory);
   const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory);
-  const { member } = useMemberFeatureAccess();
-  const isAdmin = member?.roles.some(role => role.key === "platform_administrator");
   const department = directory?.departments?.find(item => location.pathname === departmentPath(item.name) || location.pathname.startsWith(`${departmentPath(item.name)}/`));
   const budgetDetail = location.pathname.startsWith(`${financeRoutes.budgets}/`);
   const budgetDirectory = useFinanceAccess().budgets;
@@ -235,9 +233,6 @@ function Workspace({ children }: { children?: ReactNode }) {
           </>
         )}
       </SidebarInset>
-      {isAdmin && <footer aria-label={uiText("Workspace actions")} className="flex h-8 shrink-0 items-center px-1">
-        <FeatureToggleMenu disabled={disabled} />
-      </footer>}
       </div>
     </>
   );

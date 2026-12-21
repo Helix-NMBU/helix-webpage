@@ -18,7 +18,7 @@ describe("page loading layouts", () => {
   it.each([
     ["/tasks", "My tasks"], ["/tasks/123", "Properties"], ["/season-overview", "Progress"],
     ["/departments", "Departments"], ["/departments/mechanical-production", "Department resources"], ["/departments/mechanical-production?tab=documents", "Documents"], ["/projects/123", "Loading project"], ["/projects/123?tab=activity", "Activity"], ["/projects/123?tab=tasks", "Tasks"],
-    ["/finance/budgets", "Budgets"], ["/finance/purchases", "Purchases"], ["/recruiting/applications", "Applications"], ["/recruiting/positions", "Positions"], ["/settings", "App connections"],
+    ["/partner-deals", "Agreements"], ["/finance", "Income & Spend"], ["/finance/budgets", "Budgets"], ["/finance/purchases", "Purchases"], ["/recruiting/applications", "Applications"], ["/recruiting/positions", "Positions"], ["/settings", "App connections"],
     ["/calendar", "Calendar"], ["/profile", "Profile"],
   ])("shows the relevant layout while opening %s", async (path, expected) => {
     await act(async () => root.render(<MemoryRouter initialEntries={[path]}><WorkspaceShellSkeleton /></MemoryRouter>));

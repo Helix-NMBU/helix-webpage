@@ -29,8 +29,8 @@ export function TaskListSkeleton({ label = "Loading tasks", title = "Tasks", boa
   </section>;
 }
 export function SeasonOverviewSkeleton() {
-  return <section role="status" aria-label="Loading Season Overview" className="mx-auto w-full max-w-7xl space-y-10 py-6">
-    <div className="space-y-2"><h1 className="sr-only">Season Overview</h1><Skeleton className="h-4 w-80 max-w-full" /></div>
+  return <section role="status" aria-label="Loading Season Overview" className="-m-4 min-w-0 space-y-6 p-3">
+    <h1 className="sr-only">Season Overview</h1>
     <section className="space-y-3"><h2 className="text-base font-medium">Progress</h2><div className="space-y-3 rounded-xl border bg-card p-4"><div className="flex h-44 gap-3" aria-hidden="true"><div className="flex flex-col justify-between py-1">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-2 w-5" />)}</div><div className="flex-1 border-b border-l"><div className="flex h-full flex-col justify-between">{[0, 1, 2, 3].map(i => <div key={i} className="border-t border-dashed border-muted-foreground/15" />)}</div></div></div><div className="flex flex-wrap gap-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-3 w-24" />)}</div><Skeleton className="h-4 w-20" /><Rows columns={5} rows={3} /></div></section>
     <section className="space-y-3"><h2 className="text-base font-medium">Projects</h2><Rows columns={5} rows={3} /></section>
     <section className="space-y-3"><h2 className="text-base font-medium">Upcoming Milestones</h2><Rows columns={4} rows={2} /></section>
@@ -73,10 +73,18 @@ export function FinancePageSkeleton({ page, label = "Loading finance" }: { page:
     </DirectoryHeader>
     <Rows columns={5} />
   </section>;
-  return <section role="status" aria-label={label} className="mx-auto w-full max-w-5xl space-y-8 px-2 py-8 sm:px-6"><div className="space-y-3"><h1 className="sr-only">{page === "overview" ? "Income & Spend" : "Budgets"}</h1><Skeleton className="h-4 w-80 max-w-full" /></div><FinanceContentSkeleton page={page} /></section>;
+  return <section role="status" aria-label={label} className="-m-4 min-w-0 space-y-6 p-3"><h1 className="sr-only">{page === "overview" ? "Income & Spend" : "Budgets"}</h1><FinanceContentSkeleton page={page} /></section>;
 }
 export function SignatureSkeleton({ editor = false }: { editor?: boolean }) {
   return <div role="status" aria-label="Loading signature" className="space-y-3">{editor && <><div className="flex justify-between"><Skeleton className="h-5 w-40" /><Skeleton className="h-8 w-28" /></div>{[0, 1, 2].map(i => <div key={i} className="flex items-center justify-between rounded-md border p-3"><Skeleton className="h-4 w-36" /><Skeleton className="h-4 w-14" /></div>)}</>}<div className="flex items-start gap-4 rounded-md border p-4"><Skeleton className="size-12 rounded" /><div className="space-y-2"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-28" /><Skeleton className="h-3 w-40" /></div></div></div>;
+}
+export function AgreementsSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading agreements")} className="-m-4">
+    <DirectoryHeader title={t("Agreements")} />
+    <Skeleton className="m-4 h-7 w-44" />
+    <Rows columns={8} />
+  </section>;
 }
 export function MemberRouteSkeleton() {
   const { t } = useMemberLanguage();
@@ -87,7 +95,7 @@ export function MemberRouteSkeleton() {
   const financePage = pathname.split("/")[2];
   const page: FinancePageId = financePage === "purchases" || financePage === "budgets" || financePage === "financing" ? financePage : "overview";
   let content = <section className="mx-auto flex w-full max-w-3xl flex-col justify-center gap-8 px-2 py-12 sm:px-6"><div className="space-y-4"><Skeleton className="h-4 w-28" /><Skeleton className="h-10 w-96 max-w-full" /><Skeleton className="h-4 w-56" /></div><div className="flex flex-wrap gap-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-9 w-44" />)}</div><div className="space-y-6 rounded-xl border p-4"><Skeleton className="h-4 w-2/3" /><div className="h-14" /><div className="flex justify-between"><Skeleton className="h-8 w-32" /><Skeleton className="size-9 rounded-full" /></div></div></section>;
-  if (pathname === "/season-overview") content = <SeasonOverviewSkeleton />;
+  if (/^\/season-overview\/?$/.test(pathname)) content = <SeasonOverviewSkeleton />;
   else if (/^\/tasks\/[^/]+/.test(pathname)) content = <TaskDetailSkeleton />;
   else if (pathname === "/tasks" || /\/tasks\/?$/.test(pathname)) {
     const moduleTitle = pathname.startsWith("/production/") ? t("Production tasks")
@@ -98,6 +106,7 @@ export function MemberRouteSkeleton() {
   else if (pathname.startsWith("/finance")) content = <FinancePageSkeleton page={page} />;
   else if (pathname.startsWith("/recruiting")) content = <RecruitmentPageSkeleton />;
   else if (/^\/projects\/[^/]+/.test(pathname)) content = <ProjectDetailSkeleton tab={params.get("tab")} board={board} />;
+  else if (/^\/partner-deals\/?$/.test(pathname) && !params.get("deal")) content = <AgreementsSkeleton />;
   else if (/\/(projects|members|departments)\/?$/.test(pathname)) {
     const title = pathname === "/departments" ? "Departments" : pathname === "/members" ? "Members"
       : pathname.startsWith("/production/") ? "Production projects" : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
@@ -108,7 +117,7 @@ export function MemberRouteSkeleton() {
     </div>;
   }
   else if (/^\/departments\/[^/]+/.test(pathname)) content = <DepartmentHomeSkeleton tab={params.get("tab")} />;
-  else if (pathname === "/profile") content = <div className="space-y-5"><div><h1 className="sr-only">Profile</h1><p className="text-muted-foreground">Manage your profile, CV and sponsor visibility.</p></div><ProfileContentSkeleton /></div>;
+  else if (pathname === "/profile") content = <div className="space-y-5"><h1 className="sr-only">Profile</h1><ProfileContentSkeleton /></div>;
   else if (pathname === "/mail") content = <MailShellSkeleton />;
   else if (pathname === "/settings") content = <SettingsPageSkeleton />;
   else if (pathname === "/calendar") content = <section aria-label="Calendar" className="space-y-4"><Skeleton className="h-8 w-52" /><Skeleton className="h-[65vh] w-full rounded-xl" /></section>;
@@ -117,7 +126,7 @@ export function MemberRouteSkeleton() {
 }
 
 export function WorkspaceShellSkeleton({ label = "Loading your workspace" }: { label?: string }) {
-  return <div role="status" aria-label={label} className="flex min-h-screen w-full"><aside aria-hidden="true" className="hidden w-64 shrink-0 space-y-6 border-r p-4 md:block"><Skeleton className="h-10 w-40" />{[0, 1, 2].map(group => <div key={group} className="space-y-4"><Skeleton className="h-3 w-20" />{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-3"><Skeleton className="size-4" /><Skeleton className="h-4 w-28" /></div>)}</div>)}</aside><div className="min-w-0 flex-1"><div aria-hidden="true" className="flex h-member-header items-center gap-3 border-b px-6"><Skeleton className="size-5" /><Skeleton className="h-4 w-40" /></div><div className="p-6"><MemberRouteSkeleton /></div></div></div>;
+  return <div role="status" aria-label={label} className="flex min-h-screen w-full"><aside aria-hidden="true" className="hidden w-64 shrink-0 space-y-6 border-r p-4 md:block"><Skeleton className="h-10 w-40" />{[0, 1, 2].map(group => <div key={group} className="space-y-4"><Skeleton className="h-3 w-20" />{[0, 1, 2].map(row => <div key={row} className="flex items-center gap-3"><Skeleton className="size-4" /><Skeleton className="h-4 w-28" /></div>)}</div>)}</aside><div className="group/shell min-w-0 flex-1"><div aria-hidden="true" className="flex h-member-header items-center gap-3 border-b px-5 group-has-[.people-directory-heading]/shell:hidden"><Skeleton className="size-5" /><Skeleton className="h-4 w-40" /></div><div className="p-4"><MemberRouteSkeleton /></div></div></div>;
 }
 
 export function ActivitySkeleton() {
@@ -147,7 +156,7 @@ function MailShellSkeleton() {
   return <div className="grid min-h-[65vh] overflow-hidden rounded-xl border md:grid-cols-[20rem_minmax(0,1fr)]"><div className="border-b md:border-b-0 md:border-r"><div className="space-y-4 p-4"><div className="flex justify-between"><Skeleton className="h-6 w-28" /><Skeleton className="size-8" /></div><Skeleton className="h-9 w-full" /></div><div className="divide-y">{[0, 1, 2, 3].map(i => <div key={i} className="space-y-2 p-4"><div className="flex justify-between"><Skeleton className="h-4 w-28" /><Skeleton className="h-3 w-12" /></div><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-4/5" /></div>)}</div></div><div className="hidden space-y-6 p-6 md:block"><Skeleton className="h-6 w-2/3" /><div className="space-y-2"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /></div><div className="space-y-2 border-t pt-6">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-3 w-4/5" />)}</div></div></div>;
 }
 function SettingsPageSkeleton() {
-  return <section className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"><div className="space-y-3"><h1 className="sr-only">Settings</h1><p className="text-muted-foreground">Your connected accounts and workspace access.</p></div><div className="space-y-4 rounded-xl border p-6"><h2 className="font-medium">App connections</h2><Skeleton className="h-4 w-72 max-w-full" />{[0, 1].map(i => <div key={i} className="flex items-center gap-3 border-t py-3"><Skeleton className="size-8" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-24" /></div>)}</div><div className="space-y-4 rounded-xl border p-6"><Skeleton className="h-5 w-32" /><SignatureSkeleton /></div></section>;
+  return <section className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"><h1 className="sr-only">Settings</h1><div className="space-y-4 rounded-xl border p-6"><h2 className="font-medium">App connections</h2><Skeleton className="h-4 w-72 max-w-full" />{[0, 1].map(i => <div key={i} className="flex items-center gap-3 border-t py-3"><Skeleton className="size-8" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-24" /></div>)}</div><div className="space-y-4 rounded-xl border p-6"><Skeleton className="h-5 w-32" /><SignatureSkeleton /></div></section>;
 }
 
 export function TimelineSkeleton() {

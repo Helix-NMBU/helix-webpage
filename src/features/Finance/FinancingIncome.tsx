@@ -29,13 +29,10 @@ const receivedDate = new Intl.DateTimeFormat("en-GB", {
 export function FinancingIncome({ financing }: { financing: FinancingView | null }) {
   const rows = financing ? financingIncomeRows(financing) : [];
   return <section aria-labelledby="financing-income-title" className="space-y-4">
-    <div>
-      <h2 id="financing-income-title" className="text-xl font-medium">Financing</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Received income, won deals and approved grants.</p>
-    </div>
+    <h2 id="financing-income-title" className="text-xl font-medium">Financing</h2>
     {!financing ? <Skeleton aria-label="Loading financing entries" className="h-48 rounded-xl" /> : !rows.length
       ? <p className="text-sm text-muted-foreground">No received income, won deals or approved grants for this season yet.</p>
-      : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      : <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         {rows.map(row => <Card key={row.id} role="article" size="sm" className="min-w-0 gap-3">
           <CardHeader className="min-w-0">
             <h3 className="break-words text-sm font-medium">

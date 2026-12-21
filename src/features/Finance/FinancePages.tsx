@@ -20,11 +20,11 @@ import { SeasonFinanceSummary } from "./SeasonSpending";
 import { PurchasesBoard } from "./PurchasesPage";
 import type { FinancePageId } from "./routes";
 
-const pages: { id: FinancePageId; title: string; empty: string; description: string }[] = [
-  { id: "overview", title: "Income & Spend", empty: "No income or spending recorded yet", description: "Income, payments and registered purchases for this season." },
-  { id: "purchases", title: "Purchases", empty: "No purchases to show", description: "Your requests will appear here." },
-  { id: "budgets", title: "Budgets", empty: "No budget is published yet", description: "Review department budgets and plan project costs." },
-  { id: "financing", title: "Financing", empty: "No funding records yet", description: "Funding sources and earmarked parts for the current season." },
+const pages: { id: FinancePageId; title: string; empty: string }[] = [
+  { id: "overview", title: "Income & Spend", empty: "No income or spending recorded yet" },
+  { id: "purchases", title: "Purchases", empty: "No purchases to show" },
+  { id: "budgets", title: "Budgets", empty: "No budget is published yet" },
+  { id: "financing", title: "Financing", empty: "No funding records yet" },
 ];
 
 function FinanceSection({ page }: { page: FinancePageId }) {
@@ -87,16 +87,11 @@ function FinanceSection({ page }: { page: FinancePageId }) {
   const incomeRecords = incomeSeason ? session.financing?.incomeReceipts?.records : undefined;
 
   return (
-    <section className={`mx-auto w-full ${page === "budgets" || page === "overview" ? "max-w-7xl" : "max-w-5xl"} space-y-8 px-2 py-8 sm:px-6`} aria-labelledby="finance-page-title">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 space-y-3">
-            <h1 id="finance-page-title" className="sr-only">{current.title}</h1>
-            <p className="text-muted-foreground">{current.description}</p>
-          </div>
-          {incomeRecords && incomeSeason && <RegisterIncomeDialog seasonCode={incomeSeason} />}
-        </div>
-      </div>
+    <section className="-m-4 min-w-0 space-y-6 p-3" aria-labelledby="finance-page-title">
+      <h1 id="finance-page-title" className="sr-only">{current.title}</h1>
+      {incomeRecords && incomeSeason && (
+        <div className="flex justify-end"><RegisterIncomeDialog seasonCode={incomeSeason} /></div>
+      )}
       {page === "overview" && session.access === "allowed" && (session.capabilities?.financing || session.capabilities?.purchaseRegister) && <SeasonFinanceSummary
         financing={session.capabilities?.financing ? session.financing : undefined}
         purchases={session.capabilities?.purchaseRegister ? session.purchases ? session.purchases.register ?? [] : null : undefined}

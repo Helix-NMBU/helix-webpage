@@ -11,8 +11,9 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
-test("admins can switch features for all members from the workspace footer", async ({ page }) => {
+test("admins can switch features for all members from the profile menu", async ({ page }) => {
   test.setTimeout(120_000);
+  await page.setViewportSize({ width: 768, height: 580 });
   await page.goto("/calendar");
   const trigger = page.getByRole("button", { name: "Feature toggles" });
   const toggles = page.getByRole("dialog", { name: "Feature toggles" });
@@ -21,8 +22,14 @@ test("admins can switch features for all members from the workspace footer", asy
   const feedback = toggles.getByRole("switch", { name: "Report a bug" });
   const report = page.getByRole("button", { name: "Report a bug" });
   const sidebar = page.locator('[data-slot="sidebar"]');
+  const profile = page.getByRole("button", { name: /Profile menu/ });
+  const account = page.getByRole("dialog", { name: "Account menu" });
+  await expect(trigger).toHaveCount(0);
+  await profile.press("Enter");
+  await expect(account.getByRole("button", { name: "Feature toggles" })).toBeVisible();
   await trigger.press("Enter");
   await expect(calendar).toBeFocused();
+  await expect(toggles).toBeInViewport({ ratio: 1 });
   await calendar.press("Space");
   await expect(page).toHaveURL("/");
   await expect(calendar).not.toBeChecked();
@@ -37,14 +44,25 @@ test("admins can switch features for all members from the workspace footer", asy
   await expect(report).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeFocused();
+  await profile.click();
+  await trigger.click();
+  await expect(toggles).toBeVisible();
+  await page.locator(".member-workspace-content").click({ position: { x: 12, y: 12 } });
+  await expect(toggles).toBeHidden();
+  await expect(account).toBeHidden();
 
   await page.goto("/mail?memberRole=project_member");
   await expect(page).toHaveURL("/");
+  await profile.click();
+  await expect(account).toBeVisible();
   await expect(trigger).toHaveCount(0);
   await expect(report).toHaveCount(0);
   await expect(sidebar.getByLabel("Inbox")).toHaveCount(0);
   await page.goto("/calendar?memberRole=default");
   await expect(page).toHaveURL("/");
+  await profile.click();
   await trigger.click();
   await expect(calendar).not.toBeChecked();
   await calendar.click();
@@ -130,6 +148,13 @@ test("recruiting pages and management purchase registration work from the sideba
   await sidebar.getByRole("button", { name: "Finance", exact: true }).click();
   await sidebar.getByRole("link", { name: "Purchases", exact: true }).click();
   await expect(current).toHaveText("Purchases");
+  const purchases = page.getByRole("table", { name: "Purchases" });
+  await expect(purchases.locator("tbody tr")).toHaveCount(31);
+  await page.setViewportSize({ width: 768, height: 900 });
+  expect(await purchases.evaluate(table => table.clientWidth <= table.parentElement!.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(purchases.getByText("Competition registration and insurance")).toBeVisible();
+  await expect(purchases.getByText("Urgent delivery and handling")).toBeVisible();
   const register = page.getByRole("button", { name: "Register a purchase" });
   await register.click();
   const dialog = page.getByRole("dialog", { name: "Register a purchase" });
@@ -147,9 +172,11 @@ test("recruiting pages and management purchase registration work from the sideba
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
   });
   await dialog.getByRole("button", { name: "Register purchase", exact: true }).click();
-  const purchases = page.getByRole("table", { name: "Purchases" });
   await expect(purchases.getByText("Test fasteners")).toBeVisible();
+  await page.goto("/finance/purchases?memberRole=platform_tester&testData=full");
+  await expect(purchases.locator("tbody tr")).toHaveCount(32);
   await page.reload();
+  await expect(purchases.locator("tbody tr")).toHaveCount(32);
   await expect(purchases.getByText("Test fasteners")).toBeVisible();
 });
 
@@ -243,6 +270,69 @@ test("member directories have a single title and keep the sidebar expanded", asy
 
   await page.goto("/departments/mechanical-and-production/tasks");
   await expect(page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Mechanical & Production" })).toBeVisible();
+});
+
+test("season and finance pages fill the available pane at member widths", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const path of ["/season-overview", "/finance", "/finance/budgets"]) {
+    await page.goto(path + "?memberRole=platform_tester&testData=full");
+    const pane = page.locator('[data-slot="member-page-content"]');
+    const content = pane.locator(":scope > section[aria-labelledby]");
+    await expect(content).toBeVisible();
+    for (const width of [1440, 1920, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.locator(".member-workspace-content > header")).toHaveCSS("height", "44px");
+      await expect(content).toHaveCSS("padding", "12px");
+      await expect.poll(() => content.evaluate(section => {
+        const pane = section.parentElement!;
+        return [section.clientWidth - pane.clientWidth, pane.scrollWidth - pane.clientWidth,
+          innerHeight - pane.closest(".member-workspace-content")!.getBoundingClientRect().bottom];
+      })).toEqual([0, 0, 8]);
+    }
+  }
+});
+
+test("directory rows scroll independently of titles, filters and column headings", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 768, height: 420 });
+  for (const route of ["projects", "members", "finance/purchases", "recruiting/applications", "recruiting/positions", "tasks"]) {
+    await page.goto(`/${route}?memberRole=platform_tester&testData=full`);
+    const pane = page.locator(".member-workspace-content");
+    const table = pane.getByRole("table");
+    await expect(table.locator("tbody tr").first()).toBeVisible();
+    const fixed = pane.locator("header, .people-directory-toolbar, #my-tasks-title + div, thead");
+    const positions = () => fixed.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+    const before = await positions();
+    const scroller = table.locator("..");
+    await page.mouse.move(555, 288);
+    await page.mouse.wheel(0, 550);
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop), { message: route }).toBeGreaterThan(0);
+    await expect.poll(positions, { message: route }).toEqual(before);
+    await expect(table.locator("thead")).toBeInViewport();
+    if (route === "projects") {
+      await page.mouse.wheel(320, 0);
+      await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+      await expect.poll(positions).toEqual(before);
+      await pane.getByRole("button", { name: "Filter projects" }).click();
+      await expect(page.getByRole("dialog", { name: "Filter projects" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(pane.getByRole("button", { name: "Filter projects" })).toBeFocused();
+    }
+  }
+});
+
+test("module task search stays visible while scrolling a long list", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 480 });
+  await page.goto("/production/tasks?memberRole=platform_tester&testData=full");
+  const region = page.getByRole("region", { name: "Production tasks", exact: true });
+  const search = region.getByRole("textbox", { name: "Search project tasks" });
+  const first = region.getByRole("listitem").first();
+  await expect(first).toBeInViewport();
+  await page.mouse.move(630, 320);
+  await page.mouse.wheel(0, 550);
+  await expect(first).not.toBeInViewport();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(region.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
 });
 
 test("workspace and partner page headers match Projects", async ({ page }) => {
@@ -597,5 +687,7 @@ test("a direct Projects visit selects the local member before clearing setup par
   await expect(page.getByRole("link", { name: "Chassis & assembly" }).first()).toBeVisible();
   await expect(page).toHaveURL("/projects");
   await expect(page.getByRole("button", { name: "+ New project", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /Profile menu/ }).click();
+  await expect(page.getByRole("dialog", { name: "Account menu" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Feature toggles" })).toHaveCount(0);
 });

@@ -1,3 +1,4 @@
+import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Label } from "@libs/components/ui/label";
@@ -28,15 +29,22 @@ export function FeatureToggleMenu({ disabled }: { disabled: boolean }) {
     }
   }
 
-  if (!member) return null;
+  if (!member?.roles.some(role => role.key === "platform_administrator")) return null;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="px-1.5 font-normal text-muted-foreground" disabled={disabled}>
+        <Button type="button" variant="ghost" size="sm" className="h-8 min-h-8 w-full justify-start gap-2 px-2 py-1 font-normal" disabled={disabled}>
+          <IconAdjustmentsHorizontal aria-hidden="true" />
           {t("Feature toggles")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80 gap-3 pb-1" aria-label={t("Feature toggles")}>
+      <PopoverContent
+        side="right"
+        align="end"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-80 max-w-(--radix-popover-content-available-width) gap-3 overflow-y-auto pb-1"
+        aria-label={t("Feature toggles")}
+      >
         <PopoverHeader>
           <PopoverTitle>{t("Feature toggles")}</PopoverTitle>
           <PopoverDescription>{t("Changes apply to all members.")}</PopoverDescription>

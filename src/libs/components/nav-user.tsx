@@ -1,3 +1,4 @@
+import { FeatureToggleMenu } from "@/features/MemberPlatform/FeatureToggleMenu";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import { useId, useRef, useState } from "react";
 import { IconChevronDown, IconDots, IconLogout, IconSettings, IconBrightness, IconUser } from "@tabler/icons-react";
@@ -139,6 +140,7 @@ export function NavUser({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            <FeatureToggleMenu disabled={disabled} />
             <Separator className="my-0.5" />
             <Button
               size="sm"

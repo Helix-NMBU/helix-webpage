@@ -400,7 +400,7 @@ export function ProjectDetail({
               tabIndex={0}
               role="region"
               aria-label="Project content"
-              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" && params.get("view") === "board" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
+              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
             >
               {tab === "overview" ? (
                 <section aria-label="Project overview" className="mx-auto max-w-4xl space-y-8 py-4">
@@ -441,7 +441,7 @@ export function ProjectDetail({
                   })}</ul> : <Empty className="min-h-48 border"><EmptyHeader><EmptyTitle>No recorded activity yet</EmptyTitle></EmptyHeader></Empty>}
                 </section>
               ) : (
-                <div className={params.get("view") === "board" ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-3"}>
+                <div className="flex min-h-0 flex-1 flex-col">
                 <ProjectTaskList
                   key={project.id}
                   tasks={filtered}

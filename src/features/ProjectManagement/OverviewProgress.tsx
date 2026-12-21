@@ -309,11 +309,8 @@ export function OverviewProgress({ workspace, busy, projectColumns, onToggleProj
   }, { replace: true });
   return <div ref={region} tabIndex={-1} data-project-progress className="grid w-full grid-cols-1 gap-8">
     <section aria-labelledby="progress-title" className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 id="progress-title" className="text-base font-medium">Progress</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Scoped, started and completed tasks over time.</p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="progress-title" className="text-base font-medium">Progress</h2>
         <div className="flex shrink-0 items-center gap-2">
           {workspace.canManage && onSaveSchedule && <SeasonScheduleActions workspace={workspace} busy={busy} save={onSaveSchedule} />}
           <OverviewEventFilter startEvent={startEvent.value} endEvent={endEvent.value} events={events} visibleEventIds={visibleEventIds} onStartChange={value => setEventParam("startEvent", value, "season-start")} onEndChange={value => setEventParam("endEvent", value, "season-end")} onToggleEvent={toggleEvent} />

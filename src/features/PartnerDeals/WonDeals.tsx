@@ -15,7 +15,11 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { AgreementChanges, type AgreementChange } from "./AgreementChanges";
 import { ManualFundingReview } from "./ManualFundingReview";
 import { Badge } from "@libs/components/ui/badge";
-import { Input } from "@libs/components/ui/input";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { NoResults, Search } from "../Workspace/DirectoryComponents";
+import "../Workspace/people-directory.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { AgreementDeliverables } from "./AgreementDeliverables";
 import { missingTierDeliverables, tierDeliverables } from "./tier-deliverables";
@@ -65,7 +69,11 @@ async function requestShared(owner: { current: string | null }): Promise<SharedR
   return body;
 }
 export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResult> }) {
+  const { t } = useMemberLanguage();
   const notify = useNotify();
+  const [failed, setFailed] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  const previousDeal = useRef<string | null>(null);
   const account = useMemberAccount();
   const owner = useRef<string | null>(null);
   const generation = useRef(0);
@@ -87,13 +95,14 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   }
   const load = useCallback(async () => {
     const current = ++generation.current;
+    setFailed(false);
     setDeals(null);
     try {
       const result = await (loadShared ? loadShared() : requestShared(owner));
       if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setCanViewFinance(result.canViewFinance===true);setSeasons(result.seasons??[]); }
     } catch (error) {
       if (generation.current !== current) return;
-      setDeals(null);
+      setFailed(true);
       notify("Could not load agreements", error instanceof Error ? error.message : "Please try again.", { variant: "error", action: { label: "Try again", onClick: () => { void load(); } } });
     }
   }, [loadShared, notify]);
@@ -104,7 +113,16 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
     return () => { generation.current++; window.removeEventListener("focus", onFocus); };
   }, [load, account?.email]);
   const deal = deals?.find(item => item.id === selected);
-  const visibleDeals = deals?.filter(item => [item.organizationName, item.title, sponsorLevelLabels[item.sponsorLevel ?? ""] ?? ""].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
+  useEffect(() => {
+    if (!deals || selected === previousDeal.current) return;
+    if (selected) back.current?.focus();
+    else if (previousDeal.current) document.getElementById("agreement-" + previousDeal.current)?.focus();
+    previousDeal.current = selected;
+  }, [deals, selected]);
+  const term = query.trim().toLowerCase();
+  const visibleDeals = (deals ?? []).filter(item =>
+    [item.organizationName, item.title, sponsorLevelLabels[item.sponsorLevel ?? ""] ?? ""]
+      .some(value => value.toLowerCase().includes(term)));
   const templates = deal && deal.opportunityKind !== "grant" ? tierDeliverables(deal.sponsorLevel, [...deal.contributions.filter(item => !item.retiredAt).map(item => item.seasonCode), deal.seasonCode ?? seasons.find(season => season.id === deal.seasonId)?.code ?? ""]) : [];
   const progress = deal ? deliverableProgress(deal, templates) : null;
   async function requestReview() {
@@ -121,24 +139,65 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
     } catch(error) { if(requestGeneration!==generation.current)return; notify("Could not request Finance review",error instanceof Error?error.message:"Please try again.",{variant:"error",href:null,action:{label:"Reload agreement",onClick:()=>void load()}}); }
   }
 
-  return <section className={`w-full space-y-6 p-2 ${deal ? "mx-auto max-w-5xl" : "w-full"}`} aria-labelledby="won-deals-heading">
-    {!deal ? <div><h1 id="won-deals-heading" className="sr-only">Partner agreements</h1><p className="text-muted-foreground">Agreed partnerships and their delivery work.</p></div> : null}
-    {deals?.length === 0 ? <p>No partner agreements yet.</p> : null}
-    {deals && !deal && deals.length > 0 ? <Input aria-label="Search agreements" placeholder="Search companies, agreements or tiers…" value={query} onChange={event => setQuery(event.target.value)} className="max-w-sm" /> : null}
-    {deals && !deal && deals.length > 0 ? <Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0">
-      <Table aria-label="Partner agreements"><TableHeader><TableRow>
-        <TableHead className="min-w-44 pl-4">Company</TableHead><TableHead>Agreement</TableHead><TableHead>Season</TableHead><TableHead>Sponsor level</TableHead><TableHead>Deal value</TableHead><TableHead>In-kind value</TableHead><TableHead>Deliverables</TableHead><TableHead>Delivery status</TableHead><TableHead>Progress</TableHead><TableHead><span className="sr-only">Actions</span></TableHead>
-      </TableRow></TableHeader><TableBody>{visibleDeals?.map(item => {
-        const seasonCodes = [...new Set(item.contributions.filter(c => !c.retiredAt).map(c => c.seasonCode).filter(Boolean))];
-        const progress = deliverableProgress(item, tierDeliverables(item.opportunityKind === "grant" ? null : item.sponsorLevel, [...item.contributions.filter(c => !c.retiredAt).map(c => c.seasonCode), item.seasonCode ?? seasons.find(season => season.id === item.seasonId)?.code ?? ""]));
-        return <TableRow key={item.id}>
-          <TableCell className="py-3 pl-4 font-medium">{item.organizationName}</TableCell><TableCell>{item.title}</TableCell><TableCell className="text-muted-foreground">{seasonCodes.join(", ") || "—"}</TableCell><TableCell className="text-muted-foreground">{item.sponsorLevel ? (sponsorLevelLabels[item.sponsorLevel] ?? item.sponsorLevel) : "—"}</TableCell><TableCell className="tabular-nums">{contributionTotal(item.contributions, true)}</TableCell><TableCell className="tabular-nums">{contributionTotal(item.contributions, false)}</TableCell><TableCell className="tabular-nums">{progress.done} / {progress.total}</TableCell><TableCell>{progress.status}</TableCell><TableCell>{progress.total ? <ProgressRing {...progress} label={`${item.organizationName} deliverables`} unit="deliverables" showTotal={false}/> : "—"}</TableCell><TableCell className="text-right"><Link to={{ search: agreementSearch(item.id) }} aria-label={`View agreement for ${item.organizationName}: ${item.title}`} onClick={() => setDetailTab("deliverables")} className="rounded-sm text-sm font-medium text-primary underline underline-offset-4 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring">View agreement</Link></TableCell>
-        </TableRow>;
-      })}</TableBody></Table>
-    </CardContent></Card> : null}
-    {deals && !deal && deals.length > 0 && visibleDeals?.length === 0 ? <p className="py-8 text-center text-muted-foreground">No agreements match your search.</p> : null}
-    {deal ? <>
-      <Button variant="outline" type="button" onClick={() => setSelected(null)}>Back to agreements</Button>
+  if (!deals && !failed) return selected
+    ? <p role="status">{t("Loading agreements")}</p>
+    : <AgreementsSkeleton />;
+  if (!deal) return (
+    <section className="people-directory" aria-label={t("Agreements")}>
+      {!selected && <DirectoryHeader title={t("Agreements")} count={deals ? visibleDeals.length : undefined} />}
+      {failed ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
+        <div className="people-directory-toolbar">
+          <Search label={t("Search agreements")} value={query} onChange={setQuery} />
+        </div>
+        <Table aria-label={t("Partner agreements")}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("Company")}</TableHead>
+              <TableHead>{t("Season")}</TableHead>
+              <TableHead>{t("Sponsor level")}</TableHead>
+              <TableHead className="text-right">{t("Deal value")}</TableHead>
+              <TableHead className="text-right">{t("In-kind value")}</TableHead>
+              <TableHead>{t("Deliverables")}</TableHead>
+              <TableHead>{t("Delivery status")}</TableHead>
+              <TableHead>{t("Progress")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibleDeals.map(item => {
+              const seasonCodes = [...new Set(item.contributions.filter(c => !c.retiredAt).map(c => c.seasonCode).filter(Boolean))];
+              const season = item.seasonCode ?? seasons.find(season => season.id === item.seasonId)?.code ?? "";
+              const templates = tierDeliverables(item.opportunityKind === "grant" ? null : item.sponsorLevel, [...seasonCodes, season]);
+              const progress = deliverableProgress(item, templates);
+              return <TableRow key={item.id} className="relative focus-within:bg-muted/50">
+                <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
+                  <Link id={"agreement-" + item.id} to={{ search: agreementSearch(item.id) }}
+                    aria-label={t("View agreement for {name}: {title}", { name: item.organizationName, title: item.title })}
+                    onClick={() => setDetailTab("deliverables")}
+                    className="rounded-sm font-medium after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                    {item.organizationName}
+                  </Link>
+                  <div className="mt-0.5 text-xs text-muted-foreground">{item.title}</div>
+                </TableCell>
+                <TableCell className="text-muted-foreground">{seasonCodes.join(", ") || season || "—"}</TableCell>
+                <TableCell className="text-muted-foreground">{item.sponsorLevel ? (sponsorLevelLabels[item.sponsorLevel] ?? item.sponsorLevel) : "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{contributionTotal(item.contributions, true)}</TableCell>
+                <TableCell className="text-right tabular-nums">{contributionTotal(item.contributions, false)}</TableCell>
+                <TableCell className="tabular-nums">{progress.done} / {progress.total}</TableCell>
+                <TableCell>{t(progress.status)}</TableCell>
+                <TableCell>{progress.total ? <ProgressRing {...progress} label={item.organizationName + " deliverables"} unit="deliverables" showTotal={false} /> : "—"}</TableCell>
+              </TableRow>;
+            })}
+            {!visibleDeals.length && <NoResults columns={8}>
+              {deals?.length ? t("No agreements match your search.") : t("No partner agreements yet.")}
+            </NoResults>}
+          </TableBody>
+        </Table>
+      </>}
+    </section>
+  );
+
+  return <section className="mx-auto w-full max-w-5xl space-y-6 p-2" aria-labelledby="won-deals-heading">
+      <Button ref={back} variant="outline" type="button" onClick={() => setSelected(null)}>{t("Back to agreements")}</Button>
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><h1 id="won-deals-heading" className="text-3xl font-semibold tracking-tight">{deal.organizationName}</h1>{deal.sponsorLevel ? <Badge variant="secondary">{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge> : null}<Badge variant="outline">{agreementStatus(deal)}</Badge></div><p className="text-muted-foreground">{deal.title}</p><p className="text-sm text-muted-foreground">{deal.startsOn || "Start not specified"} – {deal.endsOn || "End not specified"}</p></div>
         {agreementUrl(deal.agreementLink) ? <Button variant="outline" asChild><a href={agreementUrl(deal.agreementLink)!} target="_blank" rel="noreferrer">Open agreement</a></Button> : null}
@@ -166,6 +225,5 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
         </CardContent></Card></TabsContent>
         <TabsContent value="changes"><Card><CardContent>        <AgreementChanges key={deal.id} deal={{opportunityKind:deal.opportunityKind,id:deal.id,revision:deal.revision??0,title:deal.title,contactName:deal.contactName,contactEmail:deal.contactEmail,startsOn:deal.startsOn,endsOn:deal.endsOn,agreementLink:deal.agreementLink,cancelledAt:deal.cancelledAt??null,changes:deal.changes??[],financeReviews:deal.financeReviews??[],contributions:deal.contributions,deliverables:deal.deliverables}} tierTemplates={templates} canManage={canManage} seasons={seasons} onReload={()=>void load()}/></CardContent></Card></TabsContent>
       </Tabs>
-    </> : null}
   </section>;
 }

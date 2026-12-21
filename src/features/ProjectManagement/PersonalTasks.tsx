@@ -116,7 +116,7 @@ export function PersonalTasks({
     <section
       ref={region}
       tabIndex={-1}
-      className={`mx-auto w-full ${options.view === "board" ? "flex min-h-0 min-w-0 flex-1 flex-col pt-5" : "max-w-7xl py-5"}`}
+      className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading}
     >
@@ -172,7 +172,7 @@ export function PersonalTasks({
         className={
           options.view === "board"
             ? "flex min-h-0 min-w-0 flex-1 flex-col"
-            : "overflow-hidden rounded-xl border bg-background"
+            : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
         {options.view === "board" ? (
@@ -189,7 +189,7 @@ export function PersonalTasks({
           />
         ) : groups.length ? (
           <Table>
-            <TableHeader>
+            <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
                 <TableHead className="min-w-64 px-4">Task</TableHead>
                 {show("deadline") && (

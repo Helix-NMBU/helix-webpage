@@ -446,12 +446,12 @@ export const articles: readonly GuideTopic[] = [
   {
     id: "feature-toggles", group: "Account and help", feature: "featureToggles",
     en: article("Turn features on or off", "Platform administrators can change which features are available to everyone, including admins.", [
-      "Select Feature toggles at the bottom left of the workspace.",
+      "Open your profile menu at the bottom left and select Feature toggles.",
       "Turn a switch on or off. Each change saves automatically.",
       "Turn off Report a bug to pause new bug reports and feature requests. Existing tasks stay unchanged.",
     ], "Disabled features disappear from navigation. Changes take effect for other members when they reload or return to the tab.", "If a change fails, reload to check the saved setting before trying again."),
     nb: article("Slå funksjoner av eller på", "Plattformadministratorer kan endre hvilke funksjoner som er tilgjengelige for alle, også administratorer.", [
-      "Velg Funksjonsbrytere nederst til venstre i arbeidsområdet.",
+      "Åpne profilmenyen nederst til venstre og velg Funksjonsbrytere.",
       "Slå en bryter av eller på. Hver endring lagres automatisk.",
       "Slå av Meld fra om en feil for å stoppe nye feilrapporter og funksjonsønsker. Eksisterende oppgaver forblir uendret.",
     ], "Deaktiverte funksjoner forsvinner fra menyen. Andre medlemmer ser endringene når de laster inn siden på nytt eller går tilbake til fanen.", "Hvis en endring mislykkes, last inn siden på nytt for å sjekke innstillingen før du prøver igjen."),

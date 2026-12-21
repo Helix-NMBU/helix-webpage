@@ -187,7 +187,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
     <>
       <section
         aria-label={title}
-        className={`people-directory project-directory ${timeline || board ? "projects-timeline flex flex-col overflow-hidden" : ""}`}
+        className={`people-directory project-directory ${timeline || board ? "overflow-hidden" : ""}`}
       >
         <DirectoryHeader title={title} headingRef={heading} count={<>
           {projects.length}

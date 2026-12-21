@@ -79,7 +79,6 @@ export function ProjectTaskList({
   const groups = useListGroups();
   const { region, onOpen } = useRecordOpener(workspace, openRecord);
   const options = projectTaskView(params);
-  const board = options.view === "board";
   const visible = visibleProjectTasks(tasks, options, search, "task", moduleKey ? workspace : undefined);
   function update(next: URLSearchParams) {
     navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
@@ -128,11 +127,7 @@ export function ProjectTaskList({
       ref={region}
       tabIndex={-1}
       aria-label={moduleKey ? heading : t("Project tasks")}
-      className={
-        board
-          ? "flex h-full min-h-0 min-w-0 flex-col gap-4"
-          : "min-w-0 space-y-4"
-      }
+      className="flex h-full min-h-0 min-w-0 flex-col gap-4"
     >
       {moduleKey ? (
         <DirectoryHeader className="-mx-4 -mt-4" title={heading ?? t("Tasks")} count={allTasks.length}>
@@ -176,7 +171,7 @@ export function ProjectTaskList({
           onSaveProperties={onSaveProperties}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="min-h-0 space-y-5 overflow-y-auto">
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status
               ? visible.filter((task) => task.status === status)

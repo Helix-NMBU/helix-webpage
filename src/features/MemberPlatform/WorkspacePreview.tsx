@@ -401,17 +401,7 @@ export function MemberSettingsPreview() {
       className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"
       aria-labelledby="member-settings-title"
     >
-      <div className="space-y-3">
-        <h1
-          id="member-settings-title"
-          className="sr-only"
-        >
-          Settings
-        </h1>
-        <p className="text-muted-foreground">
-          Your connected accounts and workspace access.
-        </p>
-      </div>
+      <h1 id="member-settings-title" className="sr-only">Settings</h1>
       <CvLanguageSettings />
       <AppConnectionsSettings />
       <Card id="model-providers" tabIndex={-1} className="scroll-mt-8 shadow-none">

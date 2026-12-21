@@ -654,9 +654,12 @@ describe("internal member platform", () => {
     if (admin) selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     if (management) workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
     await open("/");
-    const footer = container.querySelector("footer");
-    expect(!!footer?.textContent?.includes("Feature toggles")).toBe(admin);
-    expect(footer?.textContent ?? "").not.toContain("Register a purchase");
+    expect(container.querySelector("footer")).toBeNull();
+    await profileMenu();
+    const menu = document.querySelector('[aria-label="Account menu"]')!;
+    expect(menu.textContent?.includes("Feature toggles")).toBe(admin);
+    expect(menu.textContent).not.toContain("Register a purchase");
+    await profileMenu();
     await act(async () => sidebarItem("Finance")!.click());
     expect(!!sidebarItem("Purchases")).toBe(management);
     await act(async () => router.navigate("/finance/purchases"));
@@ -682,7 +685,9 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     await open("/");
-    await act(async () => container.querySelector<HTMLButtonElement>("footer button")!.click());
+    await profileMenu();
+    const toggle = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Account menu"] button')].find(button => button.textContent === "Feature toggles")!;
+    await act(async () => toggle.click());
     const calendar = container.querySelector<HTMLButtonElement>("#feature-calendar")!;
     const inbox = container.querySelector<HTMLButtonElement>("#feature-inbox")!;
     expect(calendar.getAttribute("aria-checked")).toBe("true");
