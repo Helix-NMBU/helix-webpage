@@ -540,3 +540,11 @@ test("unlink after sponsored receipt", async ({ page }) => {
   await page.getByRole("button", { name: /Supply · PLUG/ }).click();
   await expect(dialog.getByText(/Receipts \(1\)/)).toContainText("1 pcs");
 });
+
+test("a build with no allocations shows the full shortage without purchase details", async ({ page }) => {
+  await seed(page);
+  await page.goto("/production/bom?memberRole=project_member");
+  const row = page.getByRole("row").filter({ hasText: "PLUG · A" });
+  await expect(row).toContainText("Required 6 · Committed 0 · Received 0 · Outstanding 6 pcs");
+  await expect(row).not.toContainText("Batch A");
+});
