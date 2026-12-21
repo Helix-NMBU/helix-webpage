@@ -273,3 +273,54 @@ test("costing retries only the submitted draft while it is open and unchanged", 
   await expect(spare).toContainText("Renamed bodywork");
   await expect(spare).toContainText("Needs review");
 });
+
+test("a lost create response recovers only the matching report and keeps later edits visible", async ({ page }) => {
+  test.setTimeout(60000);
+  await openBuild(page);
+  const { button, fill } = await startReport(page);
+  await button("Create report").click();
+  await expect(button("Freeze report")).toBeDisabled();
+
+  async function loseResponse(event: string) {
+    await startReport(page);
+    await fill("Competition event", event);
+    await fill("Report currency (3 letters)", "eur");
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        set.call(this, key, value);
+        if (key.startsWith("helix-cost-reports-v1:")) {
+          Storage.prototype.setItem = set;
+          throw new Error("Response lost after commit");
+        }
+      };
+    });
+    await button("Create report").click();
+    await expect(button("Try again")).toBeVisible();
+  }
+
+  await loseResponse(" Winter event ");
+  await button("Try again").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button("Try again")).toHaveCount(0);
+  const picker = page.getByRole("combobox", { name: "Internal report" });
+  await expect(picker).toContainText("Winter event");
+
+  await loseResponse("Spring event");
+  await fill("Reporting scope", "Edited after submission");
+  await button("Create report").click();
+  await expect(button("Discard edits and reload")).toBeVisible();
+  await expect(page.getByLabel("Reporting scope")).toHaveValue("Edited after submission");
+  await expect(button("Create report")).toHaveCount(0);
+  await button("Discard edits and reload").click();
+  await expect(picker).toContainText("Spring event");
+  const reports = await page.evaluate(() => {
+    const build = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.builds[0];
+    return JSON.parse(localStorage.getItem("helix-cost-reports-v1:S27:" + build.id)!);
+  });
+  expect(reports).toMatchObject([
+    { event: "Autumn event", version: 1 },
+    { event: "Winter event", currency: "EUR", version: 1 },
+    { event: "Spring event", scope: "Chassis and body", version: 1 },
+  ]);
+});
