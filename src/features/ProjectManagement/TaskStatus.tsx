@@ -27,7 +27,8 @@ import {
 import { Textarea } from "@libs/components/ui/textarea";
 import { canChangeTaskStatus } from "./task-status-permissions";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
-import { taskControlKey, useTaskRevisionReview } from "./useTaskRevisionReview";
+import { useInlineTaskDraft } from "./InlineTaskDrafts";
+import { taskControlKey } from "./useTaskRevisionReview";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
   STATUS_LABELS,
@@ -97,24 +98,27 @@ export function TaskStatusControl(props: StatusProps) {
 }
 
 function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: StatusProps & { allowed: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [blocking, setBlocking] = useState(false);
-  const [draft, setDraft] = useState<string>();
-  const reason = draft ?? task.blockedReason;
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const id = useId();
   const notify = useNotify();
   const { t } = useMemberLanguage();
   const disabled = busy || pending || !allowed;
-  const review = useTaskRevisionReview(task.revision, disabled);
+  const { value, change, clear, review } = useInlineTaskDraft(task, "reason", disabled);
+  const [open, setOpen] = useState(false);
+  const [blocking, setBlocking] = useState(value !== undefined);
+  const reason = typeof value === "string" ? value : task.blockedReason;
   const cannotSave = disabled || review.required;
+  function close() {
+    setOpen(false);
+    clear();
+  }
   async function save(status: TaskStatus, blockedReason = "") {
     if (cannotSave || saving.current) return;
     saving.current = true;
     setPending(true);
     try {
-      if (await onSave(task, status, blockedReason)) setOpen(false);
+      if (await onSave(task, status, blockedReason)) close();
     } catch (error) {
       notify(
         t("Could not change status"),
@@ -135,7 +139,7 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
       return;
     }
     if (status === task.status) {
-      setOpen(false);
+      close();
       return;
     }
     void save(status);
@@ -155,15 +159,13 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
   }
   return (
     <Popover
-      open={open}
+      open={open || value !== undefined}
       onOpenChange={(next) => {
         if (next && (disabled || saving.current)) return;
-        setOpen(next);
-        setDraft(undefined);
-        if (next) {
-          review.begin();
-          setBlocking(false);
-        }
+        if (!next) return close();
+        setOpen(true);
+        review.begin();
+        setBlocking(false);
       }}
     >
       <PopoverTrigger asChild>
@@ -217,12 +219,12 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
             <Textarea
               id={`${id}-reason`}
               aria-label={t("Blocked reason")}
-              autoFocus
+              autoFocus={!review.required}
               required
               maxLength={500}
               disabled={disabled}
               value={reason}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => change(event.target.value)}
               placeholder={t("What needs to be resolved?")}
             />
             <div className="flex justify-end gap-2">

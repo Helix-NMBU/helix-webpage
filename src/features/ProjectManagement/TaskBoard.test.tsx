@@ -97,7 +97,10 @@ describe("shared task board", () => {
     await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="Assign ${second.name}"]`)!.click());
     onSaveAssignees.mockResolvedValueOnce(false);
     await act(async () => save().click());
-    const latest = { ...task, revision: task.revision + 1, assigneeIds: [second.id] };
+    const latest: typeof task = {
+      ...task, revision: task.revision + 1, assigneeIds: [second.id],
+      status: task.status === "blocked" ? "todo" : "blocked",
+    };
     await render({ ...data, tasks: [latest] });
     expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toContain("Assigned to " + second.name);
     expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("true");
@@ -111,9 +114,14 @@ describe("shared task board", () => {
     expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + first.name);
     await act(async () => trigger().click());
     expect(save().disabled).toBe(false);
-    await render({ ...data, canManage: false, departments: [], tasks: [latest] });
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="Assign ${second.name}"]`)!.click());
+    await render({ ...data, canManage: false, departments: [], tasks: [task] });
     expect(document.querySelector('[aria-label="Task assignees"]')).toBeNull();
     expect(trigger()).toBeNull();
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector('[aria-label="Task assignees"]')).toBeNull();
+    await act(async () => trigger().click());
+    expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("false");
   });
   it("shows a non-interactive unassigned indicator without management permission", async () => {
     const data = initialLocalWorkspace();
