@@ -124,16 +124,12 @@ export function PersonalTasks({
     options.columns.includes(column);
   const columns = 1 + options.columns.length;
   function change(key: string, value: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("cancelled");
-        next.set(key, value);
-        if (key === "project") next.delete("milestone");
-        return next;
-      },
-      { replace: true },
-    );
+    // BrowserRouter updates the URL before React renders the previous filter change.
+    const next = new URLSearchParams(window.location.search);
+    next.delete("cancelled");
+    next.set(key, value);
+    if (key === "project") next.delete("milestone");
+    setParams(next, { replace: true });
   }
   return (
     <section
