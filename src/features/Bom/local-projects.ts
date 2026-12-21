@@ -3,6 +3,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
 import { readLocalProjectLinks, saveLocalProjectLinks } from "./local-storage";
 import { BomError } from "./model";
+import { localSupply } from "./supply/storage";
 import { changeProjectLinks, projectLinkId, type BomProjectScope, type ProjectLinkChange } from "./project-links";
 
 async function loadProjects() {
@@ -46,6 +47,10 @@ export async function localBomProjectRequest(projectId: string, change?: Project
       const scope = await readLocalBomProject(projectLinkId(projectId));
       if (!change) return scope;
       const { next, taskId } = changeProjectLinks(scope, change);
+      if (change.action === "unlink" && localSupply(scope.bom.season).some(item =>
+          item.projectId === projectId && item.placementId === change.placementId && item.binding)) {
+        throw new BomError("This item has linked records. Check its references before saving.", 409);
+      }
       const links = readLocalProjectLinks(scope.bom.season);
       const byTask = { ...links[scope.projectId]?.byTask };
       if (taskId) byTask[taskId] = next.tasks.find(item => item.id === taskId)!.placementIds;
