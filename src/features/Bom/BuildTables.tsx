@@ -1,6 +1,7 @@
 import { IconChevronRight, IconPencil } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useRestoreProjectFocus } from "../Workspace/ProjectLink";
 import { PlacementProjectProvider, PlacementProjects } from "./PlacementProjects";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
@@ -64,11 +65,11 @@ function PlacementRow({ node, depth, people, data, edit }: {
   const { t } = useMemberLanguage();
   const { placement, revision, quantity, children } = node;
   const owner = placement.ownerId ? people.get(placement.ownerId) ?? t("Unknown member") : t("Unassigned");
-  const row = <div role="row" data-placement={placement.id} tabIndex={-1}
+  const row = <div role="row" id={"bom-placement-" + placement.id} data-placement={placement.id} tabIndex={-1}
     className={columns + " hover:bg-muted/50 focus:bg-muted focus:ring-2 focus:ring-inset focus:ring-ring"}>
     <div role="cell" style={{ paddingLeft: Math.min(depth, 8) * 16 + (children.length ? 0 : 20) }}>
       <RevisionName item={revision} count={children.length} />
-      <PlacementProjects placementId={placement.id} />
+      <PlacementProjects placementId={placement.id} buildId={placement.buildId} />
       <p className="mt-1 text-xs text-muted-foreground @3xl:hidden">{t("Placement owner")} · {owner}</p>
     </div>
     <div role="cell">{placement.quantity} {placement.unit}</div>
@@ -93,7 +94,7 @@ function EmptyBuild() {
   return <p className="py-10 text-center text-sm text-muted-foreground">{t("This build has no placements yet.")}</p>;
 }
 
-export function Placements({ summary, ...props }: PlacementProps & { summary: BuildSummary }) {
+export function Placements({ summary, onDenied, ...props }: PlacementProps & { summary: BuildSummary; onDenied: (status: number) => void }) {
   const { t } = useMemberLanguage();
   // Keep the form outside the branch. A refresh can move a still-open row.
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -110,12 +111,13 @@ export function Placements({ summary, ...props }: PlacementProps & { summary: Bu
     row?.focus();
     row?.scrollIntoView({ block: "center" });
   }, [target]);
+  useRestoreProjectFocus();
   if (!summary.systems.size) return <EmptyBuild />;
   return <div className="@container">
     {editor && active && canEditSubsystem(data, active.subsystemId) && <PlacementActions {...props}
       placement={active} revision={data.revisions.find(item => item.id === active.revisionId)!}
       trigger={editor.trigger} close={() => setEditor(null)} />}
-    <PlacementProjectProvider data={data}>
+    <PlacementProjectProvider data={data} onDenied={onDenied}>
       <div ref={table} role="table" className="text-sm tabular-nums" aria-label={t("Placements")}>
         <div role="row" className={columns + " font-medium"}>
           {["Part or assembly", "Quantity per parent", "Build quantity"].map(title =>

@@ -6,7 +6,9 @@ import { Skeleton } from "@libs/components/ui/skeleton";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { ProjectRequestError } from "../ProjectManagement/repository";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
+import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
+import { ProjectLink, useRestoreProjectFocus } from "../Workspace/ProjectLink";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { Choice, revisionLabel } from "./BomForms";
 import { summarizeBuild } from "./build-summary";
@@ -26,7 +28,12 @@ export function projectPlacementRows(bom: BomWorkspace) {
   });
 }
 
-function useProjectBom(projectId: string, taskId?: string) {
+type ProjectBomProps = { projectId: string } & (
+  | { taskId?: never; taskRevision?: never; onTaskUnavailable?: never; onReloadTask?: never }
+  | { taskId: string; taskRevision: number; onTaskUnavailable: () => void; onReloadTask: () => void }
+);
+
+function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onReloadTask }: ProjectBomProps) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -45,12 +52,31 @@ function useProjectBom(projectId: string, taskId?: string) {
     saving.current = !!change;
     setPending(true);
     try {
-      const latest = await request.project(projectId, change);
+      const latest = await request.project(projectId, change).catch(async error => {
+        if (!change || !(error instanceof ProjectRequestError) || error.status !== 403 || generation.current !== current) throw error;
+        // Losing edit rights need not remove read access. Only keep the page after a fresh read.
+        clearProjectWorkspaceCache();
+        const readable = await request.project(projectId).catch(readError => {
+          throw readError instanceof ProjectRequestError && readError.status === 401 ? readError : error;
+        });
+        if (generation.current === current) {
+          void refreshDirectory?.();
+          notify(t(taskId ? "Could not update task links" : "Could not update project links"), t(error.message),
+            { variant: "error", href: null });
+        }
+        return readable;
+      });
       if (generation.current !== current) return;
+      const owner = taskId ? latest.tasks.find(task => task.id === taskId) : latest;
+      if (!owner) {
+        setData(undefined);
+        setSelection("");
+        onTaskUnavailable?.();
+        return;
+      }
       setData(latest);
       setStale(false);
-      const owner = taskId ? latest.tasks.find(task => task.id === taskId) : latest;
-      setSelection(id => owner?.canManage && latest.bom.placements.some(p => p.id === id) &&
+      setSelection(id => owner.canManage && latest.bom.placements.some(p => p.id === id) &&
         (!taskId || latest.placementIds.includes(id)) && !owner.placementIds.includes(id) ? id : "");
     } catch (error) {
       if (generation.current !== current) return;
@@ -59,8 +85,11 @@ function useProjectBom(projectId: string, taskId?: string) {
       if (lost || !change) setData(undefined);
       if (lost) {
         setSelection("");
-        if (status === 401) navigate("/login", { replace: true });
-        else void refreshDirectory?.();
+        clearProjectWorkspaceCache();
+        onTaskUnavailable?.();
+        // Leave either detail before the directory reload can remount a denied BOM.
+        navigate(status === 401 ? "/login" : "/projects", { replace: true });
+        window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
       }
       const conflict = status === 409;
       if (conflict) setStale(true);
@@ -77,7 +106,7 @@ function useProjectBom(projectId: string, taskId?: string) {
         setPending(false);
       }
     }
-  }, [projectId, taskId, request, t, navigate, notify, refreshDirectory]);
+  }, [projectId, taskId, onTaskUnavailable, request, t, navigate, notify, refreshDirectory]);
 
   useEffect(() => {
     const load = () => void run();
@@ -88,16 +117,18 @@ function useProjectBom(projectId: string, taskId?: string) {
       generation.current++;
       saving.current = false;
     };
-  }, [run]);
+  }, [run, taskRevision]);
+
+  const task = data?.tasks.find(item => item.id === taskId);
+  const changed = task && task.revision !== taskRevision;
 
   function save(action: "link" | "unlink", placementId: string) {
-    if (!data || pending || stale) return;
+    if (!data || pending || stale || changed) return;
     const base = { placementId, season: data.bom.season, expectedVersion: data.bom.version,
       expectedRevision: data.revision, expectedLinkVersion: data.linkVersion };
     if (taskId) {
-      const task = data.tasks.find(item => item.id === taskId);
-      if (task?.canManage) void run({ ...base, action: action === "link" ? "link_task" : "unlink_task",
-        taskId, expectedTaskRevision: task.revision });
+      if (task?.canManage && taskRevision !== undefined) void run({ ...base, action: action === "link" ? "link_task" : "unlink_task",
+        taskId, expectedTaskRevision: taskRevision });
     } else void run({ ...base, action });
   }
   function select(value: string) {
@@ -105,13 +136,16 @@ function useProjectBom(projectId: string, taskId?: string) {
     generation.current++;
     setSelection(value);
   }
-  return { data, pending, stale, selection, select, save, refresh: () => void run() };
+  return { data, pending, stale: changed || stale, selection, select, save,
+    refresh: () => changed ? onReloadTask?.() : void run() };
 }
 
-export function ProjectBom({ projectId, taskId }: { projectId: string; taskId?: string }) {
+export function ProjectBom(props: ProjectBomProps) {
+  const { projectId, taskId } = props;
   const { t } = useMemberLanguage();
-  const { data, pending, stale, selection, select, save, refresh } = useProjectBom(projectId, taskId);
+  const { data, pending, stale, selection, select, save, refresh } = useProjectBom(props);
   const rows = useMemo(() => data ? projectPlacementRows(data.bom) : [], [data]);
+  useRestoreProjectFocus(!data);
   if (!data) return pending ? <Skeleton className="h-36" /> :
     <Button variant="outline" onClick={refresh}>{t("Try again")}</Button>;
   const owner = taskId ? data.tasks.find(item => item.id === taskId) : data;
@@ -144,8 +178,8 @@ export function ProjectBom({ projectId, taskId }: { projectId: string; taskId?: 
             </Link>
             <p className="mt-1 text-xs text-muted-foreground">{row.path}</p>
             {!taskId && data.tasks.filter(item => item.placementIds.includes(row.placement.id)).map(item =>
-              <Link key={item.id} to={"/tasks/" + item.id} state={{ from: "/projects/" + projectId + "?tab=bom" }}
-                className="mt-1 block w-fit text-xs underline underline-offset-2">{item.title}</Link>)}
+              <ProjectLink key={item.id} to={"/tasks/" + item.id}
+                className="mt-1 block w-fit text-xs underline underline-offset-2">{item.title}</ProjectLink>)}
           </div>
           <span className="tabular-nums"><span className="sr-only">{t("Build quantity")} </span>{row.quantity} {row.placement.unit}</span>
           <SupplyDialog projectId={projectId} placementId={row.placement.id} label={row.label} disabled={pending || stale} />

@@ -3,16 +3,16 @@ import type { ProjectWorkspace } from "../ProjectManagement/types";
 import { Link, useLocation, type LinkProps } from "react-router-dom";
 
 // Keep only the last opener in memory. A shared project can have a link in several groups.
-let opener: { entry: string; href: string; occurrence: number } | undefined;
+let opener: { entry: string; href: string; occurrence: number; focusId?: string } | undefined;
 
 function linksTo(href: string) {
   return Array.from(document.querySelectorAll<HTMLAnchorElement>("a[data-project-link]"))
     .filter(link => link.href === href);
 }
 
-export function ProjectLink(props: LinkProps) {
+export function ProjectLink({ origin, focusId, ...props }: LinkProps & { origin?: string; focusId?: string }) {
   const location = useLocation();
-  const from = location.pathname + location.search + location.hash;
+  const from = origin ?? location.pathname + location.search + location.hash;
   return <Link
     {...props}
     data-project-link=""
@@ -21,22 +21,22 @@ export function ProjectLink(props: LinkProps) {
       props.onClick?.(event);
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const { href } = event.currentTarget;
-      opener = { entry: location.key, href, occurrence: linksTo(href).indexOf(event.currentTarget) };
+      opener = { entry: location.key, href, focusId, occurrence: linksTo(href).indexOf(event.currentTarget) };
     }}
   />;
 }
 
-export function useRestoreProjectFocus<T extends HTMLElement = HTMLHeadingElement>() {
+export function useRestoreProjectFocus<T extends HTMLElement = HTMLHeadingElement>(loading = false) {
   const { key } = useLocation();
   const heading = useRef<T>(null);
   useEffect(() => {
-    if (opener?.entry !== key) return;
+    if (loading || opener?.entry !== key) return;
     const links = linksTo(opener.href);
-    const target = links[opener.occurrence] ?? links[0];
+    const target = (opener.focusId && document.getElementById(opener.focusId)) || links[opener.occurrence] || links[0];
     opener = undefined;
     // A changed area, group or filter can remove the original link from this view.
     (target ?? heading.current)?.focus();
-  }, [key]);
+  }, [key, loading]);
   return heading;
 }
 
