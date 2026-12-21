@@ -3,13 +3,13 @@ import type { BomChange, BomWorkspace } from "../../src/features/Bom/types.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
 
-interface BomDependencies {
+export interface BomDependencies {
   db: CvDatabase;
   authenticate(token: string): Promise<WorkspaceIdentity>;
   transaction<T>(run: (db: CvDatabase) => Promise<T>): Promise<T>;
 }
 
-const workspaceSql = `
+export const bomWorkspaceSql = `
   with season as (
     select code, status, project_management.can_manage_vehicle_catalog($1::uuid,$2,$3) as manager
     from finance.seasons where code = project_management.current_season()
@@ -53,8 +53,8 @@ const workspaceSql = `
     where dm.member_id = $1::uuid and d.season = s.code
   )`;
 
-async function read(db: CvDatabase, identity: WorkspaceIdentity) {
-  const { rows } = await db.query<BomWorkspace>(workspaceSql, [identity.userId, identity.googleSub, identity.email]);
+export async function readBomWorkspace(db: CvDatabase, identity: WorkspaceIdentity) {
+  const { rows } = await db.query<BomWorkspace>(bomWorkspaceSql, [identity.userId, identity.googleSub, identity.email]);
   if (!rows[0]) throw new MemberCvError(403, "Current season membership is required.");
   return rows[0];
 }
@@ -101,14 +101,18 @@ async function persist(db: CvDatabase, change: BomChange, before: BomWorkspace, 
     on conflict (season_code) do update set version=excluded.version`, [season, after.version]);
 }
 
-async function save(db: CvDatabase, identity: WorkspaceIdentity, change: BomChange) {
+export async function lockBomWorkspace(db: CvDatabase, identity: WorkspaceIdentity) {
   // Serialize with Vehicle systems and responsibility changes before reading the version and the tree.
   await db.query("select pg_advisory_xact_lock(72704,12)");
   await db.query("select 1 from finance.settings where setting_key='current_season' for share");
   await db.query("select 1 from finance.seasons where code=project_management.current_season() for share");
   await db.query("select 1 from project_management.department_members where member_id=$1 for share", [identity.userId]);
   await db.query("select 1 from identity.member_roles where member_id=$1 for share", [identity.userId]);
-  const before = await read(db, identity);
+}
+
+async function save(db: CvDatabase, identity: WorkspaceIdentity, change: BomChange) {
+  await lockBomWorkspace(db, identity);
+  const before = await readBomWorkspace(db, identity);
   const after = applyBomChange(before, change);
   await persist(db, change, before, after);
   return after;
@@ -116,7 +120,7 @@ async function save(db: CvDatabase, identity: WorkspaceIdentity, change: BomChan
 
 export function createBomServices(deps: BomDependencies) {
   return {
-    async load(token: string) { return read(deps.db, await deps.authenticate(token)); },
+    async load(token: string) { return readBomWorkspace(deps.db, await deps.authenticate(token)); },
     async save(token: string, body: unknown) {
       try {
         const identity = await deps.authenticate(token);

@@ -34,7 +34,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
   const [tab, setTab] = useState("placements");
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
-    setParams(previous => { previous.set("build", build); return previous; });
+    setParams(previous => { previous.set("build", build); previous.delete("placement"); return previous; });
     setTab("placements");
   };
   const props = {
