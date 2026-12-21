@@ -99,6 +99,7 @@ test("retains a draft after stale writes and failed saves", async ({ page }) => 
   await field.fill("13");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(field).toHaveValue("13");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await field.fill("12");
   await interrupt();
   await expect(field).toHaveValue("12");

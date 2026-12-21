@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Costing } from "./costing/Costing";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -71,6 +72,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger data-weight-tab="" value="weight">{weightText("Weight")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
+          {data.canManage && <TabsTrigger value="costing">{t("Costing")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="placements"><Placements key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
@@ -79,6 +81,9 @@ function BuildView({ data, save, refresh, loading, conflict }: {
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
             <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="py-3"><RevisionName item={item} /></li>)}</ul>}
         </TabsContent>
+        {data.canManage && <TabsContent value="costing">
+          <Costing key={build.id + ":" + data.version} data={data} buildId={build.id} refresh={refresh} />
+        </TabsContent>}
       </Tabs>}
   </section>;
 }
