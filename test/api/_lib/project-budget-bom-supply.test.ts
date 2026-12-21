@@ -1,0 +1,426 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createSupplyService } from "../../../api/_lib/bom-supply-service.js";
+import type { BomDependencies } from "../../../api/_lib/bom-service.js";
+import type { CvDatabase } from "../../../api/_lib/member-cv-service.js";
+import { createPostgresTestPool } from "./postgres-test-pool.js";
+
+const id = (n: number) => "52000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const project = id(10),
+  other = id(11),
+  first = id(12),
+  second = id(13);
+const lead = id(1),
+  entryId = id(22),
+  lineId = id(32);
+let supply: ReturnType<typeof createSupplyService>;
+let close: () => Promise<void>;
+let exec: (sql: string) => Promise<unknown>;
+let db: CvDatabase;
+
+// The default isolated run exercises migrations and transaction rollback.
+// With a loopback maintenance database, the split uses independent connections.
+async function database(): Promise<BomDependencies["transaction"]> {
+  const url = process.env.FINANCE_TEST_POSTGRES_URL;
+  if (!url) {
+    const local = new PGlite();
+    db = local;
+    exec = (sql) => local.exec(sql);
+    close = () => local.close();
+    return (run) => local.transaction(run);
+  }
+  const connection = new URL(url);
+  if (
+    !["127.0.0.1", "localhost", "[::1]"].includes(connection.hostname) ||
+    connection.pathname !== "/postgres" ||
+    connection.search
+  )
+    throw new Error("Use a loopback maintenance database.");
+  const name = "helix_bom_supply_" + process.pid + "_" + Date.now();
+  const admin = new pg.Client({ connectionString: url });
+  await admin.connect();
+  await admin.query("create database " + name);
+  connection.pathname = "/" + name;
+  const resource = createPostgresTestPool({ connectionString: connection.toString() });
+  const { pool } = resource;
+  close = async () => {
+    try {
+      await resource.close();
+      await admin.query("drop database " + name);
+    } finally {
+      await admin.end();
+    }
+  };
+  exec = (sql) => pool.query(sql);
+  db = { query: async <T>(sql: string, params?: unknown[]) => ({ rows: (await pool.query(sql, params)).rows as T[] }) };
+  return async (run) => {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const result = await run({
+        query: async <T>(sql: string, params?: unknown[]) => ({ rows: (await client.query(sql, params)).rows as T[] }),
+      });
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+}
+
+beforeAll(async () => {
+  const transaction = await database();
+  await exec(`create schema neon_auth;
+    create table neon_auth."user"(id uuid primary key,name text,email text,"emailVerified" boolean,banned boolean,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());
+    create table neon_auth.account(id uuid primary key default gen_random_uuid(),"accountId" text,"providerId" text,"userId" uuid references neon_auth."user"(id),"idToken" text,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());`);
+  const path = new URL("../../../db/migrations/", import.meta.url);
+  for (const filename of readdirSync(path)
+    .filter((name) => /^\d{3}_.+\.sql$/.test(name) && name < "108")
+    .sort()) {
+    await exec(readFileSync(new URL(filename, path), "utf8"));
+  }
+  const user = (name: string) => ({
+    name,
+    userId: name === "lead" ? lead : id(2),
+    googleSub: name,
+    email: name + "@helixnmbu.no",
+  });
+  supply = createSupplyService({ db, transaction, authenticate: async (token) => user(token) });
+  for (const { name, userId, email } of [user("lead"), user("member")]) {
+    await db.query('insert into neon_auth."user"(id,email,"emailVerified",banned) values($1,$2,true,false)', [
+      userId,
+      email,
+    ]);
+    await db.query(`insert into neon_auth.account("accountId","providerId","userId") values($1,'google',$2)`, [
+      name,
+      userId,
+    ]);
+    await db.query("insert into identity.members(id,auth_user_id,google_sub,email,full_name) values($1,$1,$2,$3,$2)", [
+      userId,
+      name,
+      email,
+    ]);
+    await db.query(
+      `insert into project_management.department_members(department_id,member_id,access_level,is_lead)
+      select id,$1,$2,$3 from project_management.departments where name='Electronics' and season='S27'`,
+      [userId, name === "lead" ? "lead" : "member", name === "lead"],
+    );
+  }
+  await exec(`
+    insert into finance.seasons(id,code,name,start_date,end_date,status,created_by_member_id,updated_by_member_id)
+      values('${id(3)}','S27','Car','2026-08-01','2027-07-31','active','${lead}','${lead}');
+    insert into finance.settings(setting_key,setting_value,description,updated_by_member_id)
+      values ('current_season','"S27"','Season','${lead}');
+    insert into project_management.projects(id,season,name,category,departments,lead_ids) values
+      ('${project}','S27','Panel','production',array['Electronics'],array['${lead}'::uuid]),
+      ('${other}','S27','Test','production',array['Electronics'],array['${lead}'::uuid]);
+    insert into project_management.bom_builds values ('${id(14)}','S27','Car'),('${id(15)}','S27','Prototype');
+    insert into project_management.bom_revisions values ('${id(16)}','S27','part','P1','A','Connector','buy',null);
+    insert into project_management.bom_placements(id,season_code,build_id,subsystem_id,revision_id,quantity,unit)
+      select v.id,'S27',v.build,c.id,'${id(16)}',6,'pcs' from project_management.vehicle_components c,
+        (values ('${first}'::uuid,'${id(14)}'::uuid),('${second}','${id(15)}')) v(id,build) where c.code='LV-DASH';
+    insert into project_management.bom_project_links(season_code,project_id,placement_id) values
+      ('S27','${project}','${first}'),('S27','${project}','${second}'),('S27','${other}','${first}');
+    insert into finance.systems(id,department_key,code,name) select '${id(20)}',department_key,'SYS-TST','Parts' from identity.departments where project_management.canonical_department(name)='Electronics' limit 1;
+    insert into finance.budgets(id,season_id,public_ref,status,created_by_member_id,updated_by_member_id)
+      values ('${id(21)}','${id(3)}','B-S27','draft','${lead}','${lead}');
+    insert into finance.budget_items(id,budget_id,system_id,public_ref,description,category,planned_ore,priority,reuse_status,status,created_by_member_id,updated_by_member_id)
+      values ('${entryId}','${id(21)}','${id(20)}','BI-S27-001','Plug','material',60000,'P2','new','active','${lead}','${lead}');
+    insert into finance.project_budgets(id,season_id,project_id,responsible_department_id,created_by_member_id,updated_by_member_id)
+      select '${id(23)}','${id(3)}','${project}',id,'${lead}','${lead}' from project_management.departments where name='Electronics' and season='S27';
+    insert into finance.project_budget_entries(id,project_budget_id,budget_item_id,created_by_member_id)
+      values ('${entryId}','${id(23)}','${entryId}','${lead}');
+    insert into finance.project_budget_versions(id,project_budget_id,version_number,status,department_approved_by,department_approved_at,approved_by,approved_at,created_by_member_id)
+      select v,'${id(23)}',n,'draft','${lead}',now(),'${lead}',now(),'${lead}' from (values ('${id(24)}'::uuid,1),('${id(25)}',2)) t(v,n);
+    insert into finance.project_budget_version_entries(version_id,entry_id,system_id,description,category,planned_ore,ordinary_priority,reuse_status)
+      select id,'${entryId}','${id(20)}','Approved plug','material',60000,'P2','new' from finance.project_budget_versions;
+    update finance.project_budget_versions set status='approved';
+    update finance.project_budgets set approved_version_id='${id(24)}';
+    insert into finance.purchases(id,season_id,requester_member_id,public_ref,status,buyer_name,supplier_name,payment_method,purchase_date,justification,document_kind,project_id)
+      values ('${id(31)}','${id(3)}','${lead}','2026-1001','registered','Buyer','Vendor','team_account',now(),'Dashboard plugs','receipt','${project}');
+    insert into finance.purchase_lines(id,purchase_id,public_ref,system_id,budget_item_id,description,quantity,amount_ore) values
+      ('${lineId}','${id(31)}','2026-1001-L1','${id(20)}','${entryId}','Batch A',5,50000),
+      ('${id(33)}','${id(31)}','2026-1001-L2','${id(20)}','${entryId}','Batch B',2,10000);
+    insert into finance.budget_items(id,budget_id,system_id,public_ref,description,category,planned_ore,priority,reuse_status,status,created_by_member_id,updated_by_member_id)
+      values ('${id(42)}','${id(21)}','${id(20)}','BI-S27-002','Test plug','material',60000,'P2','new','active','${lead}','${lead}');
+    insert into finance.project_budgets(id,season_id,project_id,responsible_department_id,created_by_member_id,updated_by_member_id)
+      select '${id(43)}',season_id,'${other}',responsible_department_id,'${lead}','${lead}' from finance.project_budgets;
+    insert into finance.project_budget_entries(id,project_budget_id,budget_item_id,created_by_member_id)
+      values ('${id(42)}','${id(43)}','${id(42)}','${lead}');
+    insert into finance.project_budget_versions(id,project_budget_id,version_number,status,department_approved_by,department_approved_at,approved_by,approved_at,created_by_member_id)
+      values ('${id(44)}','${id(43)}',1,'draft','${lead}',now(),'${lead}',now(),'${lead}');
+    insert into finance.project_budget_version_entries(version_id,entry_id,system_id,description,category,planned_ore,ordinary_priority,reuse_status)
+      values ('${id(44)}','${id(42)}','${id(20)}','Test plug','material',60000,'P2','new');
+    update finance.project_budget_versions set status='approved' where id='${id(44)}';
+    update finance.project_budgets set approved_version_id='${id(44)}' where project_id='${other}';
+    insert into finance.purchases(id,season_id,requester_member_id,public_ref,status,buyer_name,supplier_name,payment_method,purchase_date,justification,document_kind)
+      values ('${id(45)}','${id(3)}','${lead}','2026-1002','registered','Buyer','Vendor','invoice',now(),'Test plugs','invoice');
+    insert into finance.purchase_lines(id,purchase_id,project_id,public_ref,system_id,budget_item_id,description,quantity,amount_ore) values
+      ('${id(46)}','${id(45)}','${other}','2026-1002-L1','${id(20)}','${id(42)}','Batch C',6,60000);
+    insert into finance.allocations(line_id,budget_item_id,public_ref,amount_ore)
+      select id,budget_item_id,public_ref||'-A1',amount_ore from finance.purchase_lines;
+  `);
+}, 60000);
+afterAll(async () => close?.());
+
+const totals = async () =>
+  (
+    await db.query(`select planned_ore,complete,finance.item_registered_actual_ore(id) as actual,
+  (select sum(amount_ore) from finance.allocations) as allocated from finance.effective_budget_entries order by id`)
+  ).rows;
+
+it("enforces one shared placement quantity across two projects with different approved lines", async () => {
+  const before = await totals();
+  const reserve = async (projectId: string, budgetId: string, approval: string, line: string) => {
+    const read = () => supply("lead", projectId, first);
+    const target = { entryId: budgetId, approval };
+    const linked = await supply("lead", projectId, first, {
+      ...target,
+      action: "bind",
+      expected: (await read()).editor!.version,
+    });
+    const change = { ...target, action: "allocate", lineId: line, quantity: 4, expected: linked.editor!.version };
+    const unrelated = line === lineId ? id(46) : lineId;
+    await expect(supply("lead", projectId, first, { ...change, lineId: unrelated })).rejects.toMatchObject({
+      status: 409,
+    });
+    return () => supply("lead", projectId, first, change);
+  };
+  const a = await reserve(project, entryId, id(24), lineId);
+  const b = await reserve(other, id(42), id(44), id(46));
+  const result = await Promise.allSettled([a(), b()]);
+  expect(result.filter((row) => row.status === "fulfilled")).toHaveLength(1);
+  expect(result.find((row) => row.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+  expect(await supply("member", other, first)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
+    required: 6,
+    unit: "pcs",
+    committed: 4,
+    received: 0,
+    outstanding: 6,
+    invalidated: false,
+    editor: null,
+  });
+  for (const projectId of [project, other]) {
+    let view = await supply("lead", projectId, first);
+    const allocation = view.editor!.allocations[0];
+    if (allocation) {
+      await expect(
+        supply("lead", projectId, first, { action: "unbind", expected: view.editor!.version }),
+      ).rejects.toMatchObject({ status: 409 });
+      view = await supply("lead", projectId, first, {
+        action: "release",
+        id: allocation.id,
+        expected: view.editor!.version,
+      });
+    }
+    await supply("lead", projectId, first, { action: "unbind", expected: view.editor!.version });
+  }
+  expect(await totals()).toEqual(before);
+});
+
+it("reserves registered quantities across builds under the current approval and never writes Finance totals", async () => {
+  const get = (placement: string) => supply("lead", project, placement);
+  const before = await totals();
+  const snapshot = await get(first);
+  expect(snapshot.editor!.entries).toEqual([{ id: entryId, label: "BI-S27-001 · Approved plug", approval: id(24) }]);
+  expect(await supply("member", project, first)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
+    required: 6,
+    unit: "pcs",
+    committed: 0,
+    received: 0,
+    outstanding: 6,
+    invalidated: false,
+    editor: null,
+  });
+  const bind = { action: "bind", entryId, approval: id(24), expected: snapshot.editor!.version };
+  await expect(supply("member", project, first, bind)).rejects.toMatchObject({ status: 403 });
+  await expect(supply("lead", other, second)).rejects.toMatchObject({ status: 403 });
+  await expect(
+    supply("lead", other, first, { ...bind, expected: (await supply("lead", other, first)).editor!.version }),
+  ).rejects.toMatchObject({ status: 409 });
+  await db.query("update finance.project_budgets set approved_version_id=$1 where project_id=$2", [id(25), project]);
+  await expect(supply("lead", project, first, bind)).rejects.toMatchObject({ status: 409 });
+  const approval = id(25);
+  const reserve = async (placement: string) => {
+    const view = await supply("lead", project, placement, {
+      ...bind,
+      approval,
+      expected: (await get(placement)).editor!.version,
+    });
+    const change = { action: "allocate", entryId, lineId, approval, quantity: 3, expected: view.editor!.version };
+    return () => supply("lead", project, placement, change);
+  };
+  const a = await reserve(first),
+    b = await reserve(second);
+  const results = await Promise.allSettled([a(), b()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+  const [winner, loser] = results[0].status === "fulfilled" ? [first, second] : [second, first];
+  const change = {
+    action: "allocate",
+    entryId,
+    approval,
+    lineId,
+    quantity: 1,
+    expected: (await get(loser)).editor!.version,
+  };
+  expect((await supply("lead", project, loser, change)).committed).toBe(1);
+  // Three of the five units are reserved on one build and one on the other.
+  // A partial receipt must survive adding the last available unit in place.
+  const reserved = (await get(winner)).editor!;
+  const allocation = reserved.allocations[0];
+  const partial = await supply("lead", project, winner, {
+    action: "receive", id: allocation.id, quantity: 1, receiptId: id(70), expected: reserved.version,
+  });
+  const increase = { ...change, expected: partial.editor!.version };
+  await expect(supply("lead", project, winner, { ...increase, quantity: 2 })).rejects.toMatchObject({ status: 409 });
+  const increased = await supply("lead", project, winner, increase);
+  expect(increased.editor!.allocations).toEqual([{ ...partial.editor!.allocations[0], quantity: 4 }]);
+  expect(increased.editor!.allocations[0]).toMatchObject({ id: allocation.id, receipts: [{ id: id(70), quantity: 1 }] });
+  expect((await get(loser)).editor!.lines.find(l => l.id === lineId)?.available).toBe(0);
+  await expect(supply("lead", project, winner, increase)).rejects.toMatchObject({ status: 409 });
+  const batch = { ...change, lineId: id(33), quantity: 2, expected: increased.editor!.version };
+  await expect(supply("lead", project, winner, { ...batch, quantity: -1 })).rejects.toMatchObject({ status: 400 });
+  expect((await supply("lead", project, winner, batch)).committed).toBe(6);
+  expect((await supply("member", other, first)).committed).toBe((await get(first)).committed);
+  expect(await totals()).toEqual(before);
+  await db.query("update finance.purchase_lines set description='Renamed line' where id=$1", [lineId]);
+  const refreshed = await get(winner);
+  expect(refreshed.editor!.lines.find((l) => l.id === lineId)?.label).toContain("Renamed line");
+  expect(refreshed.editor!.allocations.find((a) => a.lineId === lineId)).toMatchObject({ quantity: 4, valid: true });
+  // A changed design must allow the buyer to return just the unreceived balance.
+  await db.query("update project_management.bom_placements set unit='sets' where id=$1", [winner]);
+  const settle = { action: "release_remaining", id: allocation.id, expected: (await get(winner)).editor!.version };
+  await expect(supply("member", project, winner, settle)).rejects.toMatchObject({ status: 403 });
+  const settled = await supply("lead", project, winner, settle);
+  expect(settled.editor!.allocations.find(a => a.id === allocation.id)).toMatchObject({
+    quantity: 1, valid: false, receipts: [{ id: id(70), quantity: 1 }],
+  });
+  await expect(supply("lead", project, winner, settle)).rejects.toMatchObject({ status: 409 });
+  const reallocate = { ...change, quantity: 3, expected: (await get(loser)).editor!.version };
+  const attempts = await Promise.allSettled([1, 2].map(() => supply("lead", project, loser, reallocate)));
+  expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+  await db.query("update project_management.bom_placements set unit='pcs' where id=$1", [winner]);
+  expect((await get(winner)).editor!.lines.find(l => l.id === lineId)?.available).toBe(0);
+  expect((await get(winner)).committed).toBe(3);
+  await db.query(
+    "update finance.purchases set status='voided',void_reason='Wrong parts',voided_at=now(),voided_by_member_id=$1 where id=$2",
+    [lead, id(31)],
+  );
+  expect((await get(winner)).committed).toBe(0);
+  await expect(
+    supply("lead", project, loser, { ...batch, expected: (await get(loser)).editor!.version }),
+  ).rejects.toMatchObject({ status: 409 });
+});
+
+it("counts split deliveries once across projects, independent of payment, and keeps invalidated history", async () => {
+  const placement = id(51),
+    donatedProject = id(52);
+  await exec(`
+    insert into project_management.projects(id,season,name,category,departments,lead_ids) values
+      ('${donatedProject}','S27','Donations','production',array['Electronics'],array['${lead}'::uuid]);
+    insert into project_management.bom_placements(id,season_code,build_id,subsystem_id,revision_id,quantity,unit)
+      select '${placement}',season_code,build_id,subsystem_id,revision_id,6,'pcs' from project_management.bom_placements where id='${first}';
+    insert into project_management.bom_project_links(season_code,project_id,placement_id) values
+      ('S27','${donatedProject}','${placement}'),('S27','${other}','${placement}');
+    insert into finance.invoice_obligations(purchase_id,paid,paid_on,paid_by_member_id,due_date)
+      values ('${id(45)}',true,current_date,'${lead}',current_date+7);
+    insert into finance.project_budget_completion(entry_id,complete,updated_by_member_id)
+      values ('${id(42)}',true,'${lead}');
+  `);
+  const before = await totals();
+  const donated = (change?: unknown) => supply("lead", donatedProject, placement, change);
+  const buy = (change?: unknown) => supply("lead", other, placement, change);
+  const initial = await donated();
+  expect(initial.editor!.entries).toEqual([]);
+  const sponsored = await donated({ action: "sponsor", quantity: 2, expected: initial.editor!.version });
+  expect(sponsored).toMatchObject({ committed: 2, received: 0, outstanding: 6, editor: { binding: null } });
+  const detach = () => db.query("delete from project_management.bom_project_links where project_id=$1 and placement_id=$2",
+    [donatedProject, placement]);
+  await expect(detach()).rejects.toMatchObject({ code: "23503" });
+  const donation = {
+    action: "receive",
+    id: sponsored.editor!.allocations[0].id,
+    receiptId: id(60),
+    quantity: 2,
+    expected: sponsored.editor!.version,
+  };
+  await expect(supply("member", donatedProject, placement, donation)).rejects.toMatchObject({ status: 403 });
+  await expect(donated({ ...donation, quantity: -1 })).rejects.toMatchObject({ status: 400 });
+  await expect(donated({ ...donation, quantity: 3 })).rejects.toMatchObject({ status: 400 });
+  const retries = await Promise.all([donated(donation), donated(donation)]);
+  for (const v of retries) expect(v).toMatchObject({ received: 2, outstanding: 4 });
+  await expect(donated({ ...donation, quantity: 1 })).rejects.toMatchObject({ status: 409 });
+  const target = { entryId: id(42), approval: id(44) };
+  const linked = await buy({ action: "bind", ...target, expected: (await buy()).editor!.version });
+  const purchased = await buy({
+    action: "allocate",
+    ...target,
+    lineId: id(46),
+    quantity: 4,
+    expected: linked.editor!.version,
+  });
+  const delivery = {
+    action: "receive",
+    id: purchased.editor!.allocations[0].id,
+    receiptId: id(61),
+    quantity: 2,
+    expected: purchased.editor!.version,
+  };
+  await expect(buy({ ...delivery, receiptId: id(60) })).rejects.toMatchObject({ status: 409 });
+  const partial = await buy(delivery);
+  const next = { ...delivery, receiptId: id(62), quantity: 1, expected: partial.editor!.version };
+  await expect(buy({ ...next, quantity: 3 })).rejects.toMatchObject({ status: 400 });
+  await buy(next);
+  expect(await buy(delivery)).toMatchObject({ received: 5, outstanding: 1 });
+  expect(await supply("member", donatedProject, placement)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
+    required: 6,
+    unit: "pcs",
+    committed: 6,
+    received: 5,
+    outstanding: 1,
+    invalidated: false,
+    editor: null,
+  });
+  await expect(
+    buy({ action: "release", id: delivery.id, expected: (await buy()).editor!.version }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(await totals()).toEqual(before);
+  expect((await db.query("select paid from finance.invoice_obligations")).rows).toEqual([{ paid: true }]);
+  const stock = async () =>
+    (await db.query("select id,revision_id,quantity::int from project_management.bom_stock_receipts where placement_id=$1 order by id", [placement])).rows;
+  expect(await stock()).toEqual([2, 2, 1].map((quantity, n) => ({ id: id(60 + n), revision_id: id(16), quantity })));
+  await db.query(
+    "update finance.purchases set status='voided',void_reason='Wrong parts',voided_at=now(),voided_by_member_id=$1 where id=$2",
+    [lead, id(45)],
+  );
+  await detach();
+  await expect(donated()).rejects.toMatchObject({ status: 403 });
+  expect(await stock()).toEqual([{ id: id(60), revision_id: id(16), quantity: 2 }]);
+  await db.query("insert into project_management.bom_project_links(season_code,project_id,placement_id) values ('S27',$1,$2)",
+    [donatedProject, placement]);
+  const voided = await buy();
+  expect(voided).toMatchObject({ invalidated: true, committed: 2, received: 2, outstanding: 4 });
+  expect(voided.editor!.allocations[0].receipts.map((r) => r.quantity)).toEqual([2, 1]);
+  await expect(buy({ ...next, receiptId: id(63), expected: voided.editor!.version })).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await stock()).toEqual([{ id: id(60), revision_id: id(16), quantity: 2 }]);
+  await db.query("update project_management.bom_placements set unit='sets' where id=$1", [placement]);
+  expect(await stock()).toEqual([]);
+  await expect(donated({ action: "sponsor", quantity: 1, expected: retries[0].editor!.version }))
+    .rejects.toMatchObject({ status: 409 });
+  expect((await db.query(`select count(*)::int as count from project_management.bom_receipts r
+    join project_management.bom_supply a on a.id=r.allocation_id where a.placement_id=$1`, [placement])).rows).toEqual([{ count: 3 }]);
+});

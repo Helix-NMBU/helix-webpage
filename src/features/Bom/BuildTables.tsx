@@ -2,7 +2,7 @@ import { IconChevronRight, IconPencil } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useRestoreProjectFocus } from "../Workspace/ProjectLink";
-import { PlacementProjectProvider, PlacementProjects } from "./PlacementProjects";
+import { PlacementProjectProvider, PlacementProjects, PlacementSupply } from "./PlacementProjects";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
@@ -69,6 +69,7 @@ function PlacementRow({ node, depth, people, data, edit }: {
     className={columns + " hover:bg-muted/50 focus:bg-muted focus:ring-2 focus:ring-inset focus:ring-ring"}>
     <div role="cell" style={{ paddingLeft: Math.min(depth, 8) * 16 + (children.length ? 0 : 20) }}>
       <RevisionName item={revision} count={children.length} />
+      <PlacementSupply id={placement.id} required={quantity} unit={placement.unit} />
       <PlacementProjects placementId={placement.id} buildId={placement.buildId} />
       <p className="mt-1 text-xs text-muted-foreground @3xl:hidden">{t("Placement owner")} · {owner}</p>
     </div>

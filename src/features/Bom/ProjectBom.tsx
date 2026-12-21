@@ -14,6 +14,7 @@ import { Choice, revisionLabel } from "./BomForms";
 import { summarizeBuild } from "./build-summary";
 import type { BomProjectScope, ProjectLinkChange } from "./project-links";
 import { bomProjectRepository } from "./repository";
+import { SupplyDialog } from "./supply/SupplyDialog";
 import type { BomWorkspace } from "./types";
 
 export function projectPlacementRows(bom: BomWorkspace) {
@@ -81,8 +82,8 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
       if (generation.current !== current) return;
       const status = error instanceof ProjectRequestError ? error.status : 0;
       const lost = [401, 403, 404].includes(status);
-      if (lost || !change) setData(undefined);
       if (lost) {
+        setData(undefined);
         setSelection("");
         clearProjectWorkspaceCache();
         onTaskUnavailable?.();
@@ -91,7 +92,7 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
         window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
       }
       const conflict = status === 409;
-      if (conflict) setStale(true);
+      if (conflict || !change) setStale(true);
       notify(t(taskId ? "Could not update task links" : "Could not update project links"), error instanceof ProjectRequestError ? t(error.message) : t("Please try again."), {
         variant: "error", href: null,
         ...(!lost && (conflict || !status || status >= 500) ? { action: {
@@ -135,7 +136,7 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
     generation.current++;
     setSelection(value);
   }
-  return { data, pending, stale: changed || stale, selection, select, save,
+  return { data: data?.projectId === projectId ? data : undefined, pending, stale: changed || stale, selection, select, save,
     refresh: () => changed ? onReloadTask?.() : void run() };
 }
 
@@ -181,6 +182,8 @@ export function ProjectBom(props: ProjectBomProps) {
                 className="mt-1 block w-fit text-xs underline underline-offset-2">{item.title}</ProjectLink>)}
           </div>
           <span className="tabular-nums"><span className="sr-only">{t("Build quantity")} </span>{row.quantity} {row.placement.unit}</span>
+          <SupplyDialog projectId={projectId} placementId={row.placement.id} label={row.label}
+            revisionId={row.placement.revisionId} unit={row.placement.unit} project={{ pending, stale, refresh }} />
           {editable && <MemberIconButton icon={IconLinkOff} label="Unlink placement · {name} · {id}"
             values={{ name: row.label, id: row.placement.id.slice(0, 8) }} disabled={pending || stale}
             onClick={() => save("unlink", row.placement.id)} />}

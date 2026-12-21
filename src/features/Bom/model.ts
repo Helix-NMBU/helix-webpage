@@ -1,5 +1,9 @@
 import type { BomChange, BomPlacement, BomRevision, BomWorkspace } from "./types.js";
 
+export function revisionLabel(item: BomRevision) {
+  return `${item.partNumber} · ${item.revision} · ${item.name}`;
+}
+
 export class BomError extends Error {
   constructor(message: string, public readonly status: 400 | 403 | 409 = 400) {
     super(message);
