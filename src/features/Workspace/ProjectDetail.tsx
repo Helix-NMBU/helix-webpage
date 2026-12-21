@@ -287,12 +287,10 @@ export function ProjectDetail({
     } catch (error) {
       if (alive.current) {
         notify(
-          change.action === "save_project"
-            ? "Could not save project"
-            : "Could not save task",
-          error instanceof Error
-            ? error.message
-            : "Your input has been kept. Try again.",
+          t(change.action === "delete_project" ? "Could not delete project"
+            : change.action === "save_project" ? "Could not save project"
+            : change.action === "delete_task" ? "Could not delete task" : "Could not save task"),
+          error instanceof Error ? t(error.message) : t("Try again."),
           { variant: "error", href: null },
         );
         if (
