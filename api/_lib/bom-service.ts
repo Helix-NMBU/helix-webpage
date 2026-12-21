@@ -1,4 +1,6 @@
 import { applyBomChange, BomError, parseBomChange } from "../../src/features/Bom/model.js";
+import { checkInstalledComponents } from "../../src/features/Bom/stock/model.js";
+import { readStockMovements } from "./bom-stock-storage.js";
 import type { BomChange, BomWorkspace } from "../../src/features/Bom/types.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
@@ -114,6 +116,10 @@ async function save(db: CvDatabase, identity: WorkspaceIdentity, change: BomChan
   await lockBomWorkspace(db, identity);
   const before = await readBomWorkspace(db, identity);
   const after = applyBomChange(before, change);
+  if (change.action === "edit_placement") {
+    const { buildId } = change.placement;
+    checkInstalledComponents(after, buildId, await readStockMovements(db, before.season, buildId));
+  }
   await persist(db, change, before, after);
   return after;
 }

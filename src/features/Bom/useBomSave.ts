@@ -5,13 +5,13 @@ export type SaveBom = (change: BomChange, retry: () => void) => Promise<boolean>
 
 // A retry belongs to the exact draft and version the user submitted. Never
 // reconstruct it from a form that may have changed or closed since then.
-export function useBomSave(save: SaveBom, setBusy: (value: boolean) => void, close: () => void) {
+export function useBomSave<Change = BomChange>(save: (change: Change, retry: () => void) => Promise<boolean>, setBusy: (value: boolean) => void, close: () => void) {
   const generation = useRef(0);
   const [pending, setPending] = useState(false);
   const invalidate = () => { generation.current++; };
   useLayoutEffect(() => () => { generation.current++; }, []);
 
-  async function submit(change: BomChange) {
+  async function submit(change: Change) {
     const current = ++generation.current;
     setPending(true);
     setBusy(true);
