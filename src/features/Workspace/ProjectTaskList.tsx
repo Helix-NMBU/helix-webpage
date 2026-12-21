@@ -84,14 +84,15 @@ export function ProjectTaskList({
     navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
   }
   function change(key: string, value: string) {
-    const next = new URLSearchParams(params);
+    // BrowserRouter updates the URL before React renders the previous filter change.
+    const next = new URLSearchParams(window.location.search);
     next.delete("cancelled");
     if (value) next.set(key, value);
     else next.delete(key);
     update(next);
   }
   function resetFilters(clearMilestone = false) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     const keys = ["status", "priority", "assignee", "completed", "cancelled", "sort", "search", "collapsed"];
     if (moduleKey) keys.push("project", "team", "deadline");
     if (clearMilestone) keys.push("milestone");
