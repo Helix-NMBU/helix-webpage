@@ -45,7 +45,7 @@ function Line({ id, number, line, currency, remove }: {
 }
 
 export function ReportEditor({ editor, busy, close, save, conflict, reload, invalidate }: {
-  editor: Editor; busy: boolean; close: () => void; save: (operation: Operation) => void; conflict: boolean; reload: () => void; invalidate: () => void;
+  editor: Editor; busy: boolean; close: () => void; save: (operation: Operation) => void; conflict?: "reload" | "discard"; reload: () => void; invalidate: () => void;
 }) {
   const [trigger] = useState(() => document.activeElement);
   const { t } = useMemberLanguage();
@@ -54,6 +54,12 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload, inva
   const [classification, setClassification] = useState(entry?.included ? entry.classification : "");
   const [lines, setLines] = useState(() => entry?.included ? entry.lines.map((_, i) => i) : [0]);
   const nextLine = useRef(lines.length);
+  const addInput = useRef<HTMLButtonElement>(null);
+  function removeLine(id: number) {
+    invalidate();
+    setLines(lines.filter(n => n !== id));
+    requestAnimationFrame(() => addInput.current?.focus());
+  }
   const title = editor.action === "create" ? "New report" : editor.action === "map" ? "Review placement" : "Freeze report";
   const submitLabel = editor.action === "create" ? "Create report" : editor.action === "map" ? "Save placement" : "Confirm freeze";
 
@@ -66,7 +72,7 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload, inva
     if (editor.action === "create") return save({ action: "create", settings: {
       event: read("event"), rules: read("rules"), currency: read("currency"), scope: read("scope"),
     } });
-    if (editor.action === "freeze") return save({ action: "freeze" });
+    if (editor.action === "freeze") return save({ action: "freeze", expectedCatalogVersion: editor.report.catalogVersion });
     save({ action: "map", placementId: editor.row.placement.id, mapping: included ? {
       included, system: read("system"), assembly: read("assembly"), classification: classification === "make" ? "make" : "buy",
       lines: lines.map(id => ({
@@ -117,14 +123,15 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload, inva
               <p className="text-xs text-muted-foreground">{t("Use up to six decimal places. Enter 1 for conversion when currencies match. Count each input once across assemblies and parts.")}</p>
               {lines.map((id, i) => <Line key={id} id={id} number={i + 1} currency={editor.report.currency}
                 line={entry?.included ? entry.lines[id] : undefined}
-                remove={lines.length > 1 ? () => { invalidate(); setLines(lines.filter(n => n !== id)); } : undefined} />)}
-              <Button type="button" variant="outline" disabled={lines.length >= 50}
+                remove={lines.length > 1 ? () => removeLine(id) : undefined} />)}
+              <Button ref={addInput} type="button" variant="outline" disabled={lines.length >= 50}
                 onClick={() => { invalidate(); setLines([...lines, nextLine.current++]); }}>{t("Add input")}</Button>
             </fieldset>
           </>}
+          {conflict === "discard" && <p className="text-sm">{t("This draft no longer matches the saved report. Copy any edits you need before discarding it.")}</p>}
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">{t("Cancel")}</Button></DialogClose>
-            {conflict ? <Button type="button" onClick={reload}>{t("Discard edits and reload")}</Button> :
+            {conflict ? <Button type="button" onClick={reload}>{t(conflict === "discard" ? "Discard edits and reload" : "Reload saved version")}</Button> :
               <Button type="submit" disabled={busy || (editor.action === "map" && included && !classification)}>{t(submitLabel)}</Button>}
           </DialogFooter>
         </fieldset>

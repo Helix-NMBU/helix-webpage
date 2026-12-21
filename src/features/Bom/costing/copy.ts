@@ -1,4 +1,7 @@
 export const costingNorwegian = {
+  "Draft": "Utkast",
+  "This draft no longer matches the saved report. Copy any edits you need before discarding it.":
+    "Utkastet samsvarer ikke lenger med den lagrede rapporten. Kopier endringene du trenger før du forkaster utkastet.",
   "Costing": "Kostnadsberegning",
   "Discard edits and reload": "Forkast endringer og last inn på nytt",
   "New report": "Ny rapport",

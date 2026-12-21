@@ -281,8 +281,8 @@ it("preserves a sponsored part's cost, evidence and emissions across event and B
   const request = (n: number, body?: unknown) => cost("manager", id(10), id(n), body);
   await request(40,newReport);
   await request(40,excludeAssembly);
-  await request(40,mapPart);
-  const { report } = await request(40, { ...freeze, cost: "0", frozenAt: "spoof", rows: [] });
+  const reviewed = await request(40,mapPart);
+  const { report } = await request(40, { ...freeze, expectedCatalogVersion: reviewed.report!.catalogVersion, cost: "0", frozenAt: "spoof", rows: [] });
   expect(report).toMatchObject({ cost: "3.75", kgCO2e: "0.000015", frozenAt: expect.stringMatching(/^\d{4}-/),
     rows: expect.arrayContaining([expect.objectContaining({ quantity: 6, design: expect.objectContaining({ source: "buy" }), mapping: mapPart.mapping })]) });
   await expect(request(40, { ...mapPart, expectedVersion: 4 })).rejects.toMatchObject({ status: 409 });
@@ -297,4 +297,33 @@ it("preserves a sponsored part's cost, evidence and emissions across event and B
   expect((await request(41)).report?.cost).toBe("0");
   expect((await cost("manager", id(11))).reports).toEqual([]);
   await expect(cost("manager", id(11), id(40))).rejects.toMatchObject({ status: 404 });
+});
+
+it("requires a new review before freezing renamed or reparented catalog paths", async () => {
+  await buildTree();
+  const request = (body?: unknown) => cost("manager", id(10), id(40), body);
+  await request(newReport);
+  await request(excludeAssembly);
+  const reviewed = (await request(mapPart)).report!;
+  const before = (await services.load("manager")).subsystems.find(item => item.id === dashboard)!;
+  const update = (name: string, systemId: string) => db.query(
+    "update project_management.vehicle_components set name=$1, parent_id=$2 where id=$3", [name, systemId, dashboard]);
+  const confirm = (expectedCatalogVersion: string) => request({ ...freeze, expectedCatalogVersion });
+  try {
+    await expect(request(freeze)).rejects.toMatchObject({ status: 409 });
+    await update("Renamed dashboard", before.systemId);
+    await expect(confirm(reviewed.catalogVersion)).rejects.toMatchObject({ status: 409 });
+    const renamed = (await request()).report!;
+    expect(renamed).toMatchObject({ frozenAt: null, version: 3, bomVersion: 6 });
+    const parent = (await services.load("manager")).subsystems.find(item => item.id === other)!.systemId;
+    await update("Renamed dashboard", parent);
+    await expect(confirm(renamed.catalogVersion)).rejects.toMatchObject({ status: 409 });
+    const moved = (await request()).report!;
+    expect(moved).toMatchObject({ frozenAt: null, version: 3, bomVersion: 6 });
+    const snapshot = (await confirm(moved.catalogVersion)).report!;
+    expect(snapshot.frozenAt).toBeTruthy();
+    expect(snapshot.rows.every(row => row.systemId === parent && row.subsystem.endsWith(" / Renamed dashboard"))).toBe(true);
+  } finally {
+    await update(before.name, before.systemId);
+  }
 });

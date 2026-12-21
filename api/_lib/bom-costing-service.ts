@@ -20,11 +20,11 @@ export function createCostingService(deps: BomDependencies) {
           document->>'rules' as rules,document->>'frozenAt' as "frozenAt"
           from project_management.bom_cost_reports where season_code=$1 and build_id=$2 order by event,rules,id`, scope);
         const id = reportId ?? reports[0]?.id;
-        if (!id) return { reports, report: null };
+        if (!id) return { bomVersion: data.version, reports, report: null };
         const { rows } = await db.query<{document: Report}>(`select document from project_management.bom_cost_reports
           where season_code=$1 and build_id=$2 and id=$3`, [...scope,id]);
         const existing = rows[0]?.document ?? null;
-        const report = costReport(data, buildId, id, existing, body as Change | undefined);
+        const report = await costReport(data, buildId, id, existing, body as Change | undefined);
         if (!report) throw new MemberCvError(404, "Choose a report.");
         if (body !== undefined) {
           const json = JSON.stringify(report);
@@ -34,9 +34,9 @@ export function createCostingService(deps: BomDependencies) {
             : "insert into project_management.bom_cost_reports(season_code,build_id,id,document) values ($1,$2,$3,$4)",
           [...scope,id,json]);
           const { event, rules, frozenAt } = report;
-          return { reports: [...reports.filter(item => item.id !== id), { id, event, rules, frozenAt }], report };
+          return { bomVersion: data.version, reports: [...reports.filter(item => item.id !== id), { id, event, rules, frozenAt }], report };
         }
-        return { reports, report };
+        return { bomVersion: data.version, reports, report };
       });
     } catch (error) {
       if (error instanceof MemberCvError) throw error;

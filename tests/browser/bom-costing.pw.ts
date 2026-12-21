@@ -24,8 +24,10 @@ async function openBuild(page: Page) {
       const assembly = { id: crypto.randomUUID(), revisionId: parent.id, buildId, subsystemId, quantity: 1, ownerId: null, parentId: null, unit: "pcs" };
       return [assembly, { ...assembly, id: crypto.randomUUID(), revisionId: design.id, parentId: assembly.id, quantity: 2 }];
     });
+    const spare = { ...design, id: crypto.randomUUID(), name: "Spare fastener", partNumber: "SPARE" };
+    placements.push({ ...placements[0], id: crypto.randomUUID(), revisionId: spare.id, quantity: 30 });
     localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
-      version: 1, builds: [{ id: buildId, name: "Car" }], revisions: [design, ...parents], placements,
+      version: 1, builds: [{ id: buildId, name: "Car" }], revisions: [design, ...parents, spare], placements,
     } }));
   });
   await page.reload();
@@ -62,6 +64,19 @@ test("map a purchased part as made, freeze the event report and export the origi
   await expect(page.getByRole("tooltip")).toContainText("Nose");
   await pencil.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Left panel");
+  const add = button("Add input");
+  await add.click();
+  const remove = button("Remove input 2");
+  await remove.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Remove input 2");
+  await page.getByText("Input 2", { exact: true }).hover();
+  await page.getByLabel("Event system").hover();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await remove.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Remove input 2");
+  await remove.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect(add).toBeFocused();
   await fill("Event system", "Chassis");
   await fill("Event assembly", "Nose");
   await page.getByRole("combobox", { name: "Event classification" }).click();
@@ -78,19 +93,35 @@ test("map a purchased part as made, freeze the event report and export the origi
   await fill("Evidence for rates, conversion and emissions", "Workshop basis 2027");
   await button("Save placement").click();
   await expect(page.getByText("13 EUR · 0.45 kg CO₂e")).toBeVisible();
-  for (const trigger of [other, ...await page.getByRole("button", { name: /Review costing · PANEL/ }).all()]) {
+  const spare = page.getByRole("button", { name: /Review costing · SPARE/ });
+  for (const trigger of [spare, other, ...await page.getByRole("button", { name: /Review costing · PANEL/ }).all()]) {
     await trigger.click();
     await page.getByRole("switch", { name: "Include in report" }).click();
-    await fill("Reason for exclusion", "Outside event scope");
+    await fill("Reason for exclusion", trigger === spare ? "Spare stock" : "Outside event scope");
     await button("Save placement").click();
   }
   await button("Freeze report").click();
   await page.keyboard.press("Escape");
   await expect(button("Freeze report")).toBeFocused();
   await button("Freeze report").click();
+  await page.evaluate(() => {
+    const key = "helix-local-vehicle-catalog-v1";
+    const catalog = JSON.parse(localStorage.getItem(key)!);
+    catalog.components.find((item: { code: string }) => item.code === "CB-BODY").name = "Revised bodywork";
+    localStorage.setItem(key, JSON.stringify(catalog));
+  });
+  await button("Confirm freeze").click();
+  await button("Reload saved version").click();
+  await expect(page.getByRole("table", { name: "Costing" })).toContainText("Revised bodywork");
+  await button("Freeze report").click();
   await button("Confirm freeze").click();
   const original = await download(page);
-  expect(JSON.parse(original).cost).toBe("13");
+  expect(JSON.parse(original)).toMatchObject({ cost: "13", kgCO2e: "0.45",
+    rows: expect.arrayContaining([expect.objectContaining({
+      design: expect.objectContaining({ name: "Spare fastener" }), quantity: 30,
+      mapping: { included: false, reason: "Spare stock" }, cost: "0", kgCO2e: "0",
+    })]),
+  });
   expect(JSON.parse(original).rows[1]).toMatchObject({ design: { source: "buy" }, mapping: { classification: "make" } });
   await page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem("helix-local-bom-v1")!);
@@ -116,13 +147,16 @@ async function language(page: Page, value: string) {
   }, value);
 }
 
-test("keeps costing input on language changes and requires explicit discard after a conflict", async ({ page }) => {
+test("keeps costing input on language changes and recovers only unrelated conflicts on explicit reload", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
   const { fill, button } = await startReport(page);
   await language(page, "nb");
   await expect(page.getByLabel("Rapportens omfang")).toHaveValue("Chassis and body");
   await button("Opprett rapport").click();
+  await page.getByRole("combobox", { name: "Intern rapport" }).click();
+  await expect(page.getByRole("option")).toContainText("Utkast");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Vurder kostnad · BODY.*Right panel/ }).click();
   await fill("System i konkurransen", "Chassis");
   await language(page, "en");
@@ -134,13 +168,12 @@ test("keeps costing input on language changes and requires explicit discard afte
     localStorage.setItem("helix-local-bom-v1", JSON.stringify(state));
   });
   await language(page, "nb");
-  const reload = button("Forkast endringer og last inn på nytt");
+  const reload = button("Last inn lagret versjon");
   await expect(reload).toBeVisible();
   await expect(page.getByLabel("System i konkurransen")).toHaveValue("Chassis");
   await reload.click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-
-  await page.getByRole("button", { name: /Vurder kostnad · BODY.*Right panel/ }).click();
+  await expect(page.getByLabel("System i konkurransen")).toHaveValue("Chassis");
+  await expect(reload).toHaveCount(0);
   await page.getByRole("switch", { name: "Ta med i rapporten" }).click();
   await fill("Grunn til utelatelse", "Outside scope");
   await page.evaluate(() => {
@@ -148,13 +181,36 @@ test("keeps costing input on language changes and requires explicit discard afte
     const key = "helix-cost-reports-v1:S27:" + build.id;
     const reports = JSON.parse(localStorage.getItem(key)!);
     reports[0].version++;
+    reports[0].rows[1].mapping = { included: false, reason: "Another member's note" };
     localStorage.setItem(key, JSON.stringify(reports));
   });
   await button("Lagre plassering").click();
   await expect(reload).toBeVisible();
   await language(page, "en");
-  await expect(button("Discard edits and reload")).toBeVisible();
+  await button("Reload saved version").click();
   await expect(page.getByLabel("Reason for exclusion")).toHaveValue("Outside scope");
+  await expect(button("Save placement")).toBeEnabled();
+  await button("Save placement").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: /Nose.*Left panel/ })).toContainText("Another member's note");
+  await expect(page.getByRole("row").filter({ hasText: /Nose.*Right panel/ })).toContainText("Outside scope");
+
+  await page.getByRole("button", { name: /Review costing · BODY.*Right panel/ }).click();
+  await fill("Reason for exclusion", "My second edit");
+  await page.evaluate(() => {
+    const build = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.builds[0];
+    const key = "helix-cost-reports-v1:S27:" + build.id;
+    const reports = JSON.parse(localStorage.getItem(key)!);
+    reports[0].version++;
+    reports[0].rows[3].mapping.reason = "Concurrent change";
+    localStorage.setItem(key, JSON.stringify(reports));
+  });
+  await button("Save placement").click();
+  await button("Reload saved version").click();
+  await expect(page.getByLabel("Reason for exclusion")).toHaveValue("My second edit");
+  await expect(button("Save placement")).toHaveCount(0);
+  await button("Discard edits and reload").click();
+  await expect(page.getByRole("row").filter({ hasText: /Nose.*Right panel/ })).toContainText("Concurrent change");
 });
 
 test("costing retries only the submitted draft while it is open and unchanged", async ({ page }) => {

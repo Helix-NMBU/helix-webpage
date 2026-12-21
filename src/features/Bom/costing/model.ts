@@ -12,19 +12,19 @@ export type Mapping =
 
 export type CostRow = {
   placement: Omit<BomPlacement, "ownerId">; design: BomRevision;
-  subsystem: string; quantity: number; mapping: Mapping | null; cost: string; kgCO2e: string;
+  systemId: string; subsystem: string; quantity: number; mapping: Mapping | null; cost: string; kgCO2e: string;
 };
 export type Report = Settings & {
   id: string; version: number; season: string; build: BomBuild; bomVersion: number;
-  rows: CostRow[]; cost: string; kgCO2e: string; frozenAt: string | null;
+  catalogVersion: string; rows: CostRow[]; cost: string; kgCO2e: string; frozenAt: string | null;
 };
 export type Operation =
   | { action: "create"; settings: Settings }
   | { action: "map"; placementId: string; mapping: Mapping }
-  | { action: "freeze" };
+  | { action: "freeze"; expectedCatalogVersion: string };
 export type Change = Operation & { expectedVersion: number; bomVersion: number; season: string };
 export type Summary = Pick<Report, "id" | "event" | "rules" | "frozenAt">;
-export type CostView = { reports: Summary[]; report: Report | null };
+export type CostView = { bomVersion: number; reports: Summary[]; report: Report | null };
 
 function invalid(): never { throw new BomError("Check the report fields and evidence."); }
 function conflict(): never { throw new BomError("The build or report changed. Reload before saving.", 409); }
@@ -87,7 +87,7 @@ export function requireBuild(data: BomWorkspace, buildId: string) {
   return build;
 }
 
-function review(data: BomWorkspace, report: Report, edit?: { placementId: string; mapping: Mapping }): Report {
+async function review(data: BomWorkspace, report: Omit<Report, "catalogVersion">, edit?: { placementId: string; mapping: Mapping }): Promise<Report> {
   const build = requireBuild(data, report.build.id);
   const quantities = placementQuantities(data, build.id);
   const revisions = new Map(data.revisions.map(item => [item.id, item]));
@@ -113,21 +113,30 @@ function review(data: BomWorkspace, report: Report, edit?: { placementId: string
     }
     total += cost;
     emissions += carbon;
-    const subsystem = subsystems.get(subsystemId)!;
+    const subsystem = subsystems.get(subsystemId);
+    if (!subsystem) return conflict();
     return {
       placement: { id, buildId, revisionId, subsystemId, parentId, unit, quantity },
-      design: revisions.get(revisionId)!, subsystem: subsystem.systemName + " / " + subsystem.name,
+      design: revisions.get(revisionId)!, systemId: subsystem.systemId, subsystem: subsystem.systemName + " / " + subsystem.name,
       quantity: count, mapping: entry, cost: format(cost, 18), kgCO2e: format(carbon, 12),
     };
   });
-  return { ...report, rows, build, bomVersion: data.version, cost: format(total, 18), kgCO2e: format(emissions, 12) };
+  // Vehicle systems can be renamed or moved without advancing the BOM version.
+  // Only paths used by this report belong in the review token.
+  const paths = [...new Set(rows.map(row => row.placement.subsystemId))].sort().map(id => {
+    const { systemId, systemName, name } = subsystems.get(id)!;
+    return [id, systemId, systemName, name];
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(paths)));
+  const catalogVersion = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return { ...report, rows, build, catalogVersion, bomVersion: data.version, cost: format(total, 18), kgCO2e: format(emissions, 12) };
 }
 
 export function ready(report: Report) {
   return report.rows.every(row => !!row.mapping) && report.rows.some(row => row.mapping?.included);
 }
 
-export function costReport(data: BomWorkspace, buildId: string, id: string, report: Report | null, change?: Change) {
+export async function costReport(data: BomWorkspace, buildId: string, id: string, report: Report | null, change?: Change) {
   const build = requireBuild(data, buildId);
   costId(id);
   if (report && (report.season !== data.season || report.build.id !== buildId || report.id !== id)) return conflict();
@@ -147,7 +156,8 @@ export function costReport(data: BomWorkspace, buildId: string, id: string, repo
   const next = { ...report, version: report.version + 1 };
   if (change.action === "map") return review(data, next, change);
   if (change.action !== "freeze") return invalid();
-  const snapshot = review(data, next);
+  const snapshot = await review(data, next);
   if (!ready(snapshot)) throw new BomError("Review every placement and include at least one.");
+  if (change.expectedCatalogVersion !== snapshot.catalogVersion) return conflict();
   return { ...snapshot, frozenAt: new Date().toISOString() };
 }
