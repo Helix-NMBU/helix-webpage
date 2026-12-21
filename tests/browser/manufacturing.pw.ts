@@ -286,11 +286,67 @@ async function reviewMovedTask(page: Page, query: string) {
   await expect(page.getByRole("checkbox", { name: "Assign Sam Example" })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveAccessibleDescription("Unassigned.");
+  await expect(trigger).toHaveAccessibleDescription("Unassigned. Assign " + title);
+  if (query === "&view=board") {
+    await page.mouse.move(0, 0);
+    await trigger.blur();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await trigger.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Assign " + title);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await trigger.focus();
+    await expect(page.getByRole("tooltip")).toContainText("Assign " + title);
+  }
 }
 
 for (const [layout, query] of [["grouped list", ""], ["board", "&view=board"], ["ungrouped list", "&group=none"]]) {
   test("Production keeps inline drafts for review when tasks move in the " + layout, async ({ page }) => {
     await reviewMovedTask(page, query);
+  });
+}
+
+for (const layout of ["board", "list"]) {
+  test("preserves an authorized draft when a type change hides the task on the " + layout, async ({ page }) => {
+    const { taskId } = await seed(page);
+    await page.goto("/production/tasks?type=manufacturing&view=" + layout);
+    if (layout === "board") {
+      const card = page.getByRole("article", { name: title });
+      await expect(card).toHaveAttribute("data-movable", "");
+      await card.focus();
+      for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+    } else {
+      await page.getByRole("button", { name: "Change status for " + title }).click();
+      await page.getByRole("option", { name: "Blocked", exact: true }).click();
+    }
+    const reason = page.getByLabel("Blocked reason", { exact: true });
+    await reason.fill("Check the assembly drawing");
+    await page.evaluate(id => {
+      const key = "helix-member-local-projects-v1";
+      const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+      const task = work.tasks.find(item => item.id === id)!;
+      task.taskType = "assembly";
+      task.revision++;
+      localStorage.setItem(key, JSON.stringify(work));
+    }, taskId);
+    const save = page.getByRole("button", { name: "Save status" });
+    await save.click();
+    if (layout === "list") {
+      await expect(page.getByRole("dialog")).toContainText("Check the assembly drawing");
+      await page.getByRole("button", { name: "Clear filters and review" }).click();
+    }
+    const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
+    await expect(review).toBeEnabled();
+    await expect(reason).toHaveValue("Check the assembly drawing");
+    await expect(save).toBeDisabled();
+    await review.check();
+    await save.click();
+    await expect(reason).toHaveCount(0);
+    if (layout === "board") await expect(page).toHaveURL(/type=manufacturing/);
+    await page.reload();
+    expect(await page.evaluate(id => {
+      const work: ProjectWorkspace = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
+      return work.tasks.find(task => task.id === id);
+    }, taskId)).toMatchObject({ taskType: "assembly", status: "blocked", blockedReason: "Check the assembly drawing" });
   });
 }

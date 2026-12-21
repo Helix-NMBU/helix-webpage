@@ -9,7 +9,7 @@ import { IconCube, IconDiamonds, IconPlus, IconUserPlus } from "@tabler/icons-re
 import { Card, CardContent } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
-import { InlineTaskDrafts } from "./InlineTaskDrafts";
+import { InlineTaskDrafts, type DraftRecovery } from "./InlineTaskDrafts";
 import { taskControlKey } from "./useTaskRevisionReview";
 import { AssigneeAvatars, TaskAssigneePicker } from "./TaskAssignees";
 import { canManageTask } from "./permissions";
@@ -78,6 +78,7 @@ export function BoardAssignees({ task, workspace, busy, onSave, onOpen }: { task
 }
 
 export function TaskBoard({
+  recovery,
   tasks,
   onCreate,
   kind = "task",
@@ -90,6 +91,7 @@ export function TaskBoard({
   onSaveAssignees,
   onSaveProperties,
 }: {
+  recovery?: DraftRecovery;
   tasks: Task[];
   onCreate?: (status: Task["status"], opener: HTMLButtonElement) => void;
   kind?: Task["kind"];
@@ -107,7 +109,7 @@ export function TaskBoard({
   const titles = useRef(new Map<string, HTMLButtonElement>());
   const records = tasks.filter((task) => task.kind === kind);
   const tasksById = new Map(records.map(task => [task.id, task]));
-  const movement = useTaskBoardMove(tasksById, workspace, busy, onStatusChange);
+  const movement = useTaskBoardMove(tasksById, workspace, busy, onStatusChange, recovery?.tasks);
   const statuses = TASK_STATUSES.filter(
     (status) => status !== "cancelled" || records.some((task) => task.status === status),
   );
@@ -126,7 +128,7 @@ export function TaskBoard({
   const today = osloDate();
   const show = (property: PersonalTaskColumn) => columns.includes(property);
   return (
-    <InlineTaskDrafts workspace={workspace} tasks={records} canAssign={show("assignee") && !!onSaveAssignees}>
+    <InlineTaskDrafts recovery={recovery} workspace={workspace} tasks={records} canAssign={show("assignee") && !!onSaveAssignees}>
       <p id={instructionsId} className="sr-only">
         {t(`Drag ${noun}s between columns or use the status menu. Moving to Blocked requires a reason.`)} {t("To move a focused card, press Space, then Left or Right, then Space again.")}
       </p>

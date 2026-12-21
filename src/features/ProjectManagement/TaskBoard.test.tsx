@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardAssignmentMutation, boardPropertyMutation, TaskBoard } from "./TaskBoard";
@@ -47,7 +48,7 @@ describe("shared task board", () => {
   ) {
     await act(async () =>
       root.render(
-        <MemoryRouter>
+        <MemoryRouter><TooltipProvider>
           <PortalContainerContext.Provider value={document.body}>
             <TaskBoard
               tasks={data.tasks}
@@ -61,7 +62,7 @@ describe("shared task board", () => {
               onSaveProperties={onSaveProperties}
             />
           </PortalContainerContext.Provider>
-        </MemoryRouter>,
+        </TooltipProvider></MemoryRouter>,
       ),
     );
   }

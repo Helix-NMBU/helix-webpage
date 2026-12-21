@@ -7,6 +7,14 @@ import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
 import { createVehicleCatalogServices } from "./vehicle-catalog-service.js";
 
+function checkPostSize(req: VercelRequest, maxBytes: number) {
+  if (req.method !== "POST") return;
+  if (Number(req.headers["content-length"] ?? 0) > maxBytes ||
+      Buffer.byteLength(JSON.stringify(req.body ?? null)) > maxBytes) {
+    throw new MemberCvError(413, "This request is too large.");
+  }
+}
+
 export function createProjectHandler(
   getServices: () => ProjectServices = neonProjectServices,
   getVehicleCatalogServices = () => createVehicleCatalogServices(neonProjectDependencies()),
@@ -23,18 +31,17 @@ export function createProjectHandler(
       const token = bearer(req.headers.authorization);
       const { view, projectId } = req.query ?? {};
       if (view === "bom-projects") {
-        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         const links = getBomProjectServices();
         return res.status(200).json(req.method === "GET" ? await links.load(token, projectId) : await links.save(token, projectId, req.body));
       }
       if (view === "bom-supply") {
-        if (req.method === "POST" && (Number(req.headers["content-length"] ?? 0) > 10000 ||
-          Buffer.byteLength(JSON.stringify(req.body ?? null)) > 10000)) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         const supply = createSupplyService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
         return res.status(200).json(await supply(token, projectId, req.query.placementId, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "bom") {
-        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         const bom = getBomServices();
         return res.status(200).json(req.method === "GET" ? await bom.load(token) : await bom.save(token, req.body));
       }
