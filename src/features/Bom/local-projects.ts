@@ -4,7 +4,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
 import { readLocalProjectLinks, saveLocalProjectLinks } from "./local-storage";
 import { BomError } from "./model";
-import { changeProjectLinks, projectLinkId, type BomProjectScope, type ProjectLinkChange } from "./project-links";
+import { changeProjectLinks, projectLinkId, type BomProjectScope, type BomProjectIndex, type ProjectLinkChange } from "./project-links";
 
 async function loadProjects() {
   const { workspace: bom, directory } = await loadLocalBom();
@@ -22,11 +22,17 @@ async function loadProjects() {
   return { bom, projects, access, links, tasks };
 }
 
-export async function localBomProjectIndex() {
+export async function localBomProjectIndex(): Promise<BomProjectIndex> {
   const { bom, projects, links, tasks } = await loadProjects();
-  return { season: bom.season, projects: projects.flatMap(({ id, name }) =>
+  const placements = new Map(bom.placements.map(item => [item.id, item.revisionId]));
+  function drawings(ids: string[]) {
+    const revisions = new Set(ids.map(id => placements.get(id)));
+    return bom.revisions.filter(item => revisions.has(item.id))
+      .sort((a, b) => a.partNumber.localeCompare(b.partNumber) || a.revision.localeCompare(b.revision));
+  }
+  return { season: bom.season, viewerId: bom.viewerId, projects: projects.flatMap(({ id, name }) =>
     links[id]?.placementIds.length ? [{ id, name, placementIds: links[id].placementIds,
-      tasks: tasks(id).flatMap(({ id, title, placementIds }) => placementIds.length ? [{ id, title, placementIds }] : []) }] : []) };
+      tasks: tasks(id).flatMap(({ id, title, placementIds }) => placementIds.length ? [{ id, title, placementIds, revisions: drawings(placementIds) }] : []) }] : []) };
 }
 
 // Call inside the same Web Lock as the mutation when using this scope for writes.

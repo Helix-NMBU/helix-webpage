@@ -8,8 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useBomSave, type SaveBom } from "./useBomSave";
 import { fieldLabels, usePlacementDraft } from "./usePlacementDraft";
-import { canEditSubsystem, placementBranch } from "./model";
-import type { BomChange, BomPlacement, BomRevision, BomWorkspace } from "./types";
+import { canEditSubsystem, placementBranch, revisionLabel } from "./model";
+import type { BomChange, BomPlacement, BomWorkspace } from "./types";
 
 export function allowToastAction(event: Event) {
   if (event.target instanceof Element && event.target.closest("[data-sonner-toast]")) event.preventDefault();
@@ -55,9 +55,7 @@ function RevisionFields({ invalidate }: { invalidate: () => void }) {
   </>;
 }
 
-export function revisionLabel(item: BomRevision) {
-  return `${item.partNumber} · ${item.revision} · ${item.name}`;
-}
+export { revisionLabel };
 
 export function BomDialog({ title, description, submitLabel, primary, children }: {
   title: string; description: string; submitLabel: string; primary?: boolean;

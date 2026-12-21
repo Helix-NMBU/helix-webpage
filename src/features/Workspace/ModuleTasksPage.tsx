@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
+import { useManufacturingDrawings } from "../Bom/useManufacturingDrawings";
 import { TaskListSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -60,7 +61,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const fail = useCallback((error: unknown, savingTask: boolean) => {
+  const fail = useCallback((error: unknown, savingTask = false) => {
     const status = error instanceof ProjectRequestError ? error.status : 0;
     const forbidden = status === 401 || status === 403;
     if (!savingTask || forbidden || status === 404 || status === 409) {
@@ -99,6 +100,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   }, [directory, moduleKey, fail, denied, busy]);
 
   const workspace = useMemo(() => work && moduleTaskWorkspace(directory, work, moduleKey), [directory, work, moduleKey]);
+  const renderReference = useManufacturingDrawings(directory, moduleKey === "production" ? workspace : null, fail);
   const cleaned = workspace && cleanModuleFilters(workspace, new URLSearchParams(location.search)).toString();
   useEffect(() => {
     if (cleaned !== null && cleaned !== new URLSearchParams(location.search).toString()) {
@@ -140,6 +142,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   const tasks = workspace.tasks.filter(item => item.kind === "task");
   return <div className="h-full min-h-0 min-w-0">
     <ProjectTaskList
+      renderReference={renderReference}
       moduleKey={moduleKey} tasks={tasks} allTasks={tasks}
       milestones={workspace.tasks.filter(item => item.kind === "milestone")}
       selectedMilestone={null} workspace={workspace} busy={busy || loading}

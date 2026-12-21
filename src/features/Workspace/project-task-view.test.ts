@@ -142,6 +142,30 @@ describe("module task scope", () => {
     expect(visibleProjectTasks(scope.tasks, options("assignee=none"), "", "task", scope)).toEqual([task]);
   });
 
+  it("scopes the Production type filter to real tasks and keeps projects, owners and sort order across layouts", () => {
+    const scope = moduleTaskWorkspace(directoryFixture(), initialLocalWorkspace(), "production")!;
+    const base = scope.tasks.find(item => item.kind === "task")!;
+    const fabrication: Task = { ...base, title: "Make bracket", taskType: "manufacturing", status: "todo" };
+    const jig = { ...fabrication, id: "jig", title: "Build jig" };
+    const legacy = { ...base, id: "legacy", taskType: undefined };
+    const tasks: Task[] = [
+      fabrication, legacy, jig,
+      { ...jig, id: "other", projectId: "outside" },
+      { ...jig, id: "colleague", assigneeIds: [] },
+      { ...jig, id: "milestone", kind: "milestone" },
+      { ...jig, id: "reminder", followUpDealId: "follow-up" },
+    ];
+    for (const view of ["list", "board"]) {
+      const params = new URLSearchParams({ view, type: "manufacturing", sort: "title", project: base.projectId!, assignee: base.assigneeIds[0] });
+      expect(visibleProjectTasks(tasks, projectTaskView(params, true), "", "task", scope)).toEqual([jig, fabrication]);
+      expect(projectTaskView(params).taskType).toBe("all");
+      params.set("type", "general");
+      expect(visibleProjectTasks(tasks, projectTaskView(params, true), "", "task", scope)).toEqual([legacy]);
+      params.set("type", "unknown");
+      expect(projectTaskView(params, true).taskType).toBe("all");
+    }
+  });
+
   it("uses seven Oslo calendar dates including today across the daylight saving boundary", () => {
     const scope = moduleTaskWorkspace(directoryFixture(), initialLocalWorkspace(), "production")!;
     const today = osloDate(new Date("2026-03-28T23:15:00Z"));
