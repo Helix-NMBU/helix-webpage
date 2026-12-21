@@ -40,6 +40,7 @@ import { MemberPagePreferences } from "./MemberPagePreferences";
 const titles: Record<string, string> = {
   "/companies": "Companies",
   "/contacts": "Contacts",
+  "/production/bom": "Bill of materials",
   [vehicleCatalogPath]: "Vehicle systems",
   "/finance/sponsor-reviews": "Sponsor funding reviews",
   "/finance/funding-applications": "Funding applications",

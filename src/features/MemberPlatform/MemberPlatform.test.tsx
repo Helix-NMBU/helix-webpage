@@ -352,12 +352,12 @@ describe("internal member platform", () => {
     await act(async () => sidebarItem("Production")!.click());
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"))).toEqual([
-      "/production/projects", "/production/tasks", "/business/projects", "/business/tasks",
+      "/production/projects", "/production/tasks", "/production/bom", "/business/projects", "/business/tasks",
     ]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
     const revoked = holdRequest("/api/member-login?__module=workspace");
     await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
-    await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], season: "S27" })));
+    await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], departments: [], season: "S27" })));
     expect(sidebarItem("Modules")).toBeUndefined();
   });
 
@@ -918,7 +918,7 @@ describe("internal member platform", () => {
     `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
-    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
+    "/production/bom", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
     "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",

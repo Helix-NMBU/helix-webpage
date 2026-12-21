@@ -54,6 +54,7 @@ import { useFinanceAccess } from "@/features/MemberPlatform/FinanceAccess";
 import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
 import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
+import { canBrowseBom } from "@/features/Bom/access";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "@/features/VehicleCatalog/access";
 
 export type MemberSidebarActions = {
@@ -90,6 +91,9 @@ export function AppSidebar({
     { title: "Tasks", url: `/${module}/tasks`, icon: IconCheckbox },
   ] : [];
   const production = workLinks("production");
+  if (canBrowseBom(workspace)) {
+    production.push({ title: "Bill of materials", url: "/production/bom", icon: IconChecklist });
+  }
   if (canManageVehicleCatalog(workspace)) {
     production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
   }
