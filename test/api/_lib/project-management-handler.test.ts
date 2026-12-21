@@ -11,7 +11,9 @@ async function call(services: ProjectServices, args: { method?: string; token?: 
   let status = 0; let result: unknown;
   const headers: Record<string, unknown> = {};
   const res = { setHeader: (key: string, value: unknown) => { headers[key] = value; }, status: (code: number) => { status = code; return res; }, json: (value: unknown) => { result = value; return res; } };
-  await createProjectHandler(() => services)({ method: args.method ?? "GET", query: { view: args.view }, body: args.body, headers: {
+  const query: VercelRequest["query"] = {};
+  if (args.view !== undefined) query.view = args.view;
+  await createProjectHandler(() => services)({ method: args.method ?? "GET", query, body: args.body, headers: {
     ...(args.token ? { authorization: `Bearer ${args.token}` } : {}), ...(args.length ? { "content-length": args.length } : {}),
   } } as VercelRequest, res as unknown as VercelResponse);
   return { status, result, headers };
