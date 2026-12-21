@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createBomProjectServices } from "./bom-project-service.js";
@@ -25,6 +26,11 @@ export function createProjectHandler(
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
         const links = getBomProjectServices();
         return res.status(200).json(req.method === "GET" ? await links.load(token, projectId) : await links.save(token, projectId, req.body));
+      }
+      if (view === "bom-weight") {
+        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        const weights = createBomWeightServices({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        return res.status(200).json(req.method === "GET" ? await weights.load(token, req.query.buildId) : await weights.save(token, req.query.buildId, req.body));
       }
       if (view === "bom") {
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
