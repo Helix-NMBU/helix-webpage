@@ -2,6 +2,7 @@ import type { TaskScope } from "../ProjectManagement/task-scopes";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { TaskTypeLabel } from "../ProjectManagement/TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "../ProjectManagement/TaskBoard";
@@ -227,6 +228,7 @@ export function ProjectTaskList({
                                 </p>
                               )}
                           </div>
+                          <TaskTypeLabel task={task} />
                           {!selectedMilestone && milestone && task.projectId && <MilestonePill milestone={milestone} projectId={task.projectId} />}
                           <span className="shrink-0">
                             <BoardAssignees task={task} workspace={workspace} busy={busy} onSave={onSaveAssignees} onOpen={onOpen} />

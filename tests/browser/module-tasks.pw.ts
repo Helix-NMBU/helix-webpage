@@ -197,7 +197,8 @@ test("Finance tasks open invoicing work and save a grant deadline in a Finance p
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByRole("button", { name: "More details" }).click();
   await expect(dialog.getByLabel("Start date")).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: "Type" })).toHaveCount(0);
+  await expect(dialog.locator("#new-task-kind")).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "Task type" })).toHaveText("General");
   const title = "Submit receipts for the student equipment grant";
   await dialog.getByRole("textbox", { name: "Task title" }).fill(title);
   await dialog.getByRole("combobox", { name: "Related project" }).click();

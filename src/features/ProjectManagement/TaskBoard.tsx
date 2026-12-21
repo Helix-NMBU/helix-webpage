@@ -1,3 +1,4 @@
+import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useId, useRef, useState } from "react";
@@ -234,6 +235,7 @@ export function TaskBoard({
                           )}
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <TaskTypeLabel task={task} />
                           {show("priority") && (
                             <span className="relative z-10 inline-flex shrink-0 items-center">
                               {onSaveProperties && canManageTask(task, workspace) ? <MilestonePriorityControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} compact /> : <PriorityIndicator priority={task.priority} />}
