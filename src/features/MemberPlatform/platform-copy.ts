@@ -233,6 +233,7 @@ export const platformNorwegian: Record<string, string> = {
   "Retire component": "Ta ut av bruk",
   "Storage location": "Lagerplass",
   "Serial number": "Serienummer",
+  "Serial numbers ({count})": "Serienumre ({count})",
   "Movement time (leave blank for now)": "Tidspunkt (la feltet stå tomt for nåværende tid)",
   "Retired components cannot be installed again.": "Komponenter som er tatt ut av bruk, kan ikke monteres igjen.",
   "Choose a placement for stock already on hand.": "Velg en plassering for deler som allerede er på lager.",
