@@ -147,22 +147,26 @@ export function placementQuantities(workspace: BomWorkspace, buildId: string): M
   return quantities;
 }
 
+/** Includes the root so neither a move nor its picker can target the branch itself. */
+export function placementBranch(placements: BomPlacement[], root: BomPlacement) {
+  const moved = new Set([root.id]);
+  const children = childrenByParent(placements);
+  for (const parentId of moved) {
+    for (const child of children.get(parentId) ?? []) {
+      if (child.subsystemId !== root.subsystemId || child.buildId !== root.buildId) return invalid();
+      moved.add(child.id);
+    }
+  }
+  return moved;
+}
+
 function editPlacement(workspace: BomWorkspace, before: BomPlacement, after: BomPlacement) {
   requireEdit(workspace, before.subsystemId);
   if (before.buildId !== after.buildId) return invalid("A placement cannot move to another build.");
-  const moved = new Set([before.id]);
-  if (before.subsystemId !== after.subsystemId) {
-    const children = childrenByParent(workspace.placements);
-    for (const parentId of moved) {
-      for (const child of children.get(parentId) ?? []) {
-        if (child.subsystemId !== before.subsystemId || child.buildId !== before.buildId) return invalid();
-        moved.add(child.id);
-      }
-    }
-  }
+  const moved = before.subsystemId !== after.subsystemId ? placementBranch(workspace.placements, before) : null;
   return workspace.placements.map(item => {
     if (item.id === before.id) return after;
-    return moved.has(item.id) ? { ...item, subsystemId: after.subsystemId } : item;
+    return moved?.has(item.id) ? { ...item, subsystemId: after.subsystemId } : item;
   });
 }
 

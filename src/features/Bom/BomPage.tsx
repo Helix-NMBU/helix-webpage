@@ -13,16 +13,23 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
 import { BomEntry, Choice } from "./BomForms";
-import { canEditSubsystem } from "./model";
+import { canEditSubsystem, parseBomChange } from "./model";
 import { bomRepository } from "./repository";
+import type { SaveBom } from "./useBomSave";
 import type { BomChange, BomWorkspace } from "./types";
 
 function BuildView({ data, save, refresh, loading, conflict }: {
-  data: BomWorkspace; save: (change: BomChange) => Promise<boolean>; refresh: () => void; loading: boolean; conflict: boolean;
+  data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
   const { t } = useMemberLanguage();
   const [params, setParams] = useSearchParams();
   const build = data.builds.find(item => item.id === params.get("build")) ?? data.builds[0];
+  useEffect(() => {
+    if (!build || params.get("build") === build.id) return;
+    const pinned = new URLSearchParams(params);
+    pinned.set("build", build.id);
+    setParams(pinned, { replace: true });
+  }, [build, params, setParams]);
   const summary = useMemo(() => build && summarizeBuild(data, build.id), [data, build]);
   const [tab, setTab] = useState("placements");
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
@@ -32,8 +39,8 @@ function BuildView({ data, save, refresh, loading, conflict }: {
   };
   const props = {
     data, buildId: build?.id ?? "", reload: conflict ? refresh : undefined,
-    save: async (change: BomChange) => {
-      if (!await save(change)) return false;
+    save: async (change: BomChange, retry: () => void) => {
+      if (!await save(change, retry)) return false;
       if (change.action === "create_build") select(change.build.id);
       else setTab(change.action === "add_revision" ? "revisions" : "placements");
       return true;
@@ -71,6 +78,21 @@ function BuildView({ data, save, refresh, loading, conflict }: {
   </section>;
 }
 
+function alreadyCreated(data: BomWorkspace, change: BomChange) {
+  if (data.season !== change.season) return false;
+  const normalized = parseBomChange(change);
+  function matches<T extends { id: string }>(rows: T[], draft: T) {
+    const row = rows.find(item => item.id === draft.id);
+    return row && (Object.keys(draft) as (keyof T)[]).every(key => row[key] === draft[key]);
+  }
+  switch (normalized.action) {
+    case "create_build": return matches(data.builds, normalized.build);
+    case "add_revision": return matches(data.revisions, normalized.revision);
+    case "place_revision": return matches(data.placements, normalized.placement);
+    default: return false;
+  }
+}
+
 export default function BomPage() {
   const directory = useWorkspace();
   const allowed = canBrowseBom(directory?.data);
@@ -84,13 +106,21 @@ export default function BomPage() {
   const generation = useRef(0);
   const saving = useRef(false);
 
-  const run = useCallback(async (change?: BomChange): Promise<boolean> => {
+  const run = useCallback(async (change?: BomChange, retry?: () => void): Promise<boolean> => {
     if (saving.current || !allowed) return false;
     const current = ++generation.current;
     saving.current = !!change;
     setLoading(true);
     try {
-      const next = await request(change);
+      const next = await request(change).catch(async error => {
+        // The previous response may have been lost after a successful insert.
+        if (change && error instanceof ProjectRequestError && error.status === 409 &&
+            !["edit_placement", "remove_placement"].includes(change.action)) {
+          const latest = await request();
+          if (alreadyCreated(latest, change)) return latest;
+        }
+        throw error;
+      });
       if (generation.current !== current) return false;
       setConflict(false);
       setData(next);
@@ -104,11 +134,13 @@ export default function BomPage() {
         setData(null);
         navigate(status === 401 ? "/login" : "/", { replace: true });
       }
+      const recover = change && (!status || status >= 500) ? retry :
+        !change || status === 409 ? () => void run() : undefined;
       notify(t(change ? "Could not save the bill of materials" : "Could not load the bill of materials"),
         error instanceof ProjectRequestError ? t(error.message) : t("Try again."), {
           variant: "error", href: null,
-          ...(!denied && (!change || status === 409) ? {
-            action: { label: t(change ? "Reload saved version" : "Try again"), onClick: () => { if (generation.current === current) void run(); } },
+          ...(!denied && recover ? {
+            action: { label: t(change && status === 409 ? "Reload saved version" : "Try again"), onClick: () => { if (generation.current === current) recover(); } },
           } : {}),
         });
       return false;
