@@ -415,6 +415,9 @@ it("accepts a sponsored receipt once and serializes competing withdrawals under 
     insert into project_management.bom_placements(id,season_code,build_id,subsystem_id,revision_id,quantity,unit)
       select '${placementId}',season_code,'${buildId}',subsystem_id,'${id(73)}',1,'pcs'
       from project_management.bom_placements where id='${first}';
+    insert into project_management.bom_placements(id,season_code,build_id,subsystem_id,revision_id,quantity,unit)
+      select '${id(85)}',season_code,'${buildId}',subsystem_id,revision_id,1,'pcs'
+      from project_management.bom_placements where id='${first}';
     insert into project_management.vehicle_subsystem_responsibilities(subsystem_id,season_code,member_id)
       select subsystem_id,'S27','${lead}' from project_management.bom_placements where id='${placementId}';
     insert into project_management.bom_project_links(season_code,project_id,placement_id)
@@ -445,6 +448,11 @@ it("accepts a sponsored receipt once and serializes competing withdrawals under 
   await expect(save({ ...register, expectedCount: 3, id: id(81), serial: "h1" })).rejects.toMatchObject({ status: 400 });
   await save({ ...register, expectedCount: 3, id: id(81), serial: "H2" });
   const install = { ...base, action: "install", componentId: id(80), id: id(82), expectedCount: 4 };
+  await expect(save({ ...install, at: "2026-02-30T12:00:00.000Z" })).rejects.toMatchObject({ status: 400 });
+  await expect(save({ ...install, at: "2025-12-30T12:00:00.000Z" })).rejects.toMatchObject({ status: 400 });
+  await expect(save({ ...install, placementId: id(85) })).rejects.toMatchObject({
+    status: 400, message: "Choose a placement with the same revision and unit.",
+  });
   await save(install);
   const swap = { ...install, id: id(83), expectedCount: 5, at: "2026-01-02T12:00:00.000Z" };
   await expect(save({ ...swap, componentId: id(81) })).rejects.toMatchObject({ status: 400 });

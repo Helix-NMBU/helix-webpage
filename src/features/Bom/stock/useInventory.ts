@@ -13,13 +13,14 @@ export type InventoryProps = {
   onDenied: (status: number) => void;
 };
 
-export function useInventory({ buildId, bom, onDenied }: InventoryProps) {
+export function useInventory({ buildId, bom, onDenied, reloadBom }: InventoryProps) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const [request] = useState(stockRepository);
   const [view, setView] = useState<StockView>();
   const [busy, setBusy] = useState(true);
   const [stale, setStale] = useState(false);
+  const [obsolete, setObsolete] = useState(false);
   const generation = useRef(0);
   const saving = useRef(false);
   const run = useCallback(async (change?: StockChange, retry?: () => void) => {
@@ -27,17 +28,21 @@ export function useInventory({ buildId, bom, onDenied }: InventoryProps) {
     const current = ++generation.current;
     saving.current = !!change;
     setBusy(true);
+    let reading = !change;
     try {
       const latest = await request(buildId, change).catch(async error => {
         // A response may have been lost after commit. Only the original
         // movement UUID acknowledges this submission.
         if (change && error instanceof ProjectRequestError && error.status === 409) {
+          reading = true;
           const check = await request(buildId);
+          reading = false;
           if (check.movements.some(m => m.id === change.id)) return check;
         }
         throw error;
       });
       if (current !== generation.current) return false;
+      setObsolete(false);
       setView(latest);
       setStale(false);
       return true;
@@ -50,6 +55,13 @@ export function useInventory({ buildId, bom, onDenied }: InventoryProps) {
         onDenied(status);
       }
       const conflict = status === 409;
+      // A GET conflict means the selected build is no longer in the current
+      // season, including during reconciliation of a conflicted write.
+      if (reading && conflict) {
+        setView(undefined);
+        setObsolete(true);
+        return false;
+      }
       if (!change || conflict || !status || status >= 500) setStale(true);
       const recover = conflict || !change ? () => void run() : !status || status >= 500 ? retry : undefined;
       notify(t(change ? "Could not save inventory" : "Could not load inventory"),
@@ -69,6 +81,9 @@ export function useInventory({ buildId, bom, onDenied }: InventoryProps) {
     }
   }, [buildId, onDenied, notify, request, t]);
 
+  // Request one parent refresh per loss, even if a cached BOM still lists the build.
+  useEffect(() => { if (obsolete) reloadBom(); }, [obsolete, reloadBom]);
+
   useEffect(() => {
     const reload = () => void run();
     reload();
@@ -80,5 +95,5 @@ export function useInventory({ buildId, bom, onDenied }: InventoryProps) {
     };
   }, [run, bom]);
 
-  return { view, busy, stale, run };
+  return { view, busy, stale, obsolete, run };
 }

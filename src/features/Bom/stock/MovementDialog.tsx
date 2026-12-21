@@ -39,13 +39,21 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
 }) {
   const { t } = useMemberLanguage();
   const [id] = useState(() => crypto.randomUUID());
-  const [target, setTarget] = useState(placementId ?? (options?.length === 1 ? options[0].value : ""));
+  const [target, setTarget] = useState(options?.length === 1 ? options[0].value : "");
+  // Refreshes can move a serial to another placement, even while its dialog
+  // remains mounted. Only advance this snapshot after explicit review.
+  const current = {
+    season: view.season, buildId: view.buildId, placementId,
+    expectedVersion: view.version, expectedCount: view.movements.length,
+  };
+  const [reviewed, setReviewed] = useState(current);
   const { pending, submit, invalidate } = useBomSave(save, setBusy, close);
   const { action } = draft;
   const recorded = view.movements.some(m => m.id === id);
-  // Re-select a changed design explicitly rather than applying a stale draft to it.
-  const [confirmed, setConfirmed] = useState(view.version);
-  const valid = !options || (confirmed === view.version && options.some(option => option.value === target));
+  const designChanged = reviewed.expectedVersion !== current.expectedVersion;
+  const moved = reviewed.placementId !== current.placementId;
+  const changed = designChanged || moved || reviewed.expectedCount !== current.expectedCount;
+  const valid = !changed && (!options || options.some(option => option.value === target));
   return <form className="grid min-w-0 gap-4" onChange={invalidate} onSubmit={event => {
     event.preventDefault();
     if (!valid || pending || busy || recorded || reload) return;
@@ -56,13 +64,12 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
     const quantity = Number(data.get("quantity"));
     const location = String(data.get("location") ?? "");
     const serial = String(data.get("serial") ?? "");
-    const change = { ...draft, id, at, season: view.season, buildId: view.buildId, expectedCount: view.movements.length,
-      expectedVersion: view.version, placementId: options ? target : placementId!, quantity, location, serial };
+    const change = { ...draft, ...reviewed, id, at, placementId: options ? target : reviewed.placementId!, quantity, location, serial };
     void submit(change);
   }}>
-    <fieldset disabled={pending || busy || recorded} className="grid min-w-0 gap-4">
-      {options && <Choice label="Placement" value={confirmed === view.version ? target : ""} options={options}
-        onChange={value => { invalidate(); setTarget(value); setConfirmed(view.version); }} />}
+    <fieldset disabled={pending || busy || recorded || changed || !!reload} className="grid min-w-0 gap-4">
+      {options && <Choice label="Placement" value={designChanged || reload ? "" : target} options={reload ? [] : options}
+        onChange={value => { invalidate(); setTarget(value); }} />}
       {(action === "add" || action === "accept") && <Label className="grid gap-2">
         {t("Storage location")}<Input name="location" maxLength={80} required autoComplete="off" />
       </Label>}
@@ -77,10 +84,21 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
       </Label>
       {action === "retire" && <p className="text-sm">{t("Retired components cannot be installed again.")}</p>}
     </fieldset>
+    {changed && !reload && !recorded && <p className="text-sm">
+      {moved && reviewed.placementId && placementId ? t("This component moved from {from} to {to}. Check the new placement before removing it.", {
+        from: reviewed.placementId.slice(0, 8), to: placementId.slice(0, 8),
+      }) : designChanged && options ? t("The design changed. Choose the placement again after reviewing.") :
+        t("Inventory changed. Check the current details before continuing.")}
+    </p>}
     <DialogFooter>
       <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t(recorded ? "Close" : "Cancel")}</Button></DialogClose>
-      {reload ? <Button type="button" onClick={reload} disabled={busy}>{t("Reload saved version")}</Button> :
-        !recorded && <Button type="submit" variant={action === "retire" ? "destructive" : "default"}
+      {reload ? <Button key="reload" type="button" onClick={reload} disabled={busy}>{t("Reload saved version")}</Button> :
+        !recorded && changed ? <Button key="review" type="button" disabled={pending || busy} onClick={() => {
+          invalidate();
+          if (designChanged) setTarget("");
+          setReviewed(current);
+        }}>{t(moved ? "Use new placement" : "Use current details")}</Button> :
+        !recorded && <Button key="save" type="submit" variant={action === "retire" ? "destructive" : "default"}
           disabled={!valid || pending || busy}>{t(movementLabels[action])}</Button>}
     </DialogFooter>
   </form>;
@@ -88,7 +106,7 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
 
 export function MovementDialog(props: Props) {
   const title = movementLabels[props.draft.action];
-  return <BomDialog title={title} description={props.description} submitLabel={title} primary={props.draft.action === "add"}>
+  return <BomDialog disabled={props.busy || !!props.reload} title={title} description={props.description} submitLabel={title} primary={props.draft.action === "add"}>
     {(close, setBusy) => <MovementForm {...props} close={close} setBusy={setBusy} />}
   </BomDialog>;
 }
