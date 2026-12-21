@@ -31,6 +31,7 @@ import {
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateTask } from "./model";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 
 export function TaskComposer({
@@ -153,6 +154,8 @@ export function TaskComposer({
       }}
     >
       <DialogContent
+        data-task-dialog=""
+        onInteractOutside={allowToastAction}
         className={`flex max-h-[90svh] flex-col gap-0 overflow-y-auto rounded-2xl border bg-card p-0 ${expanded ? "h-[90svh] sm:max-w-[calc(100%-2rem)]" : "sm:max-w-4xl"}`}
         closeLabel={t("Close")}
         showCloseButton={!busy}

@@ -187,3 +187,84 @@ test("conflict reloads preserve blocked reasons and task types until the new rev
   await page.getByRole("button", { name: "Filtre og visning for prosjektoppgaver" }).click();
   await expect(page.getByRole("combobox", { name: "Oppgavetype", exact: true })).toHaveText("Montering");
 });
+
+test("long competing blocked reasons leave the review and footer reachable in a short member window", async ({ page }) => {
+  const { taskId } = await seed(page);
+  await page.setViewportSize({ width: 768, height: 440 });
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  const card = page.getByRole("article", { name: title });
+  await expect(card).toHaveAttribute("data-movable", "");
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const dialog = page.getByRole("dialog", { name: "Move task to Blocked" });
+  await dialog.getByLabel("Blocked reason").fill("Waiting for bolts");
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.title = "M".repeat(200);
+    task.status = "blocked";
+    task.blockedReason = "W".repeat(500);
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const save = dialog.getByRole("button", { name: "Save status" });
+  await save.click();
+  await expect(dialog).toContainText("W".repeat(500));
+  await expect(dialog.getByRole("checkbox")).toBeEnabled();
+  expect(await dialog.evaluate(node => node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth)).toBe(true);
+  await dialog.getByRole("checkbox").check();
+  await save.focus();
+  await expect(save).toBeInViewport();
+  await save.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/production/tasks?type=manufacturing&status=blocked");
+  await expect(page.getByText("Waiting for bolts", { exact: true })).toBeVisible();
+});
+
+test("Production requires review of saved inline reasons and assignments after conflicts", async ({ page }) => {
+  const { taskId } = await seed(page);
+  await page.goto("/production/tasks?type=manufacturing&group=none");
+  const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
+  await page.getByRole("button", { name: "Change status for " + title }).click();
+  await page.getByRole("option", { name: "Blocked", exact: true }).click();
+  await page.getByLabel("Blocked reason", { exact: true }).fill("Check the jig");
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.status = "blocked";
+    task.blockedReason = "Check the material";
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const status = page.getByRole("button", { name: "Save status" });
+  await status.click();
+  await expect(review).toBeEnabled();
+  await expect(status).toBeDisabled();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("Check the material");
+  await expect(page.getByLabel("Blocked reason", { exact: true })).toHaveValue("Check the jig");
+  await review.press("Space");
+  await status.click();
+  await expect(status).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: "Assign " + title, exact: true });
+  await trigger.click();
+  await page.getByRole("checkbox", { name: "Assign Sam Example" }).check();
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.assigneeIds = [];
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const assign = page.getByRole("button", { name: "Save assignees", exact: true });
+  await assign.click();
+  await expect(review).toBeEnabled();
+  await expect(assign).toBeDisabled();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("Unassigned");
+  await expect(page.getByRole("checkbox", { name: "Assign Sam Example" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAccessibleDescription("Unassigned.");
+});

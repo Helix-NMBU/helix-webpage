@@ -17,7 +17,8 @@ import { CATEGORY_LABELS, TASK_PRIORITIES, type ProjectMutation, type ProjectRep
 import { TaskStatusControl } from "./TaskStatus";
 import { taskTypeName } from "./TaskFields";
 import { TaskEditor } from "./TaskEditor";
-import { AssigneeAvatars, AssigneePicker } from "./TaskAssignees";
+import { taskControlKey } from "./useTaskRevisionReview";
+import { AssigneeAvatars, TaskAssigneePicker } from "./TaskAssignees";
 import { PriorityIndicator, TargetDate } from "./MilestoneTableControls";
 import { PriorityGlyph } from "./PriorityGlyph";
 import { ProjectDatePicker } from "./ProjectDatePicker";
@@ -57,7 +58,6 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
   const [denied, setDenied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [needsReload, setNeedsReload] = useState(false);
-  const [assigneeDraft, setAssigneeDraft] = useState<string[] | null>(null);
   const [estimating, setEstimating] = useState(false);
   const [estimatedCreated, setEstimatedCreated] = useState("");
   const [estimatedCompleted, setEstimatedCompleted] = useState("");
@@ -83,7 +83,6 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
     setEditing(false);
     setNeedsReload(false);
     setEstimating(false);
-    setAssigneeDraft(null);
     setEstimatedCreated("");
     setEstimatedCompleted("");
     setEstimateBasis("");
@@ -126,7 +125,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
     return () => { alive.current = false; generation.current++; };
   }, [load]);
 
-  const visibleTask = access ? workspace?.tasks.find(item => item.id === taskId && item.kind === "task") : undefined;
+  const visibleTask = access ? workspace?.tasks.find(item => item.id === taskId && item.kind === "task" && item.season === workspace.season) : undefined;
   useEffect(() => {
     let active = true;
     setPartnerDealId(null);
@@ -191,12 +190,12 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
       <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
         <PropertyWidget title="Properties">
         <dl className="space-y-2 text-sm [&_dt]:text-muted-foreground [&_dd]:min-w-0 [&_dd]:break-words [&_dd>div]:max-w-full">
-          <div><dt className="sr-only">Status</dt><dd><TaskStatusControl task={task} workspace={workspace} busy={busy} showLabel onSave={(task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason })} /></dd></div>
+          <div><dt className="sr-only">Status</dt><dd><TaskStatusControl task={task} workspace={workspace} busy={busy || loading} showLabel onSave={(task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason })} /></dd></div>
           <div><dt className="sr-only">Priority</dt><dd>{canLead ? <Select value={task.priority} disabled={busy} onValueChange={priority => void saveProperties({ priority: priority as TaskInput["priority"] })}>
             <SelectTrigger aria-label="Task priority" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={task.priority} /><SelectValue>{task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1)}</SelectValue></SelectTrigger>
             <SelectContent position="popper" align="start">{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priority === "normal" ? "Medium" : priority[0].toUpperCase() + priority.slice(1)}</span></SelectItem>)}</SelectContent>
           </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={task.priority} />{task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1)}</span>}</dd></div>
-          <div><dt className="sr-only">Assignees</dt><dd>{canLead ? <div className="min-w-0 [&>button]:max-w-full [&>button]:overflow-hidden"><AssigneePicker id={`task-detail-assignees-${task.id}`} members={members} value={assigneeDraft ?? task.assigneeIds} onChange={setAssigneeDraft} disabled={busy} inline triggerLabel="Edit task assignees" onOpenChange={open => setAssigneeDraft(open ? task.assigneeIds : null)} onCommit={assigneeIds => saveProperties({ assigneeIds })} /></div> : <AssigneeAvatars assigneeIds={task.assigneeIds} members={members} showNames />}</dd></div>
+          <div><dt className="sr-only">Assignees</dt><dd>{canLead ? <div className="min-w-0 [&>button]:max-w-full [&>button]:overflow-hidden"><TaskAssigneePicker key={taskControlKey(task, workspace)} id={`task-detail-assignees-${task.id}`} task={task} members={members} disabled={busy || loading} triggerLabel="Edit task assignees" onCommit={assigneeIds => saveProperties({ assigneeIds })} /></div> : <AssigneeAvatars assigneeIds={task.assigneeIds} members={members} showNames />}</dd></div>
         </dl>
         </PropertyWidget>
         <PropertyWidget title="Project">

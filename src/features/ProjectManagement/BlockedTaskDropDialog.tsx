@@ -55,7 +55,7 @@ export function BlockedTaskDropDialog({
       }}
     >
       <DialogContent
-        className="sm:max-w-md"
+        className="max-h-[90svh] overflow-y-auto sm:max-w-md"
         data-task-dialog=""
         onInteractOutside={allowToastAction}
         aria-busy={busy}
@@ -70,10 +70,10 @@ export function BlockedTaskDropDialog({
           if (busy) event.preventDefault();
         }}
       >
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="min-w-0 space-y-5">
           <DialogHeader>
             <DialogTitle>{t(task.kind === "task" ? "Move task to Blocked" : "Move milestone to Blocked")}</DialogTitle>
-            <DialogDescription className="break-words">
+            <DialogDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">
               {task.title}
               {review.control && <> · {t(STATUS_LABELS[task.status])}{task.blockedReason && " · " + task.blockedReason}</>}
             </DialogDescription>
