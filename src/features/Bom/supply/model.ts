@@ -4,7 +4,19 @@ import type { BomProjectScope } from "../project-links.js";
 export type Entry = { id: string; label: string; approval: string | null };
 export type Line = { id: string; label: string; entryId: string; available: number };
 export type Binding = { entryId: string; revisionId: string; unit: string };
-export type Allocation = { id: string; lineId: string; quantity: number; valid: boolean };
+export type Receipt = { id: string; quantity: number; receivedAt: string };
+export type Allocation = {
+  id: string;
+  lineId: string | null;
+  quantity: number;
+  valid: boolean;
+  revisionId: string;
+  unit: string;
+  receipts: Receipt[];
+};
+export function delivered(allocation: Allocation) {
+  return allocation.receipts.reduce((total, receipt) => total + receipt.quantity, 0);
+}
 export type SupplyData = {
   canManage: boolean;
   version: number;
@@ -13,11 +25,15 @@ export type SupplyData = {
   lines: Line[];
   allocations: Allocation[];
   otherCommitted: number;
+  otherReceived: number;
+  invalidated: boolean;
 };
 export type SupplyAction =
   | { action: "bind"; entryId: string; approval: string | null }
   | { action: "unbind" }
   | { action: "allocate"; entryId: string; approval: string | null; lineId: string; quantity: number }
+  | { action: "sponsor"; quantity: number }
+  | { action: "receive"; id: string; receiptId: string; quantity: number }
   | { action: "release"; id: string };
 export type SupplyChange = SupplyAction & { expected: string };
 
@@ -30,6 +46,7 @@ export function demand(scope: BomProjectScope, id: string) {
 export function supplyView(scope: BomProjectScope, id: string, data: SupplyData) {
   const { revisionId, unit, required } = demand(scope, id);
   const committed = data.allocations.reduce((n, row) => n + (row.valid ? row.quantity : 0), data.otherCommitted);
+  const received = data.allocations.reduce((n, row) => n + (row.valid ? delivered(row) : 0), data.otherReceived);
   const version = [
     scope.bom.season,
     scope.bom.version,
@@ -38,12 +55,21 @@ export function supplyView(scope: BomProjectScope, id: string, data: SupplyData)
     scope.linkVersion,
     id,
     data.version,
+    data.entries.find((e) => e.id === data.binding?.entryId)?.approval,
   ].join("/");
   const { binding, entries, lines, allocations } = data;
   const entry = entries.find((e) => e.id === binding?.entryId);
   const usable = !!entry && binding?.unit === unit && binding.revisionId === revisionId;
   const editor = data.canManage && !scope.bom.closed ? { version, binding, usable, entries, lines, allocations } : null;
-  return { required, unit, committed, editor };
+  return {
+    required,
+    unit,
+    committed,
+    received,
+    outstanding: Math.max(0, required - received),
+    invalidated: data.invalidated,
+    editor,
+  };
 }
 export type SupplyView = ReturnType<typeof supplyView>;
 
@@ -51,18 +77,42 @@ function stale(): never {
   throw new BomError("Supply or approval changed. Reload before saving.", 409);
 }
 
-export function validateChange(view: SupplyView, change: SupplyChange): SupplyAction {
+function checkQuantity(quantity: number) {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new BomError("Enter a positive whole quantity.");
+}
+
+// A null action means this delivery was already saved. Retry responses return
+// the current projection so a lost response cannot overwrite later progress.
+export function validateChange(view: SupplyView, change: SupplyChange): SupplyAction | null {
   const editor = view.editor;
   if (!editor) throw new BomError("Project purchase access is required.", 403);
   if (!change || typeof change !== "object") throw new BomError("Check the supply details.");
-  if (change.expected !== editor.version) stale();
   const { action } = change;
+  if (action === "receive") {
+    checkQuantity(change.quantity);
+    if (typeof change.receiptId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(change.receiptId))
+      throw new BomError("Check the supply details.");
+    const allocation = editor.allocations.find((a) => a.id === change.id);
+    if (!allocation) stale();
+    const prior = allocation.receipts.find((r) => r.id === change.receiptId);
+    if (prior && prior.quantity === change.quantity) return null;
+    if (prior || change.expected !== editor.version || !allocation.valid) stale();
+    if (change.quantity > allocation.quantity - delivered(allocation))
+      throw new BomError("The delivery exceeds the remaining allocation.");
+    return { action, id: allocation.id, receiptId: change.receiptId, quantity: change.quantity };
+  }
+  if (change.expected !== editor.version) stale();
+  if (action === "sponsor") {
+    checkQuantity(change.quantity);
+    if (change.quantity > view.required - view.committed) stale();
+    return { action, quantity: change.quantity };
+  }
   if (action === "release") {
-    if (!editor.allocations.some((item) => item.id === change.id)) stale();
+    if (!editor.allocations.some((item) => item.id === change.id && !item.receipts.length)) stale();
     return { action, id: change.id };
   }
   if (action === "unbind") {
-    if (!editor.binding || editor.allocations.length) stale();
+    if (!editor.binding || editor.allocations.some((a) => a.lineId && a.valid)) stale();
     return { action };
   }
   if (action !== "bind" && action !== "allocate") throw new BomError("Check the supply details.");
@@ -82,7 +132,7 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyAc
     editor.allocations.some((a) => a.lineId === lineId)
   )
     stale();
-  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new BomError("Enter a positive whole quantity.");
+  checkQuantity(quantity);
   if (quantity > line.available || quantity > view.required - view.committed) stale();
   return { action, ...target, lineId, quantity };
 }
