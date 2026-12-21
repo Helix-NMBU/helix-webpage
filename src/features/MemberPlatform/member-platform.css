@@ -131,12 +131,14 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
   border-color: var(--border);
 }
 
-/* Keep the real controls interactive, including native keyboard focus. */
+/* Keep the tour outline while leaving the shared keyboard focus ring visible. */
 .member-platform [data-tour-current] {
   border-radius: var(--radius-md);
   outline: 2px solid var(--sidebar-primary);
   outline-offset: 3px;
   scroll-margin: 0.75rem;
+}
+.member-platform [data-tour-current]:not(:focus-visible) {
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--sidebar-primary) 10%, transparent);
 }
 .member-platform form[data-tour-current] { border-radius: 1.5rem; }
