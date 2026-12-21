@@ -82,7 +82,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       item.kind === "task" && !item.followUpDealId && item.taskType === undefined ? { ...item, taskType: "general" } : item),
       projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
-  return {
+  const repository: LocalProjectRepository = {
     saveFixtureChanges(changes) {
       // A projected read omits private receipt data. Persist only the edited collections.
       localStorage.setItem(KEY, JSON.stringify({ ...read(), ...changes }));
@@ -124,6 +124,10 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
           throw new ProjectRequestError("Unlink this project's BOM placements first.", 409);
         }
         const deleted = workspace.tasks.filter(item => mutation.action === "delete_project" ? item.projectId === mutation.id : item.id === mutation.id || item.milestoneId === mutation.id);
+        const links = readLocalProjectLinks(workspace.season);
+        if (deleted.some(item => item.projectId && links[item.projectId]?.byTask?.[item.id]?.length)) {
+          throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+        }
         workspace.tasks = workspace.tasks.filter(item => !deleted.includes(item));
         workspace.progressEvents.push(...deleted.map(item => progressEvent({ ...item, status: "cancelled" }, now)));
         if (mutation.action === "delete_project") workspace.projects = workspace.projects.filter(item => item.id !== mutation.id);
@@ -180,6 +184,10 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason }, { allowUnorganized: mutation.action === "set_status" });
         if (mutation.action === "save_task") {
           if (task.kind === "task") task.taskType ??= previous?.taskType ?? "general";
+          if (previous?.projectId && (previous.projectId !== task.projectId || task.kind !== "task") &&
+              readLocalProjectLinks(workspace.season)[previous.projectId]?.byTask?.[previous.id]?.length) {
+            throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+          }
           if (task.assigneeIds.some(id => !workspace.members.some(member => member.id === id))) throw new Error("Choose active members for all assignments.");
           if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.season === workspace.season && project.category === task.category)) throw new Error("Choose a project in the same area.");
           const milestone = workspace.tasks.find(item => item.id === task.milestoneId);
@@ -200,6 +208,15 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       };
       localStorage.setItem(KEY, JSON.stringify(stored));
       return visibleLocalWorkspace(projectMemberWorkspace(stored));
+    },
+  };
+  // Link and work mutations share a Web Lock, including changes in a second tab.
+  return {
+    ...repository,
+    async mutate(change) {
+      return typeof navigator !== "undefined" && navigator.locks?.request
+        ? navigator.locks.request("helix-local-bom", () => repository.mutate(change))
+        : repository.mutate(change);
     },
   };
 }

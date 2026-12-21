@@ -2,6 +2,7 @@ import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { ProjectRequestError } from "../ProjectManagement/repository";
+import type { SupplyChange, SupplyView } from "./supply/model";
 import type { BomChange, BomWorkspace } from "./types";
 import type { BomProjectIndex, BomProjectScope, ProjectLinkChange } from "./project-links";
 
@@ -51,7 +52,18 @@ export function bomProjectRepository() {
         return (await import("./local-projects")).localBomProjectRequest(projectId, change);
       }
       const data = await send("bom-projects&projectId=" + encodeURIComponent(projectId), change);
-      if (data?.projectId !== projectId || !Array.isArray(data?.placementIds) || !Array.isArray(data?.bom?.placements)) {
+      if (data?.projectId !== projectId || !Array.isArray(data?.tasks) || !Array.isArray(data?.placementIds) || !Array.isArray(data?.bom?.placements)) {
+        throw new ProjectRequestError("Please try again.", 503);
+      }
+      return data;
+    },
+    async supply(projectId: string, placementId: string, change?: SupplyChange): Promise<SupplyView> {
+      if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
+        return (await import("./supply/local")).localSupplyRequest(projectId, placementId, change);
+      }
+      const data = await send("bom-supply&" + new URLSearchParams({ projectId, placementId }), change);
+      if (typeof data?.revisionId !== "string" || typeof data.label !== "string" || typeof data.unit !== "string" ||
+          ![data.required, data.committed, data.received, data.outstanding].every(Number.isSafeInteger)) {
         throw new ProjectRequestError("Please try again.", 503);
       }
       return data;

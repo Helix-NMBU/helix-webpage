@@ -1,7 +1,7 @@
 import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTaskBoardMove } from "./useTaskBoardMove";
 import { BlockedTaskDropDialog } from "./BlockedTaskDropDialog";
 import { ProjectLink } from "../Workspace/ProjectLink";
@@ -77,6 +77,7 @@ export function TaskBoard({
   tasks,
   onCreate,
   kind = "task",
+  renderReference,
   workspace,
   busy,
   columns,
@@ -88,6 +89,7 @@ export function TaskBoard({
   tasks: Task[];
   onCreate?: (status: Task["status"], opener: HTMLButtonElement) => void;
   kind?: Task["kind"];
+  renderReference?: (task: Task) => ReactNode;
   workspace: ProjectWorkspace;
   busy: boolean;
   columns: readonly PersonalTaskColumn[];
@@ -270,6 +272,7 @@ export function TaskBoard({
                             </button>
                           )}
                         </div>
+                        {renderReference?.(task)}
                         {task.createdAt && <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>}
                       </CardContent>
                     </BoardTransferCard>

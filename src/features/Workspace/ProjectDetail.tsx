@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { canBrowseBom } from "../Bom/access";
+import { canBrowseProjectBom } from "../Bom/access";
 import { ProjectBom } from "../Bom/ProjectBom";
 import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
@@ -141,9 +141,7 @@ export function ProjectDetail({
   const saving = useRef(false);
   const [params] = useSearchParams();
   const { t } = useMemberLanguage();
-  const showBom = directory.projectAccess && canBrowseBom(directory) && project.season === directory.season &&
-    (directory.canManageProjects || directory.departments.some(team => team.season === directory.season &&
-      team.memberIds.includes(directory.viewerId) && project.departments.includes(team.name)));
+  const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
     selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
@@ -289,12 +287,10 @@ export function ProjectDetail({
     } catch (error) {
       if (alive.current) {
         notify(
-          change.action === "save_project"
-            ? "Could not save project"
-            : "Could not save task",
-          error instanceof Error
-            ? error.message
-            : "Your input has been kept. Try again.",
+          t(change.action === "delete_project" ? "Could not delete project"
+            : change.action === "save_project" ? "Could not save project"
+            : change.action === "delete_task" ? "Could not delete task" : "Could not save task"),
+          error instanceof Error ? t(error.message) : t("Try again."),
           { variant: "error", href: null },
         );
         if (
