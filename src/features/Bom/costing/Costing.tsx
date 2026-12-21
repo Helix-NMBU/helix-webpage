@@ -91,6 +91,7 @@ function Review({ report, editable, edit, busy }: { report: Report; editable: bo
 // A report version covers all placements. Keep a draft across unrelated edits,
 // but never move it to a changed placement, ancestry or saved mapping.
 function canResume(editor: Editor, report: Report | null | undefined) {
+  if (editor.action === "create") return report?.id !== editor.id;
   if (editor.action !== "map") return true;
   if (!report || report.id !== editor.report.id || report.frozenAt) return false;
   const row = report.rows.find(item => item.placement.id === editor.row.placement.id);
@@ -134,7 +135,28 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
     const submitted = draftGeneration.current;
     setBusy(true);
     try {
-      const next = await request(buildId, id, change);
+      const next = await request(buildId, id, change).catch(async error => {
+        if (generation.current !== current || change?.action !== "create" || !id ||
+          !(error instanceof ProjectRequestError) || error.status !== 409) throw error;
+        // A committed create can lose its response. Look up the submitted ID
+        // even when the picker is still showing an earlier report.
+        const latest = await request(buildId, id).catch(readError => {
+          // A missing report means the conflict was with the BOM itself.
+          if (readError instanceof ProjectRequestError && [400, 404].includes(readError.status)) throw error;
+          throw readError;
+        });
+        const saved = latest.report;
+        if (generation.current !== current || !saved || saved.id !== id ||
+          saved.build.id !== buildId || saved.season !== change.season) throw error;
+        const { event, rules, scope, currency } = change.settings;
+        if (saved.event === event.trim() && saved.rules === rules.trim() &&
+          saved.scope === scope.trim() && saved.currency === currency.trim().toUpperCase()) return latest;
+        // The form changed after the first attempt. Keep those edits visible
+        // and require explicit dismissal instead of replaying an occupied ID.
+        selected.current = id;
+        setView(latest);
+        throw error;
+      });
       if (generation.current !== current) return;
       selected.current = next.report?.id;
       setView(next);
