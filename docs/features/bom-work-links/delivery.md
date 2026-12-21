@@ -16,3 +16,6 @@ Prepared codex/bom-work-links and codex/bwl-01 under /Users/henrik.noteless/.cod
 The worktrees advanced to reviewed BOM change 76bf303. Integration follows the stack in the [approved plan](spec.md).
 
 - HELIX-116 assigned to /root/ui in /Users/henrik.noteless/.codex/worktrees/bwl-01/helix-webpage, codex/bwl-01, 76bf303. Reserve port 5375 and migration 103.
+
+- HELIX-116 BWL-R1 and R2 integrated 95206d2 at 2d63628. Verified 40 focused tests, 5 browser scenarios including both retries after a worker timeout, and PostgreSQL 17 through 103 with RLS and concurrent first saves. Confirmed Done in Linear.
+- HELIX-117 assigned to /root/ui on codex/bwl-02 at 2d63628 under /Users/henrik.noteless/.codex/worktrees/bwl-02/helix-webpage. Reserve port 5375 and migration 104.
