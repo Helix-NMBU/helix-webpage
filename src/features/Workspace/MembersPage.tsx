@@ -226,7 +226,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
       <section aria-label={t("Members")} className="people-directory">
         <DirectoryHeader title={t("Members")} count={visibleCount}
           countLabel={t(visibleCount === 1 ? "{count} member in current view" : "{count} members in current view", { count: visibleCount })} />
-        <div className="people-directory-toolbar">
+        <div data-tour-target="members" className="people-directory-toolbar">
           <div className="min-w-0 flex-1"><Search label={t("Find members")} value={search} onChange={value => changeView("search", value)} /></div>
           <div className="flex items-center gap-1.5">
             <Button

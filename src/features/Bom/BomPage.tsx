@@ -68,7 +68,7 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
 
   return <section className="min-w-0 space-y-5" aria-label={t("Bill of materials")}>
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div className="flex min-w-0 items-end gap-2">
+      <div data-tour-target="bom" className="flex min-w-0 items-end gap-2">
         {build ? <div className="w-72 min-w-0"><Choice label={t("Car build · {season}", { season: data.season })}
           value={build.id} onChange={select} options={data.builds.map(item => ({ value: item.id, label: item.name }))} /></div>
           : <p className="py-2 text-sm font-medium">{t("Car build · {season}", { season: data.season })}</p>}

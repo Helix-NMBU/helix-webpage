@@ -1,3 +1,4 @@
+import { readLocalTour } from "../MemberPlatform/get-started-storage";
 import { isProjectMemberPreview } from "../MemberPlatform/local-member-profile-selection";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
@@ -25,6 +26,7 @@ export function createLocalWorkspaceRepository(overrides?: Record<string, Module
     >;
     return {
       viewerId: data.viewerId,
+      getStarted: readLocalTour(data.viewerId),
       season: data.season,
       spaceOrder: JSON.parse(localStorage.getItem(`helix-space-order:${data.viewerId}`) ?? "[]") as string[],
       taskLeadCategories: data.taskLeadCategories,

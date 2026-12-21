@@ -40,6 +40,8 @@ export function createWorkspaceHandler(
           .status(200)
           .json(await getDepartmentServices().save(token, req.body));
       const services = getServices();
+      if (req.method === "POST" && req.body?.action === "save_get_started")
+        return res.status(200).json(await services.saveGetStarted(token, req.body.event));
       if (req.method === "POST" && req.body?.action === "submit_member_feedback")
         return res.status(200).json(await services.submitFeedback(token, req.body));
       return res

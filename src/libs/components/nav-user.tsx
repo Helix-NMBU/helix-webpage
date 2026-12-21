@@ -59,6 +59,7 @@ export function NavUser({
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <SidebarMenuButton
+              data-tour-target="account"
               ref={trigger}
               size="lg"
               id={profile}

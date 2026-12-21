@@ -84,6 +84,7 @@ const departmentDirectory = ["Business & Marketing", "Finance", "Mechanical & Pr
   id: `department-${index}`, name, season: "S27", revision: 1, leadId: null as string | null, memberIds: ["member"],
 }));
 const workspaceDirectory = {
+  getStarted: { offered: true },
   viewerId: "member", canAdmin: false, projectAccess: true, canManageProjects: false,
   members: [] as WorkspaceMember[], projects: [],
   departments: [...departmentDirectory],
@@ -243,6 +244,27 @@ describe("internal member platform", () => {
     await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Members"));
     expect(container.querySelector('[aria-label="Member access"]')).toBeNull();
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=members"))).toBe(false);
+  });
+
+  it("offers the tour once without replacing a deep link and respects the profile guard", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const events: unknown[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input) !== "/api/member-login?__module=workspace") return request(input, init);
+      if (!init?.body) return Response.json({ ...workspaceDirectory, getStarted: {} });
+      events.push(JSON.parse(String(init.body)));
+      return Response.json({ getStarted: { offered: true } });
+    });
+    await open("/profile");
+    await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
+    expect(events).toEqual([{ action: "save_get_started", event: "offered" }]);
+    const start = [...container.querySelectorAll<HTMLButtonElement>("#get-started button")].find(button => button.textContent === "Start tour")!;
+    await act(async () => start.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/", start);
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(container.querySelector("#get-started")?.textContent).toContain("Show me");
+    expect(container.querySelector("[data-tour-current]")).toBeNull();
   });
 
   it("retains the workspace directory across navigation", async () => {

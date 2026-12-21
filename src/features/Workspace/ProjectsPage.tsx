@@ -254,7 +254,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
               </Button>
             </>
           )}
-          <div className="project-actions ml-auto flex items-center gap-1.5">
+          <div data-tour-target="projects" className="project-actions ml-auto flex items-center gap-1.5">
             <div className="w-44">
               <Search
                 outside

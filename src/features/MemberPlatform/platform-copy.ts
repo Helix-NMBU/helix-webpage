@@ -1,3 +1,4 @@
+import { tourNorwegian } from "./get-started-copy";
 import { costingNorwegian } from "../Bom/costing/copy";
 import { taskNorwegian } from "./task-copy";
 import { norwegianCopy } from "../MemberCV/locale";
@@ -7,6 +8,7 @@ export const platformNorwegian: Record<string, string> = {
   ...norwegianCopy,
   ...costingNorwegian,
   ...taskNorwegian,
+  ...tourNorwegian,
   "Could not load this page": "Kunne ikke laste inn siden",
   "Save any open work before reloading the page.": "Lagre eventuelle endringer før du laster inn siden på nytt.",
   "Reload page": "Last inn siden på nytt",

@@ -76,6 +76,7 @@ export default function UserGuide() {
           <h1 ref={heading} tabIndex={-1} className="sr-only">{t("User Guide")}</h1>
           <div className="flex gap-2">
             <Input
+              data-tour-target="guide"
               ref={search}
               type="search"
               aria-label={t("Search the guide")}
