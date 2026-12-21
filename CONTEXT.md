@@ -46,3 +46,23 @@ A mandatory budget entry tied to an awarded funding application's purchase condi
 
 **Purchase completion**:
 An explicit confirmation that everything required by a budget entry has been purchased, possibly across several orders. It is separate from invoice payment and the amount spent.
+
+## Vehicle engineering
+
+**Car build**:
+A particular car configuration within a season. Each build has one engineering bill of materials (BOM) shared across projects.
+
+**Part revision**:
+A specific design version of a numbered part. Existing uses keep their selected version until someone changes them.
+
+**BOM placement**:
+One use of an assembly or part revision in a build. Its quantity applies per parent assembly, regardless of how many projects reference it.
+
+**Receipt**:
+A quantity of physical goods delivered against a supply commitment. Sponsored goods can arrive without a purchase or payment.
+
+**Competition cost**:
+The value calculated for an event under a particular rule version. A sponsored part can have a competition cost even when the team paid nothing.
+
+**Physical component**:
+An individual item made or acquired to a part revision. The item's installation history determines which test runs count toward its usage.
