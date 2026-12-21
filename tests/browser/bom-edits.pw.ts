@@ -196,3 +196,46 @@ test("an interrupted commit cannot be mistaken for a different draft", async ({ 
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toContainText("9 pcs");
 });
+
+test("history navigation closes the placement editor when the build changes", async ({ page }) => {
+  await openBuild(page);
+  await page.evaluate(() => {
+    const key = "helix-local-bom-v1";
+    const records = JSON.parse(localStorage.getItem(key)!);
+    const buildId = crypto.randomUUID();
+    records.S27.builds.push({ id: buildId, name: "Spare" });
+    records.S27.placements.push({ ...records.S27.placements[0], buildId, id: crypto.randomUUID(), quantity: 7 });
+    localStorage.setItem(key, JSON.stringify(records));
+  });
+  await page.reload();
+  const build = page.getByRole("combobox", { name: "Car build · S27" });
+  await expect(build).toContainText("Car");
+  await choose(page, "Car build · S27", "Spare");
+  await page.getByRole("button", { name: /^Edit placement · DASH/ }).click();
+  await page.getByLabel("Quantity per parent").fill("11");
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(build).toContainText("Car");
+  await page.goForward();
+  await expect(build).toContainText("Spare");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("7 pcs");
+});
+
+test("reloading a different season discards a stale build draft", async ({ page }) => {
+  await openBuild(page);
+  const newBuild = page.getByRole("button", { name: "New build" });
+  await newBuild.click();
+  await page.getByLabel("Build name").fill("Car for S27");
+  await page.evaluate(() => {
+    const key = "helix-member-local-projects-v1";
+    const data = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...data, season: "S28" }));
+  });
+  await page.getByRole("button", { name: "Create build" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reload saved version" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Car build · S28")).toBeVisible();
+  await newBuild.click();
+  await expect(page.getByLabel("Build name")).toHaveValue("");
+});

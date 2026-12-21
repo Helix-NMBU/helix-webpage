@@ -68,7 +68,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="placements"><Placements data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="placements"><Placements key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
@@ -162,5 +162,5 @@ export default function BomPage() {
   if (!allowed) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
   if (!data) return loading ? <Skeleton className="h-40" /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
-  return <BuildView data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
+  return <BuildView key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
 }
