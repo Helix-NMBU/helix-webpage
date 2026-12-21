@@ -5,12 +5,13 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { bomProjectRepository } from "./repository";
+import { outstandingQuantity } from "./supply/model";
 import type { BomProjectIndex } from "./project-links";
 import type { BomWorkspace } from "./types";
 
 type Links = Map<string, BomProjectIndex["projects"]>;
-type PlacementIndex = { links: Links; supply: BomProjectIndex["supply"] };
-const empty: PlacementIndex = { links: new Map(), supply: {} };
+type PlacementIndex = { links: Links; supply: BomProjectIndex["supply"] | null };
+const empty: PlacementIndex = { links: new Map(), supply: null };
 const Projects = createContext<PlacementIndex>(empty);
 
 export function PlacementProjectProvider({ data, children, onDenied }: { data: BomWorkspace; children: ReactNode; onDenied: (status: number) => void }) {
@@ -37,7 +38,7 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
             next.get(id)!.push(project);
           }
         }
-        setPlacements({ links: next, supply: data.version === index.version ? index.supply : {} });
+        setPlacements({ links: next, supply: data.version === index.version ? index.supply : null });
       } catch (error) {
         if (!active || generation !== current) return;
         const denied = error instanceof ProjectRequestError && [401,403].includes(error.status);
@@ -73,11 +74,13 @@ export function PlacementProjects({ placementId, buildId }: { placementId: strin
 }
 
 export function PlacementSupply({ id, required, unit }: { id: string; required: number; unit: string }) {
-  const supply = useContext(Projects).supply[id];
+  const { supply } = useContext(Projects);
   const { t } = useMemberLanguage();
+  // Missing rows mean zero only after loading the same design version.
   if (!supply) return null;
+  const { committed = 0, received = 0, invalidated } = supply[id] ?? {};
   return <p className="mt-1 text-xs text-muted-foreground">
-    {t("Committed")} {supply.committed} · {t("Received")} {supply.received} · {t("Outstanding")} {Math.max(0, required - supply.received)} {unit}
-    {supply.invalidated && " · " + t("Invalid allocation")}
+    {t("Required")} {required} · {t("Committed")} {committed} · {t("Received")} {received} · {t("Outstanding")} {outstandingQuantity(required, received)} {unit}
+    {invalidated && " · " + t("Invalid allocation")}
   </p>;
 }
