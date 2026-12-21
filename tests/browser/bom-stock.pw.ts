@@ -89,6 +89,11 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
       await submit("Remove component");
       await button("Retire component").click();
       await submit("Retire component");
+      const serials = button("Serial numbers (1)");
+      await serials.click();
+      await expect(button("Consume stock")).toBeVisible();
+      await expect(button("Register serial")).toBeVisible();
+      await serials.click();
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -99,6 +104,14 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   const batch = page.getByRole("article").filter({ hasText: "Shelf B" });
   await expect(batch.locator("li").filter({ hasText: "H1" })).toContainText("Retired");
   await expect(batch.locator("li").filter({ hasText: "H2" })).toContainText("Installed");
+  const serials = batch.getByRole("heading", { name: "Serial numbers (2)" }).getByRole("button");
+  await serials.press("Space");
+  await expect(serials).toHaveAttribute("aria-expanded", "false");
+  await expect(batch.locator("li")).toHaveCount(0);
+  await expect(batch.locator("dl div").filter({ hasText: "Installed" })).toContainText("1 pcs");
+  await serials.press("Enter");
+  await expect(serials).toHaveAttribute("aria-expanded", "true");
+  await expect(batch.locator("li")).toHaveCount(2);
   await expect(button("Accept delivery")).toHaveCount(0);
   await button("Movement history (9)").press("Enter");
   await expect(page.getByText(/Remove component · HUB/)).toBeVisible();
@@ -190,3 +203,135 @@ for (const duringWrite of [false, true]) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 }
+
+test("revoked branch access hides pending receipts even if the stock refresh fails", async ({ page }) => {
+  const { key } = await seed(page, true);
+  const receipt = await page.evaluate(() => {
+    const catalogKey = "helix-local-vehicle-catalog-v1";
+    const catalog = JSON.parse(localStorage.getItem(catalogKey)!);
+    const { viewerId } = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
+    const { subsystemId } = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.placements[0];
+    catalog.owners = { S27: { [subsystemId]: [viewerId] } };
+    localStorage.setItem(catalogKey, JSON.stringify(catalog));
+    const supplyKey = "helix-local-bom-supply-v1:S27";
+    const supply = JSON.parse(localStorage.getItem(supplyKey)!);
+    const allocation = supply[0].allocations[0];
+    allocation.receipts[0].quantity = allocation.quantity = 37;
+    localStorage.setItem(supplyKey, JSON.stringify(supply));
+    return allocation.receipts[0].id.slice(0, 8);
+  });
+  const member = new URL(page.url());
+  member.searchParams.set("memberRole", "project_member");
+  await page.goto(member.toString());
+  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
+  const inventory = page.getByRole("tabpanel", { name: "Inventory" });
+  await expect(inventory).toContainText(receipt);
+  await expect(inventory).toContainText("37 pcs");
+  await expect(inventory.getByRole("button", { name: "Remove component" })).toBeVisible();
+  await page.evaluate(stockKey => {
+    const catalogKey = "helix-local-vehicle-catalog-v1";
+    const catalog = JSON.parse(localStorage.getItem(catalogKey)!);
+    catalog.owners.S27 = {};
+    localStorage.setItem(catalogKey, JSON.stringify(catalog));
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === stockKey) throw new TypeError("Failed to read stock");
+      return read.call(this, key);
+    };
+  }, key);
+  await page.getByRole("button", { name: "Refresh bill of materials" }).click();
+  await expect(page.getByText("Could not load inventory", { exact: true })).toBeVisible();
+  await expect(inventory).not.toContainText(receipt);
+  await expect(inventory).not.toContainText("37 pcs");
+  await expect(inventory.getByRole("button", { name: /Accept delivery|Remove component|Add existing stock/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add placement" })).toHaveCount(0);
+});
+
+test("one shared receipt and its final unit can each be claimed by only one tab", async ({ page, context }) => {
+  test.setTimeout(60000);
+  const { key } = await seed(page);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByRole("tab", { name: "Inventory", exact: true }).click();
+  for (const action of ["Accept delivery", "Consume stock"]) {
+    for (const tab of [page, other]) {
+      await tab.getByRole("button", { name: action, exact: true }).click();
+      if (action === "Accept delivery")
+        await tab.getByRole("dialog").getByLabel("Storage location").fill(tab === page ? "Shelf A" : "Shelf B");
+    }
+    const first = page.getByRole("dialog");
+    const second = other.getByRole("dialog");
+    await second.getByRole("button", { name: action }).click();
+    await expect(second).toHaveCount(0);
+    // Submit the competing draft without a focus refresh in the first tab.
+    await first.getByRole("button", { name: action }).dispatchEvent("click");
+    await first.getByRole("button", { name: "Reload saved version" }).press("Enter");
+    await expect(first).toHaveCount(0);
+    await expect(page.getByRole("button", { name: action })).toHaveCount(0);
+    await expect(page.getByRole("article")).toContainText("Shelf B");
+  }
+  await expect(page.getByRole("article").locator("dl div").filter({ hasText: "Available" })).toContainText("0 pcs");
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key)).toMatchObject([
+    { action: "accept", quantity: 1, location: "Shelf B" },
+    { action: "consume", quantity: 1 },
+  ]);
+  await other.close();
+});
+
+test("rejects invalid dates, retired serial reuse and installation after the target revision changes", async ({ page }) => {
+  test.setTimeout(60000);
+  const { key, second } = await seed(page, true);
+  const dialog = page.getByRole("dialog");
+  const open = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const submit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+  const confirm = async (name: string) => {
+    await submit(name);
+    await expect(dialog).toHaveCount(0);
+  };
+  await open("Remove component");
+  const time = dialog.getByLabel(/Movement time/);
+  await time.fill("2999-01-02T12:00");
+  await submit("Remove component");
+  await expect(page.getByText("Enter a valid movement time in the past.")).toBeVisible();
+  await time.fill("2025-01-02T12:00");
+  await submit("Remove component");
+  await expect(page.getByText("Choose a time after the previous movement.")).toBeVisible();
+  await time.fill("");
+  await confirm("Remove component");
+  await open("Retire component");
+  await confirm("Retire component");
+  await open("Accept delivery");
+  await dialog.getByLabel("Storage location").fill("Shelf B");
+  await confirm("Accept delivery");
+  await open("Register serial");
+  await dialog.getByLabel("Serial number").fill(" h1 ");
+  await submit("Register serial");
+  await expect(page.getByText("This serial number is already in use.")).toBeVisible();
+  await dialog.getByLabel("Serial number").fill("H2");
+  await confirm("Register serial");
+  await open("Install component");
+  const target = dialog.getByRole("combobox", { name: "Placement" });
+  await target.click();
+  await page.getByRole("option", { name: new RegExp(second.slice(0, 8)) }).click();
+  await page.evaluate(id => {
+    const key = "helix-local-bom-v1";
+    const data = JSON.parse(localStorage.getItem(key)!);
+    const bom = data.S27;
+    const revisionId = crypto.randomUUID();
+    bom.version++;
+    bom.revisions.push({ ...bom.revisions[0], id: revisionId, revision: "B" });
+    bom.placements.find((p: { id: string }) => p.id === id).revisionId = revisionId;
+    localStorage.setItem(key, JSON.stringify(data));
+  }, second);
+  await submit("Install component");
+  await expect(page.getByText("Inventory or placement changed. Reload before saving.")).toBeVisible();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).at(-1), key))
+    .toMatchObject({ action: "register", serial: "H2" });
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
+  await open("Install component");
+  await target.click();
+  await expect(page.getByRole("option", { name: /HUB · A/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /HUB · B/ })).toHaveCount(0);
+});

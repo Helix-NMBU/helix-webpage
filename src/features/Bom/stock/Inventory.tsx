@@ -1,13 +1,29 @@
-import { IconRefresh } from "@tabler/icons-react";
+import type { ReactNode } from "react";
+import { IconChevronRight, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
-import { revisionLabel } from "../model";
+import { canEditSubsystem, revisionLabel } from "../model";
 import { MovementDialog, movementLabels, type StockControls } from "./MovementDialog";
 import { stockState } from "./model";
 import { useInventory, type InventoryProps } from "./useInventory";
+
+function SerialGroup({ count, children }: { count: number; children: ReactNode }) {
+  const { t } = useMemberLanguage();
+  return <Collapsible defaultOpen className="border-t pt-2">
+    <h5>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="group w-full justify-start">
+          <IconChevronRight aria-hidden="true" className="size-4 transition-transform group-aria-expanded:rotate-90" />
+          {t("Serial numbers ({count})", { count })}
+        </Button>
+      </CollapsibleTrigger>
+    </h5>
+    <CollapsibleContent><ul className="divide-y">{children}</ul></CollapsibleContent>
+  </Collapsible>;
+}
 
 export function Inventory(props: InventoryProps) {
   const { bom, buildId, reloadBom } = props;
@@ -20,7 +36,11 @@ export function Inventory(props: InventoryProps) {
   const controls: StockControls = { view, busy, save: run, reload: changed ? reloadBom : stale ? refresh : undefined };
   const { batches, components } = stockState(view.movements);
   const placements = bom.placements.filter(p => p.buildId === buildId);
-  const editable = new Set(view.editableIds);
+  // The BOM and inventory reload independently. Either can revoke access
+  // before the other responds, even without a design version change.
+  const allowed = new Set(view.editableIds);
+  const editable = new Set(placements.filter(p => allowed.has(p.id) && canEditSubsystem(bom, p.subsystemId)).map(p => p.id));
+  const pending = changed ? [] : view.pending.filter(r => editable.has(r.placementId));
   const date = new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { dateStyle: "medium", timeStyle: "medium" });
   const names = new Map(bom.revisions.map(r => [r.id, revisionLabel(r)]));
   const placementIndex = new Map(placements.map(p => [p.id, p]));
@@ -44,8 +64,8 @@ export function Inventory(props: InventoryProps) {
       {!!options.length && <MovementDialog {...controls} options={options}
         draft={{ action: "add", quantity: 1, location: "" }} description={t("Choose a placement for stock already on hand.")} />}
     </header>
-    {view.pending.length > 0 && <ul className="divide-y rounded-lg border px-4">
-      {view.pending.map(r => {
+    {pending.length > 0 && <ul className="divide-y rounded-lg border px-4">
+      {pending.map(r => {
         const label = [names.get(r.revisionId), place(r.placementId), date.format(new Date(r.receivedAt)),
           r.quantity + " " + r.unit, r.id.slice(0, 8)].join(" · ");
         return <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -84,7 +104,7 @@ export function Inventory(props: InventoryProps) {
           <MovementDialog {...controls} placementId={batch.placementId} description={description}
             draft={{ action: "consume", quantity: 1, batchId: batch.id }} />
         </div>}
-        {!!units.length && <ul className="divide-y border-t">
+        {!!units.length && <SerialGroup count={units.length}>
           {units.map(c => {
             const details = c.serial + " · " + description;
             return <li key={c.id} className="flex flex-wrap items-center gap-2 pt-3 pb-2 last:pb-0">
@@ -104,7 +124,7 @@ export function Inventory(props: InventoryProps) {
               </>)}
             </li>;
           })}
-        </ul>}
+        </SerialGroup>}
       </article>;
     })}
     {!!view.movements.length && <Collapsible>
