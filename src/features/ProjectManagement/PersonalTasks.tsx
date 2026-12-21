@@ -1,5 +1,6 @@
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { useDealFollowUps } from "./useDealFollowUps";
+import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +24,7 @@ import {
 import { Badge } from "@libs/components/ui/badge";
 import { TaskStatusControl, type SaveTaskStatus } from "./TaskStatus";
 import { PriorityIndicator } from "./MilestoneTableControls";
+import { InlineTaskDrafts } from "./InlineTaskDrafts";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "./TaskBoard";
 import { TaskComposer } from "./TaskComposer";
 import { canManageProject, canManageTask } from "./permissions";
@@ -203,6 +205,8 @@ export function PersonalTasks({
             onSaveProperties={onSaveProperties}
           />
         ) : groups.length ? (
+          <InlineTaskDrafts workspace={workspace} canAssign={show("assignee")}
+            tasks={groups.flatMap(group => !group.label || disclosure.isOpen(group.id) ? group.tasks : [])}>
           <Table>
             <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
@@ -263,6 +267,7 @@ export function PersonalTasks({
                             >
                               {task.title}
                             </button>
+                            <TaskTypeLabel task={task} />
                             {task.status === "blocked" && (
                               <div className="mt-1 flex flex-wrap items-center gap-2">
                                 <Badge variant="secondary" className="text-xs">
@@ -336,6 +341,7 @@ export function PersonalTasks({
               </TableBody>
             ))}
           </Table>
+          </InlineTaskDrafts>
         ) : (
           <Empty className="min-h-64">
             <EmptyHeader>

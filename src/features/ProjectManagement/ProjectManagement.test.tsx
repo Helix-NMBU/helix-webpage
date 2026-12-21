@@ -226,6 +226,43 @@ describe("project management interface", () => {
     expect(document.body.textContent).toContain("Could not save task");
     expect(document.body.textContent).toContain("Reload task");
   });
+  it("keeps edited fields, refreshes untouched fields and waits for review of the new task revision", async () => {
+    await open("production"); await click("Confirm material delivery"); await editTask();
+    await fill("task-title", "Keep my draft");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Changed", 409));
+    await click("Save task");
+    const latest = initialLocalWorkspace();
+    const task = latest.tasks.find(item => item.title === "Confirm material delivery")!;
+    Object.assign(task, { revision: 3, title: "Supplier changed", taskType: "manufacturing", description: "Updated instructions" });
+    load.mockResolvedValueOnce(latest);
+    await click("Reload saved version");
+    expect((document.getElementById("task-title") as HTMLInputElement).value).toBe("Keep my draft");
+    expect((document.getElementById("task-description") as HTMLTextAreaElement).value).toBe("Updated instructions");
+    expect(document.getElementById("task-type")?.textContent).toContain("Manufacturing");
+    expect(document.querySelector('[role="dialog"] dl')?.textContent).toContain("Supplier changed");
+    expect(button("Save task").disabled).toBe(true);
+    expect(mutate).toHaveBeenCalledOnce();
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [role="checkbox"]')!.click());
+    await click("Save task");
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenLastCalledWith(expect.objectContaining({
+      expectedRevision: 3, task: expect.objectContaining({
+        title: "Keep my draft", taskType: "manufacturing", description: "Updated instructions",
+      }),
+    }));
+  });
+  it("discards editor input when the conflict reload removes access", async () => {
+    await open("production"); await click("Confirm material delivery"); await editTask();
+    await fill("task-title", "Restricted draft");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Changed", 409));
+    await click("Save task");
+    load.mockRejectedValueOnce(new ProjectRequestError("Denied", 403));
+    await click("Reload saved version");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain("Task access required");
+    expect(container.textContent).not.toContain("Confirm material delivery");
+    expect(mutate).toHaveBeenCalledOnce();
+  });
   it("ignores a pending list refresh after navigating to a task", async () => {
     await open("production");
     let finish!: (data: ReturnType<typeof initialLocalWorkspace>) => void;

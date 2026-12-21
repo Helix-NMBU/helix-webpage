@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Costing } from "./costing/Costing";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Skeleton } from "@libs/components/ui/skeleton";
+import { WeightTab } from "./weight/WeightTab";
+import { useWeightText } from "./weight/copy";
 import { summarizeBuild } from "./build-summary";
 import { BuildTotals, Placements, RevisionName } from "./BuildTables";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
@@ -26,6 +29,7 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
   data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
   const { t } = useMemberLanguage();
+  const weightText = useWeightText();
   const [params, setParams] = useSearchParams();
   const build = data.builds.find(item => item.id === params.get("build")) ?? data.builds[0];
   useEffect(() => {
@@ -78,12 +82,14 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
     </header>
     {!summary ? <p className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto" aria-label={t("Bill of materials")}>
+        <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start" aria-label={t("Bill of materials")}>
           <TabsTrigger data-bom-placements-tab="" value="placements">{t("Placements")}</TabsTrigger>
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
+          <TabsTrigger data-weight-tab="" value="weight">{weightText("Weight")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
           <TabsTrigger value="inventory">{t("Inventory")}</TabsTrigger>
           <TabsTrigger value="testing">{t("Testing")}</TabsTrigger>
+          {data.canManage && <TabsTrigger value="costing">{t("Costing")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="inventory" className="min-w-0">
@@ -93,10 +99,14 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
           <Testing key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
         </TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
+        <TabsContent value="weight"><WeightTab key={build.id} data={data} buildId={build.id} summary={summary} refresh={refresh} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
             <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="py-3"><RevisionName item={item} /></li>)}</ul>}
         </TabsContent>
+        {data.canManage && <TabsContent value="costing">
+          <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
+        </TabsContent>}
       </Tabs>}
   </section>;
 }

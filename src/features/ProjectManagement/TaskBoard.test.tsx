@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardAssignmentMutation, boardPropertyMutation, TaskBoard } from "./TaskBoard";
+import { PortalContainerContext } from "@libs/components/ui/portal-container";
 import { dragBoardCard } from "@libs/components/ui/board-transfer.test-support";
 import { initialLocalWorkspace } from "./local-repository";
 import type { ProjectWorkspace } from "./types";
@@ -47,17 +48,19 @@ describe("shared task board", () => {
     await act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskBoard
-            tasks={data.tasks}
-            kind={kind}
-            workspace={data}
-            busy={busy}
-            columns={columns}
-            onOpen={onOpen}
-            onStatusChange={onSave}
-            onSaveAssignees={onSaveAssignees}
-            onSaveProperties={onSaveProperties}
-          />
+          <PortalContainerContext.Provider value={document.body}>
+            <TaskBoard
+              tasks={data.tasks}
+              kind={kind}
+              workspace={data}
+              busy={busy}
+              columns={columns}
+              onOpen={onOpen}
+              onStatusChange={onSave}
+              onSaveAssignees={onSaveAssignees}
+              onSaveProperties={onSaveProperties}
+            />
+          </PortalContainerContext.Provider>
         </MemoryRouter>,
       ),
     );
@@ -84,6 +87,46 @@ describe("shared task board", () => {
     await act(async () => save().click());
     expect(onSaveAssignees).toHaveBeenCalledTimes(2);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("keeps assignment choices through a conflict and shows current saved avatars after dismissal", async () => {
+    const data = initialLocalWorkspace();
+    const [first, second] = data.members;
+    const task = { ...data.tasks.find(item => item.kind === "task")!, assigneeIds: [first.id] };
+    await render({ ...data, tasks: [task] });
+    const trigger = () => container.querySelector<HTMLButtonElement>(`[aria-label="Assign ${task.title}"]`)!;
+    const save = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')]
+      .find(button => button.textContent === "Save assignees")!;
+    await act(async () => trigger().click());
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="Assign ${second.name}"]`)!.click());
+    onSaveAssignees.mockResolvedValueOnce(false);
+    await act(async () => save().click());
+    const latest: typeof task = {
+      ...task, revision: task.revision + 1, assigneeIds: [second.id],
+      status: task.status === "blocked" ? "todo" : "blocked",
+    };
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toContain("Assigned to " + second.name);
+    expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("true");
+    expect(save().disabled).toBe(true);
+    expect(onSaveAssignees).toHaveBeenCalledOnce();
+    const review = document.querySelector<HTMLButtonElement>('[role="checkbox"]:not([aria-label])')!;
+    expect(document.activeElement).toBe(review);
+    await act(async () => review.click());
+    await act(async () => save().click());
+    expect(onSaveAssignees).toHaveBeenLastCalledWith(latest, [first.id, second.id]);
+    expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + second.name);
+    await render({ ...data, tasks: [{ ...latest, revision: latest.revision + 1, assigneeIds: [first.id] }] });
+    expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + first.name);
+    await act(async () => trigger().click());
+    expect(save().disabled).toBe(false);
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="Assign ${second.name}"]`)!.click());
+    await render({ ...data, canManage: false, departments: [], tasks: [task] });
+    expect(document.querySelector('[aria-label="Task assignees"]')).toBeNull();
+    expect(trigger()).toBeNull();
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector('[aria-label="Task assignees"]')).toBeNull();
+    await act(async () => trigger().click());
+    expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("false");
   });
   it("shows a non-interactive unassigned indicator without management permission", async () => {
     const data = initialLocalWorkspace();
@@ -221,6 +264,31 @@ describe("shared task board", () => {
     ).toBe("  Waiting for material approval  ");
     await submitReason();
     expect(onSave).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("preserves the reason after an authorized reload and requires review for each changed revision", async () => {
+    const data = initialLocalWorkspace();
+    const task = data.tasks.find(item => item.kind === "task" && item.status === "todo")!;
+    await render(data);
+    await dropTask(task.title, "Blocked");
+    await fillReason("Waiting for corrected drawing");
+    onSave.mockResolvedValueOnce(false);
+    await submitReason();
+    const latest = { ...task, revision: 2, title: "Newer task" };
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Blocked reason"]')?.value).toBe("Waiting for corrected drawing");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Newer task");
+    await submitReason();
+    expect(onSave).toHaveBeenCalledOnce();
+    const confirm = () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [role="checkbox"]')!.click());
+    await confirm();
+    const newest = { ...latest, revision: 3 };
+    await render({ ...data, tasks: [newest] });
+    await submitReason();
+    expect(onSave).toHaveBeenCalledOnce();
+    await confirm();
+    await submitReason();
+    expect(onSave).toHaveBeenLastCalledWith(newest, "blocked", "Waiting for corrected drawing");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
   it("discards a pending blocked move when the task leaves the authorized board", async () => {

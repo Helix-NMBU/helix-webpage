@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createBomProjectServices } from "./bom-project-service.js";
@@ -7,7 +8,16 @@ import { createStockService } from "./bom-stock-service.js";
 import { createSupplyService } from "./bom-supply-service.js";
 import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
+import { createCostingService } from "./bom-costing-service.js";
 import { createVehicleCatalogServices } from "./vehicle-catalog-service.js";
+
+function checkPostSize(req: VercelRequest, maxBytes: number) {
+  if (req.method !== "POST") return;
+  if (Number(req.headers["content-length"] ?? 0) > maxBytes ||
+      Buffer.byteLength(JSON.stringify(req.body ?? null)) > maxBytes) {
+    throw new MemberCvError(413, "This request is too large.");
+  }
+}
 
 export function createProjectHandler(
   getServices: () => ProjectServices = neonProjectServices,
@@ -30,9 +40,13 @@ export function createProjectHandler(
         const links = getBomProjectServices();
         return res.status(200).json(req.method === "GET" ? await links.load(token, projectId) : await links.save(token, projectId, req.body));
       }
+      if (view === "bom-weight") {
+        checkPostSize(req, 10000);
+        const weights = createBomWeightServices({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        return res.status(200).json(req.method === "GET" ? await weights.load(token, req.query.buildId) : await weights.save(token, req.query.buildId, req.body));
+      }
       if (view === "bom-supply" || view === "bom-stock" || view === "bom-testing") {
-        if (req.method === "POST" && (Number(req.headers["content-length"] ?? 0) > 10000 ||
-          Buffer.byteLength(JSON.stringify(req.body ?? null)) > 10000)) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         if (view === "bom-testing") {
           const testing = getTestingService();
           return res.status(200).json(await testing(token, req.query.buildId, req.method === "POST" ? req.body ?? null : undefined));
@@ -48,6 +62,12 @@ export function createProjectHandler(
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
         const bom = getBomServices();
         return res.status(200).json(req.method === "GET" ? await bom.load(token) : await bom.save(token, req.body));
+      }
+      if (view === "bom-costing") {
+        checkPostSize(req, 150000);
+        const costing = createCostingService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        const result = await costing(token, req.query.buildId, req.query.reportId, req.method === "POST" ? req.body ?? null : undefined);
+        return res.status(200).json(result);
       }
       if (view === "vehicle-catalog" || view === "vehicle-scope") {
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");

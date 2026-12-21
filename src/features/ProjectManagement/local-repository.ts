@@ -78,7 +78,9 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
     const progressEvents = workspace.progressEvents ?? tasks.map(item => progressEvent(item));
     const known = new Set(progressEvents.map(event => event.taskId));
     const missing = merged.tasks.filter(item => !known.has(item.id)).map(item => progressEvent(item));
-    return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
+    return { ...workspace, tasks:merged.tasks.map(item =>
+      item.kind === "task" && !item.followUpDealId && item.taskType === undefined ? { ...item, taskType: "general" } : item),
+      projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
   const repository: LocalProjectRepository = {
     saveFixtureChanges(changes) {
@@ -174,19 +176,22 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         workspace.tasks = workspace.tasks.map(item => item.id === previous.id ? { ...previous, ...changes, revision: previous.revision + 1, updatedAt: now } : item);
       } else {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
+        if (previous && previous.season !== workspace.season) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "save_task" && (!canManageTask(mutation.task, workspace) || (previous && !canManageTask(previous, workspace)))) throw new ProjectRequestError("A Department Lead grant for this area is required to create, edit or assign tasks.", 403);
+        if (mutation.action === "set_status" && ("taskType" in mutation || "task" in mutation)) throw new ProjectRequestError("Status changes cannot edit the task type.", 400);
         if (mutation.action === "set_status" && !previous) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "set_status" && previous && !canUpdateTaskStatus(previous, workspace)) throw new ProjectRequestError("You can update only your assigned tasks.", 403);
         const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason }, { allowUnorganized: mutation.action === "set_status" });
         if (mutation.action === "save_task") {
+          if (task.kind === "task") task.taskType ??= previous?.taskType ?? "general";
           if (previous?.projectId && (previous.projectId !== task.projectId || task.kind !== "task") &&
               readLocalProjectLinks(workspace.season)[previous.projectId]?.byTask?.[previous.id]?.length) {
             throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
           }
           if (task.assigneeIds.some(id => !workspace.members.some(member => member.id === id))) throw new Error("Choose active members for all assignments.");
-          if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.category === task.category)) throw new Error("Choose a project in the same area.");
+          if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.season === workspace.season && project.category === task.category)) throw new Error("Choose a project in the same area.");
           const milestone = workspace.tasks.find(item => item.id === task.milestoneId);
-          if (task.milestoneId && (task.kind !== "task" || task.milestoneId === mutation.id || !milestone || milestone.kind !== "milestone" || milestone.category !== task.category || (!milestone.projectId || milestone.projectId !== task.projectId) || (milestone.status === "cancelled" && previous?.milestoneId !== milestone.id))) throw new Error("Choose an available milestone in the same area and project.");
+          if (task.milestoneId && (task.kind !== "task" || task.milestoneId === mutation.id || !milestone || milestone.season !== workspace.season || milestone.kind !== "milestone" || milestone.category !== task.category || (!milestone.projectId || milestone.projectId !== task.projectId) || (milestone.status === "cancelled" && previous?.milestoneId !== milestone.id))) throw new Error("Choose an available milestone in the same area and project.");
           if (workspace.tasks.some(item => item.milestoneId === mutation.id && (task.kind !== "milestone" || item.category !== task.category || (task.projectId && task.projectId !== item.projectId)))) throw new Error("Unlink this milestone's tasks before changing its type, area or project.");
         }
         workspace.tasks = [...workspace.tasks.filter(item => item.id !== mutation.id), { ...task, creatorId: previous ? previous.creatorId : workspace.viewerId, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1, createdAt: previous?.createdAt ?? now, updatedAt: now, completedAt: task.status === "done" ? previous?.completedAt ?? now : null }];

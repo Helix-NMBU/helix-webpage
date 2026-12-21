@@ -1,4 +1,4 @@
-import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, type DepartmentInput, type MilestoneChanges, type ProjectInput, type ProjectMilestoneInput, type Task, type TaskInput } from "./types";
+import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES, type DepartmentInput, type MilestoneChanges, type ProjectInput, type ProjectMilestoneInput, type Task, type TaskInput } from "./types";
 
 const osloFormatter = new Intl.DateTimeFormat("en", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit" });
 const deadlineFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -98,6 +98,7 @@ export function validateMilestoneChanges(input: MilestoneChanges): MilestoneChan
 }
 
 export function validateTask(input: TaskInput, { allowUnorganized = false }: { allowUnorganized?: boolean } = {}): TaskInput {
+  if (input.taskType !== undefined && (input.kind !== "task" || !TASK_TYPES.includes(input.taskType))) throw new Error("Choose a valid task type.");
   if (!Array.isArray(input.assigneeIds) || input.assigneeIds.length > MAX_TASK_ASSIGNEES) throw new Error(`Choose up to ${MAX_TASK_ASSIGNEES} assignees.`);
   const assigneeIds = [...new Set(input.assigneeIds.map(id => {
     if (typeof id !== "string") throw new Error("Choose a valid member.");

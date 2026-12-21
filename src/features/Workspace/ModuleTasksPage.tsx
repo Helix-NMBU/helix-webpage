@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
+import { useManufacturingDrawings } from "../Bom/useManufacturingDrawings";
 import { TaskListSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -40,6 +41,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   const [work, setWork] = useState<ProjectWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
   const [denied, setDenied] = useState<number | null>(null);
   const alive = useRef(false);
   const saving = useRef(false);
@@ -60,20 +62,37 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const fail = useCallback((error: unknown, savingTask: boolean) => {
+  // A failed write may already have committed. Recover by reading current
+  // permissions and revisions, never by replaying a captured mutation.
+  const retryLoad = useCallback(() => {
+    if (!alive.current || saving.current) return;
+    clearProjectWorkspaceCache();
+    setLoading(true);
+    setReload(current => current + 1);
+    void refresh();
+  }, [refresh]);
+
+  const fail = useCallback((error: unknown, savingTask = false) => {
     const status = error instanceof ProjectRequestError ? error.status : 0;
     const forbidden = status === 401 || status === 403;
-    if (!savingTask || forbidden || status === 404 || status === 409) {
-      clearProjectWorkspaceCache();
-      setWork(null);
-    }
+    const transient = !status || status === 408 || status === 429 || status >= 500;
+    if (!savingTask || forbidden || status === 404 || status === 409) clearProjectWorkspaceCache();
+    if (forbidden || status === 404 || (!savingTask && !transient)) setWork(null);
     if (forbidden) {
       setDenied(status);
       void refresh();
-    } else if (savingTask && (status === 404 || status === 409)) void refresh();
+    } else if (savingTask && (status === 404 || status === 409)) {
+      // Leave the board mounted while its authorized replacement loads.
+      setLoading(true);
+      setReload(current => current + 1);
+      void refresh();
+    }
     notify(t(savingTask ? "Could not update task" : "Could not load tasks"),
-      error instanceof Error ? t(error.message) : t("Try again."), { variant: "error", href: null });
-  }, [notify, refresh, t]);
+      error instanceof Error ? t(error.message) : t("Try again."), {
+        variant: "error", href: null,
+        ...(transient ? { action: { label: t("Reload tasks"), onClick: retryLoad } } : {}),
+      });
+  }, [notify, refresh, retryLoad, t]);
 
   useEffect(() => {
     alive.current = true;
@@ -96,9 +115,10 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [directory, moduleKey, fail, denied, busy]);
+  }, [directory, moduleKey, fail, denied, busy, reload]);
 
   const workspace = useMemo(() => work && moduleTaskWorkspace(directory, work, moduleKey), [directory, work, moduleKey]);
+  const renderReference = useManufacturingDrawings(directory, moduleKey === "production" ? workspace : null, fail);
   const cleaned = workspace && cleanModuleFilters(workspace, new URLSearchParams(location.search)).toString();
   useEffect(() => {
     if (cleaned !== null && cleaned !== new URLSearchParams(location.search).toString()) {
@@ -136,10 +156,11 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
   }
 
   if (denied) return <Navigate replace to={denied === 401 ? "/login" : "/projects"} />;
-  if (!workspace) return <PendingTasks moduleKey={moduleKey} loading={loading} retry={() => { clearProjectWorkspaceCache(); void refresh(); }} />;
+  if (!workspace) return <PendingTasks moduleKey={moduleKey} loading={loading} retry={retryLoad} />;
   const tasks = workspace.tasks.filter(item => item.kind === "task");
   return <div className="h-full min-h-0 min-w-0">
     <ProjectTaskList
+      renderReference={renderReference}
       moduleKey={moduleKey} tasks={tasks} allTasks={tasks}
       milestones={workspace.tasks.filter(item => item.kind === "milestone")}
       selectedMilestone={null} workspace={workspace} busy={busy || loading}

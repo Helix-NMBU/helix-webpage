@@ -7,11 +7,13 @@ import { parseProjectMutation } from "../../../api/_lib/project-management-valid
 import memberApi from "../../../api/member-login.js";
 
 const fixture = () => ({ load: vi.fn(), mutate: vi.fn() });
-async function call(services: ProjectServices, args: { method?: string; token?: string; body?: unknown; length?: string } = {}) {
+async function call(services: ProjectServices, args: { method?: string; token?: string; body?: unknown; length?: string; view?: string } = {}) {
   let status = 0; let result: unknown;
   const headers: Record<string, unknown> = {};
   const res = { setHeader: (key: string, value: unknown) => { headers[key] = value; }, status: (code: number) => { status = code; return res; }, json: (value: unknown) => { result = value; return res; } };
-  await createProjectHandler(() => services)({ method: args.method ?? "GET", body: args.body, headers: {
+  const query: VercelRequest["query"] = {};
+  if (args.view !== undefined) query.view = args.view;
+  await createProjectHandler(() => services)({ method: args.method ?? "GET", query, body: args.body, headers: {
     ...(args.token ? { authorization: `Bearer ${args.token}` } : {}), ...(args.length ? { "content-length": args.length } : {}),
   } } as VercelRequest, res as unknown as VercelResponse);
   return { status, result, headers };
@@ -109,6 +111,17 @@ describe("project management HTTP boundaries", () => {
     expect((await call(services, { method: "POST", token: "verified", length: "20001" })).status).toBe(413);
     expect((await call(services, { method: "POST", token: "verified", body: { action: "save_project" }, length: "64001" })).status).toBe(413);
     expect(services.mutate).not.toHaveBeenCalled();
+  });
+  it.each([
+    { view: "bom-weight", limit: 10000 },
+    { view: "bom-supply", limit: 10000 },
+    { view: "bom-costing", limit: 150000 },
+  ])("checks declared and actual UTF-8 bytes for $view writes", async ({ view, limit }) => {
+    const request = { method: "POST", token: "verified", view };
+    const body = { note: "ø".repeat(limit / 2) };
+    expect((await call(fixture(), { ...request, body })).status).toBe(413);
+    expect((await call(fixture(), { ...request, body, length: "1" })).status).toBe(413);
+    expect((await call(fixture(), { ...request, length: String(limit + 1) })).status).toBe(413);
   });
   it("rejects invalid actions, revisions, IDs and unbounded fields before database mutation", () => {
     const change = { action: "set_status", id: "10000000-0000-4000-8000-000000000001", expectedRevision: 1, status: "done", blockedReason: "" };

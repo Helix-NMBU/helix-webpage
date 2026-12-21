@@ -19,7 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { TaskComposerAttributes } from "./TaskComposerAttributes";
 import { EmailTaskDraft } from "./EmailTaskDraft";
-import { Choice, Field } from "./TaskFields";
+import { Choice, Field, TaskTypeField } from "./TaskFields";
 import {
   CATEGORY_LABELS,
   TASK_CATEGORIES,
@@ -31,6 +31,7 @@ import {
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateTask } from "./model";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 
 export function TaskComposer({
@@ -153,6 +154,8 @@ export function TaskComposer({
       }}
     >
       <DialogContent
+        data-task-dialog=""
+        onInteractOutside={allowToastAction}
         className={`flex max-h-[90svh] flex-col gap-0 overflow-y-auto rounded-2xl border bg-card p-0 ${expanded ? "h-[90svh] sm:max-w-[calc(100%-2rem)]" : "sm:max-w-4xl"}`}
         closeLabel={t("Close")}
         showCloseButton={!busy}
@@ -279,7 +282,7 @@ export function TaskComposer({
               {details && (
                 <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                   {allowMilestones && (
-                    <Field id="new-task-kind" label={t("Type")}>
+                    <Field id="new-task-kind" label={t("Work item")}>
                       <Choice
                         id="new-task-kind"
                         disabled={busy}
@@ -293,6 +296,9 @@ export function TaskComposer({
                         ]}
                       />
                     </Field>
+                  )}
+                  {draft.kind === "task" && (
+                    <TaskTypeField id="new-task-type" value={draft.taskType} disabled={busy} onChange={value => change("taskType", value)} />
                   )}
                   <Field id="new-task-start" label={t("Start date")}>
                     <Input
