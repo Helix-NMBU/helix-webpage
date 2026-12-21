@@ -107,6 +107,7 @@ export function ProjectTaskList({
     update(next);
   }
   function clearAll() { resetFilters(true); }
+  const recovery = filterByType ? { tasks, clearFilters: clearAll } : undefined;
   const hidden = allTasks.length - visible.length;
   const actions = (
     <div className="ml-auto flex items-center gap-2">
@@ -168,6 +169,7 @@ export function ProjectTaskList({
       )}
       {options.view === "board" ? (
         <TaskBoard
+          recovery={recovery}
           onCreate={canCreate ? onCreate : undefined}
           renderReference={renderReference}
           tasks={visible}
@@ -181,7 +183,7 @@ export function ProjectTaskList({
         />
       ) : (
         <div className="min-h-0 space-y-5 overflow-y-auto">
-          <InlineTaskDrafts workspace={workspace} canAssign={!!onSaveAssignees}
+          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={!!onSaveAssignees}
             tasks={options.group === "none" ? visible : visible.filter(task => groups.isOpen(task.status))}>
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status

@@ -33,7 +33,7 @@ export function createProjectHandler(
       const token = bearer(req.headers.authorization);
       const { view, projectId } = req.query ?? {};
       if (view === "bom-projects") {
-        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         const links = getBomProjectServices();
         return res.status(200).json(req.method === "GET" ? await links.load(token, projectId) : await links.save(token, projectId, req.body));
       }
@@ -48,7 +48,7 @@ export function createProjectHandler(
         return res.status(200).json(await supply(token, projectId, req.query.placementId, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "bom") {
-        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        checkPostSize(req, 10000);
         const bom = getBomServices();
         return res.status(200).json(req.method === "GET" ? await bom.load(token) : await bom.save(token, req.body));
       }

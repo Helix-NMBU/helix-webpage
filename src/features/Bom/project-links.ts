@@ -1,4 +1,4 @@
-import { BomError } from "./model.js";
+import { BomError, bomId } from "./model.js";
 import type { BomRevision, BomWorkspace } from "./types.js";
 
 export type BomTaskLink = { id: string; title: string; placementIds: string[] };
@@ -28,10 +28,7 @@ export type ProjectLinkChange = {
 );
 
 export function projectLinkId(value: unknown) {
-  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)) {
-    throw new BomError("Choose a project and a placement.");
-  }
-  return value.toLowerCase();
+  return bomId(value, "Choose a project and a placement.");
 }
 
 export function changeProjectLinks(scope: BomProjectScope, input: unknown) {

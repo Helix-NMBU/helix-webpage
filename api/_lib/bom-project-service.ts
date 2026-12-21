@@ -68,6 +68,10 @@ async function withErrors<T>(run: () => Promise<T>) {
     if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_project_placement") {
       throw new MemberCvError(409, "Unlink this placement from its tasks first.");
     }
+    if (code === "23503" && error && typeof error === "object" && "constraint" in error &&
+        ["bom_open_supply", "bom_demand_season_code_project_id_placement_id_fkey"].includes(String(error.constraint))) {
+      throw new MemberCvError(409, "Settle outstanding supply and unlink the budget entry first.");
+    }
     if (code === "23503") throw new MemberCvError(409, "This item has linked records. Check its references before saving.");
     if (code === "23505") throw new MemberCvError(409, "The project or placement changed. Reload before saving.");
     throw error;
