@@ -90,12 +90,35 @@ export function createProjectServices(deps: { db: CvDatabase; authenticate(token
 }
 
 let pool: TimedPool | undefined;
-export function neonProjectDependencies(): Parameters<typeof createProjectServices>[0] {
+function projectPool() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Project management is not configured.");
   pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  return pool;
+}
+
+export async function inProjectTransaction<T>(run: (db: CvDatabase) => Promise<T>): Promise<T> {
+  const client = await projectPool().connect();
+  let discard = false;
+  try {
+    await client.query("begin");
+    const result = await run({
+      async query<R>(sql: string, params?: unknown[]) { return { rows: (await client.query(sql, params)).rows as R[] }; },
+    });
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    try { await client.query("rollback"); } catch { discard = true; }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+export function neonProjectDependencies(): Parameters<typeof createProjectServices>[0] {
+  const dbPool = projectPool();
   return {
-    db: { async query<T>(sql: string, params?: unknown[]) { return { rows: (await pool!.query(sql, params)).rows as T[] }; } },
+    db: { async query<T>(sql: string, params?: unknown[]) { return { rows: (await dbPool.query(sql, params)).rows as T[] }; } },
     authenticate: token => neonCvServices().authenticate(token),
   };
 }
