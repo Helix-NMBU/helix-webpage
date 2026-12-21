@@ -107,7 +107,7 @@ export function ProjectTaskList({
     update(next);
   }
   function clearAll() { resetFilters(true); }
-  const recovery = filterByType ? { tasks, clearFilters: clearAll } : undefined;
+  const recovery = { tasks: allTasks, clearFilters: clearAll };
   const hidden = allTasks.length - visible.length;
   const actions = (
     <div className="ml-auto flex items-center gap-2">

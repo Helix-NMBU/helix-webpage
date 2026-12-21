@@ -12,6 +12,8 @@ export type BomProjectScope = {
   tasks: (BomTaskLink & { revision: number; canManage: boolean })[];
 };
 export type BomProjectIndex = {
+  version: number;
+  supply: Record<string, { committed: number; received: number; invalidated: boolean }>;
   season: string;
   viewerId: string;
   projects: { id: string; name: string; placementIds: string[]; tasks: (BomTaskLink & { revisions: BomRevision[] })[] }[];

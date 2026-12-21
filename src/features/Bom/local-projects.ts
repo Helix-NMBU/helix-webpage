@@ -4,6 +4,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
 import { readLocalProjectLinks, saveLocalProjectLinks } from "./local-storage";
 import { BomError } from "./model";
+import { localPlacementSupply } from "./supply/local-read";
 import { delivered } from "./supply/model";
 import { localSupply } from "./supply/storage";
 import { changeProjectLinks, projectLinkId, type BomProjectScope, type BomProjectIndex, type ProjectLinkChange } from "./project-links";
@@ -32,7 +33,7 @@ export async function localBomProjectIndex(): Promise<BomProjectIndex> {
     return bom.revisions.filter(item => revisions.has(item.id))
       .sort((a, b) => a.partNumber.localeCompare(b.partNumber) || a.revision.localeCompare(b.revision));
   }
-  return { season: bom.season, viewerId: bom.viewerId, projects: projects.flatMap(({ id, name }) =>
+  return { season: bom.season, viewerId: bom.viewerId, version: bom.version, supply: localPlacementSupply(bom), projects: projects.flatMap(({ id, name }) =>
     links[id]?.placementIds.length ? [{ id, name, placementIds: links[id].placementIds,
       tasks: tasks(id).flatMap(({ id, title, placementIds }) => placementIds.length ? [{ id, title, placementIds, revisions: drawings(placementIds) }] : []) }] : []) };
 }
@@ -53,15 +54,15 @@ export async function localBomProjectRequest(projectId: string, change?: Project
     try {
       const scope = await readLocalBomProject(projectLinkId(projectId));
       if (!change) return scope;
-      const { next, taskId } = changeProjectLinks(scope, change);
+      const { next, taskId, placementId } = changeProjectLinks(scope, change);
       if (change.action === "unlink" && localSupply(scope.bom.season).some(item =>
-          item.projectId === projectId && item.placementId === change.placementId && (item.binding || item.allocations.some(a => delivered(a) < a.quantity)))) {
+          item.projectId === scope.projectId && item.placementId === placementId && (item.binding || item.allocations.some(a => delivered(a) < a.quantity)))) {
         throw new BomError("Settle outstanding supply and unlink the budget entry first.", 409);
       }
       const links = readLocalProjectLinks(scope.bom.season);
       const byTask = { ...links[scope.projectId]?.byTask };
       if (taskId) byTask[taskId] = next.tasks.find(item => item.id === taskId)!.placementIds;
-      if (change.action === "unlink" && Object.values(byTask).some(ids => ids.includes(change.placementId))) {
+      if (change.action === "unlink" && Object.values(byTask).some(ids => ids.includes(placementId))) {
         throw new BomError("Unlink this placement from its tasks first.", 409);
       }
       links[scope.projectId] = { placementIds: next.placementIds, linkVersion: next.linkVersion, byTask };

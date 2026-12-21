@@ -9,11 +9,13 @@ import type { BomProjectIndex } from "./project-links";
 import type { BomWorkspace } from "./types";
 
 type Links = Map<string, BomProjectIndex["projects"]>;
-const Projects = createContext<Links>(new Map());
+type PlacementIndex = { links: Links; supply: BomProjectIndex["supply"] };
+const empty: PlacementIndex = { links: new Map(), supply: {} };
+const Projects = createContext<PlacementIndex>(empty);
 
 export function PlacementProjectProvider({ data, children, onDenied }: { data: BomWorkspace; children: ReactNode; onDenied: (status: number) => void }) {
   const [request] = useState(bomProjectRepository);
-  const [links, setLinks] = useState<Links>(new Map());
+  const [placements, setPlacements] = useState(empty);
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const directory = useWorkspace()?.data;
@@ -24,7 +26,7 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
     async function load() {
       if (!active) return;
       const current = ++generation;
-      setLinks(new Map());
+      setPlacements(empty);
       try {
         const index = await request.index();
         if (!active || generation !== current || data.season !== index.season) return;
@@ -35,7 +37,7 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
             next.get(id)!.push(project);
           }
         }
-        setLinks(next);
+        setPlacements({ links: next, supply: data.version === index.version ? index.supply : {} });
       } catch (error) {
         if (!active || generation !== current) return;
         const denied = error instanceof ProjectRequestError && [401,403].includes(error.status);
@@ -50,11 +52,11 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
     window.addEventListener("focus", load);
     return () => { active = false; window.removeEventListener("focus", load); };
   }, [data, directory, request, t, notify, onDenied]);
-  return <Projects.Provider value={links}>{children}</Projects.Provider>;
+  return <Projects.Provider value={placements}>{children}</Projects.Provider>;
 }
 
 export function PlacementProjects({ placementId, buildId }: { placementId: string; buildId: string }) {
-  const projects = useContext(Projects).get(placementId);
+  const projects = useContext(Projects).links.get(placementId);
   const { t } = useMemberLanguage();
   if (!projects?.length) return null;
   const origin = {
@@ -68,4 +70,14 @@ export function PlacementProjects({ placementId, buildId }: { placementId: strin
         <span key={task.id}> · <ProjectLink {...origin} className="underline underline-offset-2" to={"/tasks/" + task.id}>{task.title}</ProjectLink></span>)}
     </li>)}
   </ul>;
+}
+
+export function PlacementSupply({ id, required, unit }: { id: string; required: number; unit: string }) {
+  const supply = useContext(Projects).supply[id];
+  const { t } = useMemberLanguage();
+  if (!supply) return null;
+  return <p className="mt-1 text-xs text-muted-foreground">
+    {t("Committed")} {supply.committed} · {t("Received")} {supply.received} · {t("Outstanding")} {Math.max(0, required - supply.received)} {unit}
+    {supply.invalidated && " · " + t("Invalid allocation")}
+  </p>;
 }

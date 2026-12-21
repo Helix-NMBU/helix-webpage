@@ -82,6 +82,14 @@ export function PersonalTasks({
   const today = osloDate();
   const assigned = assignedTasks(workspace);
   const disclosure = useListGroups();
+  const recovery = {
+    tasks: assigned,
+    clearFilters() {
+      const next = new URLSearchParams(params);
+      for (const key of ["status", "area", "project", "milestone", "completed", "collapsed"]) next.delete(key);
+      setParams(next, { replace: true });
+    },
+  };
   const groups = personalTaskGroups(
     workspace,
     options.view === "board" ? { ...options, group: "status" } : options,
@@ -190,10 +198,11 @@ export function PersonalTasks({
             : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
-        {followUps.loading && !groups.length ? (
+        {followUps.loading && !groups.length && !assigned.length ? (
           <p role="status" className="p-4 text-sm text-muted-foreground">{t("Loading tasks")}</p>
         ) : options.view === "board" ? (
           <TaskBoard
+            recovery={recovery}
             onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
             workspace={workspace}
@@ -204,10 +213,10 @@ export function PersonalTasks({
             onSaveAssignees={onSaveAssignees}
             onSaveProperties={onSaveProperties}
           />
-        ) : groups.length ? (
-          <InlineTaskDrafts workspace={workspace} canAssign={show("assignee")}
+        ) : (
+          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
             tasks={groups.flatMap(group => !group.label || disclosure.isOpen(group.id) ? group.tasks : [])}>
-          <Table>
+          {groups.length ? <Table>
             <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
                 <TableHead className="min-w-64 px-4">Task</TableHead>
@@ -340,9 +349,7 @@ export function PersonalTasks({
                 })}
               </TableBody>
             ))}
-          </Table>
-          </InlineTaskDrafts>
-        ) : (
+          </Table> : (
           <Empty className="min-h-64">
             <EmptyHeader>
               <EmptyTitle>
@@ -356,7 +363,8 @@ export function PersonalTasks({
                   : "Tasks assigned to you will appear here."}
               </EmptyDescription>
             </EmptyHeader>
-          </Empty>
+          </Empty>)}
+          </InlineTaskDrafts>
         )}
       </div>
       {options.view !== "board" && (
