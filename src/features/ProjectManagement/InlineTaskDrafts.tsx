@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { canManageTask, canUpdateTaskStatus } from "./permissions";
 import type { ProjectWorkspace, Task } from "./types";
 import { taskControlKey, useTaskRevisionReview } from "./useTaskRevisionReview";
@@ -44,5 +44,10 @@ export function useInlineTaskDraft(task: Task, field: "reason" | "assignees", bu
   function clear() {
     setDraft(previous => matches(previous) ? null : previous);
   }
-  return { value: draft?.value, change, clear, review };
+  // A competing move can put the new popover anchor in an offscreen column.
+  const reviewing = !!draft && review.required;
+  const revealTrigger = useCallback((node: HTMLButtonElement | null) => {
+    if (reviewing) node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [reviewing]);
+  return { value: draft?.value, change, clear, review, revealTrigger };
 }
