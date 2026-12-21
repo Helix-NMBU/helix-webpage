@@ -51,7 +51,20 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
     saving.current = !!change;
     setPending(true);
     try {
-      const latest = await request.project(projectId, change);
+      const latest = await request.project(projectId, change).catch(async error => {
+        if (!change || !(error instanceof ProjectRequestError) || error.status !== 403 || generation.current !== current) throw error;
+        // Losing edit rights need not remove read access. Only keep the page after a fresh read.
+        clearProjectWorkspaceCache();
+        const readable = await request.project(projectId).catch(readError => {
+          throw readError instanceof ProjectRequestError && readError.status === 401 ? readError : error;
+        });
+        if (generation.current === current) {
+          void refreshDirectory?.();
+          notify(t(taskId ? "Could not update task links" : "Could not update project links"), t(error.message),
+            { variant: "error", href: null });
+        }
+        return readable;
+      });
       if (generation.current !== current) return;
       const owner = taskId ? latest.tasks.find(task => task.id === taskId) : latest;
       if (!owner) {
@@ -72,15 +85,10 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
       if (lost) {
         setSelection("");
         clearProjectWorkspaceCache();
-        if (onTaskUnavailable) {
-          onTaskUnavailable();
-          if (status !== 401) void refreshDirectory?.();
-        } else {
-          // Leave the denied tab before the directory reload can mount it again.
-          if (status !== 401) navigate("/projects", { replace: true });
-          window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
-        }
-        if (status === 401) navigate("/login", { replace: true });
+        onTaskUnavailable?.();
+        // Leave either detail before the directory reload can remount a denied BOM.
+        navigate(status === 401 ? "/login" : "/projects", { replace: true });
+        window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
       }
       const conflict = status === 409;
       if (conflict) setStale(true);
