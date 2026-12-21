@@ -129,7 +129,7 @@ test("buyers allocate existing lines, recover a stale draft and expose only quan
   await choose("Approved budget entry", "Dash plugs");
   await dialog.getByRole("button", { name: "Link budget entry", exact: true }).click();
   await choose("Purchase line", "Batch A");
-  const quantity = dialog.getByRole("spinbutton");
+  const quantity = dialog.getByRole("spinbutton", { name: "Quantity", exact: true });
   await quantity.fill("4");
   await page.evaluate(() => {
     const key = "helix-local-bom-v1";
@@ -159,13 +159,13 @@ test("buyers allocate existing lines, recover a stale draft and expose only quan
   await choose("Purchase line", "Batch B");
   await quantity.fill("2");
   await allocate.click();
-  await expect(dialog.getByText("6 pcs")).toHaveCount(2);
+  await expect(dialog.getByText("6 pcs")).toHaveCount(3);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await page.reload();
   await trigger.click();
-  await expect(dialog.getByText("6 pcs")).toHaveCount(2);
+  await expect(dialog.getByText("6 pcs")).toHaveCount(3);
   await dialog.getByRole("button", { name: /Release · .*Batch B/ }).click();
   await expect(dialog.getByText("4 pcs")).toHaveCount(2);
   await page.goto(page.url() + "&memberRole=project_member");
@@ -173,4 +173,69 @@ test("buyers allocate existing lines, recover a stale draft and expose only quan
   await expect(dialog.getByText("4 pcs")).toHaveCount(1);
   await expect(dialog).not.toContainText(/Dash plugs|Batch A|Release|Restricted draft|2026-1001/);
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
+});
+
+test("sponsored and split receipts survive lost responses and voided supply stays in history", async ({ page }) => {
+  test.setTimeout(75000);
+  page.setDefaultTimeout(10000);
+  await seed(page);
+  const trigger = page.getByRole("button", { name: /Supply · PLUG/ });
+  const dialog = page.getByRole("dialog", { name: "Supply", exact: true });
+  const summary = (label: string) => dialog.locator("dl div").filter({ hasText: label }).locator("dd");
+  await trigger.click();
+  await dialog.getByRole("button", { name: "Add sponsored supply" }).press("Enter");
+  await dialog.getByLabel("Sponsored quantity").fill("2");
+  await dialog.getByRole("button", { name: "Add commitment" }).click();
+  await expect(summary("Received")).toHaveText("0 pcs");
+  await dialog.getByLabel("Delivery quantity").fill("2");
+  await dialog.getByRole("button", { name: /Record receipt · Sponsored/ }).click();
+  await expect(summary("Received")).toHaveText("2 pcs");
+
+  await dialog.getByRole("combobox", { name: "Approved budget entry" }).press("Enter");
+  await page.getByRole("option", { name: /Dash plugs/ }).click();
+  await dialog.getByRole("button", { name: "Link budget entry", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Purchase line" }).click();
+  await page.getByRole("option", { name: /Batch A/ }).click();
+  await dialog.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("4");
+  await dialog.getByRole("button", { name: "Allocate" }).click();
+  await expect(summary("Committed")).toHaveText("6 pcs");
+  const purchase = dialog.getByRole("listitem").filter({ hasText: "Batch A" });
+  const amount = purchase.getByLabel("Delivery quantity");
+  const record = purchase.getByRole("button", { name: /Record receipt/ });
+  await amount.fill("2");
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      write.call(this, key, value);
+      if (key === "helix-local-bom-supply-v1:S27") {
+        Storage.prototype.setItem = write;
+        throw new TypeError("Response lost");
+      }
+    };
+  });
+  await record.press("Enter");
+  await page.getByRole("button", { name: "Try again", exact: true, includeHidden: true }).click();
+  await expect(summary("Received")).toHaveText("4 pcs");
+  await amount.fill("1");
+  await record.click();
+  await expect(summary("Outstanding")).toHaveText("1 pcs");
+  await page.reload();
+  await page.setViewportSize({ width: 768, height: 760 });
+  await trigger.click();
+  await expect(summary("Received")).toHaveText("5 pcs");
+  await purchase.getByRole("button", { name: /Receipts \(2\)/ }).press("Enter");
+  await expect(purchase.locator("time")).toHaveCount(2);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.evaluate(() => {
+    const key = "helix-project-purchases-local-v1";
+    const ledger = JSON.parse(localStorage.getItem(key)!);
+    ledger.overrides = { [Object.keys(ledger.records)[0]]: { status: "voided" } };
+    localStorage.setItem(key, JSON.stringify(ledger));
+  });
+  await page.reload();
+  await trigger.click();
+  await expect(summary("Outstanding")).toHaveText("4 pcs");
+  await expect(dialog.getByText("Invalid allocation", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Receipts \(2\)/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Record receipt|Release/ })).toHaveCount(0);
 });
