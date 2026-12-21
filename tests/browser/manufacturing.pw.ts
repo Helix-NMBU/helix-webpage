@@ -333,6 +333,9 @@ for (const [scope, path] of [["Production", "/production/tasks?type=manufacturin
       }, { id: taskId, scope });
       const save = page.getByRole("button", { name: "Save status" });
       await save.click();
+      if (scope === "My tasks") {
+        await page.locator("[data-sonner-toast] [data-button]").filter({ hasText: "Reload tasks" }).click();
+      }
       if (layout === "list") {
         await expect(page.getByRole("dialog")).toContainText("Check the assembly drawing");
         await page.getByRole("button", { name: "Clear filters and review" }).click();
@@ -346,7 +349,7 @@ for (const [scope, path] of [["Production", "/production/tasks?type=manufacturin
       await expect(reason).toHaveCount(0);
       if (layout === "board") await expect(page).toHaveURL(scope === "My tasks" ? /status=in_progress/ : /type=manufacturing/);
       await page.reload();
-      expect(await page.evaluate(({ id, scope }) => {
+      expect(await page.evaluate(id => {
         const work: ProjectWorkspace = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
         return work.tasks.find(task => task.id === id);
       }, taskId)).toMatchObject({ taskType: scope === "My tasks" ? "manufacturing" : "assembly", status: "blocked", blockedReason: "Check the assembly drawing" });
