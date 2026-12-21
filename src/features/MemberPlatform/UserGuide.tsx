@@ -32,7 +32,8 @@ export default function UserGuide() {
   const groups = [...new Set(matches.map(topic => topic.group))];
 
   useEffect(() => {
-    // Hash navigation changes the page contents inside the same scrolling shell.
+    // The guide can finish loading after the member has focused or dismissed the tour.
+    if (document.activeElement?.closest("#get-started, [data-tour-entry]")) return;
     heading.current?.focus();
   }, [hash]);
 

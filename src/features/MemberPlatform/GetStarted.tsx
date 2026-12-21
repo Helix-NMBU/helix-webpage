@@ -143,6 +143,7 @@ export function useGetStarted(go: Go, disabled: boolean) {
     <SidebarMenuItem>
       <SidebarMenuButton
         ref={entry}
+        data-tour-entry=""
         disabled={blocked}
         isActive={!!step || welcome}
         aria-expanded={!!step || welcome}
