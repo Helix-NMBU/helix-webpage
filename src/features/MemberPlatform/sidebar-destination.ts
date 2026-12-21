@@ -1,3 +1,4 @@
+import { canBrowseBom, canBrowseProjectBom } from "../Bom/access";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { financeRoutes } from "../Finance/routes";
 import { departmentPath, type WorkspaceDirectory } from "../Workspace/types";
@@ -35,6 +36,10 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   const label = personal ? "My tasks" : "Projects";
   const href = typeof from === "string" ? memberReturnPath(from, "router") : "";
   const source = href.split(/[?#]/, 1)[0].replace(/\/$/, "");
+  if (source === "/production/bom" && directory?.projectAccess &&
+      (personal ? canBrowseBom(directory) : canBrowseProjectBom(directory, id))) {
+    return { activeUrl: source, breadcrumb: { href, label: "Bill of materials" } };
+  }
   if (source === fallback) return { activeUrl: fallback, breadcrumb: { href, label } };
   if (source === "/season-overview" && directory?.projectAccess) {
     return { activeUrl: source, breadcrumb: { href, label: "Season Overview" } };

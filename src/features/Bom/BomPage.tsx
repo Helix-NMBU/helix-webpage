@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/ta
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { ProjectRequestError } from "../ProjectManagement/repository";
+import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
 import { BomEntry, Choice } from "./BomForms";
@@ -18,7 +18,8 @@ import { bomRepository } from "./repository";
 import type { SaveBom } from "./useBomSave";
 import type { BomChange, BomWorkspace } from "./types";
 
-function BuildView({ data, save, refresh, loading, conflict }: {
+function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
+  onDenied: (status: number) => void;
   data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
   const { t } = useMemberLanguage();
@@ -68,7 +69,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="placements"><Placements key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
@@ -106,6 +107,16 @@ export default function BomPage() {
   const generation = useRef(0);
   const saving = useRef(false);
 
+  const refreshDirectory = directory?.refresh;
+  const onDenied = useCallback((status: number) => {
+    // Either the engineering read or its linked work index can observe revoked membership first.
+    generation.current++;
+    clearProjectWorkspaceCache();
+    setData(null);
+    navigate(status === 401 ? "/login" : "/", { replace: true });
+    if (status === 403) void refreshDirectory?.();
+  }, [navigate, refreshDirectory]);
+
   const run = useCallback(async (change?: BomChange, retry?: () => void): Promise<boolean> => {
     if (saving.current || !allowed) return false;
     const current = ++generation.current;
@@ -130,10 +141,7 @@ export default function BomPage() {
       const status = error instanceof ProjectRequestError ? error.status : 0;
       if (change && status === 409) setConflict(true);
       const denied = status === 401 || status === 403;
-      if (denied) {
-        setData(null);
-        navigate(status === 401 ? "/login" : "/", { replace: true });
-      }
+      if (denied) onDenied(status);
       const recover = change && (!status || status >= 500) ? retry :
         !change || status === 409 ? () => void run() : undefined;
       notify(t(change ? "Could not save the bill of materials" : "Could not load the bill of materials"),
@@ -150,7 +158,7 @@ export default function BomPage() {
         saving.current = false;
       }
     }
-  }, [allowed, navigate, notify, request, t]);
+  }, [allowed, onDenied, notify, request, t]);
 
   useEffect(() => {
     if (allowed) void run();
@@ -162,5 +170,5 @@ export default function BomPage() {
   if (!allowed) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
   if (!data) return loading ? <Skeleton className="h-40" /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
-  return <BuildView key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
+  return <BuildView onDenied={onDenied} key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
 }
