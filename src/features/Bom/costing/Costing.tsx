@@ -4,6 +4,7 @@ import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
+import { stableJson } from "../../Finance/funding";
 import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { useNotify } from "../../MemberPlatform/MemberNotifications";
@@ -87,6 +88,33 @@ function Review({ report, editable, edit, busy }: { report: Report; editable: bo
   </>;
 }
 
+// A report version covers all placements. Keep a draft across unrelated edits,
+// but never move it to a changed placement, ancestry or saved mapping.
+function canResume(editor: Editor, report: Report | null | undefined) {
+  if (editor.action !== "map") return true;
+  if (!report || report.id !== editor.report.id || report.frozenAt) return false;
+  const row = report.rows.find(item => item.placement.id === editor.row.placement.id);
+  if (!row || stableJson(row) !== stableJson(editor.row)) return false;
+  const ancestry = (source: Report) => {
+    const byId = new Map(source.rows.map(item => [item.placement.id, item.placement]));
+    const parents = [];
+    let parent = row.placement.parentId;
+    while (parent) {
+      const placement = byId.get(parent)!;
+      parents.push(placement);
+      parent = placement.parentId;
+    }
+    return stableJson(parents);
+  };
+  return ancestry(report) === ancestry(editor.report);
+}
+
+function reloadDraft(editor: Editor | undefined, next: CostView) {
+  if (!editor || editor.action === "freeze") return undefined;
+  if (editor.action === "create") return { ...editor, bomVersion: next.bomVersion };
+  return next.report && canResume(editor, next.report) ? { ...editor, report: next.report } : editor;
+}
+
 export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildId: string; refresh: () => void }) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
@@ -101,7 +129,7 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
   const refreshBom = useRef(refresh);
   useEffect(() => { refreshBom.current = refresh; }, [refresh]);
   const report = view?.report;
-  const run = useCallback(async (id?: string, change?: Change, action?: "export" | "discard") => {
+  const run = useCallback(async (id?: string, change?: Change, action?: "export" | "discard" | "reload") => {
     const current = ++generation.current;
     const submitted = draftGeneration.current;
     setBusy(true);
@@ -110,11 +138,11 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
       if (generation.current !== current) return;
       selected.current = next.report?.id;
       setView(next);
-      if (change || action === "discard") {
+      if (change || action === "discard" || action === "reload") {
         setConflict(false);
-        setEditor(undefined);
+        setEditor(open => action === "reload" ? reloadDraft(open, next) : undefined);
       }
-      if (action === "discard") refreshBom.current();
+      if (action === "discard" || action === "reload") refreshBom.current();
       if (action === "export" && next.report?.frozenAt) download(next.report);
     } catch (error) {
       if (generation.current !== current) return;
@@ -151,7 +179,8 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
   }
   const stale = conflict || data.closed || !!editor && (editor.action === "create" ? editor.bomVersion !== data.version :
     report?.id !== editor.report.id || report.version !== editor.report.version || report.bomVersion !== editor.report.bomVersion ||
-    data.version !== editor.report.bomVersion || !!report.frozenAt);
+    data.version !== editor.report.bomVersion || report.catalogVersion !== editor.report.catalogVersion || !!report.frozenAt);
+  const discard = data.closed || !!editor && stale && !canResume(editor, report);
   function save(operation: Operation) {
     if (!editor || stale || busy) return;
     const draft = editor.action === "create" ? null : editor.report;
@@ -172,7 +201,8 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
     </fieldset>
     {report ? <Review report={report} editable={!data.closed && !report.frozenAt} busy={busy} edit={edit} /> :
       <p className="text-sm text-muted-foreground">{t("No event reports for this build.")}</p>}
-    {editor && <ReportEditor editor={editor} busy={busy} save={save} invalidate={invalidate} conflict={stale} close={() => edit()}
-      reload={() => void run(selected.current, undefined, "discard")} />}
+    {editor && <ReportEditor editor={editor} busy={busy} save={save} invalidate={invalidate} close={() => edit()}
+      conflict={stale ? (discard ? "discard" : "reload") : undefined}
+      reload={() => void run(selected.current, undefined, discard ? "discard" : "reload")} />}
   </section>;
 }
