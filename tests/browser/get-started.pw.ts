@@ -34,7 +34,7 @@ test("offers once, resumes with the same member, visits live controls and hides 
   await next(page);
   await expect(target(page, "inbox")).toBeInViewport();
   await panel(page).getByRole("button", { name: "Pause tour" }).click();
-  await page.goto("/user-guide#language");
+  await page.goto("/user-guide?from=help#language");
   await expect(entry(page)).toContainText("2/10");
   await entry(page).click();
   await expect(target(page, "inbox")).toBeInViewport();
@@ -43,6 +43,11 @@ test("offers once, resumes with the same member, visits live controls and hides 
     await expect(target(page, name)).toBeInViewport();
     await expect(panel(page)).toBeInViewport({ ratio: 1 });
     if (name === "tasks") {
+      await panel(page).getByRole("button", { name: "Pause tour" }).click();
+      await expect(panel(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/tasks$/);
+      await entry(page).click();
+      await expect(target(page, name)).toBeInViewport();
       await target(page, name).click();
       await expect(page.getByRole("group", { name: "Task display properties" })).toBeVisible();
       await page.keyboard.press("Escape");
@@ -51,7 +56,7 @@ test("offers once, resumes with the same member, visits live controls and hides 
   const result = await new AxeBuilder({ page }).include("#get-started").analyze();
   expect(result.violations.map(v => v.id)).toEqual([]);
   await panel(page).getByRole("button", { name: "Finish" }).click();
-  await expect(page).toHaveURL(/\/user-guide#language$/);
+  await expect(page).toHaveURL(/\/user-guide\?from=help#language$/);
   await expect(entry(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
   await page.reload();
@@ -83,7 +88,7 @@ test("keeps progress when a save fails and lets the member retry", async ({ page
 });
 
 test("recalculates when Features change and does not visit disabled pages", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/calendar");
   await panel(page).getByRole("button", { name: "Start tour" }).click();
   await next(page);
   await expect(target(page, "calendar")).toBeVisible();
@@ -99,4 +104,45 @@ test("recalculates when Features change and does not visit disabled pages", asyn
   await panel(page).getByRole("button", { name: "Pause tour" }).press("Escape");
   await expect(entry(page)).toBeFocused();
   await expect(page.locator("[data-tour-current]")).toHaveCount(0);
+  await entry(page).click();
+  await expect(target(page, "tasks")).toBeVisible();
+  for (const name of ["projects", "bom", "members", "account", "guide"]) {
+    await next(page);
+    await expect(target(page, name)).toBeVisible();
+  }
+  // Even a temporary visit would be a bug, since Calendar redirects to Home on denial.
+  const visits: string[] = [];
+  page.on("framenavigated", frame => {
+    if (frame === page.mainFrame()) visits.push(new URL(frame.url()).pathname);
+  });
+  await panel(page).getByRole("button", { name: "Finish" }).click();
+  await expect(page).toHaveURL("/");
+  expect(visits).not.toContain("/calendar");
+});
+
+test("leaves a newly opened guide topic in place when Finish saves late", async ({ page }) => {
+  // The loopback store normally completes synchronously. Hold its response until the topic opens.
+  await page.route("**/MemberPlatform/get-started-storage.ts*", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      export function readLocalTour() {
+        return { offered: true, home: true, calendar: true, inbox: true, tasks: true, projects: true,
+          bom: true, members: true, account: true, feedback: true };
+      }
+      export async function recordTourEvent(viewer, user, event) {
+        if (event !== "finished") throw Error("Expected Finish");
+        await new Promise(resolve => window.addEventListener("finish-saved", resolve, { once: true }));
+        return { finished: true };
+      }
+    `,
+  }));
+  await page.goto("/");
+  await entry(page).click();
+  await expect(target(page, "guide")).toBeVisible();
+  await panel(page).getByRole("button", { name: "Finish" }).click();
+  await page.locator('a[href="/user-guide#language"]').click();
+  await expect(panel(page).getByRole("button", { name: "Show me" })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-saved")));
+  await expect(entry(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/user-guide#language$/);
 });

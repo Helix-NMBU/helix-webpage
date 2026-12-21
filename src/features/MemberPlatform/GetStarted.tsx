@@ -8,7 +8,7 @@ import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 import { recordTourEvent } from "./get-started-storage";
-import { tourPosition, tourSteps } from "./get-started-steps";
+import { tourPosition, tourReturnPath, tourSteps } from "./get-started-steps";
 import type { TourEvent, TourId, TourProgress } from "./get-started-progress";
 
 type Go = (path: string, opener: HTMLElement, replace?: boolean) => void;
@@ -52,21 +52,27 @@ export function useGetStarted(go: Go, disabled: boolean) {
   const offered = useRef(false);
   const entry = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const origin = useRef("");
+  // This shell is keyed by the signed-in account. Never persist its deep links.
+  const origin = useRef<string | null>(null);
   const here = location.pathname + location.search + location.hash;
   const progress = { ...directory?.getStarted, ...saved };
   const steps = member && directory?.getStarted ? tourSteps(member.featureToggles, directory) : [];
   const visible = steps.length > 0 && !progress.finished;
   const { index, done, resume, next } = tourPosition(steps, progress, current);
   const step = visible && current ? steps[index] : undefined;
-  const onPage = !!step && (!step.path || (step.path === location.pathname && !(step.id === "guide" && location.hash)));
+  function isOnPage(target: typeof steps[number]) {
+    return !target.path || (target.path === location.pathname && !(target.id === "guide" && location.hash));
+  }
+  const onPage = !!step && isOnPage(step);
   const blocked = disabled || saving;
   useHighlight(onPage && step ? step.id : undefined);
 
   // Invalidate a pending transition if the member navigates away or loses access.
   const transition = useRef(0);
+  const navigate = useRef(go);
+  useLayoutEffect(() => { navigate.current = go; }, [go]);
   const sequence = steps.map(item => item.id).join(",");
-  useLayoutEffect(() => () => { transition.current++; }, [location.pathname, sequence, current]);
+  useLayoutEffect(() => () => { transition.current++; }, [here, sequence, current, disabled]);
 
   async function save(event: TourEvent, retry?: () => void) {
     if (!directory) return false;
@@ -98,11 +104,11 @@ export function useGetStarted(go: Go, disabled: boolean) {
 
   function visit(position: number, opener: HTMLElement) {
     const target = steps[position];
-    if (!current) origin.current = here;
+    origin.current ??= here;
     setWelcome(false);
     setCurrent(target.id);
-    if (target.path && (location.pathname !== target.path || (target.id === "guide" && location.hash))) {
-      go(target.path, opener, !!current);
+    if (target.path && !isOnPage(target)) {
+      navigate.current(target.path, opener, !!current);
     } else {
       heading.current?.focus({ preventScroll: true });
     }
@@ -116,7 +122,7 @@ export function useGetStarted(go: Go, disabled: boolean) {
 
   async function advance(opener: HTMLElement) {
     if (!step || blocked) return;
-    const request = transition.current;
+    const request = ++transition.current;
     setSaving(true);
     const ok = await save(next === null ? "finished" : step.id, () => {
       if (request === transition.current) void advance(opener);
@@ -126,7 +132,8 @@ export function useGetStarted(go: Go, disabled: boolean) {
     if (next !== null) visit(next, opener);
     else {
       setCurrent(undefined);
-      if (origin.current !== here) go(origin.current, opener, true);
+      const destination = tourReturnPath(origin.current ?? "/", steps);
+      if (destination !== here) navigate.current(destination, opener, true);
       document.querySelector<HTMLAnchorElement>('.member-sidebar a[href="/user-guide"]')?.focus();
     }
   }

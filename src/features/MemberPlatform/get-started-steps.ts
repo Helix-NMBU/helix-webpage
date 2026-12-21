@@ -1,4 +1,5 @@
 import { canBrowseBom } from "../Bom/access";
+import { isProjectTaskPath } from "../ProjectManagement/routes";
 import type { WorkspaceDirectory } from "../Workspace/types";
 import type { FeatureToggles } from "./feature-toggles";
 import { tourIds, type TourId, type TourProgress } from "./get-started-progress";
@@ -59,6 +60,25 @@ export function tourSteps(features: FeatureToggles, directory: WorkspaceDirector
     tasks: directory.projectAccess, projects: directory.projectAccess, bom: canBrowseBom(directory),
   };
   return tourIds.filter(id => visible[id]).map(id => ({ id, ...instructions[id] }));
+}
+
+// Use the same live grants for the return trip as for the steps themselves.
+export function tourReturnPath(href: string, steps: { id: TourId }[]) {
+  const allowed = (id: TourId) => steps.some(step => step.id === id);
+  let path: string;
+  try {
+    path = decodeURI(href.split(/[?#]/, 1)[0]).replace(/\/+$/, "").toLowerCase();
+  } catch {
+    return "/";
+  }
+  if (path === "/calendar" && !allowed("calendar")) return "/";
+  if (path === "/mail" && !allowed("inbox")) return "/";
+  if (path === instructions.bom.path && !allowed("bom")) return "/";
+  if (!allowed("projects") && (isProjectTaskPath(path) ||
+      /^\/(?:projects|tasks)(?:\/|$)/.test(path) ||
+      /^\/departments\/[^/]+\/(?:projects|tasks)$/.test(path) ||
+      /^\/members\/[^/]+\/(?:assigned|created|projects)$/.test(path))) return "/";
+  return href;
 }
 
 export function tourPosition(steps: { id: TourId }[], progress: TourProgress, current?: TourId) {
