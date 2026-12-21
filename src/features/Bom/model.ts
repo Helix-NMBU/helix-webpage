@@ -23,8 +23,8 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function id(value: unknown): string {
-  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)) return invalid();
+export function bomId(value: unknown, message?: string): string {
+  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)) return invalid(message);
   return value.toLowerCase();
 }
 
@@ -55,7 +55,7 @@ function parseRevision(input: unknown): BomRevision {
   if (item.kind !== "assembly" && item.kind !== "part") return invalid();
   if (item.source !== "make" && item.source !== "buy") return invalid();
   return {
-    id: id(item.id), kind: item.kind, source: item.source,
+    id: bomId(item.id), kind: item.kind, source: item.source,
     partNumber: field(item.partNumber, "part number", 64), revision: field(item.revision, "revision", 32),
     name: field(item.name, "name", 120), drawingUrl: drawing(item.drawingUrl),
   };
@@ -68,9 +68,9 @@ function parsePlacement(input: unknown): BomPlacement {
     return invalid("Enter a whole quantity between 1 and 2147483647.");
   }
   return {
-    id: id(item.id), buildId: id(item.buildId), subsystemId: id(item.subsystemId),
-    parentId: item.parentId === null ? null : id(item.parentId), revisionId: id(item.revisionId),
-    quantity, unit: field(item.unit, "unit", 16), ownerId: item.ownerId === null ? null : id(item.ownerId),
+    id: bomId(item.id), buildId: bomId(item.buildId), subsystemId: bomId(item.subsystemId),
+    parentId: item.parentId === null ? null : bomId(item.parentId), revisionId: bomId(item.revisionId),
+    quantity, unit: field(item.unit, "unit", 16), ownerId: item.ownerId === null ? null : bomId(item.ownerId),
   };
 }
 
@@ -84,15 +84,15 @@ export function parseBomChange(value: unknown): BomChange {
   switch (action) {
     case "create_build": {
       const build = record(body.build);
-      return { ...base, action, build: { id: id(build.id), name: field(build.name, "build name", 120) } };
+      return { ...base, action, build: { id: bomId(build.id), name: field(build.name, "build name", 120) } };
     }
     case "add_revision":
-      return { ...base, action, subsystemId: id(body.subsystemId), revision: parseRevision(body.revision) };
+      return { ...base, action, subsystemId: bomId(body.subsystemId), revision: parseRevision(body.revision) };
     case "place_revision":
     case "edit_placement":
       return { ...base, action, placement: parsePlacement(body.placement) };
     case "remove_placement":
-      return { ...base, action, id: id(body.id) };
+      return { ...base, action, id: bomId(body.id) };
     default:
       return invalid();
   }

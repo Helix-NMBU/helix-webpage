@@ -4,6 +4,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
 import { readLocalProjectLinks, saveLocalProjectLinks } from "./local-storage";
 import { BomError } from "./model";
+import { delivered } from "./supply/model";
 import { localSupply } from "./supply/storage";
 import { changeProjectLinks, projectLinkId, type BomProjectScope, type ProjectLinkChange } from "./project-links";
 
@@ -48,8 +49,8 @@ export async function localBomProjectRequest(projectId: string, change?: Project
       if (!change) return scope;
       const { next, taskId } = changeProjectLinks(scope, change);
       if (change.action === "unlink" && localSupply(scope.bom.season).some(item =>
-          item.projectId === projectId && item.placementId === change.placementId && (item.binding || item.allocations.length))) {
-        throw new BomError("This item has linked records. Check its references before saving.", 409);
+          item.projectId === projectId && item.placementId === change.placementId && (item.binding || item.allocations.some(a => delivered(a) < a.quantity)))) {
+        throw new BomError("Settle outstanding supply and unlink the budget entry first.", 409);
       }
       const links = readLocalProjectLinks(scope.bom.season);
       const byTask = { ...links[scope.projectId]?.byTask };

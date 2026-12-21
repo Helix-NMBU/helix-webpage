@@ -5,6 +5,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
 import { readLocalCatalog } from "../VehicleCatalog/local-repository";
 import { componentArchived } from "../VehicleCatalog/model";
+import { localSupply } from "./supply/storage";
 import { canBrowseBom } from "./access";
 import { readLocalBom, saveLocalBom, readLocalProjectLinks } from "./local-storage";
 import { applyBomChange, BomError } from "./model";
@@ -47,7 +48,8 @@ export async function localBomRequest(input?: BomChange): Promise<BomWorkspace> 
     try {
       const next = applyBomChange(workspace, input);
       if (input.action === "remove_placement" &&
-          Object.values(readLocalProjectLinks(workspace.season)).some(link => link.placementIds.includes(input.id))) {
+          (localSupply(workspace.season).some(item => item.placementId === input.id.toLowerCase() && item.allocations.length) ||
+           Object.values(readLocalProjectLinks(workspace.season)).some(link => link.placementIds.includes(input.id.toLowerCase())))) {
         throw new BomError("This item has linked records. Check its references before saving.", 409);
       }
       saveLocalBom(next);
