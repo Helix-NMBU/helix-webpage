@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createCostingService } from "../../../api/_lib/bom-costing-service.js";
 import { createVehicleCatalogServices } from "../../../api/_lib/vehicle-catalog-service.js";
 import { createBomServices } from "../../../api/_lib/bom-service.js";
 import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
@@ -70,13 +71,14 @@ beforeAll(async () => {
     select id,'S27','member' from project_management.vehicle_components where code='LV-DASH';
     create role authenticated`);
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
+  await db.exec(readFileSync(new URL("110_bom_costing.sql", path), "utf8"));
   const workspace = await services.load("manager");
   dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
   other = workspace.subsystems.find(s => s.code === "CB-FRAME")!.id;
 }, 60000);
 
 beforeEach(async () => {
-  await db.exec(`truncate project_management.bom_placements, project_management.bom_builds,
+  await db.exec(`truncate project_management.bom_cost_reports, project_management.bom_placements, project_management.bom_builds,
     project_management.bom_revisions, project_management.bom_versions;
     update finance.seasons set status='active' where code='S27';
     update finance.settings set setting_value='"S27"' where setting_key='current_season';
@@ -171,4 +173,72 @@ it("explains how to retain a subsystem referenced by the BOM", async () => {
   await expect(catalog.save("manager", { action: "delete_component", id: dashboard, expectedRevision: target.revision }))
     .rejects.toMatchObject({ status: 400, message: "This subsystem has BOM placements. Archive it to keep those placements." });
   expect((await services.load("manager")).placements).toHaveLength(2);
+});
+
+const cost = createCostingService({
+  db, transaction: run => db.transaction(run),
+  authenticate: async token => users.find(user => user.name === token)!,
+});
+const settings = { event: "Autumn event", rules: "R1", scope: "Electronics", currency: "EUR" };
+const newReport = { season: "S27", expectedVersion: 0, bomVersion: 6, action: "create", settings };
+const freeze = { season: "S27", expectedVersion: 3, bomVersion: 6, action: "freeze" };
+const excludeAssembly = {
+  season: "S27", expectedVersion: 1, bomVersion: 6, action: "map", placementId: id(30),
+  mapping: { included: false, reason: "Grouping only. Count the individual components." },
+};
+const line = {
+  description: "Sponsored connector", amount: "1.25", unit: "g", rate: "5", currency: "NOK",
+  conversion: "0.1", factor: "0.000002", evidence: "Workshop rate card, FX sheet and material factor table v2",
+};
+const mapPart = {
+  season: "S27", expectedVersion: 2, bomVersion: 6, action: "map", placementId: id(31),
+  mapping: { included: true, system: "LV", assembly: "Panel", classification: "make", lines: [line] },
+};
+
+it("restricts costing to managers, requires explicit scope and rejects incomplete lines or stale versions", async () => {
+  await buildTree();
+  await expect(cost("owner", id(10))).rejects.toMatchObject({ status: 403 });
+  await expect(cost("member", id(10), id(40), newReport)).rejects.toMatchObject({ status: 403 });
+  const request = (body: unknown) => cost("manager", id(10), id(40), body);
+  await expect(request({ ...newReport, settings: { ...settings, scope: "" } })).rejects.toMatchObject({ status: 400 });
+  await request(newReport);
+  await request(excludeAssembly);
+  await expect(request(excludeAssembly)).rejects.toMatchObject({ status: 409 });
+  await expect(request({ ...freeze, expectedVersion: 2 })).rejects.toMatchObject({ status: 400 });
+  for (const patch of [{ evidence: "" }, { conversion: "0" }, { factor: "-1" }, { rate: "Infinity" }, { currency: "EUR" }]) {
+    await expect(request({ ...mapPart, mapping: { ...mapPart.mapping, lines: [{ ...line, ...patch }] } })).rejects.toMatchObject({ status: 400 });
+  }
+  await expect(request({ ...mapPart, mapping: { ...mapPart.mapping, system: "" } })).rejects.toMatchObject({ status: 400 });
+  await expect(request({ ...mapPart, placementId: id(99) })).rejects.toMatchObject({ status: 409 });
+  await request(mapPart);
+  // Two managers can review the same draft concurrently. A second save stays stale.
+  await expect(request(mapPart)).rejects.toMatchObject({ status: 409 });
+  await expect(cost("owner", id(10), id(40), freeze)).rejects.toMatchObject({ status: 403 });
+  await expect(request({ ...freeze, bomVersion: 5 })).rejects.toMatchObject({ status: 409 });
+  await db.exec("update finance.seasons set status='closed' where code='S27'");
+  await expect(request(freeze)).rejects.toMatchObject({ status: 409 });
+  await expect(cost("manager", id(10), id(40))).resolves.toMatchObject({ report: { version: 3, frozenAt: null } });
+});
+
+it("preserves a sponsored part's cost, evidence and emissions across event and BOM changes", async () => {
+  const { child } = await buildTree();
+  const request = (n: number, body?: unknown) => cost("manager", id(10), id(n), body);
+  await request(40,newReport);
+  await request(40,excludeAssembly);
+  await request(40,mapPart);
+  const { report } = await request(40, { ...freeze, cost: "0", frozenAt: "spoof", rows: [] });
+  expect(report).toMatchObject({ cost: "3.75", kgCO2e: "0.000015", frozenAt: expect.stringMatching(/^\d{4}-/),
+    rows: expect.arrayContaining([expect.objectContaining({ quantity: 6, design: expect.objectContaining({ source: "buy" }), mapping: mapPart.mapping })]) });
+  await expect(request(40, { ...mapPart, expectedVersion: 4 })).rejects.toMatchObject({ status: 409 });
+  await expect(db.exec("delete from project_management.bom_cost_reports")).rejects.toThrow(/Frozen cost report/);
+  await expect(db.exec("update project_management.bom_cost_reports set document='{}'")).rejects.toThrow(/Frozen cost report/);
+  await request(41,{ ...newReport, settings: { ...settings, rules: "R2" } });
+  await request(41,excludeAssembly);
+  const second = await request(41, { ...mapPart, mapping: { ...mapPart.mapping, system: "Other", lines: [line, { ...line, rate: "10" }] } });
+  expect(second.report).toMatchObject({ rules: "R2", cost: "11.25", kgCO2e: "0.00003" });
+  await services.save("manager", { action: "remove_placement", id: child.id, season: "S27", expectedVersion: 6 });
+  expect((await request(40)).report).toEqual(report);
+  expect((await request(41)).report?.cost).toBe("0");
+  expect((await cost("manager", id(11))).reports).toEqual([]);
+  await expect(cost("manager", id(11), id(40))).rejects.toMatchObject({ status: 404 });
 });

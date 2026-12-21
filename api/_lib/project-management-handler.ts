@@ -3,6 +3,7 @@ import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
+import { createCostingService } from "./bom-costing-service.js";
 import { createVehicleCatalogServices } from "./vehicle-catalog-service.js";
 
 export function createProjectHandler(
@@ -23,6 +24,13 @@ export function createProjectHandler(
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
         const bom = getBomServices();
         return res.status(200).json(req.method === "GET" ? await bom.load(token) : await bom.save(token, req.body));
+      }
+      if (view === "bom-costing") {
+        if (req.method === "POST" && (Number(req.headers["content-length"] ?? 0) > 150000 ||
+          Buffer.byteLength(JSON.stringify(req.body ?? null)) > 150000)) throw new MemberCvError(413, "This request is too large.");
+        const costing = createCostingService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        const result = await costing(token, req.query.buildId, req.query.reportId, req.method === "POST" ? req.body ?? null : undefined);
+        return res.status(200).json(result);
       }
       if (view === "vehicle-catalog" || view === "vehicle-scope") {
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
