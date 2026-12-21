@@ -1,4 +1,5 @@
 import { BomError } from "../../src/features/Bom/model.js";
+import { checkRunHistory } from "../../src/features/Bom/testing/model.js";
 import { stockId, stockMovement, stockView, type StockReceipt } from "../../src/features/Bom/stock/model.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { lockBomWorkspace, readBomWorkspace, type BomDependencies } from "./bom-service.js";
@@ -38,6 +39,13 @@ export function createStockService(deps: BomDependencies) {
         const view = stockView(bom, buildId, movements, rows);
         if (body === undefined) return view;
         const m = stockMovement(bom, view, body);
+        if (m.action === "install" || m.action === "remove") {
+          const last = await db.query<{ at: string }>(`
+            select to_char(run_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"
+            from project_management.bom_test_events where season_code=$1 and build_id=$2 and run_at is not null
+            order by run_at desc limit 1`, [season, buildId]);
+          checkRunHistory(m, last.rows[0]?.at);
+        }
         await db.query(`insert into project_management.bom_stock_movements
           (season_code,build_id,position,id,action,occurred_at,placement_id,revision_id,unit,quantity,
             receipt_id,batch_id,component_id,serial,location,recorded_by)

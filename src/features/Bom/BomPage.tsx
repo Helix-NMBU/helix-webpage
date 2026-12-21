@@ -15,6 +15,7 @@ import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
 import { BomEntry, Choice } from "./BomForms";
 import { canEditSubsystem, parseBomChange } from "./model";
+import { Testing } from "./testing/Testing";
 import { Inventory } from "./stock/Inventory";
 import { bomRepository } from "./repository";
 import type { SaveBom } from "./useBomSave";
@@ -34,11 +35,22 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
     setParams(pinned, { replace: true });
   }, [build, params, setParams]);
   const summary = useMemo(() => build && summarizeBuild(data, build.id), [data, build]);
-  const [tab, setTab] = useState("placements");
+  const [otherTab, setOtherTab] = useState("placements");
+  const tab = params.get("tab") === "testing" ? "testing" : otherTab;
+  const setTab = (value: string) => {
+    if (value !== "testing") setOtherTab(value);
+    if (value === "testing" || tab === "testing") {
+      setParams(previous => {
+        if (value === "testing") previous.set("tab", value);
+        else previous.delete("tab");
+        return previous;
+      }, { replace: true });
+    }
+  };
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
-    setParams(previous => { previous.set("build", build); previous.delete("placement"); return previous; });
-    setTab("placements");
+    setParams(previous => { previous.set("build", build); previous.delete("placement"); previous.delete("tab"); return previous; });
+    setOtherTab("placements");
   };
   const props = {
     data, buildId: build?.id ?? "", reload: conflict ? refresh : undefined,
@@ -71,10 +83,14 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
           <TabsTrigger value="inventory">{t("Inventory")}</TabsTrigger>
+          <TabsTrigger value="testing">{t("Testing")}</TabsTrigger>
         </TabsList>
         <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="inventory" className="min-w-0">
           <Inventory key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
+        </TabsContent>
+        <TabsContent value="testing" className="min-w-0">
+          <Testing key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
         </TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">

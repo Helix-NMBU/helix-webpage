@@ -57,15 +57,15 @@ function RevisionFields({ invalidate }: { invalidate: () => void }) {
 
 export { revisionLabel };
 
-export function BomDialog({ title, description, submitLabel, primary, disabled, children }: {
-  title: string; description: string; submitLabel: string; primary?: boolean; disabled?: boolean;
+export function BomDialog({ title, description, submitLabel, primary, disabled, children, trigger }: {
+  title: string; description: string; submitLabel: string; primary?: boolean; disabled?: boolean; trigger?: ReactNode;
   children: (close: () => void, setBusy: (busy: boolean) => void, submitLabel: string) => ReactNode;
 }) {
   const { t } = useMemberLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
-    <DialogTrigger asChild><Button disabled={disabled} variant={primary ? "default" : "outline"} size="sm">{t(title)}</Button></DialogTrigger>
+    <DialogTrigger asChild>{trigger ?? <Button disabled={disabled} variant={primary ? "default" : "outline"} size="sm">{t(title)}</Button>}</DialogTrigger>
     <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} className="max-h-[92dvh] overflow-y-auto" showCloseButton={false}>
       <DialogHeader><DialogTitle>{t(title)}</DialogTitle><DialogDescription>{t(description)}</DialogDescription></DialogHeader>
       {open && children(() => setOpen(false), setBusy, t(submitLabel))}
