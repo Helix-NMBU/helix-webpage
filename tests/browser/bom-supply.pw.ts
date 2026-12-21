@@ -470,7 +470,7 @@ for (const revokeProject of [false, true]) {
 test("a revision change lets a buyer release just the unreceived balance to another placement", async ({ page }) => {
   test.setTimeout(75000);
   page.setDefaultTimeout(10000);
-  const { trigger, dialog, choose, quantity } = await prepareAllocation(page);
+  const { dialog, choose, quantity } = await prepareAllocation(page);
   await dialog.getByRole("button", { name: "Allocate" }).click();
   await dialog.getByRole("spinbutton", { name: "Delivery quantity" }).fill("1");
   await dialog.getByRole("button", { name: /Record receipt/ }).click();
