@@ -32,6 +32,7 @@ export function useBuildHistory<Change extends { id: string }, View>(
   const [obsolete, setObsolete] = useState(false);
   const generation = useRef(0);
   const saving = useRef(false);
+  const afterSave = useRef<(() => void) | null>(null);
   const run = useCallback(async (change?: Change, retry?: () => void) => {
     if (saving.current) return false;
     const current = ++generation.current;
@@ -60,6 +61,7 @@ export function useBuildHistory<Change extends { id: string }, View>(
       const status = error instanceof ProjectRequestError ? error.status : 0;
       const denied = status === 401 || status === 403;
       if (denied) {
+        afterSave.current = null;
         setView(undefined);
         onDenied(status);
       }
@@ -67,6 +69,7 @@ export function useBuildHistory<Change extends { id: string }, View>(
       // A GET conflict means the selected build is no longer in the current
       // season, including during reconciliation of a conflicted write.
       if (reading && conflict) {
+        afterSave.current = null;
         setView(undefined);
         setObsolete(true);
         return false;
@@ -76,7 +79,7 @@ export function useBuildHistory<Change extends { id: string }, View>(
       notify(t(change ? source.saveError : source.loadError),
         error instanceof ProjectRequestError ? t(error.message) : t("Please try again."), {
           href: null, variant: "error",
-          ...(!denied && recover ? { action: {
+          ...(!denied && !afterSave.current && recover ? { action: {
             label: t(conflict ? "Reload saved version" : "Try again"),
             onClick: () => { if (generation.current === current) recover(); },
           } } : {}),
@@ -85,7 +88,10 @@ export function useBuildHistory<Change extends { id: string }, View>(
     } finally {
       if (current === generation.current) {
         saving.current = false;
-        setBusy(false);
+        const reload = afterSave.current;
+        afterSave.current = null;
+        if (reload) reload();
+        else setBusy(false);
       }
     }
   }, [buildId, onDenied, notify, request, t, source]);
@@ -93,15 +99,22 @@ export function useBuildHistory<Change extends { id: string }, View>(
   // Request one parent refresh per loss, even if a cached BOM still lists the build.
   useEffect(() => { if (obsolete) reloadBom(); }, [obsolete, reloadBom]);
 
+  // Only leaving this build or identity invalidates a pending write. A focus
+  // event can also replace the directory and BOM while the same save is in flight.
+  useEffect(() => () => {
+    generation.current++;
+    saving.current = false;
+    afterSave.current = null;
+  }, [buildId, bom.season, bom.viewerId]);
+
   useEffect(() => {
-    const reload = () => void run();
+    const reload = () => {
+      if (saving.current) afterSave.current = () => void run();
+      else void run();
+    };
     reload();
     window.addEventListener("focus", reload);
-    return () => {
-      window.removeEventListener("focus", reload);
-      generation.current++;
-      saving.current = false;
-    };
+    return () => window.removeEventListener("focus", reload);
   }, [run, bom, access]);
 
   return { view, busy, stale, obsolete, run };

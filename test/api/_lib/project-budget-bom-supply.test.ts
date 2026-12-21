@@ -480,7 +480,10 @@ it("serializes run corrections, preserves the fitted set and protects follow-ups
   await db.query(`insert into project_management.projects(id,season,name,category,departments,lead_ids)
     values ($1,'S27','Testing','production',array['Management'],array[$2::uuid])`, [privateProject, lead]);
   await db.query(`insert into project_management.tasks(id,season,title,category,project_id,deadline,status,priority,kind)
-    values($1,'S27','Restricted inspection','production',$2,'2027-01-12','todo','normal','task')`, [taskId, privateProject]);
+    values($1,'S27','Workshop review','production',$2,'2027-01-15','todo','normal','milestone')`, [id(104), privateProject]);
+  await db.query(`insert into project_management.tasks(id,season,title,category,project_id,milestone_id,deadline,status,priority,kind)
+    values($1,'S27','Restricted inspection','production',$2,$3,'2027-01-12','todo','normal','task')`,
+    [taskId, privateProject, id(104)]);
   const at = "2026-01-01T12:00:00.000Z", swap = "2026-01-02T12:00:00.000Z";
   const base = { buildId, season: "S27", expectedVersion: 0 };
   const move = (count: number, details: object) => inventory("lead", buildId,
@@ -508,6 +511,7 @@ it("serializes run corrections, preserves the fitted set and protects follow-ups
   const report = { action: "report", runId: id(120), expectedCount: 3, id: id(124), componentId: id(111),
     description: "Check bearing", taskId, taskRevision: 1 };
   await expect(save({ ...report, componentId: id(112) })).rejects.toMatchObject({ status: 409 });
+  await expect(save({ ...report, taskId: id(104) })).rejects.toMatchObject({ status: 409 });
   await expect(save({ ...report, taskRevision: 0 })).rejects.toMatchObject({ status: 409 });
   expect((await save(report)).issues[0]).toMatchObject({ taskId, resolved: false });
   await db.query("update project_management.tasks set status='done',completed_at=now() where id=$1", [taskId]);

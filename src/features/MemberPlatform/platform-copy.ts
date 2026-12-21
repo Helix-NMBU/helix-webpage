@@ -187,7 +187,7 @@ export const platformNorwegian: Record<string, string> = {
   "Component usage": "Kjørelengde per komponent",
   "Install a serialized component in Inventory before recording a run.": "Monter en komponent med serienummer i Lager før du registrerer en testkjøring.",
   "Open issues ({count})": "Åpne avvik ({count})",
-  "Resolved issues": "Løste avvik",
+  "Resolved issues ({count})": "Løste avvik ({count})",
   "Resolved": "Løst",
   "Record run": "Registrer testkjøring",
   "Record usage for components fitted to {build} at the run time.": "Registrer kjørelengde for komponentene som var montert på {build} da testen ble kjørt.",
