@@ -72,23 +72,32 @@ export function WeightTab({ data, buildId, summary, refresh }: {
   const [weights, setWeights] = useState<Weights | null>(null);
   const [pending, setPending] = useState(true);
   const [conflict, setConflict] = useState(false);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<(Editor & { expectedVersion: number; expectedBomVersion: number }) | null>(null);
   const generation = useRef(0);
   const reload = useRef(refresh);
   useEffect(() => { reload.current = refresh; }, [refresh]);
-  const run = useCallback(async (change?: WeightChange, retry?: () => void) => {
+  const run = useCallback(async (change?: WeightChange, retry?: () => void, reloadDraft = false) => {
     const current = ++generation.current;
     setPending(true);
     try {
       const next = await request(buildId, change);
       if (current !== generation.current) return;
       if (next.viewerId !== data.viewerId) throw new ProjectRequestError("Current membership is required.", 403);
-      if (next.season !== data.season || next.bomVersion !== data.version) {
+      if (next.season !== data.season || (!reloadDraft && next.bomVersion !== data.version)) {
         throw new ProjectRequestError("The build or its weights changed. Reload before saving.", 409);
       }
       setWeights(next);
       setConflict(false);
       if (change) setEditor(null);
+      // Only an explicit reload may advance the version behind unsaved inputs.
+      if (reloadDraft) {
+        setEditor(open => {
+          if (!open) return null;
+          const saved = next.records.find(row => row.revisionId === open.revision.id && row.unit === open.unit);
+          return { ...open, expectedVersion: saved?.version ?? 0, expectedBomVersion: next.bomVersion };
+        });
+        if (next.bomVersion !== data.version) reload.current();
+      }
     } catch (error) {
       if (current !== generation.current) return;
       const status = error instanceof ProjectRequestError ? error.status : 0;
@@ -99,7 +108,8 @@ export function WeightTab({ data, buildId, summary, refresh }: {
         navigate(status === 401 ? "/login" : "/", { replace: true });
       }
       if (status === 409) setConflict(true);
-      const recover = status === 409 || !change ? reload.current : (!status || status >= 500) ? retry : undefined;
+      const recover = status === 409 && change ? () => void run(undefined, undefined, true) :
+        !change ? reload.current : (!status || status >= 500) ? retry : undefined;
       notify(t(change ? "Could not save weights" : "Could not load weights"),
         error instanceof ProjectRequestError ? t(error.message) : t("Try again."), {
           variant: "error", href: null,
@@ -123,6 +133,12 @@ export function WeightTab({ data, buildId, summary, refresh }: {
   if (!result.branches.length) return <p className="py-10 text-center text-sm text-muted-foreground">{t("This build has no placements yet.")}</p>;
   const key = editor && weightKey({ revisionId: editor.revision.id, unit: editor.unit });
   const saved = key ? result.byReference.get(key) : undefined;
+  const stale = conflict || weights.bomVersion !== data.version || (editor &&
+    (editor.expectedVersion !== (saved?.version ?? 0) || editor.expectedBomVersion !== weights.bomVersion));
+  const edit = (item: Editor) => {
+    const reference = weightKey({ revisionId: item.revision.id, unit: item.unit });
+    setEditor({ ...item, expectedVersion: result.byReference.get(reference)?.version ?? 0, expectedBomVersion: weights.bomVersion });
+  };
   return <div className="@container space-y-4 text-sm">
     <section aria-label={t("Build weight")} className="rounded-lg border p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
@@ -142,11 +158,11 @@ export function WeightTab({ data, buildId, summary, refresh }: {
         </CollapsibleTrigger>
         <Metrics total={total} />
       </div>
-      <CollapsibleContent>{roots.map(node => <Placement key={node.placement.id} node={node} result={result} allowed={allowed} edit={setEditor} />)}</CollapsibleContent>
+      <CollapsibleContent>{roots.map(node => <Placement key={node.placement.id} node={node} result={result} allowed={allowed} edit={edit} />)}</CollapsibleContent>
     </Collapsible>)}
     {editor && key && allowed.has(key) && <WeightEditor editor={editor} saved={saved} pending={pending}
-      close={() => setEditor(null)} reload={conflict ? refresh : undefined}
+      close={() => { generation.current++; setEditor(null); }} reload={stale ? () => void run(undefined, undefined, true) : undefined}
       save={(mass, retry) => void run({ ...mass, revisionId: editor.revision.id, unit: editor.unit,
-        expectedVersion: saved?.version ?? 0, expectedBomVersion: weights.bomVersion, season: weights.season }, retry)} />}
+        expectedVersion: editor.expectedVersion, expectedBomVersion: editor.expectedBomVersion, season: weights.season }, retry)} />}
   </div>;
 }

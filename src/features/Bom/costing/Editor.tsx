@@ -10,7 +10,7 @@ import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { allowToastAction, Choice, revisionLabel } from "../BomForms";
 import type { CostRow, InputLine, Operation, Report } from "./model";
 
-export type Editor = { action: "create"; id: string } | { action: "freeze"; report: Report } | { action: "map"; report: Report; row: CostRow };
+export type Editor = { action: "create"; id: string; bomVersion: number } | { action: "freeze"; report: Report } | { action: "map"; report: Report; row: CostRow; path: string };
 
 function Field({ name, label, value, numeric, limit = 120 }: {
   name: string; label: string; value?: string; numeric?: boolean; limit?: number;
@@ -44,8 +44,8 @@ function Line({ id, number, line, currency, remove }: {
   </fieldset>;
 }
 
-export function ReportEditor({ editor, busy, close, save, conflict, reload }: {
-  editor: Editor; busy: boolean; close: () => void; save: (operation: Operation) => void; conflict: boolean; reload: () => void;
+export function ReportEditor({ editor, busy, close, save, conflict, reload, invalidate }: {
+  editor: Editor; busy: boolean; close: () => void; save: (operation: Operation) => void; conflict: boolean; reload: () => void; invalidate: () => void;
 }) {
   const [trigger] = useState(() => document.activeElement);
   const { t } = useMemberLanguage();
@@ -89,11 +89,11 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload }: {
         <DialogTitle>{t(title)}</DialogTitle>
         <DialogDescription>
           {editor.action === "create" ? t("Specify the event rules and scope for this internal report.") :
-            editor.action === "map" ? revisionLabel(editor.row.design) + " · " + editor.row.quantity + " " + editor.row.placement.unit :
+            editor.action === "map" ? revisionLabel(editor.row.design) + " · " + editor.path + " · " + editor.row.quantity + " " + editor.row.placement.unit :
             t("Freeze {event} under {rules}? This permanently locks the report and its calculation inputs.", { event: editor.report.event, rules: editor.report.rules })}
         </DialogDescription>
       </DialogHeader>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onChange={invalidate}>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
           {editor.action === "create" && <>
             <Field name="event" label="Competition event" />
@@ -103,7 +103,7 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload }: {
           </>}
           {editor.action === "freeze" && <p>{editor.report.cost} {editor.report.currency} · {editor.report.kgCO2e} kg CO₂e</p>}
           {editor.action === "map" && <>
-            <Label className="flex justify-between">{t("Include in report")}<Switch checked={included} onCheckedChange={setIncluded} /></Label>
+            <Label className="flex justify-between">{t("Include in report")}<Switch checked={included} onCheckedChange={value => { invalidate(); setIncluded(value); }} /></Label>
             <fieldset hidden={included} disabled={included}>
               <Field name="reason" label="Reason for exclusion" limit={500} value={entry && !entry.included ? entry.reason : ""} />
             </fieldset>
@@ -112,14 +112,14 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload }: {
                 <Field name="system" label="Event system" value={entry?.included ? entry.system : ""} />
                 <Field name="assembly" label="Event assembly" value={entry?.included ? entry.assembly : ""} />
               </div>
-              <Choice label="Event classification" value={classification} onChange={setClassification}
+              <Choice label="Event classification" value={classification} onChange={value => { invalidate(); setClassification(value); }}
                 options={[{ value: "make", label: t("Make") }, { value: "buy", label: t("Buy") }]} />
               <p className="text-xs text-muted-foreground">{t("Use up to six decimal places. Enter 1 for conversion when currencies match. Count each input once across assemblies and parts.")}</p>
               {lines.map((id, i) => <Line key={id} id={id} number={i + 1} currency={editor.report.currency}
                 line={entry?.included ? entry.lines[id] : undefined}
-                remove={lines.length > 1 ? () => setLines(lines.filter(n => n !== id)) : undefined} />)}
+                remove={lines.length > 1 ? () => { invalidate(); setLines(lines.filter(n => n !== id)); } : undefined} />)}
               <Button type="button" variant="outline" disabled={lines.length >= 50}
-                onClick={() => setLines([...lines, nextLine.current++])}>{t("Add input")}</Button>
+                onClick={() => { invalidate(); setLines([...lines, nextLine.current++]); }}>{t("Add input")}</Button>
             </fieldset>
           </>}
           <DialogFooter>
