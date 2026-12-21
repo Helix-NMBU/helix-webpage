@@ -80,17 +80,16 @@ async function persist(
         key,
       );
       break;
-    case "allocate":
-    case "sponsor":
+    case "reserve":
       await db.query(
         `insert into project_management.bom_supply(season_code,project_id,placement_id,id,line_id,quantity,budget_item_id,revision_id,unit)
         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           ...key,
           randomUUID(),
-          action.action === "allocate" ? action.lineId : null,
+          action.lineId,
           action.quantity,
-          action.action === "allocate" ? action.entryId : null,
+          action.entryId,
           placement.revisionId,
           placement.unit,
         ],
