@@ -51,7 +51,7 @@ export function bomProjectRepository() {
         return (await import("./local-projects")).localBomProjectRequest(projectId, change);
       }
       const data = await send("bom-projects&projectId=" + encodeURIComponent(projectId), change);
-      if (data?.projectId !== projectId || !Array.isArray(data?.placementIds) || !Array.isArray(data?.bom?.placements)) {
+      if (data?.projectId !== projectId || !Array.isArray(data?.tasks) || !Array.isArray(data?.placementIds) || !Array.isArray(data?.bom?.placements)) {
         throw new ProjectRequestError("Please try again.", 503);
       }
       return data;

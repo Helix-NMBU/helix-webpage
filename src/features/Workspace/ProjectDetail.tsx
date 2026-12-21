@@ -1,5 +1,5 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { canBrowseBom } from "../Bom/access";
+import { canBrowseProjectBom } from "../Bom/access";
 import { ProjectBom } from "../Bom/ProjectBom";
 import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
@@ -141,9 +141,7 @@ export function ProjectDetail({
   const saving = useRef(false);
   const [params] = useSearchParams();
   const { t } = useMemberLanguage();
-  const showBom = directory.projectAccess && canBrowseBom(directory) && project.season === directory.season &&
-    (directory.canManageProjects || directory.departments.some(team => team.season === directory.season &&
-      team.memberIds.includes(directory.viewerId) && project.departments.includes(team.name)));
+  const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
     selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)

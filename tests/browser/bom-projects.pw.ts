@@ -27,7 +27,7 @@ async function seed(page: Page) {
 }
 
 async function choosePlug(page: Page) {
-  await page.getByRole("combobox", { name: "Placement", exact: true }).press("Enter");
+  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).press("Enter");
   await page.getByRole("option", { name: /PLUG · A/ }).click();
 }
 
@@ -125,4 +125,89 @@ test("stale project links reload without losing the selection and interrupted re
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("link", { name: /PLUG · A/ })).toBeVisible();
   await expect(page.getByText("9 pcs")).toBeVisible();
+});
+
+async function seedTask(page: Page) {
+  const paths = await seed(page);
+  const taskId = await page.evaluate(projectId => {
+    const key = "helix-member-local-projects-v1";
+    const work = JSON.parse(localStorage.getItem(key)!);
+    const item = work.tasks.find((task: { title: string }) => task.title === "Confirm material delivery");
+    const milestone = work.tasks.find((task: { id: string }) => task.id === item.milestoneId);
+    work.tasks.push({ ...milestone, id: crypto.randomUUID(), projectId, title: "Ready for testing" });
+    localStorage.setItem(key, JSON.stringify(work));
+    return item.id as string;
+  }, paths.b.split("/").pop()!);
+  await page.goto(paths.a + "?tab=bom");
+  await linkPlug(page);
+  return { ...paths, task: "/tasks/" + taskId };
+}
+
+async function linkPanel(page: Page) {
+  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).click();
+  await page.getByRole("option", { name: /DASH · A/ }).click();
+  await page.getByRole("button", { name: "Link placement", exact: true }).click();
+  await expect(page.getByRole("link", { name: /DASH · A/ })).toBeVisible();
+}
+
+test("a task shares project placements and links back from both the build and the project", async ({ page }) => {
+  test.setTimeout(90000);
+  const { a, source, task } = await seedTask(page);
+  await linkPanel(page);
+  await page.goto(task);
+  const original = await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
+    return { tasks: data.tasks, events: data.progressEvents };
+  });
+  await linkPlug(page);
+  await linkPanel(page);
+  await page.getByRole("link", { name: /PLUG · A/ }).click();
+  await expect(page).toHaveURL(source);
+  const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
+  await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
+  await expect(page).toHaveURL(task);
+  await page.getByRole("link", { name: "Open project bill of materials" }).click();
+  await expect(page).toHaveURL(a + "?tab=bom");
+  await expect(page.getByRole("link", { name: "Confirm material delivery" })).toHaveCount(2);
+  await page.getByRole("button", { name: /Unlink placement · PLUG/ }).click();
+  await expect(page.getByText("Unlink this placement from its tasks first.")).toBeVisible();
+  await page.getByRole("link", { name: "Confirm material delivery" }).first().click();
+  await expect(page).toHaveURL(task);
+  await page.getByRole("button", { name: /Unlink placement · PLUG/ }).press("Enter");
+  await expect(page.getByRole("link", { name: /PLUG · A/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /DASH · A/ })).toBeVisible();
+  expect(await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
+    return { tasks: data.tasks, events: data.progressEvents };
+  })).toEqual(original);
+  await page.setViewportSize({ width: 768, height: 780 });
+  await page.goto(task + "?memberRole=project_member");
+  await expect(page.getByRole("link", { name: /DASH · A/ })).toBeVisible();
+  expect(await page.getByRole("article", { name: "Task content" }).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.getByRole("button", { name: /Unlink placement|Link placement/ })).toHaveCount(0);
+});
+
+test("task links are project-scoped and block reassignment until unlinked", async ({ page }) => {
+  test.setTimeout(60000);
+  const { task } = await seedTask(page);
+  await page.goto(task);
+  await choosePlug(page);
+  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).click();
+  await expect(page.getByRole("option", { name: /PLUG · A/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /DASH · A/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Link placement", exact: true }).click();
+  await expect(page.getByRole("link", { name: /PLUG · A/ })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm material delivery", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit task" });
+  await dialog.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: "Integrate and Test the Car" }).click();
+  await dialog.getByRole("combobox", { name: "Milestone" }).click();
+  await page.getByRole("option", { name: "Ready for testing" }).click();
+  await dialog.getByRole("button", { name: "Save task" }).click();
+  await expect(page.getByText(/Unlink the task's BOM placements/)).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByRole("link", { name: /PLUG · A/ })).toBeVisible();
 });
