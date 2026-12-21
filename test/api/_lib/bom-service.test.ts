@@ -76,13 +76,17 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
   await db.exec(readFileSync(new URL("103_bom_project_links.sql", path), "utf8"));
   await db.exec(readFileSync(new URL("104_bom_task_links.sql", path), "utf8"));
+  for (const name of ["105_bom_supply.sql", "106_bom_receipts.sql", "111_bom_stock.sql"]) {
+    await db.exec(readFileSync(new URL(name, path), "utf8"));
+  }
   const workspace = await services.load("manager");
   dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
   other = workspace.subsystems.find(s => s.code === "CB-FRAME")!.id;
 }, 60000);
 
 beforeEach(async () => {
-  await db.exec(`truncate project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
+  await db.exec(`truncate project_management.bom_stock_movements, project_management.bom_receipts,
+    project_management.bom_supply, project_management.bom_demand, project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
     project_management.bom_revisions, project_management.bom_versions;
     update finance.seasons set status='active' where code='S27';
     update finance.settings set setting_value='"S27"' where setting_key='current_season';

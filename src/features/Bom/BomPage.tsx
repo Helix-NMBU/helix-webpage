@@ -15,6 +15,7 @@ import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
 import { BomEntry, Choice } from "./BomForms";
 import { canEditSubsystem, parseBomChange } from "./model";
+import { Inventory } from "./stock/Inventory";
 import { bomRepository } from "./repository";
 import type { SaveBom } from "./useBomSave";
 import type { BomChange, BomWorkspace } from "./types";
@@ -65,12 +66,16 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
     </header>
     {!summary ? <p className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label={t("Bill of materials")}>
+        <TabsList className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto" aria-label={t("Bill of materials")}>
           <TabsTrigger data-bom-placements-tab="" value="placements">{t("Placements")}</TabsTrigger>
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
+          <TabsTrigger value="inventory">{t("Inventory")}</TabsTrigger>
         </TabsList>
         <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="inventory" className="min-w-0">
+          <Inventory key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
+        </TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :

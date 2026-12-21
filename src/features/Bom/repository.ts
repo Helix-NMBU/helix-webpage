@@ -2,6 +2,7 @@ import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { ProjectRequestError } from "../ProjectManagement/repository";
+import type { StockChange, StockView } from "./stock/model";
 import type { SupplyChange, SupplyView } from "./supply/model";
 import type { BomChange, BomWorkspace } from "./types";
 import type { BomProjectIndex, BomProjectScope, ProjectLinkChange } from "./project-links";
@@ -38,6 +39,20 @@ export function bomRepository() {
     }
     const data = await send("bom", change);
     if (!data || ![data.builds, data.placements, data.revisions, data.subsystems, data.members, data.editableSubsystemIds].every(Array.isArray)) {
+      throw new ProjectRequestError("Please try again.", 503);
+    }
+    return data;
+  };
+}
+
+export function stockRepository() {
+  const send = bomRequest();
+  return async function request(buildId: string, change?: StockChange): Promise<StockView> {
+    if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
+      return (await import("./stock/local")).localStockRequest(buildId, change);
+    }
+    const data = await send("bom-stock&buildId=" + encodeURIComponent(buildId), change);
+    if (data?.buildId !== buildId || !Array.isArray(data?.editableIds) || !Array.isArray(data?.movements) || !Array.isArray(data?.pending)) {
       throw new ProjectRequestError("Please try again.", 503);
     }
     return data;
