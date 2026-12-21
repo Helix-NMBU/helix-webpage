@@ -7,7 +7,7 @@ import { SearchableSelect, type SearchableOption } from "@libs/components/ui/sea
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canEditSubsystem } from "./model";
-import type { BomChange, BomRevision, BomWorkspace } from "./types";
+import type { BomChange, BomPlacement, BomRevision, BomWorkspace } from "./types";
 
 export type SaveBom = (change: BomChange) => Promise<boolean>;
 
@@ -74,20 +74,34 @@ export function BomDialog({ title, description, submitLabel, primary, children }
 type Entry = "create_build" | "add_revision" | "place_revision";
 type EntryProps = { action: Entry; data: BomWorkspace; buildId: string; save: SaveBom; reload?: () => void };
 
-function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel }: EntryProps & {
+export function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel, editing, remove }: EntryProps & {
+  editing?: BomPlacement; remove?: ReactNode;
   close: () => void; setBusy: (value: boolean) => void; submitLabel: string;
 }) {
   const { t } = useMemberLanguage();
   const editable = data.subsystems.filter(item => canEditSubsystem(data, item.id));
-  const [subsystemId, setSubsystem] = useState(editable.length === 1 ? editable[0].id : "");
-  const [revisionId, setRevision] = useState("");
-  const [parentId, setParent] = useState("");
-  const [ownerId, setOwner] = useState("");
+  const [subsystemId, setSubsystem] = useState(editing?.subsystemId ?? (editable.length === 1 ? editable[0].id : ""));
+  const [revisionId, setRevision] = useState(editing?.revisionId ?? "");
+  const [parentId, setParent] = useState(editing?.parentId ?? "");
+  const [ownerId, setOwner] = useState(editing?.ownerId ?? "");
   const [pending, setPending] = useState(false);
   const selected = editable.find(item => item.id === subsystemId);
   const revisions = new Map(data.revisions.map(item => [item.id, item]));
+  const excluded = new Set<string>();
+  if (editing) {
+    const children = new Map<string, string[]>();
+    for (const row of data.placements) {
+      if (!row.parentId) continue;
+      if (!children.has(row.parentId)) children.set(row.parentId, []);
+      children.get(row.parentId)!.push(row.id);
+    }
+    excluded.add(editing.id);
+    for (const parent of excluded) {
+      for (const child of children.get(parent) ?? []) excluded.add(child);
+    }
+  }
   const parents = data.placements.flatMap(placement => {
-    if (placement.buildId !== buildId || placement.subsystemId !== subsystemId) return [];
+    if (placement.buildId !== buildId || placement.subsystemId !== subsystemId || excluded.has(placement.id)) return [];
     const revision = revisions.get(placement.revisionId);
     return revision?.kind === "assembly" ? [{ value: placement.id, label: revisionLabel(revision), detail: placement.id.slice(0, 8) }] : [];
   });
@@ -97,7 +111,7 @@ function EntryForm({ action, data, buildId, save, reload, close, setBusy, submit
     const fields = new FormData(event.currentTarget);
     const read = (key: string) => String(fields.get(key) ?? "").trim();
     const base = { season: data.season, expectedVersion: data.version };
-    const id = crypto.randomUUID();
+    const id = editing?.id ?? crypto.randomUUID();
     const change: BomChange = action === "create_build"
       ? { ...base, action, build: { id, name: read("name") } }
       : action === "add_revision"
@@ -106,7 +120,7 @@ function EntryForm({ action, data, buildId, save, reload, close, setBusy, submit
           source: read("source") === "buy" ? "buy" : "make", kind: read("kind") === "assembly" ? "assembly" : "part",
           drawingUrl: read("drawingUrl") || null,
         } }
-        : { ...base, action, placement: {
+        : { ...base, action: editing ? "edit_placement" : action, placement: {
           id, buildId, subsystemId, parentId: parentId || null, revisionId,
           ownerId: ownerId || null, quantity: Number(read("quantity")), unit: read("unit"),
         } };
@@ -126,23 +140,25 @@ function EntryForm({ action, data, buildId, save, reload, close, setBusy, submit
         <div className="grid gap-1.5">
           <Choice label="Subsystem" value={subsystemId}
             options={editable.map(item => ({ value: item.id, label: item.systemName + " / " + item.name, keywords: [item.code] }))}
-            onChange={id => { setSubsystem(id); setParent(""); }} />
+            onChange={id => { if (id !== subsystemId) { setSubsystem(id); setParent(""); } }} />
           {selected && <p className="text-xs text-muted-foreground">{t("Responsible")} · {selected.owners.map(item => item.name).join(", ") || t("Unassigned")}</p>}
         </div>}
       {action === "add_revision" && <RevisionFields />}
       {action === "place_revision" && <>
         <Choice label="Part or assembly" value={revisionId} onChange={setRevision}
-          options={data.revisions.map(item => ({ value: item.id, label: revisionLabel(item), detail: t(item.kind === "part" ? "Part" : "Assembly") }))} />
+          options={data.revisions.filter(item => excluded.size <= 1 || item.kind === "assembly").map(item => ({ value: item.id, label: revisionLabel(item), detail: t(item.kind === "part" ? "Part" : "Assembly") }))} />
         {parents.length > 0 && <Choice label="Parent assembly" value={parentId} onChange={setParent}
           options={[{ value: "", label: t("Directly under subsystem") }, ...parents]} />}
         <div className="grid grid-cols-2 gap-3">
-          <Label className="grid gap-2">{t("Quantity per parent")}<Input type="number" name="quantity" required min={1} max={2147483647} step={1} defaultValue={1} /></Label>
-          <Label className="grid gap-2">{t("Unit")}<Input name="unit" required maxLength={16} defaultValue="pcs" /></Label>
+          <Label className="grid gap-2">{t("Quantity per parent")}<Input type="number" name="quantity" required min={1} max={2147483647} step={1} defaultValue={editing?.quantity ?? 1} /></Label>
+          <Label className="grid gap-2">{t("Unit")}<Input name="unit" required maxLength={16} defaultValue={editing?.unit ?? "pcs"} /></Label>
         </div>
         <Choice label="Placement owner" value={ownerId} onChange={setOwner}
-          options={[{ value: "", label: t("Unassigned") }, ...data.members.map(item => ({ value: item.id, label: item.name }))]} />
+          options={[{ value: "", label: t("Unassigned") }, ...data.members.map(item => ({ value: item.id, label: item.name })),
+            ...(ownerId && !data.members.some(item => item.id === ownerId) ? [{ value: ownerId, label: t("Unknown member") }] : [])]} />
       </>}
-      <DialogFooter className="mt-2">
+      <DialogFooter className="mt-2 flex-wrap">
+        {!reload && remove}
         <DialogClose asChild><Button type="button" variant="outline">{t("Cancel")}</Button></DialogClose>
         {reload ? <Button type="button" onClick={reload}>{t("Reload saved version")}</Button> :
         <Button type="submit" disabled={pending || (action !== "create_build" && !selected) || (action === "place_revision" && !revisionId)}>
