@@ -1,12 +1,14 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
-import { neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
+import { createBomServices } from "./bom-service.js";
+import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
 import { createVehicleCatalogServices } from "./vehicle-catalog-service.js";
 
 export function createProjectHandler(
   getServices: () => ProjectServices = neonProjectServices,
   getVehicleCatalogServices = () => createVehicleCatalogServices(neonProjectDependencies()),
+  getBomServices = () => createBomServices({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "no-store");
@@ -17,6 +19,11 @@ export function createProjectHandler(
     try {
       const token = bearer(req.headers.authorization);
       const { view, projectId } = req.query ?? {};
+      if (view === "bom") {
+        if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
+        const bom = getBomServices();
+        return res.status(200).json(req.method === "GET" ? await bom.load(token) : await bom.save(token, req.body));
+      }
       if (view === "vehicle-catalog" || view === "vehicle-scope") {
         if (req.method === "POST" && Number(req.headers["content-length"] ?? 0) > 10000) throw new MemberCvError(413, "This request is too large.");
         const catalog = getVehicleCatalogServices();

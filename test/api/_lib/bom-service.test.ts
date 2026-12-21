@@ -1,0 +1,164 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createBomServices } from "../../../api/_lib/bom-service.js";
+import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
+import { createProjectHandler } from "../../../api/_lib/project-management-handler.js";
+
+const db = new PGlite();
+const id = (n: number) => "13000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const users = ["manager", "owner", "member", "viewer", "outsider"].map((name, i) => ({
+  userId: id(i + 1), googleSub: name, email: name + "@helixnmbu.no", name,
+}));
+const [manager, owner, member] = users;
+const services = createBomServices({
+  db, transaction: run => db.transaction(run),
+  async authenticate(token) {
+    const user = users.find(u => u.name === token);
+    if (!user) throw new MemberCvError(401, "Log in to continue.");
+    return user;
+  },
+});
+
+const handler = createProjectHandler(undefined, undefined, () => services);
+async function call(token: string, body?: unknown, length?: string) {
+  let status = 0;
+  let result: unknown;
+  const headers: Record<string,string> = {};
+  const res = {
+    status(code: number) { status = code; return res; },
+    json(data: unknown) { result = data; },
+    setHeader(key: string, value: string) { headers[key] = value; },
+  };
+  await handler({ method: body ? "POST" : "GET", query: { view: "bom" }, body,
+    headers: { authorization: token ? "Bearer " + token : undefined, "content-length": length },
+  } as unknown as VercelRequest, res as unknown as VercelResponse);
+  return { status, result, headers };
+}
+
+let dashboard: string;
+let other: string;
+beforeAll(async () => {
+  await db.exec(`create schema neon_auth;
+    create table neon_auth."user"(id uuid primary key,name text,email text,"emailVerified" boolean,banned boolean,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());
+    create table neon_auth.account(id uuid primary key default gen_random_uuid(),"accountId" text,"providerId" text,"userId" uuid references neon_auth."user"(id),"idToken" text,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());`);
+  const path = new URL("../../../db/migrations/", import.meta.url);
+  const migration = "102_vehicle_bom.sql";
+  for (const filename of readdirSync(path).filter(name => /^\d{3}_.+\.sql$/.test(name) && name < migration).sort()) {
+    await db.exec(readFileSync(new URL(filename, path), "utf8"));
+  }
+  for (const user of users) {
+    await db.query('insert into neon_auth."user"(id,email,"emailVerified",banned) values($1,$2,true,false)', [user.userId, user.email]);
+    await db.query(`insert into neon_auth.account("accountId","providerId","userId") values($1,'google',$2)`, [user.googleSub, user.userId]);
+    await db.query("insert into identity.members(id,auth_user_id,google_sub,email,full_name) values($1,$1,$2,$3,$4)", [user.userId, user.googleSub, user.email, user.name]);
+  }
+  await db.query("insert into identity.member_roles(member_id,role_key) values($1,'project_manager')", [manager.userId]);
+  for (const user of users.slice(1,4)) {
+    await db.query(`insert into project_management.department_members(department_id,member_id,access_level)
+      select id,$1,$2 from project_management.departments where name='Electronics' and season='S27'`,
+    [user.userId, user.name === "viewer" ? "viewer" : "member"]);
+  }
+  await db.query(`insert into finance.seasons(code,name,start_date,end_date,status,created_by_member_id,updated_by_member_id)
+    values('S27','Car','2026-08-01','2027-07-31','active',$1,$1),('S28','Other','2027-08-01','2028-07-31','planning',$1,$1)`, [manager.userId]);
+  await db.query(`insert into finance.settings(setting_key,setting_value,description,updated_by_member_id)
+    values ('current_season','"S27"','Season',$1)`, [manager.userId]);
+  await db.query(`insert into project_management.vehicle_subsystem_responsibilities(subsystem_id,season_code,member_id)
+    select id,'S27',$1 from project_management.vehicle_components where code='LV-DASH'`, [owner.userId]);
+  await db.exec(`insert into project_management.vehicle_subsystem_responsibilities(subsystem_id,season_code,recorded_name)
+    select id,'S27','member' from project_management.vehicle_components where code='LV-DASH';
+    create role authenticated`);
+  await db.exec(readFileSync(new URL(migration, path), "utf8"));
+  const workspace = await services.load("manager");
+  dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
+  other = workspace.subsystems.find(s => s.code === "CB-FRAME")!.id;
+}, 60000);
+
+beforeEach(async () => {
+  await db.exec(`truncate project_management.bom_placements, project_management.bom_builds,
+    project_management.bom_revisions, project_management.bom_versions;
+    update finance.seasons set status='active' where code='S27';
+    update finance.settings set setting_value='"S27"' where setting_key='current_season';
+    update neon_auth."user" set banned=false;`);
+  await db.query("update project_management.department_members set access_level='member' where member_id=$1", [owner.userId]);
+});
+afterAll(() => db.close());
+
+const create = (n: number, expectedVersion: number) =>
+  ({ action: "create_build", build: { id: id(n), name: "Build " + n }, season: "S27", expectedVersion });
+const revision = (n: number, expectedVersion: number) => ({
+  action: "add_revision", season: "S27", expectedVersion, subsystemId: dashboard,
+  revision: { id: id(n), name: n === 20 ? "Dashboard" : "Connector", partNumber: n === 20 ? "D" : "C",
+    revision: n === 22 ? "B" : "A", kind: n === 20 ? "assembly" : "part", source: "buy", drawingUrl: "https://example.com/drawing" },
+});
+
+async function buildTree() {
+  await services.save("manager", create(10, 0));
+  await services.save("manager", create(11, 1));
+  await services.save("owner", revision(20, 2));
+  await services.save("owner", revision(21, 3));
+  const parent = { id: id(30), subsystemId: dashboard, buildId: id(10), revisionId: id(20),
+    ownerId: member.userId, quantity: 2, unit: "pcs", parentId: null };
+  const child = { ...parent, id: id(31), revisionId: id(21), quantity: 3, parentId: parent.id };
+  await services.save("owner", { action: "place_revision", placement: parent, season: "S27", expectedVersion: 4 });
+  await services.save("owner", { action: "place_revision", placement: child, season: "S27", expectedVersion: 5 });
+  return { parent, child };
+}
+
+it("protects both routes and prevents a viewer, recorded name or spoofed grant from writing", async () => {
+  expect((await call("")).status).toBe(401);
+  expect((await call("member-local", create(10,0))).status).toBe(401);
+  expect((await call("outsider")).status).toBe(403);
+  expect((await call("manager", create(10,0), "10001")).status).toBe(413);
+  expect(await call("viewer")).toMatchObject({ status: 200, headers: { "Cache-Control": "no-store" }, result: { canManage: false, version: 0 } });
+  expect((await call("owner", { ...create(10,0), canManage: true })).status).toBe(403);
+  expect((await call("member", { ...revision(20,0), viewerId: owner.userId, editableSubsystemIds: [dashboard] })).status).toBe(403);
+  expect((await call("viewer", revision(20,0))).status).toBe(403);
+  expect((await call("owner", { ...revision(20,0), subsystemId: other })).status).toBe(403);
+  expect((await call("manager", create(10,0))).status).toBe(200);
+  const { rows } = await db.query(`select relname from pg_class where relnamespace='project_management'::regnamespace
+    and relkind='r' and relname like 'bom_%' and (not relrowsecurity or has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))`);
+  expect(rows).toEqual([]);
+});
+
+it("keeps existing placements pinned after adding revision B, even in another project member's read", async () => {
+  const { parent, child } = await buildTree();
+  await services.save("owner", revision(22,6));
+  const saved = await services.load("member");
+  expect(saved.builds).toEqual([create(10,0).build, create(11,1).build]);
+  expect(saved.revisions).toContainEqual(revision(22,6).revision);
+  expect(saved.placements).toEqual([parent, child]);
+  expect(saved.subsystems.find(s => s.id === dashboard)?.owners).toContainEqual({ memberId: owner.userId, name: owner.name });
+  expect((await call("member", { action: "remove_placement", season: "S27", expectedVersion: 7, id: child.id })).status).toBe(403);
+});
+
+it("checks both sides of a move and preserves the whole previous tree on invalid writes", async () => {
+  const { parent, child } = await buildTree();
+  const edit = (placement: object) => ({ action: "edit_placement", season: "S27", expectedVersion: 6, placement });
+  for (const placement of [{ ...parent, parentId: child.id }, { ...parent, buildId: id(11) },
+    { ...child, parentId: id(50) }, { ...parent, quantity: 0 }, { ...child, quantity: -2 }]) {
+    expect((await call("manager", edit(placement))).status).toBe(400);
+  }
+  const moved = { ...parent, subsystemId: other };
+  expect((await call("owner", edit(moved))).status).toBe(403);
+  expect((await services.load("owner")).placements).toEqual([parent, child]);
+  await services.save("manager", edit(moved));
+  expect((await services.load("manager")).placements).toEqual([moved, { ...child, subsystemId: other }]);
+  expect((await call("owner", { ...edit(parent), expectedVersion: 7 })).status).toBe(403);
+  await services.save("manager", { action: "remove_placement", id: child.id, expectedVersion: 7, season: "S27" });
+  expect((await services.load("manager")).placements).toEqual([moved]);
+});
+
+it("rejects duplicate submissions, revoked access, a closed season and stale season IDs", async () => {
+  const results = await Promise.all([call("manager", create(10,0)), call("manager", create(11,0))]);
+  expect(results.map(r => r.status).sort()).toEqual([200,409]);
+  await db.query("update project_management.department_members set access_level='viewer' where member_id=$1", [owner.userId]);
+  expect((await call("owner", revision(20,1))).status).toBe(403);
+  await db.query('update neon_auth."user" set banned=true where id=$1', [owner.userId]);
+  expect((await call("owner")).status).toBe(403);
+  await db.exec("update finance.seasons set status='closed' where code='S27'");
+  expect((await call("manager", create(12,1))).status).toBe(409);
+  await db.exec(`update finance.settings set setting_value='"S28"' where setting_key='current_season'`);
+  expect(await services.load("manager")).toMatchObject({ season: "S28", builds: [], version: 0 });
+  expect((await call("manager", create(12,0))).status).toBe(409);
+});
