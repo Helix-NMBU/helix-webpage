@@ -179,6 +179,8 @@ export default function BomPage() {
     }
   }, [allowed, onDenied, notify, request, t, refreshDirectory]);
 
+  const refresh = useCallback(() => { void run(); }, [run]);
+
   useEffect(() => {
     if (allowed) void run();
     return () => { generation.current++; saving.current = false; };
@@ -189,5 +191,5 @@ export default function BomPage() {
   if (!allowed) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
   if (!data) return loading ? <Skeleton className="h-40" /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
-  return <BuildView onDenied={onDenied} key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
+  return <BuildView onDenied={onDenied} key={data.season} data={data} save={run} refresh={refresh} loading={loading} conflict={conflict} />;
 }

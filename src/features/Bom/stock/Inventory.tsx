@@ -12,10 +12,10 @@ import { useInventory, type InventoryProps } from "./useInventory";
 export function Inventory(props: InventoryProps) {
   const { bom, buildId, reloadBom } = props;
   const { t, language } = useMemberLanguage();
-  const { view, busy, stale, run } = useInventory(props);
+  const { view, busy, stale, obsolete, run } = useInventory(props);
   const refresh = () => void run();
   if (!view) return busy ? <Skeleton className="h-32" /> :
-    <Button variant="outline" onClick={refresh}>{t("Try again")}</Button>;
+    <Button variant="outline" onClick={obsolete ? reloadBom : refresh}>{t("Try again")}</Button>;
   const changed = view.season !== bom.season || view.version !== bom.version;
   const controls: StockControls = { view, busy, save: run, reload: changed ? reloadBom : stale ? refresh : undefined };
   const { batches, components } = stockState(view.movements);
@@ -61,7 +61,8 @@ export function Inventory(props: InventoryProps) {
       const available = batch.remaining + units.filter(c => !c.placementId && !c.retired).length;
       const installed = units.filter(c => c.placementId).length;
       const name = names.get(batch.revisionId);
-      const description = [name, batch.location, place(batch.placementId), batch.id.slice(0, 8)].join(" · ");
+      const description = [name, batch.location, place(batch.placementId), batch.id.slice(0, 8),
+        t("Unserialized") + " · " + batch.remaining + " " + batch.unit].join(" · ");
       const canEdit = editable.has(batch.placementId);
       const targets = options.filter(o => o.revisionId === batch.revisionId && o.unit === batch.unit);
       return <article key={batch.id} className="space-y-3 rounded-lg border p-4">
@@ -93,7 +94,8 @@ export function Inventory(props: InventoryProps) {
                   : t(c.retired ? "Retired" : "Available")}</p>
               </div>
               {canEdit && !c.retired && (c.placementId ? editable.has(c.placementId) &&
-                <MovementDialog {...controls} description={details} placementId={c.placementId}
+                <MovementDialog {...controls} description={[c.serial, name, t("Installed"), place(c.placementId)].join(" · ")}
+                  placementId={c.placementId}
                   draft={{ action: "remove", componentId: c.id }} /> : <>
                 {!!targets.length && <MovementDialog {...controls} description={details} options={targets}
                   draft={{ action: "install", componentId: c.id }} />}
