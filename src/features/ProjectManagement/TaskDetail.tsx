@@ -12,7 +12,7 @@ import { PropertyWidget } from "../MemberPlatform/PropertyWidget";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/components/ui/empty";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
-import { projectRepository, ProjectRequestError } from "./repository";
+import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
 import { CATEGORY_LABELS, TASK_PRIORITIES, TASK_TYPE_LABELS, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
 import { TaskStatusControl } from "./TaskStatus";
 import { TaskEditor } from "./TaskEditor";
@@ -71,10 +71,25 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
   const location = useLocation();
   const navigate = useNavigate();
   const getRepository = useCallback(() => repository.current ??= supplied ? Promise.resolve(supplied) : projectRepository(), [supplied]);
+  const clearTask = useCallback(() => {
+    // A project may still be visible after its task moved outside this member's scope.
+    clearProjectWorkspaceCache();
+    generation.current++;
+    setWorkspace(null);
+    setDenied(true);
+    setLoading(false);
+    setEditing(false);
+    setEstimating(false);
+    setAssigneeDraft(null);
+    setEstimatedCreated("");
+    setEstimatedCompleted("");
+    setEstimateBasis("");
+    setPartnerDealId(null);
+  }, []);
   const load = useCallback(async () => {
     if (!ready || saving.current) return;
     const current = ++generation.current;
-    if (!access) { setWorkspace(null); setDenied(true); setLoading(false); setEditing(false); return; }
+    if (!access) { clearTask(); return; }
     setLoading(true);
     try {
       const next = await (await getRepository()).load();
@@ -82,15 +97,20 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
     } catch (error) {
       if (!alive.current || current !== generation.current) return;
       const forbidden = error instanceof ProjectRequestError && [401, 403].includes(error.status);
-      setWorkspace(null); setDenied(forbidden); setEditing(false);
+      if (forbidden) clearTask();
+      else setDenied(false);
       notify("Could not load task", error instanceof Error ? error.message : "Please try again.", {
         variant: "error", href: null,
         action: error instanceof ProjectRequestError && error.status === 401
-          ? { label: "Sign in", onClick: () => navigate("/login") }
+          ? { label: t("Sign in"), onClick: () => navigate("/login") }
           : { label: "Try again", onClick: () => void load() },
       });
     } finally { if (alive.current && current === generation.current) setLoading(false); }
-  }, [ready, access, getRepository, notify, navigate]);
+  }, [ready, access, getRepository, notify, navigate, clearTask, t]);
+  const reloadTask = useCallback(() => {
+    clearProjectWorkspaceCache();
+    void load();
+  }, [load]);
   useEffect(() => {
     alive.current = true;
     void load();
@@ -111,10 +131,11 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
 
   async function save(change: ProjectMutation) {
     if (saving.current || change.action === "save_season_schedule" || change.id !== taskId || !["save_task", "set_status", "delete_task", "estimate_history"].includes(change.action)) return false;
-    saving.current = true; setBusy(true); generation.current++;
+    saving.current = true; setBusy(true);
+    const current = ++generation.current;
     try {
       const next = await (await getRepository()).mutate(change);
-      if (!alive.current) return false;
+      if (!alive.current || generation.current !== current) return false;
       setWorkspace(next); setEditing(false); setEstimating(false);
       window.dispatchEvent(new Event("helix-workspace-updated"));
       if (change.action === "delete_task") {
@@ -123,14 +144,14 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
       }
       return true;
     } catch (error) {
-      if (!alive.current) return false;
+      if (!alive.current || generation.current !== current) return false;
       const forbidden = error instanceof ProjectRequestError && [401, 403].includes(error.status);
-      if (forbidden) { setWorkspace(null); setDenied(true); setEditing(false); }
+      if (forbidden) clearTask();
       notify(t("Could not save task"), [t(error instanceof Error ? error.message : "Please try again."), !forbidden && t("Your input has been kept.")].filter(Boolean).join(" "), {
         variant: "error", href: null,
         action: error instanceof ProjectRequestError && error.status === 401
-          ? { label: "Sign in", onClick: () => navigate("/login") }
-          : { label: "Reload task", onClick: () => void load() },
+          ? { label: t("Sign in"), onClick: () => navigate("/login") }
+          : { label: t("Reload task"), onClick: reloadTask },
       });
       return false;
     } finally { saving.current = false; if (alive.current) setBusy(false); }
@@ -138,7 +159,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
 
   if (loading && !workspace) return <TaskDetailSkeleton />;
   const task = visibleTask;
-  if (!task || !workspace) return <Empty className="min-h-64"><EmptyHeader><EmptyTitle>{denied || !access ? "Task access required" : workspace ? "Task not found" : "Could not load task"}</EmptyTitle><EmptyDescription>{denied || !access ? "Ask a platform administrator for project access." : workspace ? "This task may have been removed or is no longer available to you." : "Try loading this task again."}</EmptyDescription></EmptyHeader><div className="flex gap-2"><Button variant="outline" asChild><Link to="/tasks">My tasks</Link></Button>{!denied && !workspace && <Button onClick={() => void load()}>Try again</Button>}</div></Empty>;
+  if (!task || !workspace) return <Empty className="min-h-64"><EmptyHeader><EmptyTitle>{denied || !access ? "Task access required" : workspace ? "Task not found" : "Could not load task"}</EmptyTitle><EmptyDescription>{denied || !access ? "Ask a platform administrator for project access." : workspace ? "This task may have been removed or is no longer available to you." : "Try loading this task again."}</EmptyDescription></EmptyHeader><div className="flex gap-2"><Button variant="outline" asChild><Link to="/tasks">My tasks</Link></Button>{!denied && !workspace && <Button onClick={reloadTask}>Try again</Button>}</div></Empty>;
   const canLead = canManageTask(task, workspace);
   const canUpdate = canUpdateTaskStatus(task, workspace);
   const from = (location.state as { from?: unknown } | null)?.from;
@@ -154,7 +175,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
         <p className="max-w-4xl whitespace-pre-wrap break-words text-base leading-7 text-foreground/90">{task.description || "No description yet."}</p>
         <InvoiceTaskProgress taskId={task.id} />
         {project && !task.followUpDealId && canBrowseProjectBom(directory?.data, project.id) && project.season === task.season &&
-          <ProjectBom key={`${project.id}-${task.revision}`} projectId={project.id} taskId={task.id} />}
+          <ProjectBom key={project.id} projectId={project.id} taskId={task.id} taskRevision={task.revision}
+            onTaskUnavailable={clearTask} onReloadTask={reloadTask} />}
       </article>
       <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
         <PropertyWidget title="Properties">

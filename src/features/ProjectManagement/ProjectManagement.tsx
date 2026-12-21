@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canManageTask, canManageArea, canManageProject } from "./permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCube, IconDiamonds } from "@tabler/icons-react";
@@ -86,6 +87,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const valid = personal || PROJECT_SECTIONS.some(item => item.id === section);
   const category = TASK_CATEGORIES.includes(section as TaskCategory) ? section as TaskCategory : null;
   const context = useWorkspace();
+  const { t } = useMemberLanguage();
   const directory = context?.data;
   const viewerId = !supplied && directory?.projectAccess ? directory.viewerId : undefined;
   const [workspace, setWorkspace] = useState(() => cachedProjectWorkspace(viewerId));
@@ -196,7 +198,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
       const denied = error instanceof ProjectRequestError && [401, 403].includes(error.status);
       const expired = error instanceof ProjectRequestError && error.status === 401;
       if (denied) { setWorkspace(null); setTaskEditor(null); setProjectEditor(null); setComposerOpen(false); }
-      notify(expired ? "Sign-in required" : "Could not save changes", `${error instanceof Error ? error.message : "Please try again."}${denied ? "" : " Your input has been kept."}`, { id: "project-management-save", variant: "error", href: null, action: expired ? { label: "Sign in", onClick: () => navigate("/login") } : { label: "Reload tasks", onClick: () => void load() } });
+      notify(t(expired ? "Sign-in required" : "Could not save changes"), [t(error instanceof Error ? error.message : "Please try again."), !denied && t("Your input has been kept.")].filter(Boolean).join(" "), { id: "project-management-save", variant: "error", href: null, action: expired ? { label: t("Sign in"), onClick: () => navigate("/login") } : { label: t("Reload tasks"), onClick: () => void load() } });
       return false;
     } finally { saving.current = false; if (active.current) setBusy(false); }
   }
