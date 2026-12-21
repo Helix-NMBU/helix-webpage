@@ -29,6 +29,38 @@ it("multiplies per-parent quantities once and substitutes measured assemblies fo
   expect(rollup(summary, [{ ...panel, measuredMg: 0 }, component]).total.current).toBe(0n);
 });
 
+it("rejects an incomplete assembly estimate below its measured contents and keeps compatible targets", () => {
+  const known = { ...part, quantity: 1 };
+  const unknown = { ...known, id: "loose", unit: "pair" };
+  const tree = summarizeBuild({ ...workspace, placements: [{ ...root, quantity: 1 }, known, unknown] }, "car");
+  const target = { ...panel, measuredMg: null, targetMg: 50000 };
+  const measured = { ...component, measuredMg: 80000 };
+  const result = rollup(tree, [target, measured]);
+  expect(result.total).toEqual({ current: null, target: 50000n, leaves: 2, measured: 1 });
+  expect(result.branches[0].total).toEqual(result.total);
+  expect(result.rows.get(root.id)).toEqual(result.total);
+  expect(rollup(tree, [{ ...target, targetMg: 90000 }, measured]).total.current).toBe(90000n);
+  expect(rollup(tree, [target, measured, { ...component, unit: "pair", measuredMg: null }]).total.current).toBe(89000n);
+});
+
+it("propagates partial measurements through nested quantities and replaces them with measured assemblies", () => {
+  const subassembly = { ...assembly, id: "module", partNumber: "M" };
+  const nested = { ...part, id: "inner", revisionId: subassembly.id };
+  const unknown = { ...part, id: "loose", unit: "pair" };
+  const missing = { ...unknown, id: "inner-loose", parentId: nested.id };
+  const tree = summarizeBuild({ ...workspace, revisions: [...workspace.revisions, subassembly],
+    placements: [root, nested, { ...part, parentId: nested.id }, missing, unknown] }, "car");
+  const target = { ...panel, measuredMg: null, targetMg: 50000 };
+  // Two panels each contain three modules with three measured 10 g connectors apiece.
+  const partial = rollup(tree, [component, target]);
+  expect(partial.rows.get(nested.id)?.current).toBeNull();
+  expect(partial.total.current).toBeNull();
+  const weighed = { ...component, revisionId: subassembly.id, measuredMg: 15000 };
+  const result = rollup(tree, [component, target, weighed]);
+  expect(result.rows.get(nested.id)?.current).toBe(90000n);
+  expect(result.total).toEqual({ current: 100000n, target: 100000n, leaves: 3, measured: 2 });
+});
+
 it("keeps different units independent, exposes incomplete coverage and never counts unknown mass as zero", () => {
   const loose = { ...root, id: "loose", revisionId: connector.id, unit: "pair", subsystemId: "other" };
   const both = { ...workspace, placements: [root, part, loose] };
