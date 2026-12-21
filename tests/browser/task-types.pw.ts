@@ -75,3 +75,14 @@ test("a standalone manufacturing jig keeps one ID and type across task views", a
   await page.getByRole("article", { name: "Task content" }).getByRole("button", { name: title, exact: true }).click();
   await expect(editType).toBeDisabled();
 });
+
+test("My tasks keeps the selected status when switching straight to Board", async ({ page }) => {
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Task filters and view", exact: true }).click();
+  await page.locator("#personal-status").click();
+  await page.getByRole("option", { name: "In progress", exact: true }).click();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/view=board/);
+  expect(new URL(page.url()).searchParams.get("status")).toBe("in_progress");
+});
