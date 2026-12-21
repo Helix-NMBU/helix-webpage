@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { Input } from "@libs/components/ui/input";
@@ -6,21 +6,27 @@ import { Label } from "@libs/components/ui/label";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { delivered, type Allocation, type SupplyAction, type SupplyView } from "./model";
 
-type Actions = { save: (action: SupplyAction) => void; invalidate: () => void };
+type Actions = { save: (action: SupplyAction, clear?: () => void) => void; invalidate: () => void };
 
-function QuantityForm({ allocation, name, limit, save, invalidate }: Actions & {
-  allocation?: Allocation; name?: string; limit: number;
+function QuantityForm({ allocation, name, limit, save, invalidate, clear }: Actions & {
+  allocation?: Allocation; name?: string; limit: number; clear?: () => void;
 }) {
   const { t } = useMemberLanguage();
   const [quantity, setQuantity] = useState("");
-  // Keep this submission ID through failed saves and retries. The parent
-  // remounts the form once this allocation's receipt list changes.
-  const [receiptId] = useState(() => crypto.randomUUID());
+  // Only our own receipt ID acknowledges this draft. Another buyer's
+  // delivery may reduce the limit without invalidating the entered quantity.
+  const [receiptId, setReceiptId] = useState(() => crypto.randomUUID());
+  const recorded = allocation?.receipts.some(receipt => receipt.id === receiptId);
+  useEffect(() => {
+    if (recorded) {
+      setQuantity("");
+      setReceiptId(crypto.randomUUID());
+    }
+  }, [recorded]);
   return <form className="flex items-end gap-2" onSubmit={event => {
     event.preventDefault();
-    save(allocation
-      ? { action: "receive", id: allocation.id, receiptId, quantity: Number(quantity) }
-      : { action: "sponsor", quantity: Number(quantity) });
+    if (allocation) save({ action: "receive", id: allocation.id, receiptId, quantity: Number(quantity) });
+    else save({ action: "sponsor", quantity: Number(quantity) }, clear);
   }}>
     <Label className="grid min-w-0 flex-1 gap-2">
       {t(allocation ? "Delivery quantity" : "Sponsored quantity")}
@@ -38,14 +44,16 @@ export function Deliveries({ editor, remaining, save, invalidate }: Actions & {
 }) {
   const { t, language } = useMemberLanguage();
   const { lines, allocations } = editor;
+  const [sponsorDraft, setSponsorDraft] = useState(0);
   const date = new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
   return <>
-    {remaining > 0 && <Collapsible key={allocations.length}>
+    {remaining > 0 && <Collapsible key={sponsorDraft}>
       <CollapsibleTrigger asChild>
         <Button size="sm" variant="outline">{t("Add sponsored supply")}</Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-3">
-        <QuantityForm limit={remaining} save={save} invalidate={invalidate} />
+        <QuantityForm limit={remaining} save={save} invalidate={invalidate}
+          clear={() => setSponsorDraft(value => value + 1)} />
       </CollapsibleContent>
     </Collapsible>}
     {!!allocations.length && <ul className="divide-y border-y">
@@ -77,7 +85,7 @@ export function Deliveries({ editor, remaining, save, invalidate }: Actions & {
               </ul>
             </CollapsibleContent>
           </Collapsible>}
-          {a.valid && left > 0 && <QuantityForm key={a.receipts.length} allocation={a} name={name}
+          {a.valid && left > 0 && <QuantityForm allocation={a} name={name}
             limit={left} save={save} invalidate={invalidate} />}
         </li>;
       })}
