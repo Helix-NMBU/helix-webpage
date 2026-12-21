@@ -1,6 +1,8 @@
 import { ProjectRequestError } from "../../ProjectManagement/repository";
 import { loadLocalBom } from "../local-repository";
 import { BomError } from "../model";
+import { checkRunHistory } from "../testing/model";
+import { localTestEvents } from "../testing/storage";
 import { localStockReceipts } from "../supply/local";
 import { stockMovement, stockView, type StockChange, type StockMovement } from "./model";
 import { localStockMovements, stockKey } from "./storage";
@@ -16,6 +18,10 @@ export function localStockRequest(buildId: string, change?: StockChange) {
       const view = stockView(bom, buildId, movements, receipts);
       if (change === undefined) return view;
       const row = stockMovement(bom, view, change);
+      if (row.action === "install" || row.action === "remove") {
+        const runs = localTestEvents(bom.season, buildId).flatMap(e => e.action === "record" ? [e.at] : []);
+        checkRunHistory(row, runs.sort().pop());
+      }
       for (const build of bom.builds) {
         if (build.id === buildId) continue;
         for (const other of localStockMovements(bom.season, build.id)) {

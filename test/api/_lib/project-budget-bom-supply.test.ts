@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { createTestingService } from "../../../api/_lib/bom-testing-service.js";
 import { createStockService } from "../../../api/_lib/bom-stock-service.js";
 import { stockState } from "../../../src/features/Bom/stock/model.js";
 import { createSupplyService } from "../../../api/_lib/bom-supply-service.js";
@@ -17,6 +18,7 @@ const project = id(10),
 const lead = id(1),
   entryId = id(22),
   lineId = id(32);
+let testing: ReturnType<typeof createTestingService>;
 let inventory: ReturnType<typeof createStockService>;
 let supply: ReturnType<typeof createSupplyService>;
 let close: () => Promise<void>;
@@ -88,12 +90,14 @@ beforeAll(async () => {
     await exec(readFileSync(new URL(filename, path), "utf8"));
   }
   await exec(readFileSync(new URL("111_bom_stock.sql", path), "utf8"));
+  await exec(readFileSync(new URL("112_bom_testing.sql", path), "utf8"));
   const user = (name: string) => ({
     name,
     userId: name === "lead" ? lead : id(2),
     googleSub: name,
     email: name + "@helixnmbu.no",
   });
+  testing = createTestingService({ db, transaction, authenticate: async (token) => user(token) });
   inventory = createStockService({ db, transaction, authenticate: async (token) => user(token) });
   supply = createSupplyService({ db, transaction, authenticate: async (token) => user(token) });
   for (const { name, userId, email } of [user("lead"), user("member")]) {
@@ -462,4 +466,60 @@ it("accepts a sponsored receipt once and serializes competing withdrawals under 
   expect(stockState(movements, base.at).components.map(c => c.placementId)).toEqual([placementId, null]);
   expect(stockState(movements).components.map(c => c.placementId)).toEqual([null, placementId]);
   expect(await totals()).toEqual(before);
+});
+
+it("serializes run corrections, preserves the fitted set and protects follow-ups independently of resolution", async () => {
+  const buildId = id(100), placementId = id(101), taskId = id(102), privateProject = id(103);
+  await db.query(`insert into project_management.department_members(department_id,member_id,access_level,is_lead)
+    select id,$1,'member',false from project_management.departments where name='Management' and season='S27'
+    on conflict(department_id,member_id) do update set access_level='member',is_lead=false`, [lead]);
+  await db.query("insert into project_management.bom_builds values ($1,'S27','Run car')", [buildId]);
+  await db.query(`insert into project_management.bom_placements(id,season_code,build_id,subsystem_id,revision_id,quantity,unit)
+    select $1,season_code,$2,subsystem_id,revision_id,1,'pcs' from project_management.bom_placements where id=$3`,
+    [placementId, buildId, first]);
+  await db.query(`insert into project_management.projects(id,season,name,category,departments,lead_ids)
+    values ($1,'S27','Testing','production',array['Management'],array[$2::uuid])`, [privateProject, lead]);
+  await db.query(`insert into project_management.tasks(id,season,title,category,project_id,deadline,status,priority,kind)
+    values($1,'S27','Restricted inspection','production',$2,'2027-01-12','todo','normal','task')`, [taskId, privateProject]);
+  const at = "2026-01-01T12:00:00.000Z", swap = "2026-01-02T12:00:00.000Z";
+  const base = { buildId, season: "S27", expectedVersion: 0 };
+  const move = (count: number, details: object) => inventory("lead", buildId,
+    { ...base, placementId, at, id: id(110 + count), expectedCount: count, ...details });
+  await move(0, { action: "add", quantity: 2, location: "Pit" });
+  await move(1, { action: "register", batchId: id(110), serial: "Run H1" });
+  await move(2, { action: "register", batchId: id(110), serial: "Run H2" });
+  await move(3, { action: "install", componentId: id(111) });
+  const save = (details: object) => testing("lead", buildId, { ...base, expectedStock: 6, ...details });
+  const record = { action: "record", id: id(120), expectedCount: 0, expectedStock: 4, at, km: 12,
+    setup: "Dry", result: "Stopped", feedback: "Vibration", fitted: [id(112)] };
+  expect((await save(record)).runs[0]).toMatchObject({ fitted: [id(111)], metres: 12000 });
+  await expect(save(record)).rejects.toMatchObject({ status: 409 });
+  await expect(move(4, { action: "remove", componentId: id(111) })).rejects.toMatchObject({ status: 400 });
+  await move(4, { action: "remove", componentId: id(111), at: swap });
+  await move(5, { action: "install", componentId: id(112), at: swap });
+  const secondRun = { ...record, id: id(121), km: 5, at: swap, expectedCount: 1 };
+  await expect(save(secondRun)).rejects.toMatchObject({ status: 409 });
+  const both = await save({ ...secondRun, expectedStock: 6 });
+  expect(both.components.map(c => c.metres)).toEqual([12000, 5000]);
+  const change = { action: "correct", runId: id(120), expectedCount: 2, km: 10 };
+  const attempts = await Promise.allSettled([save({ ...change, id: id(122) }), save({ ...change, id: id(123) })]);
+  expect(attempts.filter(a => a.status === "fulfilled")).toHaveLength(1);
+  expect(attempts.find(a => a.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+  const report = { action: "report", runId: id(120), expectedCount: 3, id: id(124), componentId: id(111),
+    description: "Check bearing", taskId, taskRevision: 1 };
+  await expect(save({ ...report, componentId: id(112) })).rejects.toMatchObject({ status: 409 });
+  await expect(save({ ...report, taskRevision: 0 })).rejects.toMatchObject({ status: 409 });
+  expect((await save(report)).issues[0]).toMatchObject({ taskId, resolved: false });
+  await db.query("update project_management.tasks set status='done',completed_at=now() where id=$1", [taskId]);
+  const restricted = await testing("member", buildId);
+  expect(restricted.issues[0]).toMatchObject({ taskId: null, resolved: false });
+  expect(JSON.stringify(restricted)).not.toContain(taskId);
+  expect(JSON.stringify(restricted)).not.toContain("Restricted inspection");
+  const resolve = { ...base, action: "resolve", issueId: id(124), id: id(125), expectedCount: 4, expectedStock: 6 };
+  await expect(testing("member", buildId, resolve)).rejects.toMatchObject({ status: 403 });
+  await save(resolve);
+  const latest = await testing("lead", buildId);
+  expect(latest.issues[0]).toMatchObject({ resolved: true, taskId });
+  expect(latest.components.map(c => c.metres)).toEqual([10000, 5000]);
+  expect(latest.runs.map(r => r.fitted)).toEqual([[id(112)], [id(111)]]);
 });
