@@ -10,6 +10,7 @@ import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type
 import { canManageTask } from "../ProjectManagement/permissions";
 import { ProjectTaskViewMenu } from "./ProjectTaskViewMenu";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
+import { InlineTaskDrafts } from "../ProjectManagement/InlineTaskDrafts";
 import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -180,6 +181,8 @@ export function ProjectTaskList({
         />
       ) : (
         <div className="min-h-0 space-y-5 overflow-y-auto">
+          <InlineTaskDrafts workspace={workspace} canAssign={!!onSaveAssignees}
+            tasks={options.group === "none" ? visible : visible.filter(task => groups.isOpen(task.status))}>
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status
               ? visible.filter((task) => task.status === status)
@@ -253,6 +256,7 @@ export function ProjectTaskList({
               </section>
             );
           })}
+          </InlineTaskDrafts>
         </div>
       )}
       {!visible.length && options.view !== "board" && (

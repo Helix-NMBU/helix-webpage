@@ -36,6 +36,14 @@ async function seed(page: Page, assigned = true) {
   }, { title, jig, drawing, assigned });
 }
 
+async function expectBlockedReason(page: Page, taskId: string, reason: string) {
+  // The saved board preference is restored unless the link explicitly selects List.
+  await page.goto("/production/tasks?type=manufacturing&view=list&status=blocked");
+  const row = page.getByRole("region", { name: "Blocked tasks" }).getByRole("listitem");
+  await expect(row.locator("[data-record-open]")).toHaveAttribute("data-record-open", taskId);
+  await expect(row.getByText(reason, { exact: true })).toBeVisible();
+}
+
 test.beforeEach(() => test.setTimeout(90_000));
 
 test("Production filters the same manufacturing records and exact drawings in both layouts at 768 px", async ({ page }) => {
@@ -71,7 +79,13 @@ test("Production filters the same manufacturing records and exact drawings in bo
     await expect(region).not.toContainText("ARM · A");
     await expect(region).toContainText("MNT · B · Mount · No drawing linked");
     await expect(region).toContainText("No revision linked");
-    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    // The directory header extends into the page padding. Check the page's
+    // scroll boundary and each record, allowing horizontal travel inside the board.
+    const pane = page.locator("[data-slot=member-page-content]");
+    await expect.poll(() => pane.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const rows = region.getByRole(view === "board" ? "article" : "listitem");
+    await expect(rows).toHaveCount(2);
+    expect(await rows.evaluateAll(nodes => nodes.map(node => node.scrollWidth - node.clientWidth))).toEqual([0, 0]);
     expect(page.url()).toContain("sort=title&project=" + projectId + "&assignee=" + owner + "&type=manufacturing");
     expect(page.url()).toMatch(/#work$/);
   }
@@ -117,8 +131,7 @@ test("Manufacturing uses shared keyboard and pointer moves and preserves blocked
     await expect(saved.locator("[data-record-open]")).toHaveAttribute("data-record-open", taskId);
     await expect(saved).toContainText("Manufacturing");
   }
-  await page.goto("/production/tasks?type=manufacturing&status=blocked");
-  await expect(page.getByText("Check the revision before machining", { exact: true })).toBeVisible();
+  await expectBlockedReason(page, taskId, "Check the revision before machining");
 });
 
 test("a member cannot move another owner's manufacturing task", async ({ page }) => {
@@ -132,3 +145,152 @@ test("a member cannot move another owner's manufacturing task", async ({ page })
   await page.goto("/production/tasks?type=manufacturing&view=board");
   await expect(card).toHaveCount(1);
 });
+
+test("conflict reloads preserve blocked reasons and task types until the new revision is reviewed", async ({ page }) => {
+  const { taskId } = await seed(page);
+  async function revise(nextTitle: string) {
+    await page.evaluate(({ taskId, nextTitle }) => {
+      const key = "helix-member-local-projects-v1";
+      const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+      const task = work.tasks.find(item => item.id === taskId)!;
+      task.title = nextTitle;
+      task.revision++;
+      localStorage.setItem(key, JSON.stringify(work));
+    }, { taskId, nextTitle });
+  }
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  const card = page.getByRole("article", { name: title });
+  await expect(card).toHaveAttribute("data-movable", "");
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const blocking = page.getByRole("dialog", { name: "Move task to Blocked" });
+  const reason = "Check the assembly drawing";
+  await blocking.getByLabel("Blocked reason").fill(reason);
+  await revise("Fit the revised suspension mounts");
+  const move = blocking.getByRole("button", { name: "Save status" });
+  await move.click();
+  await expect(blocking).toContainText("Fit the revised suspension mounts");
+  await expect(blocking.getByLabel("Blocked reason")).toHaveValue(reason);
+  await expect(move).toBeDisabled();
+  await expect(blocking.getByRole("checkbox")).toBeEnabled();
+  await blocking.getByRole("checkbox").press("Space");
+  await move.click();
+  await expect(page.getByLabel("Blocked cards")).toContainText("Fit the revised suspension mounts");
+  await page.goto("/tasks/" + taskId);
+  await page.getByRole("article", { name: "Task content" }).getByRole("button", { name: "Fit the revised suspension mounts", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit task" });
+  const type = editor.getByRole("combobox", { name: "Task type", exact: true });
+  await type.click();
+  await page.getByRole("option", { name: "Assembly", exact: true }).click();
+  await revise("Install suspension mounts");
+  const save = editor.getByRole("button", { name: "Save task" });
+  await save.click();
+  await page.locator("[data-sonner-toast] [data-button]").filter({ hasText: "Reload task" }).click();
+  await expect(editor.getByLabel("Title", { exact: true })).toHaveValue("Install suspension mounts");
+  await expect(type).toHaveText("Assembly");
+  await expect(editor.getByLabel("Blocked reason")).toHaveValue(reason);
+  await expect(save).toBeDisabled();
+  await editor.getByRole("checkbox").check();
+  await save.click();
+  await expect(editor).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.goto("/production/tasks?type=assembly");
+  await expect(page.getByText("Install suspension mounts", { exact: true })).toBeVisible();
+  await expect(page.getByText("Montering", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filtre og visning for prosjektoppgaver" }).click();
+  await expect(page.getByRole("combobox", { name: "Oppgavetype", exact: true })).toHaveText("Montering");
+});
+
+test("long competing blocked reasons leave the review and footer reachable in a short member window", async ({ page }) => {
+  const { taskId } = await seed(page);
+  await page.setViewportSize({ width: 768, height: 440 });
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  const card = page.getByRole("article", { name: title });
+  await expect(card).toHaveAttribute("data-movable", "");
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const dialog = page.getByRole("dialog", { name: "Move task to Blocked" });
+  await dialog.getByLabel("Blocked reason").fill("Waiting for bolts");
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.title = "M".repeat(200);
+    task.status = "blocked";
+    task.blockedReason = "W".repeat(500);
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const save = dialog.getByRole("button", { name: "Save status" });
+  await save.click();
+  await expect(dialog).toContainText("W".repeat(500));
+  await expect(dialog.getByRole("checkbox")).toBeEnabled();
+  expect(await dialog.evaluate(node => node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth)).toBe(true);
+  await dialog.getByRole("checkbox").check();
+  await save.focus();
+  await expect(save).toBeInViewport();
+  await save.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expectBlockedReason(page, taskId, "Waiting for bolts");
+});
+
+async function reviewMovedTask(page: Page, query: string) {
+  const { taskId } = await seed(page);
+  await page.goto("/production/tasks?type=manufacturing" + query);
+  const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
+  await page.getByRole("button", { name: "Change status for " + title }).click();
+  await page.getByRole("option", { name: "Blocked", exact: true }).click();
+  await page.getByLabel("Blocked reason", { exact: true }).fill("Check the jig");
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.status = "blocked";
+    task.blockedReason = "Check the material";
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const status = page.getByRole("button", { name: "Save status" });
+  await status.click();
+  await expect(review).toBeEnabled();
+  await expect(review).toBeFocused();
+  await expect(page.getByRole("button", { name: "Change status for " + title })).toBeInViewport();
+  await expect(review).toBeInViewport();
+  await expect(status).toBeDisabled();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("Check the material");
+  await expect(page.getByLabel("Blocked reason", { exact: true })).toHaveValue("Check the jig");
+  await review.press("Space");
+  await status.click();
+  await expect(status).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: "Assign " + title, exact: true });
+  await trigger.click();
+  await page.getByRole("checkbox", { name: "Assign Sam Example" }).check();
+  await page.evaluate(taskId => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.id === taskId)!;
+    task.revision++;
+    task.status = "in_progress";
+    task.blockedReason = "";
+    task.assigneeIds = [];
+    localStorage.setItem(key, JSON.stringify(work));
+  }, taskId);
+  const assign = page.getByRole("button", { name: "Save assignees", exact: true });
+  await assign.click();
+  await expect(review).toBeEnabled();
+  await expect(review).toBeFocused();
+  await expect(trigger).toBeInViewport();
+  await expect(review).toBeInViewport();
+  await expect(assign).toBeDisabled();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("Unassigned");
+  await expect(page.getByRole("checkbox", { name: "Assign Sam Example" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAccessibleDescription("Unassigned.");
+}
+
+for (const [layout, query] of [["grouped list", ""], ["board", "&view=board"], ["ungrouped list", "&group=none"]]) {
+  test("Production keeps inline drafts for review when tasks move in the " + layout, async ({ page }) => {
+    await reviewMovedTask(page, query);
+  });
+}

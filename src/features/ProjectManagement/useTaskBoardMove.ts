@@ -11,9 +11,12 @@ export function useTaskBoardMove(
   busy: boolean,
   onSave: SaveTaskStatus,
 ) {
-  const [blocked, setBlockedTask] = useState<Pick<Task, "id" | "revision"> | null>(null);
-  const candidate = blocked && currentTasks.get(blocked.id);
-  const blockedTask = candidate && candidate.revision === blocked?.revision && canChangeTaskStatus(candidate, workspace) ? candidate : null;
+  const [blocked, setBlockedTask] = useState<{ id: string; viewerId: string; season: string } | null>(null);
+  const candidate = blocked && blocked.viewerId === workspace.viewerId && blocked.season === workspace.season
+    ? currentTasks.get(blocked.id) : null;
+  // Keep the reason only while the current board still allows the move.
+  // The dialog requires explicit review for every newly loaded revision.
+  const blockedTask = candidate && canChangeTaskStatus(candidate, workspace) ? candidate : null;
   useEffect(() => {
     if (blocked && !blockedTask) setBlockedTask(null);
   }, [blocked, blockedTask]);
@@ -56,7 +59,7 @@ export function useTaskBoardMove(
   }
   function move(task: Task, status: TaskStatus) {
     if (!canMove(task) || task.status === status) return;
-    if (status === "blocked") setBlockedTask({ id: task.id, revision: task.revision });
+    if (status === "blocked") setBlockedTask({ id: task.id, viewerId: workspace.viewerId, season: workspace.season });
     else void save(task, status);
   }
   return {
