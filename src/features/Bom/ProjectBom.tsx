@@ -6,7 +6,8 @@ import { Skeleton } from "@libs/components/ui/skeleton";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { ProjectRequestError } from "../ProjectManagement/repository";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
+import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
 import { ProjectLink, useRestoreProjectFocus } from "../Workspace/ProjectLink";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { Choice, revisionLabel } from "./BomForms";
@@ -70,9 +71,16 @@ function useProjectBom({ projectId, taskId, taskRevision, onTaskUnavailable, onR
       if (lost || !change) setData(undefined);
       if (lost) {
         setSelection("");
-        onTaskUnavailable?.();
+        clearProjectWorkspaceCache();
+        if (onTaskUnavailable) {
+          onTaskUnavailable();
+          if (status !== 401) void refreshDirectory?.();
+        } else {
+          // Leave the denied tab before the directory reload can mount it again.
+          if (status !== 401) navigate("/projects", { replace: true });
+          window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
+        }
         if (status === 401) navigate("/login", { replace: true });
-        else void refreshDirectory?.();
       }
       const conflict = status === 409;
       if (conflict) setStale(true);

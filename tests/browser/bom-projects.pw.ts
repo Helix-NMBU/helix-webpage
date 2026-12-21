@@ -297,3 +297,28 @@ test("a denied reverse index clears the build when returning from totals", async
   await expect(page).toHaveURL("/");
   await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
 });
+
+test("a revoked project clears cached directory entries even when reloading the directory fails", async ({ page }) => {
+  test.setTimeout(60000);
+  const { a } = await seedTask(page);
+  await page.goto(a + "?tab=bom&memberRole=project_member");
+  const plug = page.getByRole("link", { name: /PLUG · A/ });
+  await expect(plug).toBeVisible();
+  await page.evaluate(projectId => {
+    const key = "helix-member-local-projects-v1";
+    const work = JSON.parse(localStorage.getItem(key)!);
+    work.projects.find((project: { id: string }) => project.id === projectId).departments = ["Electronics"];
+    localStorage.setItem(key, JSON.stringify(work));
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function(key) {
+      if (key === "helix-member-local-directory-v1") throw new TypeError("Directory unavailable");
+      return read.call(this, key);
+    };
+  }, a.split("/").pop());
+  await page.getByRole("button", { name: "Refresh project placements" }).click();
+  await expect(page).toHaveURL("/projects");
+  await expect(page.getByText("Directory unavailable")).toBeVisible();
+  await expect(plug).toHaveCount(0);
+  await expect(page.getByText("Chassis and Body")).toHaveCount(0);
+  await expect(page.locator('a[href="/production/bom"]')).toHaveCount(0);
+});
