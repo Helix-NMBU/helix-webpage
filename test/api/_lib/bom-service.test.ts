@@ -299,6 +299,9 @@ it("requires authenticated current-season membership and Vehicle systems edit ac
   expect(await call("viewer", undefined, undefined, query)).toMatchObject({ status: 200,
     headers: { "Cache-Control": "no-store" }, result: { canEdit: false, runs: [] } });
   expect((await call("viewer", body, undefined, query)).status).toBe(403);
+  expect(await call("manager", { ...body, id: "bad" }, undefined, query)).toMatchObject({
+    status: 400, result: { error: "Check the test details." },
+  });
   expect((await call("manager", { ...body, season: "S28" }, undefined, query)).status).toBe(409);
   expect((await call("manager", body, undefined, query)).status).toBe(400);
   expect((await call("manager", undefined, undefined, { ...query, buildId: id(901) })).status).toBe(409);

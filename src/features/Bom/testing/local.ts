@@ -15,7 +15,7 @@ export function localTestingRequest(buildId: string, change?: TestChange) {
       const tasks = directory.tasks.flatMap(({ id, title, projectId, season, followUpDealId, kind, revision }) => {
         const project = projects.find(p => p.id === projectId);
         return project && season === bom.season && kind === "task" && !followUpDealId ?
-          [{ id, title, revision, project: project.name }] : [];
+          [{ id, title, revision, project: project.name, projectId: project.id }] : [];
       });
       const movements = localStockMovements(bom.season, buildId);
       const events = localTestEvents(bom.season, buildId);

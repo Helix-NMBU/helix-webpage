@@ -26,10 +26,12 @@ async function seed(page: Page) {
     ]));
     const key = "helix-member-local-projects-v1";
     const work = JSON.parse(localStorage.getItem(key)!);
-    const projectId = crypto.randomUUID();
+    const projectId = crypto.randomUUID(), milestoneId = crypto.randomUUID();
     work.projects.push({ ...work.projects[0], id: projectId, name: "Bench", departments: ["Electronics"] });
+    work.tasks.push({ ...work.tasks[1], id: milestoneId, projectId, title: "Workshop review",
+      kind: "milestone", milestoneId: null, status: "todo", assigneeIds: [] });
     work.tasks.push({ ...work.tasks[1], id: crypto.randomUUID(), projectId, title: "Inspect hub",
-      milestoneId: null, status: "todo", assigneeIds: [] });
+      milestoneId, status: "todo", assigneeIds: [] });
     localStorage.setItem(key, JSON.stringify(work));
   });
   await page.reload();
@@ -79,6 +81,7 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   await first.getByRole("button", { name: "Report issue" }).click();
   await dialog.getByLabel("Blocking issue").fill("Inspect wear");
   await dialog.getByRole("combobox", { name: /Follow-up/ }).click();
+  await expect(page.getByRole("option", { name: /Workshop review/ })).toHaveCount(0);
   await page.getByRole("option", { name: /Inspect hub/ }).click();
   await submit("Report issue");
   await page.evaluate(() => {
@@ -94,8 +97,13 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   await page.reload();
   await expect(usage("H1")).toContainText("10 km");
   await expect(usage("H2")).toContainText("5 km");
-  await expect(page.getByText("Open issues (1)")).toBeVisible();
+  const open = button("Open issues (1)");
   const link = page.getByRole("link", { name: "Inspect hub" });
+  await expect(link).toBeVisible();
+  await open.press("Space");
+  await expect(link).toBeHidden();
+  await expect(open).toBeFocused();
+  await open.press("Enter");
   await expect(link).toHaveAttribute("href", /^\/tasks\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const url = new URL(page.url());
@@ -112,6 +120,11 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   await page.reload();
   await expect(page.getByText("Open issues (0)")).toBeVisible();
   await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
+  const resolved = button("Resolved issues (1)");
+  await resolved.click();
+  await expect(page.getByText("Inspect wear")).toBeHidden();
+  await resolved.press("Enter");
+  await expect(page.getByText("Inspect wear")).toBeVisible();
 });
 
 test("reconciles one run after losing its response and preserves the entered values", async ({ page }) => {
@@ -135,4 +148,61 @@ test("reconciles one run after losing its response and preserves the entered val
   await page.reload();
   await expect(page.getByText("Test runs (1)")).toBeVisible();
   await expect(page.getByRole("article")).toContainText("12 km");
+});
+
+// Hold the same local lock as the adapter so focus can replace the directory
+// while the original write or access recheck is waiting for its transaction.
+async function pauseHistory(page: Page) {
+  await page.evaluate(() => new Promise<void>(ready => {
+    void navigator.locks.request("helix-local-bom", () => new Promise<void>(release => {
+      window.addEventListener("release-history", () => release(), { once: true });
+      ready();
+    }));
+  }));
+}
+
+test("a focus refresh waits for the original save, then reads the committed run", async ({ page }) => {
+  await seed(page);
+  await draft(page, "02", "Dry", "12");
+  await pauseHistory(page);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Record run" }).click();
+  await expect(dialog.getByLabel("Setup")).toBeDisabled();
+  await page.evaluate(async () => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      const value = read.call(this, key);
+      if (key.startsWith("helix-local-bom-testing-v1:") && value) {
+        sessionStorage.setItem("test-history-reloaded", value);
+        Storage.prototype.getItem = read;
+      }
+      return value;
+    };
+    window.dispatchEvent(new Event("focus"));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    window.dispatchEvent(new Event("release-history"));
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("test-history-reloaded") ?? "[]")))
+    .toMatchObject([{ setup: "Dry", metres: 12000 }]);
+  await expect(page.getByText("Test runs (1)")).toBeVisible();
+  await draft(page, "04", "Wet", "5");
+  await dialog.getByRole("button", { name: "Record run" }).click();
+  await expect(page.getByText("Test runs (2)")).toBeVisible();
+  await expect(page.getByRole("article", { name: /Wet/ })).toContainText("5 km");
+});
+
+test("clears test controls on directory permission loss before history reload completes", async ({ page }) => {
+  await seed(page);
+  await draft(page, "02", "Dry", "12");
+  await pauseHistory(page);
+  await page.evaluate(() => {
+    localStorage.setItem("helix-member-local-profile-v1", "project_member");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record run" })).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-history")));
+  await expect(page.getByRole("button", { name: "Refresh test history" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Record run" })).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { BomError } from "../model.js";
-import { stockId, stockState, type StockMovement } from "../stock/model.js";
+import { stockState, type StockMovement } from "../stock/model.js";
 import type { BomWorkspace } from "../types.js";
 
 type RunDetails = { at: string; setup: string; result: string; feedback: string };
@@ -28,9 +28,16 @@ export type TestEvent = { id: string } & (
   | Resolution
 );
 
-export type FollowUp = { id: string; title: string; project: string; revision: number };
+export type FollowUp = { id: string; title: string; project: string; projectId: string; revision: number };
 export type TestRun = Extract<TestEvent, { action: "record" }>;
 export type TestIssue = Report & { id: string; resolved: boolean };
+
+export function testingId(value: unknown): string {
+  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)) {
+    throw new BomError("Check the test details.");
+  }
+  return value;
+}
 
 function conflict(): never {
   throw new BomError("Test history or inventory changed. Reload before saving.", 409);
@@ -69,7 +76,7 @@ export function testView(bom: BomWorkspace, buildId: string, movements: StockMov
   }
   const canEdit = bom.canManage && !bom.closed;
   return {
-    season: bom.season, version: bom.version, buildId, canEdit, stockCount: movements.length,
+    season: bom.season, viewerId: bom.viewerId, version: bom.version, buildId, canEdit, stockCount: movements.length,
     eventIds: events.map(e => e.id),
     runs: [...runs.values()].sort((a, b) => b.at.localeCompare(a.at)),
     issues: [...issues.values()].reverse(),
@@ -102,7 +109,7 @@ export function testEvent(bom: BomWorkspace, view: TestView, movements: StockMov
   if (!input || typeof input !== "object") throw new BomError("Check the test details.");
   const change = input as TestChange;
   const { action, id } = change;
-  stockId(id);
+  testingId(id);
   if (change.season !== bom.season || change.buildId !== view.buildId || change.expectedVersion !== bom.version ||
     change.expectedStock !== movements.length || change.expectedCount !== view.eventIds.length || view.eventIds.includes(id)) conflict();
   switch (action) {

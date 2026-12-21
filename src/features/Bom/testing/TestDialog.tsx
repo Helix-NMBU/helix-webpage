@@ -34,7 +34,9 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
   const { action, view, save, close, setBusy, reload, busy } = props;
   const { t } = useMemberLanguage();
   const { pending, submit, invalidate } = useBomSave(save, setBusy, close);
-  const [id] = useState(() => crypto.randomUUID());
+  // Retries reuse the submitted change. A new submission must never match
+  // a late acknowledgement for an earlier version of this draft.
+  const [submittedId, setSubmittedId] = useState<string>();
   const fitted = action === "report" ? props.run.fitted : [];
   const [componentId, setComponent] = useState(fitted.length === 1 ? fitted[0] : "");
   const [selection, setSelection] = useState<{ id: string; revision: number }>();
@@ -43,7 +45,7 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
   const [reviewed, setReviewed] = useState(current);
   const changed = reviewed.expectedVersion !== current.expectedVersion || reviewed.expectedCount !== current.expectedCount ||
     reviewed.expectedStock !== current.expectedStock;
-  const recorded = view.eventIds.includes(id);
+  const recorded = submittedId !== undefined && view.eventIds.includes(submittedId);
   const valid = action !== "report" || (fitted.includes(componentId) && (!selection || !!task));
   return <form className="grid min-w-0 gap-4" onChange={invalidate} onSubmit={event => {
     event.preventDefault();
@@ -60,6 +62,8 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
     else if (action === "report") draft = { action, runId: props.run.id, componentId, description: field("description"),
       taskId: task?.id ?? null, taskRevision: task?.revision ?? null };
     else draft = { action, issueId: props.issueId };
+    const id = crypto.randomUUID();
+    setSubmittedId(id);
     void submit({ ...draft, id, season: view.season, buildId: view.buildId, ...reviewed });
   }}>
     <fieldset disabled={pending || busy || recorded || changed || !!reload} className="grid min-w-0 gap-4">

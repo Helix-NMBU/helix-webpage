@@ -1,10 +1,13 @@
-import { IconRefresh } from "@tabler/icons-react";
+import { IconChevronRight, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { ProjectLink, useRestoreProjectFocus } from "../../Workspace/ProjectLink";
 import { useWorkspace } from "../../Workspace/WorkspaceContext";
+import { canManageVehicleCatalog } from "../../VehicleCatalog/access";
+import { canBrowseProjectBom } from "../access";
 import { revisionLabel } from "../model";
 import { testingRepository } from "../repository";
 import { useBuildHistory, type HistoryProps } from "../useBuildHistory";
@@ -27,9 +30,15 @@ export function Testing(props: HistoryProps) {
   const refresh = () => void run();
   if (!view) return busy ? <Skeleton className="h-32" /> :
     <Button variant="outline" onClick={obsolete ? reloadBom : refresh}>{t("Try again")}</Button>;
-  const reload = view.version !== bom.version || view.season !== bom.season ? reloadBom : stale ? refresh : undefined;
-  const controls = { view: reload || busy ? { ...view, tasks: [] } : view, busy, save: run, reload };
-  const edit = view.canEdit && bom.canManage && !bom.closed;
+  if (!directory || view.viewerId !== bom.viewerId || view.viewerId !== directory.viewerId ||
+      view.season !== bom.season || view.season !== directory.season) {
+    return <Button variant="outline" onClick={reloadBom}>{t("Reload saved version")}</Button>;
+  }
+  const reload = view.version !== bom.version ? reloadBom : stale ? refresh : undefined;
+  const edit = view.canEdit && bom.canManage && !bom.closed && canManageVehicleCatalog(directory);
+  const tasks = reload || busy || (view.canEdit && !edit) ? [] :
+    view.tasks.filter(task => canBrowseProjectBom(directory, task.projectId));
+  const controls = { view: { ...view, tasks }, busy, save: run, reload };
   const locale = language === "nb" ? "nb-NO" : "en-GB";
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
@@ -57,9 +66,16 @@ export function Testing(props: HistoryProps) {
         </li>)}
       </ul>
     </div>}
-    {[open, view.issues.filter(issue => issue.resolved)].map((issues, index) => !index || issues.length ? <div key={index}>
-      <h4 className="font-medium">{index ? t("Resolved issues") : t("Open issues ({count})", { count: open.length })}</h4>
-      <ul className="divide-y">
+    {[open, view.issues.filter(issue => issue.resolved)].map((issues, index) => !index || issues.length ? <Collapsible defaultOpen key={index}>
+      <h4>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className="group w-full justify-start px-1">
+            <IconChevronRight aria-hidden="true" className="size-4 transition-transform group-aria-expanded:rotate-90" />
+            {t(index ? "Resolved issues ({count})" : "Open issues ({count})", { count: issues.length })}
+          </Button>
+        </CollapsibleTrigger>
+      </h4>
+      <CollapsibleContent><ul className="divide-y">
         {issues.map(issue => {
           const target = runs.get(issue.runId)!;
           const task = controls.view.tasks.find(task => task.id === issue.taskId);
@@ -74,8 +90,8 @@ export function Testing(props: HistoryProps) {
               edit && <TestDialog {...controls} action="resolve" issueId={issue.id} description={label + " · " + issue.description} />}
           </li>;
         })}
-      </ul>
-    </div> : null)}
+      </ul></CollapsibleContent>
+    </Collapsible> : null)}
     {view.runs.map(item => {
       const when = date.format(new Date(item.at));
       const description = [when, item.setup, distance(item.metres)].join(" · ");

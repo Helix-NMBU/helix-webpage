@@ -1,6 +1,5 @@
 import { BomError } from "../../src/features/Bom/model.js";
-import { stockId } from "../../src/features/Bom/stock/model.js";
-import { testEvent, testView, type FollowUp, type TestEvent } from "../../src/features/Bom/testing/model.js";
+import { testEvent, testingId, testView, type FollowUp, type TestEvent } from "../../src/features/Bom/testing/model.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { lockBomWorkspace, readBomWorkspace, type BomDependencies } from "./bom-service.js";
 import { readStockMovements } from "./bom-stock-storage.js";
@@ -9,7 +8,7 @@ export function createTestingService(deps: BomDependencies) {
   return async (token: string, build: unknown, body?: unknown) => {
     try {
       const actor = await deps.authenticate(token);
-      const buildId = stockId(build);
+      const buildId = testingId(build);
       return await deps.transaction(async db => {
         if (body !== undefined) await lockBomWorkspace(db, actor);
         const bom = await readBomWorkspace(db, actor);
@@ -26,10 +25,10 @@ export function createTestingService(deps: BomDependencies) {
           await db.query(`select t.id from project_management.tasks t
             join project_management.projects p on p.id=t.project_id and p.season=t.season
             where t.id=$1 and t.season=$2 and project_management.can_access_task($3,t.id) for share of p,t`,
-            [stockId(body.taskId), season, actor.userId]);
+            [testingId(body.taskId), season, actor.userId]);
         }
         const { rows: tasks } = await db.query<FollowUp>(`
-          select t.id,t.title,t.revision,p.name as project from project_management.tasks t
+          select t.id,t.title,t.revision,p.name as project,p.id as "projectId" from project_management.tasks t
           join project_management.projects p on p.id=t.project_id and p.season=t.season
           where t.season=$1 and t.kind='task' and project_management.can_access_task($2,t.id)
             and project_management.can_access_project($2,p.departments)
