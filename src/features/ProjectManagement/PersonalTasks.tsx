@@ -3,7 +3,7 @@ import { useDealFollowUps } from "./useDealFollowUps";
 import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IconCube, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -61,6 +61,13 @@ export function PersonalTasks({
   onSaveProperties: SaveTaskProperties;
 }) {
   const [params, setParams] = useSearchParams();
+  // Each click must see the preceding change even before the router renders it.
+  const latestParams = useRef(params);
+  useLayoutEffect(() => { latestParams.current = params; }, [params]);
+  function replaceParams(next: URLSearchParams) {
+    latestParams.current = next;
+    setParams(next, { replace: true });
+  }
   const { t, language } = useMemberLanguage();
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
@@ -85,9 +92,9 @@ export function PersonalTasks({
   const recovery = {
     tasks: assigned,
     clearFilters() {
-      const next = new URLSearchParams(params);
+      const next = new URLSearchParams(latestParams.current);
       for (const key of ["status", "area", "project", "milestone", "completed", "collapsed"]) next.delete(key);
-      setParams(next, { replace: true });
+      replaceParams(next);
     },
   };
   const groups = personalTaskGroups(
@@ -124,12 +131,11 @@ export function PersonalTasks({
     options.columns.includes(column);
   const columns = 1 + options.columns.length;
   function change(key: string, value: string) {
-    // BrowserRouter updates the URL before React renders the previous filter change.
-    const next = new URLSearchParams(window.location.search);
+    const next = new URLSearchParams(latestParams.current);
     next.delete("cancelled");
     next.set(key, value);
     if (key === "project") next.delete("milestone");
-    setParams(next, { replace: true });
+    replaceParams(next);
   }
   return (
     <section
@@ -154,7 +160,7 @@ export function PersonalTasks({
             assigned={assigned}
             options={options}
             onChange={change}
-            onReset={() => setParams({}, { replace: true })}
+            onReset={() => replaceParams(new URLSearchParams())}
           />
           <Button
             variant="outline"
