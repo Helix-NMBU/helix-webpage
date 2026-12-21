@@ -49,6 +49,9 @@ function projectError(error: unknown): never {
   const message = error instanceof Error ? error.message : "";
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Open the invoice task and record both the invoice sent date and payment received date before marking it done.");
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_task") {
+    throw new MemberCvError(409, "Unlink the task's BOM placements before moving or deleting it.");
+  }
   if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_project") {
     throw new MemberCvError(409, "Unlink this project's BOM placements first.");
   }
