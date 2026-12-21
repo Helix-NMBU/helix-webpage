@@ -12,12 +12,10 @@ import {
 import { Label } from "@libs/components/ui/label";
 import { Switch } from "@libs/components/ui/switch";
 import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
-import { Choice, Field } from "../ProjectManagement/TaskFields";
+import { Choice, Field, taskTypeChoices } from "../ProjectManagement/TaskFields";
 import {
   STATUS_LABELS,
   TASK_STATUSES,
-  TASK_TYPES,
-  TASK_TYPE_LABELS,
   type ProjectWorkspace,
 } from "../ProjectManagement/types";
 import type { ProjectTaskView } from "./project-task-view";
@@ -37,7 +35,7 @@ export function ProjectTaskViewMenu({
   onChange: (key: string, value: string) => void;
   onReset: () => void;
 }) {
-  const { t } = useMemberLanguage();
+  const { t, language } = useMemberLanguage();
   const active =
     (moduleFilters && (options.project !== "all" || options.team !== "all" || options.deadline !== "all")) ||
     options.taskType !== "all" ||
@@ -81,7 +79,7 @@ export function ProjectTaskViewMenu({
             <Choice id="project-task-type" value={options.taskType} onChange={value => onChange("type", value)}
               options={[
                 { value: "all", label: t("All task types") },
-                ...TASK_TYPES.map(value => ({ value, label: t(TASK_TYPE_LABELS[value]) })),
+                ...taskTypeChoices(language),
               ]} />
           </Field>}
           {moduleFilters && <>

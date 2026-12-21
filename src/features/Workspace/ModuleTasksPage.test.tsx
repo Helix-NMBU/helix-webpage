@@ -99,6 +99,19 @@ it("invalidates stale changes and refreshes without resubmitting the edit", asyn
   expect(container.textContent).not.toContain(title);
 });
 
+it("retries a transient error by reading current work without replaying a stale mutation", async () => {
+  api.mutate.mockRejectedValueOnce(new ProjectRequestError("Offline", 503));
+  await show();
+  await act(async () => container.querySelector("button")!.click());
+  expect(api.notify).toHaveBeenCalledWith("Could not update task", "Offline", expect.objectContaining({
+    action: expect.objectContaining({ label: "Reload tasks" }),
+  }));
+  api.load.mockResolvedValue({ ...work, projects: [] });
+  await act(async () => api.notify.mock.calls[0][2].action.onClick());
+  expect(api.mutate).toHaveBeenCalledOnce();
+  expect(container.textContent).not.toContain(title);
+});
+
 it("waits for the in-flight write on ordinary refresh and drops a project moved out of scope", async () => {
   let finish!: (data: ProjectWorkspace) => void;
   api.mutate.mockReturnValueOnce(new Promise<ProjectWorkspace>(resolve => { finish = resolve; }));

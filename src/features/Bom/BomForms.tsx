@@ -5,15 +5,14 @@ import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { SearchableSelect, type SearchableOption } from "@libs/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useBomSave, type SaveBom } from "./useBomSave";
 import { fieldLabels, usePlacementDraft } from "./usePlacementDraft";
 import { canEditSubsystem, placementBranch, revisionLabel } from "./model";
 import type { BomChange, BomPlacement, BomWorkspace } from "./types";
 
-export function allowToastAction(event: Event) {
-  if (event.target instanceof Element && event.target.closest("[data-sonner-toast]")) event.preventDefault();
-}
+export { allowToastAction };
 
 export function Choice({ label, value, options, onChange }: {
   label: string; value: string; options: SearchableOption[]; onChange: (id: string) => void;

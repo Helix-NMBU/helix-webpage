@@ -223,6 +223,31 @@ describe("shared task board", () => {
     expect(onSave).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
+  it("preserves the reason after an authorized reload and requires review for each changed revision", async () => {
+    const data = initialLocalWorkspace();
+    const task = data.tasks.find(item => item.kind === "task" && item.status === "todo")!;
+    await render(data);
+    await dropTask(task.title, "Blocked");
+    await fillReason("Waiting for corrected drawing");
+    onSave.mockResolvedValueOnce(false);
+    await submitReason();
+    const latest = { ...task, revision: 2, title: "Newer task" };
+    await render({ ...data, tasks: [latest] });
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Blocked reason"]')?.value).toBe("Waiting for corrected drawing");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Newer task");
+    await submitReason();
+    expect(onSave).toHaveBeenCalledOnce();
+    const confirm = () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [role="checkbox"]')!.click());
+    await confirm();
+    const newest = { ...latest, revision: 3 };
+    await render({ ...data, tasks: [newest] });
+    await submitReason();
+    expect(onSave).toHaveBeenCalledOnce();
+    await confirm();
+    await submitReason();
+    expect(onSave).toHaveBeenLastCalledWith(newest, "blocked", "Waiting for corrected drawing");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
   it("discards a pending blocked move when the task leaves the authorized board", async () => {
     const data = initialLocalWorkspace();
     const task = data.tasks.find(item => item.kind === "task" && item.status === "todo")!;

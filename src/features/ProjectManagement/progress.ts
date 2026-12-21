@@ -56,6 +56,7 @@ export function progressEvent(task: Task, recordedAt = new Date().toISOString())
 export function updateTaskDraft<K extends keyof TaskInput>(draft: TaskInput, key: K, value: TaskInput[K], tasks: Task[]): TaskInput {
   const next = { ...draft, [key]: value };
   if (next.kind === "milestone") delete next.taskType;
+  else if (key === "kind" && draft.kind === "milestone") next.taskType = "general";
   if (key === "milestoneId" && value) {
     const milestone = tasks.find(item => item.id === value && item.kind === "milestone" && item.category === draft.category);
     if (milestone) next.projectId = milestone.projectId;
