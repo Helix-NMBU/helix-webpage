@@ -218,7 +218,7 @@ test("costing retries only the submitted draft while it is open and unchanged", 
   await openBuild(page);
   const { button, fill } = await startReport(page);
   const retry = button("Try again");
-  async function interrupt() {
+  async function interrupt(submit = "Create report") {
     await page.evaluate(() => {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
@@ -229,7 +229,7 @@ test("costing retries only the submitted draft while it is open and unchanged", 
         set.call(this, key, value);
       };
     });
-    await button("Create report").click();
+    await button(submit).click();
     await expect(retry).toBeVisible();
   }
   await interrupt();
@@ -245,6 +245,7 @@ test("costing retries only the submitted draft while it is open and unchanged", 
   await startReport(page);
   await interrupt();
   await retry.click();
+  await expect(retry).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button("Freeze report")).toBeDisabled();
   const reports = await page.evaluate(() => {
@@ -252,4 +253,23 @@ test("costing retries only the submitted draft while it is open and unchanged", 
     return JSON.parse(localStorage.getItem("helix-cost-reports-v1:S27:" + build.id)!);
   });
   expect(reports).toMatchObject([{ event: "Autumn event", version: 1 }]);
+
+  await page.getByRole("button", { name: /Review costing · SPARE/ }).click();
+  await page.getByRole("switch", { name: "Include in report" }).click();
+  await fill("Reason for exclusion", "Spare stock");
+  await interrupt("Save placement");
+  await page.evaluate(() => {
+    const key = "helix-local-vehicle-catalog-v1";
+    const catalog = JSON.parse(localStorage.getItem(key)!);
+    catalog.components.find((item: { code: string }) => item.code === "CB-BODY").name = "Renamed bodywork";
+    localStorage.setItem(key, JSON.stringify(catalog));
+  });
+  await retry.click();
+  await button("Reload saved version").click();
+  await expect(page.getByLabel("Reason for exclusion")).toHaveValue("Spare stock");
+  await expect(button("Save placement")).toHaveCount(0);
+  await button("Discard edits and reload").click();
+  const spare = page.getByRole("row").filter({ hasText: "Spare fastener" });
+  await expect(spare).toContainText("Renamed bodywork");
+  await expect(spare).toContainText("Needs review");
 });

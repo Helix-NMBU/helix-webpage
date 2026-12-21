@@ -20,7 +20,7 @@ export type Report = Settings & {
 };
 export type Operation =
   | { action: "create"; settings: Settings }
-  | { action: "map"; placementId: string; mapping: Mapping }
+  | { action: "map"; placementId: string; mapping: Mapping; expectedCatalogVersion: string }
   | { action: "freeze"; expectedCatalogVersion: string };
 export type Change = Operation & { expectedVersion: number; bomVersion: number; season: string };
 export type Summary = Pick<Report, "id" | "event" | "rules" | "frozenAt">;
@@ -153,11 +153,11 @@ export async function costReport(data: BomWorkspace, buildId: string, id: string
     });
   }
   if (!report) return conflict();
+  if (change.action !== "map" && change.action !== "freeze") return invalid();
   const next = { ...report, version: report.version + 1 };
-  if (change.action === "map") return review(data, next, change);
-  if (change.action !== "freeze") return invalid();
-  const snapshot = await review(data, next);
-  if (!ready(snapshot)) throw new BomError("Review every placement and include at least one.");
+  const snapshot = await review(data, next, change.action === "map" ? change : undefined);
   if (change.expectedCatalogVersion !== snapshot.catalogVersion) return conflict();
+  if (change.action === "map") return snapshot;
+  if (!ready(snapshot)) throw new BomError("Review every placement and include at least one.");
   return { ...snapshot, frozenAt: new Date().toISOString() };
 }
