@@ -237,19 +237,24 @@ const cost = createCostingService({
 });
 const settings = { event: "Autumn event", rules: "R1", scope: "Electronics", currency: "EUR" };
 const newReport = { season: "S27", expectedVersion: 0, bomVersion: 6, action: "create", settings };
-const freeze = { season: "S27", expectedVersion: 3, bomVersion: 6, action: "freeze" };
-const excludeAssembly = {
-  season: "S27", expectedVersion: 1, bomVersion: 6, action: "map", placementId: id(30),
-  mapping: { included: false, reason: "Grouping only. Count the individual components." },
-};
 const line = {
   description: "Sponsored connector", amount: "1.25", unit: "g", rate: "5", currency: "NOK",
   conversion: "0.1", factor: "0.000002", evidence: "Workshop rate card, FX sheet and material factor table v2",
 };
-const mapPart = {
-  season: "S27", expectedVersion: 2, bomVersion: 6, action: "map", placementId: id(31),
-  mapping: { included: true, system: "LV", assembly: "Panel", classification: "make", lines: [line] },
-};
+function reviewedChanges(expectedCatalogVersion: string) {
+  const base = { season: "S27", bomVersion: 6, expectedCatalogVersion };
+  return {
+    freeze: { ...base, expectedVersion: 3, action: "freeze" },
+    excludeAssembly: {
+      ...base, expectedVersion: 1, action: "map", placementId: id(30),
+      mapping: { included: false, reason: "Grouping only. Count the individual components." },
+    },
+    mapPart: {
+      ...base, expectedVersion: 2, action: "map", placementId: id(31),
+      mapping: { included: true, system: "LV", assembly: "Panel", classification: "make", lines: [line] },
+    },
+  };
+}
 
 it("restricts costing to managers, requires explicit scope and rejects incomplete lines or stale versions", async () => {
   await buildTree();
@@ -257,7 +262,7 @@ it("restricts costing to managers, requires explicit scope and rejects incomplet
   await expect(cost("member", id(10), id(40), newReport)).rejects.toMatchObject({ status: 403 });
   const request = (body: unknown) => cost("manager", id(10), id(40), body);
   await expect(request({ ...newReport, settings: { ...settings, scope: "" } })).rejects.toMatchObject({ status: 400 });
-  await request(newReport);
+  const { excludeAssembly, mapPart, freeze } = reviewedChanges((await request(newReport)).report!.catalogVersion);
   await request(excludeAssembly);
   await expect(request(excludeAssembly)).rejects.toMatchObject({ status: 409 });
   await expect(request({ ...freeze, expectedVersion: 2 })).rejects.toMatchObject({ status: 400 });
@@ -279,7 +284,7 @@ it("restricts costing to managers, requires explicit scope and rejects incomplet
 it("preserves a sponsored part's cost, evidence and emissions across event and BOM changes", async () => {
   const { child } = await buildTree();
   const request = (n: number, body?: unknown) => cost("manager", id(10), id(n), body);
-  await request(40,newReport);
+  const { excludeAssembly, mapPart, freeze } = reviewedChanges((await request(40, newReport)).report!.catalogVersion);
   await request(40,excludeAssembly);
   const reviewed = await request(40,mapPart);
   const { report } = await request(40, { ...freeze, expectedCatalogVersion: reviewed.report!.catalogVersion, cost: "0", frozenAt: "spoof", rows: [] });
@@ -288,9 +293,10 @@ it("preserves a sponsored part's cost, evidence and emissions across event and B
   await expect(request(40, { ...mapPart, expectedVersion: 4 })).rejects.toMatchObject({ status: 409 });
   await expect(db.exec("delete from project_management.bom_cost_reports")).rejects.toThrow(/Frozen cost report/);
   await expect(db.exec("update project_management.bom_cost_reports set document='{}'")).rejects.toThrow(/Frozen cost report/);
-  await request(41,{ ...newReport, settings: { ...settings, rules: "R2" } });
-  await request(41,excludeAssembly);
-  const second = await request(41, { ...mapPart, mapping: { ...mapPart.mapping, system: "Other", lines: [line, { ...line, rate: "10" }] } });
+  const draft = await request(41, { ...newReport, settings: { ...settings, rules: "R2" } });
+  const changes = reviewedChanges(draft.report!.catalogVersion);
+  await request(41, changes.excludeAssembly);
+  const second = await request(41, { ...changes.mapPart, mapping: { ...changes.mapPart.mapping, system: "Other", lines: [line, { ...line, rate: "10" }] } });
   expect(second.report).toMatchObject({ rules: "R2", cost: "11.25", kgCO2e: "0.00003" });
   await services.save("manager", { action: "remove_placement", id: child.id, season: "S27", expectedVersion: 6 });
   expect((await request(40)).report).toEqual(report);
@@ -302,7 +308,7 @@ it("preserves a sponsored part's cost, evidence and emissions across event and B
 it("requires a new review before freezing renamed or reparented catalog paths", async () => {
   await buildTree();
   const request = (body?: unknown) => cost("manager", id(10), id(40), body);
-  await request(newReport);
+  const { excludeAssembly, mapPart, freeze } = reviewedChanges((await request(newReport)).report!.catalogVersion);
   await request(excludeAssembly);
   const reviewed = (await request(mapPart)).report!;
   const before = (await services.load("manager")).subsystems.find(item => item.id === dashboard)!;
@@ -310,7 +316,7 @@ it("requires a new review before freezing renamed or reparented catalog paths", 
     "update project_management.vehicle_components set name=$1, parent_id=$2 where id=$3", [name, systemId, dashboard]);
   const confirm = (expectedCatalogVersion: string) => request({ ...freeze, expectedCatalogVersion });
   try {
-    await expect(request(freeze)).rejects.toMatchObject({ status: 409 });
+    await expect(request({ ...freeze, expectedCatalogVersion: undefined })).rejects.toMatchObject({ status: 409 });
     await update("Renamed dashboard", before.systemId);
     await expect(confirm(reviewed.catalogVersion)).rejects.toMatchObject({ status: 409 });
     const renamed = (await request()).report!;
@@ -325,5 +331,29 @@ it("requires a new review before freezing renamed or reparented catalog paths", 
     expect(snapshot.rows.every(row => row.systemId === parent && row.subsystem.endsWith(" / Renamed dashboard"))).toBe(true);
   } finally {
     await update(before.name, before.systemId);
+  }
+});
+
+it("rejects mapping retries against a changed catalog until the new path is reviewed", async () => {
+  await buildTree();
+  const request = (body?: unknown) => cost("manager", id(10), id(40), body);
+  const first = (await request(newReport)).report!;
+  const { excludeAssembly, mapPart } = reviewedChanges(first.catalogVersion);
+  await expect(request({ ...excludeAssembly, expectedCatalogVersion: undefined })).rejects.toMatchObject({ status: 409 });
+  await request(excludeAssembly);
+  const before = (await services.load("manager")).subsystems.find(item => item.id === dashboard)!;
+  const rename = (name: string) => db.query("update project_management.vehicle_components set name=$1 where id=$2", [name, dashboard]);
+  try {
+    await rename("Updated dashboard");
+    await expect(request(mapPart)).rejects.toMatchObject({ status: 409 });
+    await expect(request(mapPart)).rejects.toMatchObject({ status: 409 });
+    const latest = (await request()).report!;
+    expect(latest).toMatchObject({ version: 2, bomVersion: 6, cost: "0" });
+    expect(latest.rows.find(row => row.placement.id === mapPart.placementId)?.mapping).toBeNull();
+    const saved = (await request(reviewedChanges(latest.catalogVersion).mapPart)).report!;
+    expect(saved).toMatchObject({ version: 3, bomVersion: 6, cost: "3.75" });
+    expect(saved.rows.find(row => row.placement.id === mapPart.placementId)?.subsystem).toContain("Updated dashboard");
+  } finally {
+    await rename(before.name);
   }
 });

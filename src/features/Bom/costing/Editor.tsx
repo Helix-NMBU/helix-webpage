@@ -73,7 +73,7 @@ export function ReportEditor({ editor, busy, close, save, conflict, reload, inva
       event: read("event"), rules: read("rules"), currency: read("currency"), scope: read("scope"),
     } });
     if (editor.action === "freeze") return save({ action: "freeze", expectedCatalogVersion: editor.report.catalogVersion });
-    save({ action: "map", placementId: editor.row.placement.id, mapping: included ? {
+    save({ action: "map", expectedCatalogVersion: editor.report.catalogVersion, placementId: editor.row.placement.id, mapping: included ? {
       included, system: read("system"), assembly: read("assembly"), classification: classification === "make" ? "make" : "buy",
       lines: lines.map(id => ({
         description: read(id + "-description"), amount: amount(id + "-amount"), unit: read(id + "-unit"),
