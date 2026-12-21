@@ -20,6 +20,21 @@ describe("sidebar destination", () => {
     expect(sidebarDestination(detail, source, { ...directory, season: "S99" }).activeUrl).toBe("/projects");
   });
 
+  it("restores authorized BOM origins for both details, including the exact source placement", () => {
+    const directory = directoryFixture();
+    directory.season = directory.projects[0].season;
+    const href = "/production/bom?build=car&placement=part";
+    const project = "/projects/" + directory.projects[0].id;
+    for (const path of [project, "/tasks/example"]) {
+      expect(sidebarDestination(path, href, directory)).toEqual({
+        activeUrl: "/production/bom", breadcrumb: { href, label: "Bill of materials" },
+      });
+      expect(sidebarDestination(path, href, { ...directory, departments: [], canManageProjects: false }).activeUrl)
+        .not.toBe("/production/bom");
+    }
+    expect(sidebarDestination(project, href, { ...directory, season: "S99" }).activeUrl).toBe("/projects");
+  });
+
   it("restores only authorized Finance and partner task origins", () => {
     const directory = directoryFixture();
     const project = directory.projects[0];

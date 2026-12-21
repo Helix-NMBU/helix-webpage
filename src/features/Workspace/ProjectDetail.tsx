@@ -1,3 +1,6 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { canBrowseProjectBom } from "../Bom/access";
+import { ProjectBom } from "../Bom/ProjectBom";
 import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
@@ -137,11 +140,14 @@ export function ProjectDetail({
   const alive = useRef(false);
   const saving = useRef(false);
   const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
-    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget"
+    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
       ? selectedTab
       : "tasks";
+  const stackOnNarrow = tab === "budget" || tab === "bom";
   const directorySession = useWorkspace();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -281,12 +287,10 @@ export function ProjectDetail({
     } catch (error) {
       if (alive.current) {
         notify(
-          change.action === "save_project"
-            ? "Could not save project"
-            : "Could not save task",
-          error instanceof Error
-            ? error.message
-            : "Your input has been kept. Try again.",
+          t(change.action === "delete_project" ? "Could not delete project"
+            : change.action === "save_project" ? "Could not save project"
+            : change.action === "delete_task" ? "Could not delete task" : "Could not save task"),
+          error instanceof Error ? t(error.message) : t("Try again."),
           { variant: "error", href: null },
         );
         if (
@@ -377,30 +381,31 @@ export function ProjectDetail({
       <Tabs value={tab} onValueChange={selectTab} className="min-h-0 flex-1 flex-col">
         <TabsList
           aria-label="Project views"
-          className="h-auto shrink-0 gap-2 rounded-none bg-transparent p-0"
+          className="group-data-horizontal/tabs:h-auto max-w-full shrink-0 flex-wrap gap-2 rounded-none bg-transparent p-0"
         >
           {[
             ["overview", "Overview"],
             ["activity", "Activity"],
             ["tasks", "Tasks"],
             ["budget", "Budget"],
+            ...(showBom ? [["bom", t("Bill of materials")]] : []),
           ].map(([value, label]) => (
             <TabsTrigger
               key={value}
               value={value}
-              className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+              className="h-9 rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
             >
               {label}
             </TabsTrigger>
           ))}
         </TabsList>
         <TabsContent value={tab} className="mt-4 md:min-h-0 md:overflow-hidden">
-          <div className={`grid min-w-0 gap-6 md:h-full md:min-h-0 ${tab === "budget" ? "md:auto-rows-max md:overflow-y-auto xl:auto-rows-auto xl:grid-cols-[minmax(0,1fr)_21rem] xl:overflow-hidden" : "md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]"}`}>
+          <div className={`grid min-w-0 gap-6 md:h-full md:min-h-0 ${stackOnNarrow ? "md:auto-rows-max md:overflow-y-auto xl:auto-rows-auto xl:grid-cols-[minmax(0,1fr)_21rem] xl:overflow-hidden" : "md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]"}`}>
             <div
               tabIndex={0}
               role="region"
               aria-label="Project content"
-              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
+              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${stackOnNarrow ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${stackOnNarrow ? "" : tab === "tasks" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
             >
               {tab === "overview" ? (
                 <section aria-label="Project overview" className="mx-auto max-w-4xl space-y-8 py-4">
@@ -422,6 +427,8 @@ export function ProjectDetail({
                   <button type="button" onClick={() => selectTab("activity")} className="w-full rounded-xl border px-4 py-5 text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View project activity</button>
                   {isManagementMember(directory) && project.leadIds?.includes(directory.viewerId) && <ProjectPurchases projectId={project.id} />}
                 </section>
+              ) : tab === "bom" ? (
+                <ProjectBom key={project.id} projectId={project.id} />
               ) : tab === "budget" ? (
                 <ProjectBudgetsPanel projectId={project.id} title="Budget" />
               ) : loading && !workspace ? (
@@ -467,7 +474,7 @@ export function ProjectDetail({
               )}
             </div>
             <ProjectSidebar
-              stackOnNarrow={tab === "budget"}
+              stackOnNarrow={stackOnNarrow}
               project={project}
               directory={directory}
               workspace={workspace}

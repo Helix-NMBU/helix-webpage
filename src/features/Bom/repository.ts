@@ -3,20 +3,18 @@ import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import type { BomChange, BomWorkspace } from "./types";
+import type { BomProjectIndex, BomProjectScope, ProjectLinkChange } from "./project-links";
 
-export function bomRepository() {
+export function bomRequest() {
   const session = { current: null as string | null };
-  return async function request(change?: BomChange): Promise<BomWorkspace> {
-    if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
-      return (await import("./local-repository")).localBomRequest(change);
-    }
+  return async function request(view: string, change?: unknown) {
     let token: string;
     try { token = await memberSessionToken(session); }
     catch (error) {
       if (error instanceof CvRequestError) throw new ProjectRequestError(error.message, error.status === 403 ? 401 : error.status);
       throw error;
     }
-    const response = await fetch("/api/projects?view=bom", {
+    const response = await fetch("/api/projects?view=" + view, {
       method: change ? "POST" : "GET", cache: "no-store",
       headers: { Authorization: `Bearer ${token}`, ...(change ? { "Content-Type": "application/json" } : {}) },
       ...(change ? { body: JSON.stringify(change) } : {}),
@@ -27,9 +25,44 @@ export function bomRepository() {
       if (response.status === 401) memberLoadFailure(new CvRequestError(message, 401));
       throw new ProjectRequestError(message, response.status);
     }
+    return data;
+  };
+}
+
+export function bomRepository() {
+  const send = bomRequest();
+  return async function request(change?: BomChange): Promise<BomWorkspace> {
+    if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
+      return (await import("./local-repository")).localBomRequest(change);
+    }
+    const data = await send("bom", change);
     if (!data || ![data.builds, data.placements, data.revisions, data.subsystems, data.members, data.editableSubsystemIds].every(Array.isArray)) {
       throw new ProjectRequestError("Please try again.", 503);
     }
     return data;
+  };
+}
+
+export function bomProjectRepository() {
+  const send = bomRequest();
+  return {
+    async project(projectId: string, change?: ProjectLinkChange): Promise<BomProjectScope> {
+      if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
+        return (await import("./local-projects")).localBomProjectRequest(projectId, change);
+      }
+      const data = await send("bom-projects&projectId=" + encodeURIComponent(projectId), change);
+      if (data?.projectId !== projectId || !Array.isArray(data?.tasks) || !Array.isArray(data?.placementIds) || !Array.isArray(data?.bom?.placements)) {
+        throw new ProjectRequestError("Please try again.", 503);
+      }
+      return data;
+    },
+    async index(): Promise<BomProjectIndex> {
+      if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode()) {
+        return (await import("./local-projects")).localBomProjectIndex();
+      }
+      const data = await send("bom-projects");
+      if (!Array.isArray(data?.projects)) throw new ProjectRequestError("Please try again.", 503);
+      return data;
+    },
   };
 }

@@ -8,8 +8,9 @@ import { BuildTotals, Placements, RevisionName } from "./BuildTables";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { ProjectRequestError } from "../ProjectManagement/repository";
+import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
 import { BomEntry, Choice } from "./BomForms";
@@ -18,7 +19,8 @@ import { bomRepository } from "./repository";
 import type { SaveBom } from "./useBomSave";
 import type { BomChange, BomWorkspace } from "./types";
 
-function BuildView({ data, save, refresh, loading, conflict }: {
+function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
+  onDenied: (status: number) => void;
   data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
   const { t } = useMemberLanguage();
@@ -34,7 +36,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
   const [tab, setTab] = useState("placements");
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
-    setParams(previous => { previous.set("build", build); return previous; });
+    setParams(previous => { previous.set("build", build); previous.delete("placement"); return previous; });
     setTab("placements");
   };
   const props = {
@@ -68,7 +70,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
           <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
           <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="placements"><Placements key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
         <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
@@ -106,6 +108,16 @@ export default function BomPage() {
   const generation = useRef(0);
   const saving = useRef(false);
 
+  const refreshDirectory = directory?.refresh;
+  const onDenied = useCallback((status: number) => {
+    // Either the engineering read or its linked work index can observe revoked membership first.
+    generation.current++;
+    clearProjectWorkspaceCache();
+    setData(null);
+    navigate(status === 401 ? "/login" : "/", { replace: true });
+    window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
+  }, [navigate]);
+
   const run = useCallback(async (change?: BomChange, retry?: () => void): Promise<boolean> => {
     if (saving.current || !allowed) return false;
     const current = ++generation.current;
@@ -113,6 +125,19 @@ export default function BomPage() {
     setLoading(true);
     try {
       const next = await request(change).catch(async error => {
+        if (change && error instanceof ProjectRequestError && error.status === 403 && generation.current === current) {
+          // A former editor may still be a reader. Never treat this recheck as a successful write.
+          clearProjectWorkspaceCache();
+          const readable = await request().catch(readError => {
+            throw readError instanceof ProjectRequestError && readError.status === 401 ? readError : error;
+          });
+          if (generation.current === current) {
+            setData(readable);
+            void refreshDirectory?.();
+            notify(t("Could not save the bill of materials"), t(error.message), { variant: "error", href: null });
+          }
+          return null;
+        }
         // The previous response may have been lost after a successful insert.
         if (change && error instanceof ProjectRequestError && error.status === 409 &&
             !["edit_placement", "remove_placement"].includes(change.action)) {
@@ -121,7 +146,7 @@ export default function BomPage() {
         }
         throw error;
       });
-      if (generation.current !== current) return false;
+      if (!next || generation.current !== current) return false;
       setConflict(false);
       setData(next);
       return true;
@@ -130,10 +155,7 @@ export default function BomPage() {
       const status = error instanceof ProjectRequestError ? error.status : 0;
       if (change && status === 409) setConflict(true);
       const denied = status === 401 || status === 403;
-      if (denied) {
-        setData(null);
-        navigate(status === 401 ? "/login" : "/", { replace: true });
-      }
+      if (denied) onDenied(status);
       const recover = change && (!status || status >= 500) ? retry :
         !change || status === 409 ? () => void run() : undefined;
       notify(t(change ? "Could not save the bill of materials" : "Could not load the bill of materials"),
@@ -150,7 +172,7 @@ export default function BomPage() {
         saving.current = false;
       }
     }
-  }, [allowed, navigate, notify, request, t]);
+  }, [allowed, onDenied, notify, request, t, refreshDirectory]);
 
   useEffect(() => {
     if (allowed) void run();
@@ -162,5 +184,5 @@ export default function BomPage() {
   if (!allowed) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
   if (!data) return loading ? <Skeleton className="h-40" /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
-  return <BuildView key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
+  return <BuildView onDenied={onDenied} key={data.season} data={data} save={run} refresh={() => void run()} loading={loading} conflict={conflict} />;
 }

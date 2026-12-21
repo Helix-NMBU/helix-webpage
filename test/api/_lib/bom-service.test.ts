@@ -3,8 +3,10 @@ import { PGlite } from "@electric-sql/pglite";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createVehicleCatalogServices } from "../../../api/_lib/vehicle-catalog-service.js";
-import { createBomServices } from "../../../api/_lib/bom-service.js";
+import { createBomProjectServices } from "../../../api/_lib/bom-project-service.js";
+import { createBomServices, type BomDependencies } from "../../../api/_lib/bom-service.js";
 import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
+import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createProjectHandler } from "../../../api/_lib/project-management-handler.js";
 
 const db = new PGlite();
@@ -13,17 +15,19 @@ const users = ["manager", "owner", "member", "viewer", "outsider"].map((name, i)
   userId: id(i + 1), googleSub: name, email: name + "@helixnmbu.no", name,
 }));
 const [manager, owner, member] = users;
-const services = createBomServices({
+const deps: BomDependencies = {
   db, transaction: run => db.transaction(run),
   async authenticate(token) {
     const user = users.find(u => u.name === token);
     if (!user) throw new MemberCvError(401, "Log in to continue.");
     return user;
   },
-});
+};
+const services = createBomServices(deps);
+const links = createBomProjectServices(deps);
 
-const handler = createProjectHandler(undefined, undefined, () => services);
-async function call(token: string, body?: unknown, length?: string) {
+const handler = createProjectHandler(undefined, undefined, () => services, () => links);
+async function call(token: string, body?: unknown, length?: string, query: { view: string; projectId?: string } = { view: "bom" }) {
   let status = 0;
   let result: unknown;
   const headers: Record<string,string> = {};
@@ -32,7 +36,7 @@ async function call(token: string, body?: unknown, length?: string) {
     json(data: unknown) { result = data; },
     setHeader(key: string, value: string) { headers[key] = value; },
   };
-  await handler({ method: body ? "POST" : "GET", query: { view: "bom" }, body,
+  await handler({ method: body ? "POST" : "GET", query, body,
     headers: { authorization: token ? "Bearer " + token : undefined, "content-length": length },
   } as unknown as VercelRequest, res as unknown as VercelResponse);
   return { status, result, headers };
@@ -70,13 +74,15 @@ beforeAll(async () => {
     select id,'S27','member' from project_management.vehicle_components where code='LV-DASH';
     create role authenticated`);
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
+  await db.exec(readFileSync(new URL("103_bom_project_links.sql", path), "utf8"));
+  await db.exec(readFileSync(new URL("104_bom_task_links.sql", path), "utf8"));
   const workspace = await services.load("manager");
   dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
   other = workspace.subsystems.find(s => s.code === "CB-FRAME")!.id;
 }, 60000);
 
 beforeEach(async () => {
-  await db.exec(`truncate project_management.bom_placements, project_management.bom_builds,
+  await db.exec(`truncate project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
     project_management.bom_revisions, project_management.bom_versions;
     update finance.seasons set status='active' where code='S27';
     update finance.settings set setting_value='"S27"' where setting_key='current_season';
@@ -172,4 +178,101 @@ it("explains how to retain a subsystem referenced by the BOM", async () => {
   await expect(catalog.save("manager", { action: "delete_component", id: dashboard, expectedRevision: target.revision }))
     .rejects.toMatchObject({ status: 400, message: "This subsystem has BOM placements. Archive it to keep those placements." });
   expect((await services.load("manager")).placements).toHaveLength(2);
+});
+
+it("links ordinary project tasks without touching work, with protected moves, deletes and revocation", async () => {
+  const { parent, child } = await buildTree();
+  const projectId = id(60), otherProject = id(61), taskId = id(62), milestoneId = id(63), otherMilestone = id(64);
+  await db.query(`insert into project_management.projects(id,season,name,category,departments,lead_ids) values
+    ($1,'S27','Assembly','production',array['Electronics'],array[$3::uuid]),
+    ($2,'S27','Testing','production',array['Mechanical & Production'],array[$3::uuid])`, [projectId, otherProject, manager.userId]);
+  await db.query(`insert into project_management.tasks(id,season,title,category,project_id,deadline,status,priority,kind) values
+    ($1,'S27','Assembly ready','production',$2,'2027-01-12','todo','normal','milestone'),
+    ($3,'S27','Testing ready','production',$4,'2027-02-02','todo','normal','milestone')`,
+  [milestoneId, projectId, otherMilestone, otherProject]);
+  await db.query(`insert into project_management.tasks(id,season,title,category,project_id,milestone_id,deadline,status,priority,kind)
+    values($1,'S27','Fit connector','production',$2,$3,'2027-01-07','todo','normal','task')`, [taskId, projectId, milestoneId]);
+  await db.query("insert into project_management.task_assignees(task_id,member_id) values($1,$2)", [taskId, member.userId]);
+  const work = createProjectServices(deps);
+  const before = await work.load("manager");
+  const base = { season: "S27", expectedVersion: 6, expectedRevision: 1, expectedLinkVersion: 0, placementId: child.id };
+  const link = { ...base, action: "link_task", taskId, expectedTaskRevision: 1 };
+  await expect(links.save("manager", projectId, link)).rejects.toMatchObject({ status: 409 });
+  await links.save("manager", projectId, { ...base, action: "link" });
+  await links.save("manager", projectId, { ...base, action: "link", expectedLinkVersion: 1, placementId: parent.id });
+  const change = { ...link, expectedLinkVersion: 2 };
+  await expect(links.save("manager", projectId, { ...change, taskId: milestoneId })).rejects.toMatchObject({ status: 403 });
+  await expect(links.save("manager", projectId, { ...change, taskId: "deal-follow-up:" + taskId })).rejects.toMatchObject({ status: 400 });
+  await expect(links.save("manager", otherProject, change)).rejects.toMatchObject({ status: 403 });
+  await expect(links.save("manager", projectId, { ...change, expectedTaskRevision: 2 })).rejects.toMatchObject({ status: 409 });
+  await expect(links.save("member", projectId, change)).rejects.toMatchObject({ status: 403 });
+  const query = { view: "bom-projects", projectId };
+  expect(await call("manager", change, undefined, query)).toMatchObject({ status: 200, result: { linkVersion: 3 } });
+  await expect(links.save("manager", projectId, change)).rejects.toMatchObject({ status: 409 });
+  await links.save("manager", projectId, { ...change, expectedLinkVersion: 3, placementId: parent.id });
+  expect(await links.load("member", projectId)).toMatchObject({ tasks: [{ id: taskId, canManage: false, placementIds: [parent.id, child.id] }] });
+  expect(await links.load("member")).toMatchObject({ projects: [{ id: projectId, tasks: [{ id: taskId, title: "Fit connector" }] }] });
+  await expect(links.save("manager", projectId, { ...base, action: "unlink", expectedLinkVersion: 4 })).rejects.toMatchObject({ status: 409 });
+  await expect(work.mutate("manager", { action: "delete_task", id: taskId, expectedRevision: 1 }))
+    .rejects.toMatchObject({ status: 409, message: "Unlink the task's BOM placements before moving or deleting it." });
+  await expect(db.query("update project_management.tasks set project_id=$1,milestone_id=$2 where id=$3",
+    [otherProject,otherMilestone,taskId])).rejects.toMatchObject({ code: "23503", constraint: "bom_link_task" });
+  await db.query("update project_management.projects set departments=array['Mechanical & Production'] where id=$1", [projectId]);
+  await expect(links.load("member", projectId)).rejects.toMatchObject({ status: 403 });
+  expect(await links.load("member")).toEqual({ season: "S27", projects: [] });
+  await db.query("update project_management.projects set departments=array['Electronics'] where id=$1", [projectId]);
+  await links.save("manager", projectId, { ...link, action: "unlink_task", expectedLinkVersion: 4 });
+  await links.save("manager", projectId, { ...link, action: "unlink_task", expectedLinkVersion: 5, placementId: parent.id });
+  expect(await work.load("manager")).toEqual(before);
+  await links.save("manager", projectId, { ...base, action: "unlink", expectedLinkVersion: 6 });
+  await work.mutate("manager", { action: "delete_task", id: taskId, expectedRevision: 1 });
+});
+
+it("links shared placements only under current project permissions, including the reverse index", async () => {
+  const { child } = await buildTree();
+  const before = await services.load("manager");
+  const first = id(40), second = id(41), foreign = id(42);
+  await db.query(`insert into project_management.projects(id,season,name,category,departments,lead_ids) values
+    ($1,'S27','Panel','production',array['Electronics'],array[$4::uuid]),
+    ($2,'S27','Fit check','production',array['Mechanical & Production'],array[$4::uuid]),
+    ($3,'S28','Future','production',array['Electronics'],array[$4::uuid])`, [first, second, foreign, manager.userId]);
+  const view = "bom-projects";
+  const query = { view, projectId: first };
+  const change = { action: "link", placementId: child.id, season: "S27", expectedVersion: before.version,
+    expectedRevision: 1, expectedLinkVersion: 0 };
+  expect((await call("", undefined, undefined, query)).status).toBe(401);
+  expect((await call("outsider", undefined, undefined, { view })).status).toBe(403);
+  expect((await call("owner", { ...change, canManage: true }, undefined, query)).status).toBe(403);
+  expect((await call("manager", change, "10001", query)).status).toBe(413);
+  expect((await call("manager", { ...change, padding: "x".repeat(10000) }, undefined, query)).status).toBe(413);
+  expect((await call("manager", change, undefined, { view, projectId: foreign })).status).toBe(403);
+  expect((await call("manager", change, undefined, { view, projectId: "bad" })).status).toBe(400);
+  expect((await call("manager", { ...change, expectedVersion: 0 }, undefined, query)).status).toBe(409);
+  expect((await call("manager", { ...change, expectedRevision: 2 }, undefined, query)).status).toBe(409);
+  await db.query("update project_management.department_members set access_level='lead', is_lead=true where member_id=$1", [owner.userId]);
+  expect(await call("owner", change, undefined, query)).toMatchObject({ status: 200,
+    result: { canManage: true, placementIds: [child.id], linkVersion: 1, bom: { version: before.version } } });
+  await expect(links.save("owner", first, change)).rejects.toMatchObject({ status: 409 });
+  await expect(links.save("owner", second, change)).rejects.toMatchObject({ status: 403 });
+  await links.save("manager", second, change);
+  expect(await links.load("viewer", first)).toMatchObject({ canManage: false, placementIds: [child.id] });
+  expect(await links.load("viewer")).toEqual({ season: "S27", projects: [{ id: first, name: "Panel", placementIds: [child.id], tasks: [] }] });
+  expect(await links.load("manager")).toMatchObject({ projects: [{ id: second }, { id: first }] });
+  expect(await services.load("manager")).toEqual(before);
+  await expect(services.save("manager", { action: "remove_placement", id: child.id, season: "S27", expectedVersion: before.version }))
+    .rejects.toMatchObject({ status: 409 });
+  await expect(createProjectServices(deps).mutate("manager", { action: "delete_project", id: first, expectedRevision: 1 }))
+    .rejects.toMatchObject({ status: 409, message: "Unlink this project's BOM placements first." });
+  await db.query("update project_management.department_members set access_level='member', is_lead=false where member_id=$1", [owner.userId]);
+  const unlink = { ...change, action: "unlink", expectedLinkVersion: 1 };
+  await expect(links.save("owner", first, unlink)).rejects.toMatchObject({ status: 403 });
+  await db.query("delete from project_management.department_members where member_id=$1", [owner.userId]);
+  await expect(links.load("owner", first)).rejects.toMatchObject({ status: 403 });
+  await links.save("manager", first, unlink);
+  expect(await links.load("manager")).toMatchObject({ projects: [{ id: second, placementIds: [child.id] }] });
+  expect(await links.load("member")).toEqual({ season: "S27", projects: [] });
+  expect(await services.load("manager")).toMatchObject({ version: before.version, placements: before.placements });
+  await expect(links.save("manager", first, change)).rejects.toMatchObject({ status: 409 });
+  await expect(db.query("insert into project_management.bom_project_links values('S27',$1,$2)", [foreign,child.id]))
+    .rejects.toMatchObject({ code: "23503" });
 });
