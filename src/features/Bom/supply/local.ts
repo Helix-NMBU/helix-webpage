@@ -153,6 +153,9 @@ export function localSupplyRequest(projectId: string, placementId: string, chang
             receipts: [],
           });
           break;
+        case "increase":
+          current.allocations.find(a => a.id === action.id)!.quantity += action.quantity;
+          break;
         case "receive":
           if (all.some((item) => item.allocations.some((a) => a.receipts.some((r) => r.id === action.receiptId))))
             throw new BomError("Supply or approval changed. Reload before saving.", 409);

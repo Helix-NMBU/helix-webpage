@@ -197,6 +197,8 @@ it("enforces one shared placement quantity across two projects with different ap
   expect(result.filter((row) => row.status === "fulfilled")).toHaveLength(1);
   expect(result.find((row) => row.status === "rejected")).toMatchObject({ reason: { status: 409 } });
   expect(await supply("member", other, first)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
     required: 6,
     unit: "pcs",
     committed: 4,
@@ -229,6 +231,8 @@ it("reserves registered quantities across builds under the current approval and 
   const snapshot = await get(first);
   expect(snapshot.editor!.entries).toEqual([{ id: entryId, label: "BI-S27-001 · Approved plug", approval: id(24) }]);
   expect(await supply("member", project, first)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
     required: 6,
     unit: "pcs",
     committed: 0,
@@ -252,7 +256,7 @@ it("reserves registered quantities across builds under the current approval and 
       approval,
       expected: (await get(placement)).editor!.version,
     });
-    const change = { action: "allocate", entryId, lineId, approval, quantity: 4, expected: view.editor!.version };
+    const change = { action: "allocate", entryId, lineId, approval, quantity: 3, expected: view.editor!.version };
     return () => supply("lead", project, placement, change);
   };
   const a = await reserve(first),
@@ -270,7 +274,21 @@ it("reserves registered quantities across builds under the current approval and 
     expected: (await get(loser)).editor!.version,
   };
   expect((await supply("lead", project, loser, change)).committed).toBe(1);
-  const batch = { ...change, lineId: id(33), quantity: 2, expected: (await get(winner)).editor!.version };
+  // Three of the five units are reserved on one build and one on the other.
+  // A partial receipt must survive adding the last available unit in place.
+  const reserved = (await get(winner)).editor!;
+  const allocation = reserved.allocations[0];
+  const partial = await supply("lead", project, winner, {
+    action: "receive", id: allocation.id, quantity: 1, receiptId: id(70), expected: reserved.version,
+  });
+  const increase = { ...change, expected: partial.editor!.version };
+  await expect(supply("lead", project, winner, { ...increase, quantity: 2 })).rejects.toMatchObject({ status: 409 });
+  const increased = await supply("lead", project, winner, increase);
+  expect(increased.editor!.allocations).toEqual([{ ...partial.editor!.allocations[0], quantity: 4 }]);
+  expect(increased.editor!.allocations[0]).toMatchObject({ id: allocation.id, receipts: [{ id: id(70), quantity: 1 }] });
+  expect((await get(loser)).editor!.lines.find(l => l.id === lineId)?.available).toBe(0);
+  await expect(supply("lead", project, winner, increase)).rejects.toMatchObject({ status: 409 });
+  const batch = { ...change, lineId: id(33), quantity: 2, expected: increased.editor!.version };
   await expect(supply("lead", project, winner, { ...batch, quantity: -1 })).rejects.toMatchObject({ status: 400 });
   expect((await supply("lead", project, winner, batch)).committed).toBe(6);
   expect((await supply("member", other, first)).committed).toBe((await get(first)).committed);
@@ -347,6 +365,8 @@ it("counts split deliveries once across projects, independent of payment, and ke
   await buy(next);
   expect(await buy(delivery)).toMatchObject({ received: 5, outstanding: 1 });
   expect(await supply("member", donatedProject, placement)).toEqual({
+    revisionId: id(16),
+    label: "P1 · A · Connector",
     required: 6,
     unit: "pcs",
     committed: 6,
@@ -361,7 +381,7 @@ it("counts split deliveries once across projects, independent of payment, and ke
   expect(await totals()).toEqual(before);
   expect((await db.query("select paid from finance.invoice_obligations")).rows).toEqual([{ paid: true }]);
   const stock = async () =>
-    (await db.query("select id,revision_id,quantity::int from project_management.bom_stock_receipts order by id")).rows;
+    (await db.query("select id,revision_id,quantity::int from project_management.bom_stock_receipts where placement_id=$1 order by id", [placement])).rows;
   expect(await stock()).toEqual([2, 2, 1].map((quantity, n) => ({ id: id(60 + n), revision_id: id(16), quantity })));
   await db.query(
     "update finance.purchases set status='voided',void_reason='Wrong parts',voided_at=now(),voided_by_member_id=$1 where id=$2",
@@ -376,7 +396,8 @@ it("counts split deliveries once across projects, independent of payment, and ke
   expect(await stock()).toEqual([{ id: id(60), revision_id: id(16), quantity: 2 }]);
   await db.query("update project_management.bom_placements set unit='sets' where id=$1", [placement]);
   expect(await stock()).toEqual([]);
-  expect((await db.query("select count(*)::int as count from project_management.bom_receipts")).rows).toEqual([
-    { count: 3 },
-  ]);
+  await expect(donated({ action: "sponsor", quantity: 1, expected: retries[0].editor!.version }))
+    .rejects.toMatchObject({ status: 409 });
+  expect((await db.query(`select count(*)::int as count from project_management.bom_receipts r
+    join project_management.bom_supply a on a.id=r.allocation_id where a.placement_id=$1`, [placement])).rows).toEqual([{ count: 3 }]);
 });

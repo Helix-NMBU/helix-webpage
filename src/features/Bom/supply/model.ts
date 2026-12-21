@@ -1,4 +1,4 @@
-import { BomError, placementQuantities } from "../model.js";
+import { BomError, placementQuantities, revisionLabel } from "../model.js";
 import type { BomProjectScope } from "../project-links.js";
 
 export type Entry = { id: string; label: string; approval: string | null };
@@ -35,6 +35,8 @@ export type SupplyAction =
   | { action: "sponsor"; quantity: number }
   | { action: "receive"; id: string; receiptId: string; quantity: number }
   | { action: "release"; id: string };
+// Only validation can select an existing allocation for an in-place increase.
+export type SupplyMutation = SupplyAction | { action: "increase"; id: string; quantity: number };
 export type SupplyChange = SupplyAction & { expected: string };
 
 export function demand(scope: BomProjectScope, id: string) {
@@ -45,6 +47,10 @@ export function demand(scope: BomProjectScope, id: string) {
 
 export function supplyView(scope: BomProjectScope, id: string, data: SupplyData) {
   const { revisionId, unit, required } = demand(scope, id);
+  const revision = scope.bom.revisions.find(item => item.id === revisionId);
+  if (!revision) stale();
+  const { binding, entries, lines, allocations } = data;
+  const entry = entries.find((e) => e.id === binding?.entryId);
   const committed = data.allocations.reduce((n, row) => n + (row.valid ? row.quantity : 0), data.otherCommitted);
   const received = data.allocations.reduce((n, row) => n + (row.valid ? delivered(row) : 0), data.otherReceived);
   const version = [
@@ -55,13 +61,15 @@ export function supplyView(scope: BomProjectScope, id: string, data: SupplyData)
     scope.linkVersion,
     id,
     data.version,
-    data.entries.find((e) => e.id === data.binding?.entryId)?.approval,
+    entry?.approval,
+    revisionId,
+    unit,
   ].join("/");
-  const { binding, entries, lines, allocations } = data;
-  const entry = entries.find((e) => e.id === binding?.entryId);
   const usable = !!entry && binding?.unit === unit && binding.revisionId === revisionId;
   const editor = data.canManage && !scope.bom.closed ? { version, binding, usable, entries, lines, allocations } : null;
   return {
+    revisionId,
+    label: revisionLabel(revision),
     required,
     unit,
     committed,
@@ -83,7 +91,7 @@ function checkQuantity(quantity: number) {
 
 // A null action means this delivery was already saved. Retry responses return
 // the current projection so a lost response cannot overwrite later progress.
-export function validateChange(view: SupplyView, change: SupplyChange): SupplyAction | null {
+export function validateChange(view: SupplyView, change: SupplyChange): SupplyMutation | null {
   const editor = view.editor;
   if (!editor) throw new BomError("Project purchase access is required.", 403);
   if (!change || typeof change !== "object") throw new BomError("Check the supply details.");
@@ -125,14 +133,10 @@ export function validateChange(view: SupplyView, change: SupplyChange): SupplyAc
   }
   const { quantity, lineId } = change;
   const line = editor.lines.find((l) => l.id === lineId && l.entryId === entry.id);
-  if (
-    !editor.usable ||
-    entry.id !== editor.binding?.entryId ||
-    !line ||
-    editor.allocations.some((a) => a.lineId === lineId)
-  )
-    stale();
+  const existing = editor.allocations.find(a => a.lineId === lineId);
+  if (!editor.usable || entry.id !== editor.binding?.entryId || !line || (existing && !existing.valid)) stale();
   checkQuantity(quantity);
   if (quantity > line.available || quantity > view.required - view.committed) stale();
+  if (existing) return { action: "increase", id: existing.id, quantity };
   return { action, ...target, lineId, quantity };
 }
