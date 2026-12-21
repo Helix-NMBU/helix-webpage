@@ -6,9 +6,18 @@ import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
 
 // Pipeline reminders are synthesized in My tasks and never enter this task table.
 function taskLinksSql(linkedOnly: boolean) {
+  // Resolve one drawing per exact revision in the same snapshot as the authorized task links.
+  const drawings = `coalesce((select jsonb_agg(jsonb_build_object(
+        'id', r.id, 'partNumber', r.part_number, 'revision', r.revision, 'name', r.name,
+        'kind', r.kind, 'source', r.source, 'drawingUrl', r.drawing_url) order by r.part_number,r.revision,r.id)
+      from project_management.bom_revisions r
+      where r.season_code=t.season and r.id in (
+        select x.revision_id from project_management.bom_placements x
+        where x.season_code=t.season and x.id=any(task_placements.ids)
+      )), '[]')`;
   return `coalesce((select jsonb_agg(jsonb_build_object(
       'id', t.id, 'title', t.title, 'placementIds', task_placements.ids
-      ${linkedOnly ? "" : ", 'revision', t.revision, 'canManage', project_management.can_access_task(b.\"viewerId\",t.id,true)"}
+      ${linkedOnly ? `, 'revisions', ${drawings}` : ", 'revision', t.revision, 'canManage', project_management.can_access_task(b.\"viewerId\",t.id,true)"}
     ) order by lower(t.title),t.id)
     from project_management.tasks t
     cross join lateral (
@@ -40,7 +49,7 @@ export async function readBomProject(db: CvDatabase, actor: WorkspaceIdentity, p
 
 async function readIndex(db: CvDatabase, actor: WorkspaceIdentity) {
   const { rows } = await db.query<BomProjectIndex>(`
-    select b.season, b.version,
+    select b.season, b."viewerId", b.version,
       coalesce((select jsonb_object_agg(q.placement_id, jsonb_build_object(
         'committed',q.committed,'received',q.received,'invalidated',q.invalidated))
         from (select a.placement_id, bool_or(not a.valid) as invalidated,

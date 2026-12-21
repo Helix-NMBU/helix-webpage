@@ -1,5 +1,5 @@
 import { BomError, bomId } from "./model.js";
-import type { BomWorkspace } from "./types.js";
+import type { BomRevision, BomWorkspace } from "./types.js";
 
 export type BomTaskLink = { id: string; title: string; placementIds: string[] };
 export type BomProjectScope = {
@@ -15,7 +15,8 @@ export type BomProjectIndex = {
   version: number;
   supply: Record<string, { committed: number; received: number; invalidated: boolean }>;
   season: string;
-  projects: { id: string; name: string; placementIds: string[]; tasks: BomTaskLink[] }[];
+  viewerId: string;
+  projects: { id: string; name: string; placementIds: string[]; tasks: (BomTaskLink & { revisions: BomRevision[] })[] }[];
 };
 export type ProjectLinkChange = {
   season: string;

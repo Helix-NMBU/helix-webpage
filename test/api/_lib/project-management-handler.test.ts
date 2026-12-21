@@ -61,6 +61,7 @@ describe("project management HTTP boundaries", () => {
     expect(parseProjectMutation({ ...input, task: { ...task, kind: "milestone", milestoneId: null } })).toMatchObject({ task: { projectId, milestoneId: null } });
     const status = { action: "set_status", id: input.id, expectedRevision: 1, status: "done", blockedReason: "" };
     expect(parseProjectMutation(status)).toEqual(status);
+    expect(parseProjectMutation({ ...status, task })).toEqual(status);
   });
   it("preserves authentication and method handling through the shared member API", async () => {
     let status = 0;

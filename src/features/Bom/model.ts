@@ -35,6 +35,11 @@ function field(value: unknown, name: string, limit: number): string {
   return value.trim();
 }
 
+export function drawingHref(item: Pick<BomRevision, "drawingUrl">) {
+  const url = item.drawingUrl && URL.canParse(item.drawingUrl) ? new URL(item.drawingUrl) : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
+}
+
 function drawing(value: unknown): string | null {
   if (value === null) return null;
   const link = field(value, "drawing link", 2048);

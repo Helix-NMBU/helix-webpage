@@ -7,7 +7,7 @@ import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { canEditSubsystem } from "./model";
+import { canEditSubsystem, drawingHref } from "./model";
 import type { SaveBom } from "./useBomSave";
 import { revisionLabel } from "./BomForms";
 import type { BuildSummary, PlacementNode } from "./build-summary";
@@ -36,15 +36,15 @@ function Chevron() {
 
 export function RevisionName({ item, count }: { item: BomRevision; count?: number }) {
   const { t } = useMemberLanguage();
-  const url = item.drawingUrl && URL.canParse(item.drawingUrl) ? new URL(item.drawingUrl) : null;
+  const href = drawingHref(item);
   return <div className="min-w-0 space-y-1 whitespace-normal [overflow-wrap:anywhere]">
     {count ? <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-1 rounded text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <Chevron /> {revisionLabel(item)} <span className="text-muted-foreground">({count})</span>
     </CollapsibleTrigger> : <p className="font-medium">{revisionLabel(item)}</p>}
     <p className="text-xs text-muted-foreground">
       {t(item.kind === "assembly" ? "Assembly" : "Part")} · {t(item.source === "buy" ? "Buy" : "Make")}
-      {url?.protocol === "https:" && !url.username && !url.password && <> · <a className="underline underline-offset-2"
-        href={url.href} target="_blank" rel="noopener noreferrer">{t("Drawing")}</a></>}
+      {href && <> · <a className="underline underline-offset-2"
+        href={href} target="_blank" rel="noopener noreferrer">{t("Drawing")}</a></>}
     </p>
   </div>;
 }
