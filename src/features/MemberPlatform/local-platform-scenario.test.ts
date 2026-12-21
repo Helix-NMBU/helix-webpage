@@ -8,6 +8,7 @@ import { localMemberHasFinancials, localMemberHasPartnerSpace, getAccessDirector
 import { initialLocalWorkspace, createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { localBudgetRole } from "../Finance/project-budget-local";
 import { localFundingRole, localDealBudgetLinks, saveLocalDealBudgetLinks } from "../Finance/funding-application-local";
+import { localManagementPurchases, MANAGEMENT_PURCHASES_KEY } from "../Finance/management-purchase-local";
 import { createFinanceApi } from "../Finance/repository";
 import { pipelineRepository } from "../PartnerDeals/repository";
 import { PDFDocument } from "pdf-lib";
@@ -43,7 +44,24 @@ it("adds a comprehensive local workspace, preserves prior edits, and provides br
   expect(viewer.spaceKeys).toEqual(expect.arrayContaining(["season-overview","financials","recruiting","pipeline","partner-agreements"]));
   const finance=createFinanceApi({current:null});
   expect((await finance.capabilities()).capabilities.approveBudget).toBe(true);
-  expect((await finance.purchases()).register?.length).toBeGreaterThanOrEqual(31);
+  const register = (await finance.purchases()).register!;
+  const management = localManagementPurchases();
+  const { purchases } = await management.load();
+  expect(purchases).toHaveLength(31);
+  expect(new Set(purchases.map(line => line.supplierName)).size).toBeGreaterThan(3);
+  for (const line of purchases) {
+    expect(register.find(record => record.id === line.purchaseId)).toMatchObject({
+      publicRef: line.publicRef, totalNok: line.amountNok, supplierName: line.supplierName, projectId: line.projectId,
+    });
+  }
+  // An older full workspace may already have manual purchases and request history.
+  const manual = { ...purchases[0], id: "manual-line", purchaseId: "manual", projectId: null, budgetItemId: null };
+  const requests = { saved: { payload: "existing", result: { id: "manual" } } };
+  localStorage.setItem(MANAGEMENT_PURCHASES_KEY, JSON.stringify({ lines: [manual], requests }));
+  await prepareLocalPlatformScenario();
+  expect((await management.load()).purchases).toEqual([manual, ...purchases]);
+  expect(JSON.parse(localStorage.getItem(MANAGEMENT_PURCHASES_KEY)!).requests).toEqual(requests);
+  expect((await finance.purchases()).register).toEqual(register);
   const pipeline=await pipelineRepository().load();
   for(const kind of ["deal","grant"] as const) for(const stage of ["lead","contacted","discussion","proposal","won","lost"]) expect(pipeline.deals.some(deal=>(deal.opportunityKind??"deal")===kind&&deal.stage===stage)).toBe(true);
   const candidate=pipeline.deals.find(deal=>deal.id.startsWith("face")&&deal.opportunityKind==="grant"&&deal.stage==="proposal")!;
@@ -69,6 +87,7 @@ it("adds a comprehensive local workspace, preserves prior edits, and provides br
   expect(localStorage.getItem(PLATFORM_SCENARIO_KEY)).not.toBeNull();
   window.history.replaceState({},"","/?memberRole=default");
   expect(isLocalPlatformTester()).toBe(false);
+  expect((await management.load()).purchases).toEqual([manual]);
   const ordinary=(await getAccessDirectory({current:null})).members.find(member=>member.id===workspace.viewerId)!;
   expect(ordinary.spaceKeys).not.toContain("financials");
   expect(ordinary.roleKeys).not.toContain("financials");

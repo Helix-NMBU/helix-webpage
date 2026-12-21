@@ -21,6 +21,7 @@ export const SEASON_SCENARIO_BACKUP = "helix-finance-season-scenario-backup-v1";
 const DATA_KEYS = [localBankKey, "helix-member-local-projects-v1", "helix-project-budgets-local-v1", "helix-project-purchases-local-v1", "helix-funding-applications-local-v1", "helix-finance-local-ledger-v1", "helix-member-local-partner-deals-v1", "helix-member-local-department-homes-v1"];
 const ROLE_KEYS = ["helix-project-budgets-local-role-v1", "helix-funding-applications-local-role-v1", "helix-member-local-profile-v1", "helix-member-local-space-access-v1", "helix-member-local-partner-spaces-v1"];
 const id = (group: number, index: number) => `bada${String(group).padStart(4, "0")}-0000-4000-8000-${String(index).padStart(12, "0")}`;
+export const seasonScenarioProjectIds = new Set(SCENARIO_PROJECTS.map((_, index) => id(0, index + 1)));
 const money = (amount: number) => formatOre(BigInt(amount) * 100n);
 const GRANT_ID = id(8000, 4), PART_ID = id(8001, 1);
 export interface SeasonScenarioSummary { projects: number; budgets: number; purchases: number; pendingDepartments: string[]; receivedNok: string; approvedNok: string; bankNok: string; createdAt: string }
