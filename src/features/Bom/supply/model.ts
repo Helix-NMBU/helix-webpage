@@ -14,6 +14,9 @@ export type Allocation = {
   unit: string;
   receipts: Receipt[];
 };
+export function outstandingQuantity(required: number, received: number) {
+  return Math.max(0, required - received);
+}
 export function delivered(allocation: Pick<Allocation, "receipts">) {
   return allocation.receipts.reduce((total, receipt) => total + receipt.quantity, 0);
 }
@@ -80,7 +83,7 @@ export function supplyView(scope: BomProjectScope, id: string, data: SupplyData)
     unit,
     committed,
     received,
-    outstanding: Math.max(0, required - received),
+    outstanding: outstandingQuantity(required, received),
     invalidated: data.invalidated,
     editor,
   };
