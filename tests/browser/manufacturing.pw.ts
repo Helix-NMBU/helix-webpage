@@ -1,0 +1,134 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { ProjectWorkspace } from "../../src/features/ProjectManagement/types";
+
+const title = "Assemble suspension mounts";
+const jig = "Make suspension arm jig";
+const drawing = "https://example.invalid/arm-b";
+async function seed(page: Page, assigned = true) {
+  await page.goto("/production/bom");
+  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  return page.evaluate(({ title, jig, drawing, assigned }) => {
+    const key = "helix-member-local-projects-v1";
+    const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+    const task = work.tasks.find(item => item.title === title)!;
+    const tooling = work.tasks.find(item => item.title === "Confirm material delivery")!;
+    task.taskType = "manufacturing";
+    if (assigned) task.assigneeIds = [work.viewerId];
+    Object.assign(tooling, { taskType: "manufacturing", title: jig, status: "in_progress", blockedReason: "" });
+    localStorage.setItem(key, JSON.stringify(work));
+    const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
+    const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
+    const buildId = crypto.randomUUID();
+    const arm = { id: crypto.randomUUID(), kind: "part", name: "Suspension arm", partNumber: "ARM", revision: "B", source: "make", drawingUrl: drawing };
+    const old = { ...arm, id: crypto.randomUUID(), revision: "A", drawingUrl: "https://example.invalid/arm-a" };
+    const bracket = { ...arm, id: crypto.randomUUID(), partNumber: "MNT", name: "Mount", drawingUrl: null };
+    const placements = [arm, bracket, arm].map(item => ({
+      id: crypto.randomUUID(), buildId, subsystemId, quantity: 1, unit: "pcs", revisionId: item.id, ownerId: null, parentId: null,
+    }));
+    localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
+      version: 1, builds: [{ id: buildId, name: "S27" }], revisions: [old, arm, bracket], placements,
+    } }));
+    const placementIds = placements.map(item => item.id);
+    localStorage.setItem("helix-local-bom-projects-v1:S27", JSON.stringify({
+      [task.projectId!]: { placementIds, linkVersion: 1, byTask: { [task.id]: placementIds } },
+    }));
+    return { projectId: task.projectId!, taskId: task.id, jigId: tooling.id, owner: work.viewerId };
+  }, { title, jig, drawing, assigned });
+}
+
+test.beforeEach(() => test.setTimeout(90_000));
+
+test("Production filters the same manufacturing records and exact drawings in both layouts at 768 px", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 820 });
+  const { projectId, taskId, jigId, owner } = await seed(page);
+  await page.goto("/production/tasks?sort=title&project=" + projectId + "&assignee=" + owner + "#work");
+  const region = page.getByRole("region", { name: "Production tasks" });
+  const settings = region.getByLabel("Project task filters and view");
+  await settings.press("Enter");
+  const type = page.getByRole("combobox", { name: "Task type", exact: true });
+  await type.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(type).toBeFocused();
+  await type.click();
+  await page.getByRole("option", { name: "Manufacturing", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+  const records = region.locator("[data-record-open]");
+  const link = region.getByRole("link", { name: "Drawing for ARM · B · Suspension arm" });
+  for (const view of ["list", "board"]) {
+    if (view === "board") {
+      await settings.click();
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(region.getByLabel("In progress cards").getByRole("article")).toHaveCount(2);
+      await expect(region.getByLabel("Blocked cards")).toHaveText("No tasks");
+    }
+    await expect(records).toHaveCount(2);
+    await expect(records.nth(0)).toHaveAttribute("data-record-open", taskId);
+    await expect(records.nth(1)).toHaveAttribute("data-record-open", jigId);
+    await expect(link).toHaveAttribute("href", drawing);
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(region).not.toContainText("ARM · A");
+    await expect(region).toContainText("MNT · B · Mount · No drawing linked");
+    await expect(region).toContainText("No revision linked");
+    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(page.url()).toContain("sort=title&project=" + projectId + "&assignee=" + owner + "&type=manufacturing");
+    expect(page.url()).toMatch(/#work$/);
+  }
+  await link.click({ trial: true });
+  await link.focus();
+  await expect(link).toBeFocused();
+  const opener = region.getByRole("button", { name: title, exact: true });
+  const source = page.url();
+  await opener.press("Enter");
+  await expect(page.getByRole("region", { name: "Task details" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(source);
+  await expect(opener).toBeFocused();
+  await region.getByRole("button", { name: "Clear filters" }).click();
+  await expect(records).toHaveCount(3);
+  expect(page.url()).not.toContain("type=");
+});
+
+test("Manufacturing uses shared keyboard and pointer moves and preserves blocked reasons across views", async ({ page }) => {
+  const { taskId, projectId } = await seed(page);
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  const card = page.getByRole("article", { name: title });
+  await expect(card).toHaveAttribute("data-movable", "");
+  await card.focus();
+  for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  const dialog = page.getByRole("dialog", { name: "Move task to Blocked" });
+  await dialog.getByRole("button", { name: "Save status" }).click();
+  await expect(dialog.getByLabel("Blocked reason")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  for (const key of ["Space", "ArrowLeft", "Space"]) await page.keyboard.press(key);
+  await expect(page.getByLabel("Todo cards").getByRole("article", { name: title })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByLabel("Todo cards").getByRole("article", { name: title })).toHaveAttribute("data-movable", "");
+  await page.setViewportSize({ width: 1920, height: 960 });
+  await card.getByRole("button", { name: title, exact: true }).dragTo(page.getByLabel("Blocked cards"));
+  await dialog.getByLabel("Blocked reason").fill("Check the revision before machining");
+  await dialog.getByRole("button", { name: "Save status" }).click();
+  await expect(page.getByLabel("Blocked cards").getByRole("article", { name: title })).toHaveCount(1);
+  for (const path of ["/tasks?", "/departments/electronics/tasks?", "/projects/" + projectId + "?tab=tasks&"]) {
+    await page.goto(path + "view=board");
+    const saved = page.getByLabel("Blocked cards").getByRole("article", { name: title });
+    await expect(saved.locator("[data-record-open]")).toHaveAttribute("data-record-open", taskId);
+    await expect(saved).toContainText("Manufacturing");
+  }
+  await page.goto("/production/tasks?type=manufacturing&status=blocked");
+  await expect(page.getByText("Check the revision before machining", { exact: true })).toBeVisible();
+});
+
+test("a member cannot move another owner's manufacturing task", async ({ page }) => {
+  await seed(page, false);
+  await page.goto("/production/tasks?type=manufacturing&view=board&memberRole=project_member");
+  const card = page.getByLabel("In progress cards").getByRole("article", { name: title });
+  await expect(page.getByRole("article", { name: jig })).toHaveAttribute("data-movable", "");
+  await expect(card.getByRole("button", { name: "Change status for " + title })).toBeDisabled();
+  await expect(card).not.toHaveAttribute("data-movable", "");
+  await card.getByRole("button", { name: title, exact: true }).dragTo(page.getByLabel("Todo cards"));
+  await page.goto("/production/tasks?type=manufacturing&view=board");
+  await expect(card).toHaveCount(1);
+});

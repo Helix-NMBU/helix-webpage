@@ -1,5 +1,9 @@
 import type { BomChange, BomPlacement, BomRevision, BomWorkspace } from "./types.js";
 
+export function revisionLabel(item: BomRevision) {
+  return `${item.partNumber} · ${item.revision} · ${item.name}`;
+}
+
 export class BomError extends Error {
   constructor(message: string, public readonly status: 400 | 403 | 409 = 400) {
     super(message);
@@ -29,6 +33,11 @@ function field(value: unknown, name: string, limit: number): string {
     return invalid(`Enter a valid ${name} of up to ${limit} characters.`);
   }
   return value.trim();
+}
+
+export function drawingHref(item: Pick<BomRevision, "drawingUrl">) {
+  const url = item.drawingUrl && URL.canParse(item.drawingUrl) ? new URL(item.drawingUrl) : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
 }
 
 function drawing(value: unknown): string | null {
