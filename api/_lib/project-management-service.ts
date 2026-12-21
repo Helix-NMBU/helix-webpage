@@ -49,6 +49,9 @@ function projectError(error: unknown): never {
   const message = error instanceof Error ? error.message : "";
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Open the invoice task and record both the invoice sent date and payment received date before marking it done.");
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_project") {
+    throw new MemberCvError(409, "Unlink this project's BOM placements first.");
+  }
   if (message.includes("project_p0_obligation_history")) throw new MemberCvError(409, "This project has active P0 purchase obligations and retained financial history. Keep it for reference.");
   if (message.includes("project_financial_history_assignment")) throw new MemberCvError(409, "This project has financial history. Keep its season, responsible department and the departments used by its budget. Create a new project if the work belongs to another season or department.");
   if (message.includes("project_department_exists")) throw new MemberCvError(400, "A department with this name already exists.");

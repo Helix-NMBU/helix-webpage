@@ -18,3 +18,14 @@ export function readLocalBom(season: string): Records {
 export function saveLocalBom({ season, builds, placements, revisions, version }: BomWorkspace) {
   localStorage.setItem(key, JSON.stringify({ ...records(), [season]: { version, builds, placements, revisions } }));
 }
+
+type ProjectLinks = Record<string, { linkVersion: number; placementIds: string[] }>;
+const linksKey = (season: string) => "helix-local-bom-projects-v1:" + season;
+
+export function readLocalProjectLinks(season: string): ProjectLinks {
+  return JSON.parse(localStorage.getItem(linksKey(season)) ?? "{}");
+}
+
+export function saveLocalProjectLinks(season: string, links: ProjectLinks) {
+  localStorage.setItem(linksKey(season), JSON.stringify(links));
+}

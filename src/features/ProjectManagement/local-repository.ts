@@ -1,3 +1,4 @@
+import { readLocalProjectLinks } from "../Bom/local-storage";
 import { localModuleKeys, type ModuleOverrides } from "./project-modules";
 import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
 import type { MemberFeedback } from "../MemberPlatform/feedback-model";
@@ -117,6 +118,9 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         const task = workspace.tasks.find(item => item.id === mutation.id);
         if (!current) throw new ProjectRequestError("This item is no longer available.", 404);
         if (mutation.action === "delete_project" ? !project || !canManageProject(project, workspace) : !task || !canManageTask(task, workspace)) throw new ProjectRequestError("Department Lead access is required.", 403);
+        if (mutation.action === "delete_project" && readLocalProjectLinks(workspace.season)[mutation.id]?.placementIds.length) {
+          throw new ProjectRequestError("Unlink this project's BOM placements first.", 409);
+        }
         const deleted = workspace.tasks.filter(item => mutation.action === "delete_project" ? item.projectId === mutation.id : item.id === mutation.id || item.milestoneId === mutation.id);
         workspace.tasks = workspace.tasks.filter(item => !deleted.includes(item));
         workspace.progressEvents.push(...deleted.map(item => progressEvent({ ...item, status: "cancelled" }, now)));
