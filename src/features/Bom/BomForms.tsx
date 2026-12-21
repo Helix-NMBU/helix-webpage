@@ -1,0 +1,166 @@
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Button } from "@libs/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@libs/components/ui/dialog";
+import { Input } from "@libs/components/ui/input";
+import { Label } from "@libs/components/ui/label";
+import { SearchableSelect, type SearchableOption } from "@libs/components/ui/searchable-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { canEditSubsystem } from "./model";
+import type { BomChange, BomRevision, BomWorkspace } from "./types";
+
+export type SaveBom = (change: BomChange) => Promise<boolean>;
+
+export function Choice({ label, value, options, onChange }: {
+  label: string; value: string; options: SearchableOption[]; onChange: (id: string) => void;
+}) {
+  const { t } = useMemberLanguage();
+  const id = useId();
+  return <div className="grid min-w-0 gap-2">
+    <Label htmlFor={id}>{t(label)}</Label>
+    <SearchableSelect id={id} label={t(label)} value={value} options={options} onChange={onChange}
+      placeholder={t("Choose…")} searchPlaceholder={t("Search…")} emptyLabel={t("No results found.")} />
+  </div>;
+}
+
+function KindOrSource({ name, choices, label }: { name: string; choices: string[]; label: string }) {
+  const { t } = useMemberLanguage();
+  const id = useId();
+  return <div className="grid gap-2">
+    <Label htmlFor={id}>{t(label)}</Label>
+    <Select name={name} defaultValue={choices[0].toLowerCase()}>
+      <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
+      <SelectContent>{choices.map(choice => <SelectItem key={choice} value={choice.toLowerCase()}>{t(choice)}</SelectItem>)}</SelectContent>
+    </Select>
+  </div>;
+}
+
+function RevisionFields() {
+  const { t } = useMemberLanguage();
+  return <>
+    <div className="grid grid-cols-2 gap-3">
+      <KindOrSource name="kind" label="Item type" choices={["Part", "Assembly"]} />
+      <KindOrSource name="source" label="Source" choices={["Make", "Buy"]} />
+    </div>
+    <Label className="grid gap-2">{t("Name")}<Input name="name" maxLength={120} required /></Label>
+    <div className="grid grid-cols-[2fr_1fr] gap-3">
+      <Label className="grid gap-2">{t("Part number")}<Input name="partNumber" maxLength={64} required /></Label>
+      <Label className="grid gap-2">{t("Revision")}<Input name="revision" maxLength={32} required /></Label>
+    </div>
+    <Label className="grid gap-2">{t("Drawing link (optional)")}<Input name="drawingUrl" type="url" placeholder="https://" maxLength={2048} /></Label>
+  </>;
+}
+
+export function revisionLabel(item: BomRevision) {
+  return `${item.partNumber} · ${item.revision} · ${item.name}`;
+}
+
+export function BomDialog({ title, description, submitLabel, primary, children }: {
+  title: string; description: string; submitLabel: string; primary?: boolean;
+  children: (close: () => void, setBusy: (busy: boolean) => void, submitLabel: string) => ReactNode;
+}) {
+  const { t } = useMemberLanguage();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
+    <DialogTrigger asChild><Button variant={primary ? "default" : "outline"} size="sm">{t(title)}</Button></DialogTrigger>
+    <DialogContent className="max-h-[92dvh] overflow-y-auto" showCloseButton={false}>
+      <DialogHeader><DialogTitle>{t(title)}</DialogTitle><DialogDescription>{t(description)}</DialogDescription></DialogHeader>
+      {children(() => setOpen(false), setBusy, t(submitLabel))}
+    </DialogContent>
+  </Dialog>;
+}
+
+type Entry = "create_build" | "add_revision" | "place_revision";
+type EntryProps = { action: Entry; data: BomWorkspace; buildId: string; save: SaveBom; reload?: () => void };
+
+function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel }: EntryProps & {
+  close: () => void; setBusy: (value: boolean) => void; submitLabel: string;
+}) {
+  const { t } = useMemberLanguage();
+  const editable = data.subsystems.filter(item => canEditSubsystem(data, item.id));
+  const [subsystemId, setSubsystem] = useState(editable.length === 1 ? editable[0].id : "");
+  const [revisionId, setRevision] = useState("");
+  const [parentId, setParent] = useState("");
+  const [ownerId, setOwner] = useState("");
+  const [pending, setPending] = useState(false);
+  const selected = editable.find(item => item.id === subsystemId);
+  const revisions = new Map(data.revisions.map(item => [item.id, item]));
+  const parents = data.placements.flatMap(placement => {
+    if (placement.buildId !== buildId || placement.subsystemId !== subsystemId) return [];
+    const revision = revisions.get(placement.revisionId);
+    return revision?.kind === "assembly" ? [{ value: placement.id, label: revisionLabel(revision), detail: placement.id.slice(0, 8) }] : [];
+  });
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || reload) return;
+    const fields = new FormData(event.currentTarget);
+    const read = (key: string) => String(fields.get(key) ?? "").trim();
+    const base = { season: data.season, expectedVersion: data.version };
+    const id = crypto.randomUUID();
+    const change: BomChange = action === "create_build"
+      ? { ...base, action, build: { id, name: read("name") } }
+      : action === "add_revision"
+        ? { ...base, action, subsystemId, revision: {
+          id, name: read("name"), partNumber: read("partNumber"), revision: read("revision"),
+          source: read("source") === "buy" ? "buy" : "make", kind: read("kind") === "assembly" ? "assembly" : "part",
+          drawingUrl: read("drawingUrl") || null,
+        } }
+        : { ...base, action, placement: {
+          id, buildId, subsystemId, parentId: parentId || null, revisionId,
+          ownerId: ownerId || null, quantity: Number(read("quantity")), unit: read("unit"),
+        } };
+    setPending(true);
+    setBusy(true);
+    try {
+      if (await save(change)) close();
+    } finally {
+      setBusy(false);
+      setPending(false);
+    }
+  }
+
+  return <form onSubmit={submit}>
+    <fieldset disabled={pending} className="grid min-w-0 gap-4">
+      {action === "create_build" ? <Label className="grid gap-2">{t("Build name")}<Input name="name" maxLength={120} required /></Label> :
+        <div className="grid gap-1.5">
+          <Choice label="Subsystem" value={subsystemId}
+            options={editable.map(item => ({ value: item.id, label: item.systemName + " / " + item.name, keywords: [item.code] }))}
+            onChange={id => { setSubsystem(id); setParent(""); }} />
+          {selected && <p className="text-xs text-muted-foreground">{t("Responsible")} · {selected.owners.map(item => item.name).join(", ") || t("Unassigned")}</p>}
+        </div>}
+      {action === "add_revision" && <RevisionFields />}
+      {action === "place_revision" && <>
+        <Choice label="Part or assembly" value={revisionId} onChange={setRevision}
+          options={data.revisions.map(item => ({ value: item.id, label: revisionLabel(item), detail: t(item.kind === "part" ? "Part" : "Assembly") }))} />
+        {parents.length > 0 && <Choice label="Parent assembly" value={parentId} onChange={setParent}
+          options={[{ value: "", label: t("Directly under subsystem") }, ...parents]} />}
+        <div className="grid grid-cols-2 gap-3">
+          <Label className="grid gap-2">{t("Quantity per parent")}<Input type="number" name="quantity" required min={1} max={2147483647} step={1} defaultValue={1} /></Label>
+          <Label className="grid gap-2">{t("Unit")}<Input name="unit" required maxLength={16} defaultValue="pcs" /></Label>
+        </div>
+        <Choice label="Placement owner" value={ownerId} onChange={setOwner}
+          options={[{ value: "", label: t("Unassigned") }, ...data.members.map(item => ({ value: item.id, label: item.name }))]} />
+      </>}
+      <DialogFooter className="mt-2">
+        <DialogClose asChild><Button type="button" variant="outline">{t("Cancel")}</Button></DialogClose>
+        {reload ? <Button type="button" onClick={reload}>{t("Reload saved version")}</Button> :
+        <Button type="submit" disabled={pending || (action !== "create_build" && !selected) || (action === "place_revision" && !revisionId)}>
+          {pending ? t("Saving…") : submitLabel}
+        </Button>}
+      </DialogFooter>
+    </fieldset>
+  </form>;
+}
+
+const labels = {
+  create_build: { title: "New build", submitLabel: "Create build", description: "Start an empty bill of materials for the current season." },
+  add_revision: { title: "New revision", submitLabel: "Save revision", description: "Define a new part or assembly, or enter a new revision of an existing part number. Existing placements stay unchanged." },
+  place_revision: { title: "Add placement", submitLabel: "Add to build", description: "Choose the exact revision and how many are needed in each parent assembly." },
+};
+
+export function BomEntry(props: EntryProps) {
+  return <BomDialog {...labels[props.action]} primary={props.action === "place_revision" || !props.buildId}>
+    {(close, setBusy, submitLabel) => <EntryForm {...props} close={close} setBusy={setBusy} submitLabel={submitLabel} />}
+  </BomDialog>;
+}
