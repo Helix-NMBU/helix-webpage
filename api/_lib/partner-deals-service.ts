@@ -44,7 +44,7 @@ export interface DealServices {
   saveContact(token:string, body:Record<string,unknown>):Promise<{id:string}>;
   createOrganization(token: string, name: unknown): Promise<{ id: string }>;
   renameOrganization(token: string, id: unknown, revision: unknown, name: unknown): Promise<{ id: string }>;
-  save(token: string, body: unknown): Promise<{ id: string }>;
+  save(token: string, body: unknown): Promise<{ id: string; followUpUnavailable?: boolean }>;
   linkFunding(token: string, contributionId: unknown, fundingId: unknown, expectedRevision: unknown): Promise<{ ok: true }>;
   unlinkFunding(token: string, contributionId: unknown): Promise<{ ok: true }>;
   fundingCandidates(token: string, contributionId: unknown): Promise<FundingCandidates>;
@@ -546,7 +546,16 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
     async save(token, body) {
       try {
         const actor = await identity(token); const data = checkSave(body);
-        const result = await deps.db.query<{id: string}>("select partner_deals.save_deal($1::uuid,$2,$3,$4::jsonb) as id", [actor.userId,actor.googleSub,actor.email,JSON.stringify(data)]);
+        const result = await deps.db.query<{id: string; followUpUnavailable: boolean}>(
+          `select partner_deals.save_deal($1::uuid,$2,$3,$4::jsonb) as id,
+            ($5::uuid is not null and not exists (
+              select 1 from identity.members m
+              cross join lateral partner_deals.capabilities(m.id,m.google_sub,m.email) caps
+              where m.id=$5::uuid and caps.pipeline
+            )) as "followUpUnavailable"`,
+          [actor.userId, actor.googleSub, actor.email, JSON.stringify(data),
+            data.followUpOn && data.stage !== "lost" ? data.ownerMemberId || null : null],
+        );
         if (!result.rows[0]?.id) throw new Error("Missing identifier");
         return result.rows[0];
       } catch (error) { return errorFor(error); }

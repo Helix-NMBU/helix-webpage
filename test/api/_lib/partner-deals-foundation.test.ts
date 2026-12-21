@@ -76,6 +76,8 @@ describe("partner deals access and persistence",()=>{
   expect(await services.myFollowUps(pm)).toEqual([]);
   await pg.exec("begin");
   try {
+    await expect(services.save(business,{...input(),ownerMemberId:marketing})).resolves.toMatchObject({followUpUnavailable:true});
+    await expect(services.save(business,{...input(),ownerMemberId:marketing,followUpOn:null})).resolves.toMatchObject({followUpUnavailable:false});
     await pg.query("update partner_deals.deals set owner_member_id=$2, follow_up_on='2027-01-13' where id=$1", [dealId,pm]);
     expect(await services.myFollowUps(business)).toHaveLength(1);
     expect(await services.myFollowUps(pm)).toMatchObject([{id:dealId,followUpOn:"2027-01-13"}]);

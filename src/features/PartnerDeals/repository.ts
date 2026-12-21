@@ -38,7 +38,7 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
  },
  saveCompany:async input=>(await call({...input,action:"saveCompany"}) as {id:string}).id,
  saveContact:async input=>(await call({...input,action:"saveContact"}) as {id:string}).id,
- save:async deal=>await call({action:"saveDeal",deal}) as {id:string},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
+ save:async deal=>await call({action:"saveDeal",deal}) as {id:string;followUpUnavailable?:boolean},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
 }
 function assertLocalPipeline() {
  if ((localFundingRole() === "head_of_finance" && !isLocalPlatformTester()) || !localMemberHasPartnerSpace("pipeline")) throw new PipelineError("You do not have access to the pipeline.", 403);
@@ -141,14 +141,17 @@ const localRepository:DirectoryRepository={
  async requestFinanceReview(){readLocalPartnerState();throw new PipelineError("Finance review is unavailable. Try again later.",503);},
  async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.wonAt=new Date().toISOString();deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
 };
+function isOpenFollowUp(deal: Deal): deal is Deal & { followUpOn: string } {
+  return !!deal.followUpOn && !deal.cancelledAt && deal.stage !== "won" && deal.stage !== "lost";
+}
+
 export async function loadMyFollowUps(): Promise<DealFollowUp[]> {
   if (!import.meta.env.DEV || !isLocalMemberMode()) return createPipelineRepository().myFollowUps();
   const { createLocalProjectRepository } = await import("../ProjectManagement/local-repository");
   const { viewerId } = await createLocalProjectRepository().load();
   const { deals } = await localRepository.load();
   return deals.flatMap(deal => {
-    if (deal.ownerMemberId !== viewerId || !deal.followUpOn || deal.cancelledAt ||
-        deal.stage === "won" || deal.stage === "lost") return [];
+    if (deal.ownerMemberId !== viewerId || !isOpenFollowUp(deal)) return [];
     const { id, title, organizationName, opportunityKind, dealNumber, revision, followUpOn } = deal;
     return [{ id, title, organizationName, opportunityKind, dealNumber, revision,
       ownerMemberId: viewerId, followUpOn, createdAt: deal.createdAt ?? "" }];
@@ -160,7 +163,7 @@ export async function completeFollowUp(item: DealFollowUp, repo: Pick<DirectoryR
   const { deals } = await repo.load();
   const deal = deals.find(candidate => candidate.id === item.id);
   if (!deal || deal.ownerMemberId !== item.ownerMemberId || deal.revision !== item.revision ||
-      deal.followUpOn !== item.followUpOn || deal.cancelledAt || deal.stage === "won" || deal.stage === "lost") return false;
+      deal.followUpOn !== item.followUpOn || !isOpenFollowUp(deal)) return false;
   await repo.save({ ...editableDeal(deal), followUpOn: null });
   return true;
 }

@@ -12,12 +12,12 @@ export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
   const enabled = status === "ready" && member?.sponsorPages?.pipeline;
   const { t } = useMemberLanguage();
   const notify = useNotify();
-  const [items, setItems] = useState<DealFollowUp[]>([]);
+  const [items, setItems] = useState<DealFollowUp[] | null>(null);
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
-      setItems([]);
+      setItems(null);
       return;
     }
     let version = 0;
@@ -45,7 +45,7 @@ export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
     };
   }, [enabled, viewerId, refresh, notify, t]);
 
-  const tasks = enabled ? items.filter(item => item.ownerMemberId === viewerId).map((item): Task => ({
+  const tasks = enabled && items ? items.filter(item => item.ownerMemberId === viewerId).map((item): Task => ({
     id: "deal-follow-up:" + item.id,
     followUpDealId: item.id,
     title: item.opportunityKind === "grant"
@@ -65,17 +65,18 @@ export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
     if (!enabled || !task.followUpDealId) return false;
     try {
       const { completeFollowUp } = await import("../PartnerDeals/repository");
-      const item = items.find(candidate => candidate.id === task.followUpDealId && candidate.revision === task.revision);
+      const item = items?.find(candidate => candidate.id === task.followUpDealId && candidate.revision === task.revision);
       if (!item || item.ownerMemberId !== viewerId || !await completeFollowUp(item)) {
         notify(t("Follow-up changed"), t("Check the latest date and assignee in Pipeline."), { variant: "warning", href: null });
         return false;
       }
-      setItems(current => current.filter(candidate => candidate !== item));
+      setItems(current => current?.filter(candidate => candidate !== item) ?? null);
       return true;
     } finally {
       reload();
     }
   }
 
-  return { tasks, reload, complete };
+  const loading = status === "loading" || (!!enabled && items === null);
+  return { tasks, reload, complete, loading };
 }

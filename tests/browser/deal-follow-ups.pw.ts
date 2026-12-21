@@ -24,6 +24,10 @@ test("a dated follow-up follows its deal owner in My tasks and can be completed 
 
   const dialog = page.getByRole("dialog", { name: label!, exact: true });
   const edit = dialog.getByRole("button", { name: /Edit Follow-up date/ });
+  await expect(edit).toBeVisible();
+  await page.goBack();
+  await expect(task).toBeFocused();
+  await task.press("Enter");
   await edit.click();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -41,6 +45,10 @@ test("a dated follow-up follows its deal owner in My tasks and can be completed 
   await page.keyboard.press("Escape");
   const reminder = page.getByRole("article", { name: title, exact: true });
   await expect(reminder.getByTitle(nextDate)).toBeVisible();
+  await task.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(task).toBeFocused();
   await reminder.getByRole("button", { name: "Change status for " + title }).click();
   await page.getByRole("button", { name: "Complete follow-up" }).press("Enter");
   await expect(reminder).toHaveCount(0);

@@ -45,7 +45,7 @@ export function useRestoreProjectFocus<T extends HTMLElement = HTMLHeadingElemen
 let pending: { entry: string; viewer: string; season: string; id: string } | undefined;
 
 export function useRecordOpener<T extends { id: string }, E extends HTMLElement = HTMLElement>(
-  workspace: ProjectWorkspace, open: (record: T) => void,
+  workspace: ProjectWorkspace, open: (record: T) => void, loadingRecords = false,
 ) {
   const { key } = useLocation();
   const region = useRestoreProjectFocus<E>();
@@ -53,12 +53,16 @@ export function useRecordOpener<T extends { id: string }, E extends HTMLElement 
   useEffect(() => {
     if (!region.current || pending?.entry !== key) return;
     const target = pending;
-    pending = undefined;
-    if (viewerId !== target.viewer || season !== target.season) return;
+    if (viewerId !== target.viewer || season !== target.season) {
+      pending = undefined;
+      return;
+    }
     const button = Array.from(region.current.querySelectorAll<HTMLButtonElement>("[data-record-open]"))
       .find(node => node.dataset.recordOpen === target.id);
+    if (!button && loadingRecords) return;
+    pending = undefined;
     (button ?? region.current.querySelector("input") ?? region.current).focus();
-  }, [key, region, viewerId, season]);
+  }, [key, region, viewerId, season, loadingRecords]);
   return {
     region,
     onOpen(record: T) {

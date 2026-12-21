@@ -200,7 +200,8 @@ describe("Pipeline",()=>{
   for(const stage of ["Lead","Contacted","In discussion","Proposal sent","Approved","Lost"]) expect(container.querySelector(`[role="region"][aria-label="${stage} cards"]`)?.getAttribute("tabindex")).toBe("0");
  });
  it.each(["deal","grant"] as const)("offers Business members first and searches all members on a %s",async(kind)=>{
-  load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:kind,ownerMemberId:"m2"}]});
+  load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:kind,ownerMemberId:"m2",followUpOn:"2027-01-19"}]});
+  save.mockResolvedValueOnce({id:deal.id,followUpUnavailable:true});
   await render("/sponsor-pipeline?deal=one");
   const panel=document.querySelector('[data-slot="sheet-content"]')!;
   const trigger=panel.querySelector<HTMLButtonElement>('[aria-label="Edit Assignee for Engine deal"]')!;
@@ -212,6 +213,7 @@ describe("Pipeline",()=>{
   expect(options().map(o=>o.textContent)).toEqual(["Charlie"]);
   await act(async()=>options()[0].click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ownerMemberId:"m2"}));
+  expect(document.body.textContent).toContain("Choose someone with Pipeline access.");
  });
  it("moves a single-season contribution with the deal season",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,seasonId:"s27"}],seasons:[...data.seasons,{...data.seasons[0],id:"s28",code:"S28"}]});

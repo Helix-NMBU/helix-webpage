@@ -7,6 +7,7 @@ import { Button } from "@libs/components/ui/button";
 import { Card } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { formatOreNb } from "../Finance/money";
@@ -98,6 +99,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
      .flatMap(team => team.memberIds));
    return workspace?.members.map(member => ({ ...member, business: business.has(member.id) })) ?? [];
  }, [workspace]);
+ const { t } = useMemberLanguage();
  const notify=useNotify(); const navigate=useNavigate();
  const report=useCallback((error:unknown,title:string)=>{const denied=error instanceof PipelineError&&[401,403].includes(error.status);if(denied){setData(null);setEditor(undefined);setConfirm(null);setSelectedId(null);setLatestConflict(null);setPendingWonInput(null);}notify(title,error instanceof Error?error.message:"Please try again.",{variant:"error",href:null,...(error instanceof PipelineError&&error.status===401?{action:{label:"Sign in",onClick:()=>navigate("/login")}}:{})});},[navigate,notify]);
  const refresh=useCallback(async()=>{const version=++requestVersion.current;try{const result=await repo.load();if(version===requestVersion.current){setData(result);return result;}}catch(error){if(version===requestVersion.current)report(error,"Could not load pipeline");}},[repo,report]);
@@ -137,7 +139,12 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
    if(edit && selectedRef.current===id)setLatestConflict(latest);else if(confirmRef.current?.id===id)setConfirm(latest);
   }catch(error){if(version===requestVersion.current)report(error,"Could not load latest deal");}
  }
- async function save(input:DealInput,keepEditorOpen=false){setBusy(true);try{await repo.save(input);if(input.opportunityKind)setKind(input.opportunityKind);if(!keepEditorOpen)setEditor(undefined);await refresh();return true;}catch(error){if(error instanceof PipelineError&&error.status===409&&/this deal changed/i.test(error.message)&&input.id){const id=input.id;const edit=selectedId===id;notify("Deal changed", "Your edits are kept. Review the latest saved deal before trying again.",{variant:"warning",href:null,action:{label:"Review latest",onClick:()=>void reviewLatest(id,edit)}});}else report(error,"Could not save deal");return false;}finally{setBusy(false);}}
+ async function save(input:DealInput,keepEditorOpen=false){setBusy(true);try{
+  const result = await repo.save(input);
+  if (result?.followUpUnavailable) {
+   notify(t("Follow-up saved without a reminder"), t("The assignee cannot see this follow-up in My tasks. Choose someone with Pipeline access."), { variant: "warning", href: null });
+  }
+  if(input.opportunityKind)setKind(input.opportunityKind);if(!keepEditorOpen)setEditor(undefined);await refresh();return true;}catch(error){if(error instanceof PipelineError&&error.status===409&&/this deal changed/i.test(error.message)&&input.id){const id=input.id;const edit=selectedId===id;notify("Deal changed", "Your edits are kept. Review the latest saved deal before trying again.",{variant:"warning",href:null,action:{label:"Review latest",onClick:()=>void reviewLatest(id,edit)}});}else report(error,"Could not save deal");return false;}finally{setBusy(false);}}
  async function createOpportunity(input: DealInput, stage: DealStage, createMore: boolean, companyName: string) {
   if (stage === "won") {
    setPendingWonInput(input);

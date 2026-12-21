@@ -70,7 +70,7 @@ export function PersonalTasks({
   const { region, onOpen } = useRecordOpener(workspace, (task: Task) => {
     if (task.followUpDealId) navigate("/sponsor-pipeline?deal=" + encodeURIComponent(task.followUpDealId));
     else openRecord(task);
-  });
+  }, followUps.loading);
   const options = personalTaskView(params);
   const [creating, setCreating] = useState<Task["status"]>();
   const boardOpener = useRef<HTMLButtonElement | null>(null);
@@ -131,7 +131,7 @@ export function PersonalTasks({
       tabIndex={-1}
       className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
       aria-labelledby="my-tasks-title"
-      aria-busy={busy || loading}
+      aria-busy={busy || loading || followUps.loading}
     >
       <div className="mb-5 flex shrink-0 items-center justify-end gap-3">
         <h1 id="my-tasks-title" className="sr-only">
@@ -188,7 +188,9 @@ export function PersonalTasks({
             : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
-        {options.view === "board" ? (
+        {followUps.loading && !groups.length ? (
+          <p role="status" className="p-4 text-sm text-muted-foreground">{t("Loading tasks")}</p>
+        ) : options.view === "board" ? (
           <TaskBoard
             onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
@@ -353,7 +355,7 @@ export function PersonalTasks({
       </div>
       {options.view !== "board" && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Select a status icon to update a task for all its assignees.{" "}
+          {t("Select a status icon to update a task for all its assignees.")}{" "}
           {followUps.tasks.length > 0 && t("Open the Pipeline card to change or clear a follow-up.")}
         </p>
       )}
