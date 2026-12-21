@@ -153,6 +153,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
     />
     {creating && manageable.length > 0 && (
       <TaskComposer
+        allowMilestones={false}
         workspace={workspace}
         projectId={new URLSearchParams(location.search).get("project")}
         initialStatus={creating}
