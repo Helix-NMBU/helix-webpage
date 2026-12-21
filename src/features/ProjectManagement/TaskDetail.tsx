@@ -11,7 +11,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/componen
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { projectRepository, ProjectRequestError } from "./repository";
-import { CATEGORY_LABELS, TASK_PRIORITIES, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
+import { CATEGORY_LABELS, TASK_PRIORITIES, TASK_TYPE_LABELS, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
 import { TaskStatusControl } from "./TaskStatus";
 import { TaskEditor } from "./TaskEditor";
 import { AssigneeAvatars, AssigneePicker } from "./TaskAssignees";
@@ -175,6 +175,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
           <div><dt>Target date</dt><dd>{canLead ? <ProjectDatePicker id={`task-deadline-${task.id}`} label="Set task target date" value={task.deadline} minimum={task.startDate ?? "2000-01-01"} disabled={busy} inline onChange={deadline => void saveProperties({ deadline })} /> : <TargetDate deadline={task.deadline} />}</dd></div>
           {task.historicalEstimate && <div><dt>Estimated historical dates</dt><dd>Created {formatDate(task.historicalEstimate.createdDate)} · Completed {formatDate(task.historicalEstimate.completedDate)}<p className="mt-2 whitespace-pre-wrap">{task.historicalEstimate.basis}</p></dd></div>}
           <div><dt>{t("Department")}</dt><dd>{project?.departments.join(", ") || t("No department")}</dd></div>
+          {!task.followUpDealId && <div><dt>{t("Task type")}</dt><dd>{t(TASK_TYPE_LABELS[task.taskType ?? "general"])}</dd></div>}
           <div><dt>Area</dt><dd>{CATEGORY_LABELS[task.category]}</dd></div>
           <div><dt>Season</dt><dd>{task.season}</dd></div>
           {task.partnerName && <div><dt>Sponsor or partner</dt><dd>{task.partnerName}</dd></div>}

@@ -1,5 +1,6 @@
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { useDealFollowUps } from "./useDealFollowUps";
+import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
 import { useEffect, useRef, useState } from "react";
@@ -263,6 +264,7 @@ export function PersonalTasks({
                             >
                               {task.title}
                             </button>
+                            <TaskTypeLabel task={task} />
                             {task.status === "blocked" && (
                               <div className="mt-1 flex flex-wrap items-center gap-2">
                                 <Badge variant="secondary" className="text-xs">

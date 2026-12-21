@@ -8,7 +8,7 @@ import { Checkbox } from "@libs/components/ui/checkbox";
 import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { Input } from "@libs/components/ui/input";
-import { Choice, Field } from "./TaskFields";
+import { Choice, Field, TaskTypeField } from "./TaskFields";
 import { Textarea } from "@libs/components/ui/textarea";
 import { CATEGORY_LABELS, TASK_CATEGORIES, TASK_PRIORITIES, ORGANIZATION_DEPARTMENTS, type Project, type ProjectInput, type ProjectMutation, type ProjectWorkspace, type Task, type TaskCategory, type TaskInput } from "./types";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
@@ -27,6 +27,7 @@ export function TaskEditor({ task, workspace, category, busy, onSave, onClose, s
   const [revision] = useState(task?.revision ?? 0);
   const [draft, setDraft] = useState<TaskInput>(() => task ? { ...task } : { title: "", description: "", category, projectId: null, milestoneId: null, assigneeIds: [], deadline: null, startDate: null, status: "todo", priority: "normal", kind: "task", partnerName: "", blockedReason: "" });
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   const canLeadTask = canManageTask(task ?? { projectId: draft.projectId }, workspace);
   const manager = !statusOnly && canLeadTask;
   const canEdit = canLeadTask || (!!task && canUpdateTaskStatus(task, workspace));
@@ -53,8 +54,9 @@ export function TaskEditor({ task, workspace, category, busy, onSave, onClose, s
           <Field id="task-category" label="Area"><Input id="task-category" readOnly value={CATEGORY_LABELS[draft.category]} /></Field>
           <Field id="task-project" label="Project"><Choice id="task-project" disabled={busy || !manager} value={draft.projectId ?? "none"} onChange={value => change("projectId", value === "none" ? null : value)} options={[{ value: "none", label: "Choose project" }, ...workspace.projects.filter(project => project.category === draft.category && canManageTask({ projectId: project.id }, workspace)).map(project => ({ value: project.id, label: project.name }))]} /></Field>
           <Field id="task-assignee" label={draft.kind === "milestone" ? "Leads" : "Assignees"}><AssigneePicker assignmentRole={draft.kind === "milestone" ? "lead" : "assignee"} id="task-assignee" disabled={busy || !manager} value={draft.assigneeIds} onChange={value => change("assigneeIds", value)} members={workspace.members} /></Field>
-          <Field id="task-kind" label="Type"><Choice id="task-kind" disabled={busy || !manager || workspace.tasks.some(item => item.milestoneId === id)} value={draft.kind} onChange={value => change("kind", value as TaskInput["kind"])} options={[{ value: "task", label: "Task" }, { value: "milestone", label: "Milestone" }]} /></Field>
+          <Field id="task-kind" label={t("Work item")}><Choice id="task-kind" disabled={busy || !manager || workspace.tasks.some(item => item.milestoneId === id)} value={draft.kind} onChange={value => change("kind", value as TaskInput["kind"])} options={[{ value: "task", label: t("Task") }, { value: "milestone", label: t("Milestone") }]} /></Field>
           {draft.kind === "task" && <Field id="task-milestone" label="Milestone"><Choice id="task-milestone" disabled={busy || !manager} value={draft.milestoneId ?? "none"} onChange={value => change("milestoneId", value === "none" ? null : value)} options={milestoneOptions} /></Field>}
+          {draft.kind === "task" && !task?.followUpDealId && <TaskTypeField id="task-type" value={draft.taskType} disabled={busy || !manager} onChange={value => change("taskType", value)} />}
           <Field id="task-start" label="Start date"><Input id="task-start" type="date" min="2000-01-01" max="2100-12-31" value={draft.startDate ?? ""} onChange={event => change("startDate", event.target.value || null)} /></Field>
           <Field id="task-deadline" label="Deadline"><Input id="task-deadline" type="date" min={draft.startDate ?? "2000-01-01"} max="2100-12-31" required={draft.kind === "milestone"} value={draft.deadline ?? ""} onChange={event => change("deadline", event.target.value || null)} /></Field>
           <Field id="task-priority" label="Priority"><Choice id="task-priority" disabled={busy || !manager} value={draft.priority} onChange={value => change("priority", value as TaskInput["priority"])} options={TASK_PRIORITIES.map(value => ({ value, label: value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1), icon: <PriorityGlyph priority={value} /> }))} /></Field>
