@@ -26,7 +26,12 @@ test("module filters, layout and task focus survive detail and Back", async ({ p
   await expect(settings).toBeFocused();
   await expect(region.getByRole("article")).toHaveCount(1);
   const source = page.url();
-  expect(source).toContain("deadline=week");
+  const filters = new URL(source).searchParams;
+  expect(filters.get("project")).toBe("00000000-0000-4000-8000-000000000100");
+  expect(filters.get("team")).toBe("00000000-0000-4000-8000-000000000301");
+  expect(filters.get("assignee")).toBe("00000000-0000-4000-8000-000000000002");
+  expect(filters.get("deadline")).toBe("week");
+  expect(filters.get("view")).toBe("board");
   expect(source).toContain("#review");
   await opener.press("Enter");
   await expect(page.getByRole("region", { name: "Task details" })).toBeVisible();
