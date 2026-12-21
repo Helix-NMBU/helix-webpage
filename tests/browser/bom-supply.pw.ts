@@ -526,6 +526,12 @@ test("unlink after sponsored receipt", async ({ page }) => {
   const unlink = page.getByRole("button", { name: /Unlink placement · PLUG/ });
   await unlink.click();
   await expect(unlink).toHaveCount(0);
+  await page.goto("/production/bom");
+  const row = page.getByRole("row").filter({ hasText: "PLUG · A" });
+  await expect(row).toContainText("Committed 1 · Received 1 · Outstanding 5 pcs");
+  await expect(row.getByRole("list", { name: "Linked projects" })).toHaveCount(0);
+  await expect(row).not.toContainText("Batch A");
+  await page.goBack();
   await page.reload();
   await expect(page.getByText("No placements linked to this project.")).toBeVisible();
   await page.getByRole("combobox", { name: "Placement", exact: true }).click();

@@ -306,47 +306,53 @@ for (const [layout, query] of [["grouped list", ""], ["board", "&view=board"], [
   });
 }
 
-for (const layout of ["board", "list"]) {
-  test("preserves an authorized draft when a type change hides the task on the " + layout, async ({ page }) => {
-    const { taskId } = await seed(page);
-    await page.goto("/production/tasks?type=manufacturing&view=" + layout);
-    if (layout === "board") {
-      const card = page.getByRole("article", { name: title });
-      await expect(card).toHaveAttribute("data-movable", "");
-      await card.focus();
-      for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
-    } else {
-      await page.getByRole("button", { name: "Change status for " + title }).click();
-      await page.getByRole("option", { name: "Blocked", exact: true }).click();
-    }
-    const reason = page.getByLabel("Blocked reason", { exact: true });
-    await reason.fill("Check the assembly drawing");
-    await page.evaluate(id => {
-      const key = "helix-member-local-projects-v1";
-      const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
-      const task = work.tasks.find(item => item.id === id)!;
-      task.taskType = "assembly";
-      task.revision++;
-      localStorage.setItem(key, JSON.stringify(work));
-    }, taskId);
-    const save = page.getByRole("button", { name: "Save status" });
-    await save.click();
-    if (layout === "list") {
-      await expect(page.getByRole("dialog")).toContainText("Check the assembly drawing");
-      await page.getByRole("button", { name: "Clear filters and review" }).click();
-    }
-    const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
-    await expect(review).toBeEnabled();
-    await expect(reason).toHaveValue("Check the assembly drawing");
-    await expect(save).toBeDisabled();
-    await review.check();
-    await save.click();
-    await expect(reason).toHaveCount(0);
-    if (layout === "board") await expect(page).toHaveURL(/type=manufacturing/);
-    await page.reload();
-    expect(await page.evaluate(id => {
-      const work: ProjectWorkspace = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
-      return work.tasks.find(task => task.id === id);
-    }, taskId)).toMatchObject({ taskType: "assembly", status: "blocked", blockedReason: "Check the assembly drawing" });
-  });
+for (const [scope, path] of [["Production", "/production/tasks?type=manufacturing"], ["My tasks", "/tasks?status=in_progress"]]) {
+  for (const layout of ["board", "list"]) {
+    test(scope + " preserves an authorized draft when a filter hides the task on the " + layout, async ({ page }) => {
+      const { taskId } = await seed(page);
+      await page.goto(path + "&view=" + layout);
+      if (layout === "board") {
+        const card = page.getByRole("article", { name: title });
+        await expect(card).toHaveAttribute("data-movable", "");
+        await card.focus();
+        for (const key of ["Space", "ArrowRight", "ArrowRight", "Space"]) await page.keyboard.press(key);
+      } else {
+        await page.getByRole("button", { name: "Change status for " + title }).click();
+        await page.getByRole("option", { name: "Blocked", exact: true }).click();
+      }
+      const reason = page.getByLabel("Blocked reason", { exact: true });
+      await reason.fill("Check the assembly drawing");
+      await page.evaluate(({ id, scope }) => {
+        const key = "helix-member-local-projects-v1";
+        const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);
+        const task = work.tasks.find(item => item.id === id)!;
+        if (scope === "My tasks") task.status = "todo";
+        else task.taskType = "assembly";
+        task.revision++;
+        localStorage.setItem(key, JSON.stringify(work));
+      }, { id: taskId, scope });
+      const save = page.getByRole("button", { name: "Save status" });
+      await save.click();
+      if (scope === "My tasks") {
+        await page.locator("[data-sonner-toast] [data-button]").filter({ hasText: "Reload tasks" }).click();
+      }
+      if (layout === "list") {
+        await expect(page.getByRole("dialog")).toContainText("Check the assembly drawing");
+        await page.getByRole("button", { name: "Clear filters and review" }).click();
+      }
+      const review = page.getByRole("checkbox", { name: "I reviewed the updated record and my changes." });
+      await expect(review).toBeEnabled();
+      await expect(reason).toHaveValue("Check the assembly drawing");
+      await expect(save).toBeDisabled();
+      await review.check();
+      await save.click();
+      await expect(reason).toHaveCount(0);
+      if (layout === "board") await expect(page).toHaveURL(scope === "My tasks" ? /status=in_progress/ : /type=manufacturing/);
+      await page.reload();
+      expect(await page.evaluate(id => {
+        const work: ProjectWorkspace = JSON.parse(localStorage.getItem("helix-member-local-projects-v1")!);
+        return work.tasks.find(task => task.id === id);
+      }, taskId)).toMatchObject({ taskType: scope === "My tasks" ? "manufacturing" : "assembly", status: "blocked", blockedReason: "Check the assembly drawing" });
+    });
+  }
 }

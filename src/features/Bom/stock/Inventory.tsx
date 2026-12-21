@@ -7,8 +7,16 @@ import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { canEditSubsystem, revisionLabel } from "../model";
 import { MovementDialog, movementLabels, type StockControls } from "./MovementDialog";
-import { stockState } from "./model";
-import { useInventory, type InventoryProps } from "./useInventory";
+import { stockState, type StockView } from "./model";
+import { stockRepository } from "../repository";
+import { useBuildHistory, type HistoryProps } from "../useBuildHistory";
+
+const inventory = {
+  repository: stockRepository,
+  recorded: (view: StockView, id: string) => view.movements.some(m => m.id === id),
+  saveError: "Could not save inventory",
+  loadError: "Could not load inventory",
+};
 
 function SerialGroup({ count, children }: { count: number; children: ReactNode }) {
   const { t } = useMemberLanguage();
@@ -25,10 +33,10 @@ function SerialGroup({ count, children }: { count: number; children: ReactNode }
   </Collapsible>;
 }
 
-export function Inventory(props: InventoryProps) {
+export function Inventory(props: HistoryProps) {
   const { bom, buildId, reloadBom } = props;
   const { t, language } = useMemberLanguage();
-  const { view, busy, stale, obsolete, run } = useInventory(props);
+  const { view, busy, stale, obsolete, run } = useBuildHistory(props, inventory);
   const refresh = () => void run();
   if (!view) return busy ? <Skeleton className="h-32" /> :
     <Button variant="outline" onClick={obsolete ? reloadBom : refresh}>{t("Try again")}</Button>;

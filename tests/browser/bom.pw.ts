@@ -54,6 +54,8 @@ test("shared revisions stay pinned per build and ordinary members can browse", a
   await place(page, "Connector", "3", "Instrument panel");
   await revision(page, "Connector", "B");
   await page.reload();
+  await expect(page.getByRole("tab", { name: "Season revisions" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Placements" }).click();
   const rows = page.getByRole("table", { name: "Placements" });
   await expect(rows).toContainText("PLUG · A · Connector");
   await expect(rows).not.toContainText("PLUG · B");
@@ -64,7 +66,9 @@ test("shared revisions stay pinned per build and ordinary members can browse", a
   await expect(page.getByText("This build has no placements yet.")).toBeVisible();
   await choose(page, "Car build · S27", "Prototype");
   await expect(rows).toContainText("DASH · A · Instrument panel");
-  await page.goto(page.url() + "&memberRole=project_member");
+  await page.goto(page.url() + "&memberRole=project_member&tab=costing");
+  await expect(page.getByRole("tab", { name: "Costing" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Placements" })).toHaveAttribute("aria-selected", "true");
   await expect(rows).toContainText("Connector");
   for (const label of ["New build", "New revision", "Add placement"]) await expect(button(page, label)).toHaveCount(0);
 });

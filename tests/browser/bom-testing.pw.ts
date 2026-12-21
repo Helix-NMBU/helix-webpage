@@ -1,17 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page) {
-  await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
-  await page.evaluate(() => {
-    const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
-    const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
-    const buildId = crypto.randomUUID(), placementId = crypto.randomUUID(), revisionId = crypto.randomUUID();
-    localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
-      version: 1, builds: [{ id: buildId, name: "Track car" }],
-      revisions: [{ id: revisionId, kind: "part", name: "Wheel hub", partNumber: "HUB", revision: "A", source: "make", drawingUrl: null }],
-      placements: [{ id: placementId, buildId, revisionId, subsystemId, quantity: 1, unit: "pcs", ownerId: null, parentId: null }],
-    } }));
+  const hub = await seedWheelHub(page);
+  await page.evaluate(({ buildId, placementId, revisionId }) => {
     const batchId = crypto.randomUUID(), first = crypto.randomUUID(), second = crypto.randomUUID();
     const row = { placementId, revisionId, unit: "pcs", at: "2026-01-01T00:00:00.000Z", quantity: 1,
       location: null, serial: null, batchId: null, componentId: null, receiptId: null };
@@ -33,7 +25,7 @@ async function seed(page: Page) {
     work.tasks.push({ ...work.tasks[1], id: crypto.randomUUID(), projectId, title: "Inspect hub",
       milestoneId, status: "todo", assigneeIds: [] });
     localStorage.setItem(key, JSON.stringify(work));
-  });
+  }, hub);
   await page.reload();
   await page.getByRole("tab", { name: "Testing", exact: true }).press("Enter");
 }

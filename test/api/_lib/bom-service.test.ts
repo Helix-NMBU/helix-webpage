@@ -231,7 +231,7 @@ it("links ordinary project tasks without touching work, with protected moves, de
     [otherProject,otherMilestone,taskId])).rejects.toMatchObject({ code: "23503", constraint: "bom_link_task" });
   await db.query("update project_management.projects set departments=array['Mechanical & Production'] where id=$1", [projectId]);
   await expect(links.load("member", projectId)).rejects.toMatchObject({ status: 403 });
-  expect(await links.load("member")).toEqual({ season: "S27", viewerId: member.userId, projects: [] });
+  expect(await links.load("member")).toEqual({ season: "S27", viewerId: member.userId, version: expect.any(Number), supply: {}, projects: [] });
   await db.query("update project_management.projects set departments=array['Electronics'] where id=$1", [projectId]);
   await links.save("manager", projectId, { ...link, action: "unlink_task", expectedLinkVersion: 4 });
   await links.save("manager", projectId, { ...link, action: "unlink_task", expectedLinkVersion: 5, placementId: parent.id });
@@ -268,8 +268,13 @@ it("links shared placements only under current project permissions, including th
   await expect(links.save("owner", second, change)).rejects.toMatchObject({ status: 403 });
   await links.save("manager", second, change);
   expect(await links.load("viewer", first)).toMatchObject({ canManage: false, placementIds: [child.id] });
-  expect(await links.load("viewer")).toEqual({ season: "S27", viewerId: viewer.userId, projects: [{ id: first, name: "Panel", placementIds: [child.id], tasks: [] }] });
+  expect(await links.load("viewer")).toEqual({ season: "S27", viewerId: viewer.userId, version: expect.any(Number), supply: {}, projects: [{ id: first, name: "Panel", placementIds: [child.id], tasks: [] }] });
   expect(await links.load("manager")).toMatchObject({ projects: [{ id: second }, { id: first }] });
+  await db.query(`insert into project_management.bom_supply
+    (season_code,project_id,placement_id,id,quantity,revision_id,unit) values ('S27',$1,$2,$3,2,$4,$5)`,
+    [second, child.id, id(201), child.revisionId, child.unit]);
+  await db.query("insert into project_management.bom_receipts(id,allocation_id,quantity,recorded_by) values ($1,$2,1,$3)",
+    [id(202), id(201), manager.userId]);
   expect(await services.load("manager")).toEqual(before);
   await expect(services.save("manager", { action: "remove_placement", id: child.id, season: "S27", expectedVersion: before.version }))
     .rejects.toMatchObject({ status: 409 });
@@ -282,7 +287,7 @@ it("links shared placements only under current project permissions, including th
   await expect(links.load("owner", first)).rejects.toMatchObject({ status: 403 });
   await links.save("manager", first, unlink);
   expect(await links.load("manager")).toMatchObject({ projects: [{ id: second, placementIds: [child.id] }] });
-  expect(await links.load("member")).toEqual({ season: "S27", viewerId: member.userId, projects: [] });
+  expect(await links.load("member")).toEqual({ season: "S27", viewerId: member.userId, version: expect.any(Number), supply: { [child.id]: { committed: 2, received: 1, invalidated: false } }, projects: [] });
   expect(await services.load("manager")).toMatchObject({ version: before.version, placements: before.placements });
   await expect(links.save("manager", first, change)).rejects.toMatchObject({ status: 409 });
   await expect(db.query("insert into project_management.bom_project_links values('S27',$1,$2)", [foreign,child.id]))
