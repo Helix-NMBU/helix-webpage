@@ -111,6 +111,7 @@ it("protects both routes and prevents a viewer, recorded name or spoofed grant f
   expect((await call("member-local", create(10,0))).status).toBe(401);
   expect((await call("outsider")).status).toBe(403);
   expect((await call("manager", create(10,0), "10001")).status).toBe(413);
+  expect((await call("manager", { ...create(10,0), padding: "ø".repeat(5000) })).status).toBe(413);
   expect(await call("viewer")).toMatchObject({ status: 200, headers: { "Cache-Control": "no-store" }, result: { canManage: false, version: 0 } });
   expect((await call("owner", { ...create(10,0), canManage: true })).status).toBe(403);
   expect((await call("member", { ...revision(20,0), viewerId: owner.userId, editableSubsystemIds: [dashboard] })).status).toBe(403);
