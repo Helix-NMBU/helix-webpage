@@ -1,3 +1,4 @@
+import { serializeMemberChange } from "../ProjectManagement/project-modules";
 import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
@@ -42,7 +43,7 @@ export function createWorkspaceRepository(
         Authorization: `Bearer ${accessToken}`,
         ...(change ? { "Content-Type": "application/json" } : {}),
       },
-      ...(change ? { body: JSON.stringify(change) } : {}),
+      ...(change ? { body: serializeMemberChange(change) } : {}),
     }, request);
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {

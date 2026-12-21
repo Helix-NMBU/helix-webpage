@@ -31,6 +31,7 @@ it.each([false, true])("keeps the budget chart and department cards without the 
   await act(async () => root.render(<MemoryRouter><FinanceEntry page="budgets" /></MemoryRouter>));
   expect(container.querySelector("h1")?.textContent).toBe("Budgets");
   expect(container.textContent).toContain("Department budgets");
+  expect(container.textContent).not.toContain("Review department budgets and plan project costs.");
   expect(container.textContent).not.toContain("Department budget submissions");
   expect(container.textContent).not.toContain("Funding records and bank balance");
   expect(container.textContent).not.toContain("Season budget");
@@ -54,7 +55,7 @@ it.each([false, true])("shows financing on Income & Spend only with financing ac
   expect([...container.querySelectorAll("h2")].some(heading=>heading.textContent==="Financing")).toBe(financing);
   expect(mocks.loadPage.mock.calls).toEqual(financing ? [["financing"]] : []);
   const summary=container.querySelector('[aria-label="Season income and spend"]')!;
-  expect(summary.previousElementSibling?.textContent).toContain("Income, payments and registered purchases for this season.");
+  expect(summary.previousElementSibling).toBe(container.querySelector("h1"));
   const spend=summary.querySelector('[aria-labelledby="season-spend-summary-title"]')!;
   expect([...spend.querySelectorAll("dt")].map(row=>row.firstChild?.textContent)).toEqual(["Paid","Unpaid","Total"]);
   expect([...spend.querySelectorAll("dd")].map(row=>row.textContent)).toEqual(["NOK 100.25","NOK 250.50","NOK 350.75"]);

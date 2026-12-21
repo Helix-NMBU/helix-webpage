@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@libs/components/ui/avatar";
 import { Button } from "@libs/components/ui/button";
@@ -31,10 +32,13 @@ export function MemberAvatar({ member }: { member: ProjectMember }) {
 }
 
 export function AssigneeAvatars({ assigneeIds, members, maxVisible = 3, assignmentRole = "assignee", showNames = false, showNamesAtAllSizes = false, showOverflowCount = true }: { assigneeIds: string[]; members: ProjectMember[]; maxVisible?: number; assignmentRole?: "assignee" | "lead" | "member"; showNames?: boolean; showNamesAtAllSizes?: boolean; showOverflowCount?: boolean }) {
-  const assigned = assigneeIds.map(id => members.find(member => member.id === id) ?? { id, name: "Inactive member" });
-  if (!assigned.length) return <span className="text-sm text-muted-foreground">{assignmentRole === "member" ? "No members" : assignmentRole === "lead" ? "No leads" : "Unassigned"}</span>;
+  const { t } = useMemberLanguage();
+  const assigned = assigneeIds.map(id => members.find(member => member.id === id) ?? { id, name: t("Inactive member") });
+  if (!assigned.length) return <span className="text-sm text-muted-foreground">{t(assignmentRole === "member" ? "No members" : assignmentRole === "lead" ? "No leads" : "Unassigned")}</span>;
   const remaining = assigned.slice(maxVisible);
-  const avatars = <AvatarGroup role="group" aria-label={`${assignmentRole === "member" ? "Members:" : assignmentRole === "lead" ? "Leads:" : "Assigned to"} ${assigned.map(member => member.name).join(", ")}`}>
+  const label = t(assignmentRole === "member" ? "Members: {names}" : assignmentRole === "lead" ? "Leads: {names}" : "Assigned to {names}",
+    { names: assigned.map(member => member.name).join(", ") });
+  const avatars = <AvatarGroup role="group" aria-label={label}>
     {assigned.slice(0, maxVisible).map(member => <MemberAvatar key={member.id} member={member} />)}
     {showOverflowCount && remaining.length > 0 && <AvatarGroupCount role="img" aria-label={remaining.map(member => member.name).join(", ")} title={remaining.map(member => member.name).join(", ")}>+{remaining.length}</AvatarGroupCount>}
   </AvatarGroup>;
@@ -47,28 +51,36 @@ export function AssigneePicker({ id, value, members, onChange, disabled = false,
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const notify = useNotify();
-  const options = open ? [...members, ...value.filter(key => !members.some(member => member.id === key)).map(key => ({ id: key, name: "Inactive member" }))] : [];
+  const { t } = useMemberLanguage();
+  const options = open ? [...members, ...value.filter(key => !members.some(member => member.id === key)).map(key => ({ id: key, name: t("Inactive member") }))] : [];
   const filtered = options.filter(member => member.name.toLowerCase().includes(search.toLowerCase()));
   function toggle(memberId: string) {
     if (disabled) return;
     if (value.includes(memberId)) onChange(value.filter(key => key !== memberId));
     else if (value.length < maxSelected) onChange([...value, memberId]);
-    else notify("Assignment limit reached", `A ${assignmentRole === "member" ? "department" : assignmentRole === "lead" ? "milestone" : "task"} can have up to ${maxSelected} ${assignmentRole === "member" ? "members" : assignmentRole === "lead" ? "leads" : "assignees"}.`, { variant: "warning", href: null });
+    else notify(t("Assignment limit reached"), t(assignmentRole === "member"
+      ? "A department can have up to {count} members."
+      : assignmentRole === "lead" ? "A milestone can have up to {count} leads." : "A task can have up to {count} assignees.",
+    { count: maxSelected }), { variant: "warning", href: null });
   }
+  const summary = value.length
+    ? t(assignmentRole === "member" ? "Members: {names}" : assignmentRole === "lead" ? "Leads: {names}" : "Assigned to {names}",
+      { names: value.map(key => members.find(member => member.id === key)?.name ?? t("Inactive member")).join(", ") })
+    : t(assignmentRole === "member" ? "No members" : assignmentRole === "lead" ? "No leads" : "Unassigned");
   function changeOpen(next: boolean) { if (!disabled) { setOpen(next); if (!next) setSearch(""); onOpenChange?.(next); } }
   return <Popover open={open} onOpenChange={changeOpen}>
-    <PopoverTrigger asChild><Button id={id} type="button" variant={inline ? "ghost" : "outline"} disabled={disabled} aria-label={triggerLabel ?? (assignmentRole === "member" ? "Choose department members" : assignmentRole === "lead" ? "Choose milestone leads" : "Choose task assignees")} aria-labelledby={inline && inlineShowNames ? `${id} ${id}-summary` : undefined} aria-describedby={inline && inlineShowNames ? undefined : `${id}-summary`} className={circular ? `size-6 shrink-0 rounded-full border border-muted-foreground/30 bg-transparent p-0 text-muted-foreground [&_svg]:size-3.5 [&_[data-slot=avatar]]:size-5 ${!value.length ? "border-dashed" : ""}` : emptyIcon && !value.length ? "size-7 rounded-full border border-dashed border-muted-foreground/50 p-1 text-muted-foreground" : inline ? "-mx-2 h-auto justify-start px-2 py-1 font-normal" : "h-9 w-full justify-start gap-2 font-normal"}>
-      {emptyIcon && !value.length ? <IconUserPlus aria-hidden="true" className="size-4" /> : inline ? <AssigneeAvatars assigneeIds={value} members={members} assignmentRole={assignmentRole} maxVisible={inlineMaxVisible} showOverflowCount={inlineShowOverflowCount} showNames={inlineShowNames} /> : value.length ? <><AssigneeAvatars assigneeIds={value} members={members} maxVisible={2} assignmentRole={assignmentRole} /><span data-assignee-names className="hidden truncate text-xs xl:inline">{value.length === 1 ? members.find(member => member.id === value[0])?.name ?? "Inactive member" : `${value.length} ${assignmentRole === "member" ? "members" : assignmentRole === "lead" ? "leads" : "assignees"}`}</span></> : assignmentRole === "member" ? "Choose members…" : assignmentRole === "lead" ? "Add leads…" : "Assign to…"}
+    <PopoverTrigger asChild><Button id={id} type="button" variant={inline ? "ghost" : "outline"} disabled={disabled} aria-label={triggerLabel ?? t(assignmentRole === "member" ? "Choose department members" : assignmentRole === "lead" ? "Choose milestone leads" : "Choose task assignees")} aria-labelledby={inline && inlineShowNames ? `${id} ${id}-summary` : undefined} aria-describedby={inline && inlineShowNames ? undefined : `${id}-summary`} className={circular ? `size-6 shrink-0 rounded-full border border-muted-foreground/30 bg-transparent p-0 text-muted-foreground [&_svg]:size-3.5 [&_[data-slot=avatar]]:size-5 ${!value.length ? "border-dashed" : ""}` : emptyIcon && !value.length ? "size-7 rounded-full border border-dashed border-muted-foreground/50 p-1 text-muted-foreground" : inline ? "-mx-2 h-auto justify-start px-2 py-1 font-normal" : "h-9 w-full justify-start gap-2 font-normal"}>
+      {emptyIcon && !value.length ? <IconUserPlus aria-hidden="true" className="size-4" /> : inline ? <AssigneeAvatars assigneeIds={value} members={members} assignmentRole={assignmentRole} maxVisible={inlineMaxVisible} showOverflowCount={inlineShowOverflowCount} showNames={inlineShowNames} /> : value.length ? <><AssigneeAvatars assigneeIds={value} members={members} maxVisible={2} assignmentRole={assignmentRole} /><span data-assignee-names className="hidden truncate text-xs xl:inline">{value.length === 1 ? members.find(member => member.id === value[0])?.name ?? t("Inactive member") : t(assignmentRole === "member" ? "{count} members" : assignmentRole === "lead" ? "{count} leads" : "{count} assignees", { count: value.length })}</span></> : t(assignmentRole === "member" ? "Choose members…" : assignmentRole === "lead" ? "Add leads…" : "Assign to…")}
     </Button></PopoverTrigger>
-    <span id={`${id}-summary`} className="sr-only">{value.length ? `${assignmentRole === "member" ? "Members:" : assignmentRole === "lead" ? "Leads:" : "Assigned to"} ${value.map(key => members.find(member => member.id === key)?.name ?? "Inactive member").join(", ")}.` : assignmentRole === "member" ? "No members." : assignmentRole === "lead" ? "No leads." : "Unassigned."}</span>
-    <PopoverContent align="start" className={compact ? "w-64 p-1.5" : "w-72 p-2"}><div className="p-1"><Input autoFocus aria-label="Search members to assign" placeholder="Search members…" value={search} onChange={event => setSearch(event.target.value)} /></div>
-      <div className="mt-1 max-h-64 overflow-y-auto" role="group" aria-label={groupLabel ?? (assignmentRole === "member" ? "Department members" : assignmentRole === "lead" ? "Milestone leads" : "Task assignees")}>
+    <span id={`${id}-summary`} className="sr-only">{summary}.</span>
+    <PopoverContent align="start" className={compact ? "w-64 p-1.5" : "w-72 p-2"}><div className="p-1"><Input autoFocus aria-label={t("Search members to assign")} placeholder={t("Search members…")} value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <div className="mt-1 max-h-64 overflow-y-auto" role="group" aria-label={groupLabel ?? t(assignmentRole === "member" ? "Department members" : assignmentRole === "lead" ? "Milestone leads" : "Task assignees")}>
         {filtered.map(member => <label key={member.id} className={`flex cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent ${compact ? "py-1.5" : "py-2"}`}>
-          <Checkbox aria-label={optionLabel?.(member.name) ?? (assignmentRole === "member" ? `Add ${member.name} to department` : `Assign ${member.name}${assignmentRole === "lead" ? " as lead" : ""}`)} checked={value.includes(member.id)} disabled={disabled} onCheckedChange={() => toggle(member.id)} /><MemberAvatar member={member} /><span className="truncate">{member.name}</span>
+          <Checkbox aria-label={optionLabel?.(member.name) ?? t(assignmentRole === "member" ? "Add {name} to department" : assignmentRole === "lead" ? "Assign {name} as lead" : "Assign {name}", { name: member.name })} checked={value.includes(member.id)} disabled={disabled} onCheckedChange={() => toggle(member.id)} /><MemberAvatar member={member} /><span className="truncate">{member.name}</span>
         </label>)}
-        {!filtered.length && <p className="px-2 py-4 text-sm text-muted-foreground">No members found.</p>}
+        {!filtered.length && <p className="px-2 py-4 text-sm text-muted-foreground">{t("No members found.")}</p>}
       </div>
-      <div className="mt-2 flex items-center justify-between border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={!value.length || disabled} onClick={() => onChange([])}>Clear</Button><div className="flex gap-1">{onCommit && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => changeOpen(false)}>Cancel</Button>}<Button type="button" size="sm" disabled={disabled} onClick={() => { if (onCommit) void onCommit(value).then(saved => { if (saved) changeOpen(false); }); else changeOpen(false); }}>{onCommit ? (assignmentRole === "lead" ? "Save leads" : "Save assignees") : "Done"}</Button></div></div>
+      <div className="mt-2 flex items-center justify-between border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={!value.length || disabled} onClick={() => onChange([])}>{t("Clear")}</Button><div className="flex gap-1">{onCommit && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => changeOpen(false)}>{t("Cancel")}</Button>}<Button type="button" size="sm" disabled={disabled} onClick={() => { if (onCommit) void onCommit(value).then(saved => { if (saved) changeOpen(false); }); else changeOpen(false); }}>{t(onCommit ? (assignmentRole === "lead" ? "Save leads" : "Save assignees") : "Done")}</Button></div></div>
     </PopoverContent>
   </Popover>;
 }

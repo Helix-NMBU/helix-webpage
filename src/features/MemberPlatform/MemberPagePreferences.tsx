@@ -4,11 +4,14 @@ import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 import { useMemberAccount } from "./MemberAccountContext";
 
 const preferenceKeys: Array<[RegExp, readonly string[]]> = [
-  [/^\/tasks\/?$/, ["view", "area", "status", "project", "milestone", "sort", "group", "completed", "columns", "search", "collapsed"]],
-  [/^\/projects\/?$/, ["view", "department", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
-  [/^\/projects\/[^/]+\/?$/, ["view", "tab", "milestone", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
-  [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "assignee", "completed", "sort", "group", "columns", "search", "collapsed"]],
-  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "lead", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search", "collapsed"]],
+  // Record-specific filters live in the current history entry and expire with access.
+  [/^\/(?:business|production)\/tasks\/?$/, ["view", "status", "priority", "deadline", "completed", "sort", "group", "collapsed"]],
+  [/^\/tasks\/?$/, ["view", "area", "status", "sort", "group", "completed", "columns", "search"]],
+  [/^\/(?:production|business)\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
+  [/^\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
+  [/^\/projects\/[^/]+\/?$/, ["view", "tab", "status", "priority", "completed", "sort", "group", "columns", "search"]],
+  [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "completed", "sort", "group", "columns", "search"]],
+  [/^\/departments\/[^/]+\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
   [/^\/season-overview\/?$/, ["startEvent", "endEvent", "events", "overviewProjectColumns", "overviewMilestoneColumns"]],
   [/^\/departments\/?$/, ["search"]],
   [/^\/departments\/[^/]+\/?$/, ["tab"]],
@@ -69,11 +72,14 @@ export function MemberPagePreferences() {
     const routeIdentity = `${user}:${location.pathname}`;
     if (handledPath.current !== routeIdentity) {
       handledPath.current = routeIdentity;
-      const merged = readPreferences(key);
+      // Keep deep-link parameters in the URL. Restore only known preferences
+      // and never carry setup switches into later navigation.
+      const saved = readPreferences(key);
+      const merged = new URLSearchParams(current);
+      for (const name of ["memberRole", "testData", "financeScenario", "budgetRole"]) merged.delete(name);
       for (const name of allowed) {
-        if (current.has(name)) {
-          merged.delete(name);
-          for (const value of current.getAll(name)) merged.append(name, value);
+        if (!current.has(name) && !(name === "tab" && current.has("milestone"))) {
+          for (const value of saved.getAll(name)) merged.append(name, value);
         }
       }
       // Preserve the dedicated loopback budget fixture role without saving it as a page preference.

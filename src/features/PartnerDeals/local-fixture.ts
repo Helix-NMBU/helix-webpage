@@ -1,3 +1,4 @@
+import { localModuleKeys } from "../ProjectManagement/project-modules";
 import type { InvoiceProgress, InvoiceProgressInput } from "./invoice-progress-types";
 import { localMemberHasFinancials } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode, localMemberSignedIn } from '../MemberPlatform/local-mode';
@@ -72,7 +73,7 @@ export function addLocalWonEffects(state:LocalState,deal:Deal) {
  const season=localSeasons.find(s=>s.status==='active')!;
  const now=new Date().toISOString();
  const addProject=(name:string,category:'operations'|'partnership-deliverables',department:string)=>{
-  const project:Project={id:crypto.randomUUID(),season:season.code,name,description:'',category,departments:[department],deadline:season.endDate,revision:1};
+  const project:Project={id:crypto.randomUUID(),season:season.code,name,description:'',category,moduleKeys:localModuleKeys(category),departments:[department],deadline:season.endDate,revision:1};
   state.projects.push(project);
   const milestone:Task={id:crypto.randomUUID(),season:season.code,title:category==='operations'?'Sponsor invoicing':'Sponsor deliverables',description:'',category,projectId:project.id,milestoneId:null,assigneeIds:[],deadline:season.endDate,startDate:null,status:'todo',priority:'normal',kind:'milestone',partnerName:deal.organizationName,blockedReason:'',revision:1,createdAt:now,updatedAt:now,completedAt:null};
   state.tasks.push(milestone);

@@ -57,6 +57,7 @@ const memberCapabilities = {
 let financialsAllowed = true;
 function financeResponse(url: string): Response {
   const action = new URL(url, "https://member.example").searchParams.get("action");
+  if (action === "managementPurchases") return new Response(JSON.stringify({ purchases: [], projects: [], items: [] }));
   if (!financialsAllowed) return { ok: false, status: 403, json: async () => ({ error: "Financials access is required." }) } as unknown as Response;
   if (action === "financing") return { ok: false, status: 403, json: async () => ({ error: "Financing access is required." }) } as unknown as Response;
   if (action === "departmentBudgetPackages") return { ok: true, status: 200, json: async () => ({viewVersion:0,departments:[],packages:[]}) } as unknown as Response;
@@ -80,7 +81,7 @@ let selfAccess: Omit<MemberFeatureState, "sponsorPages"> = {
   roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
 };
 const departmentDirectory = ["Business & Marketing", "Finance", "Mechanical & Production"].map((name, index) => ({
-  id: `department-${index}`, name, season: "S27", revision: 1, leadId: null, memberIds: ["member"],
+  id: `department-${index}`, name, season: "S27", revision: 1, leadId: null as string | null, memberIds: ["member"],
 }));
 const workspaceDirectory = {
   viewerId: "member", canAdmin: false, projectAccess: true, canManageProjects: false,
@@ -98,6 +99,9 @@ describe("internal member platform", () => {
     gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
+    for (const section of ["production", "business", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
+      localStorage.removeItem("helix-member-navigation-v1:member:" + section);
+    }
     vi.stubEnv("VITE_MEMBER_PLATFORM", "true");
     recruitment.session.mockReset().mockRejectedValue(new RecruitmentRequestError("Recruiter access required", 403));
     recruitment.list.mockReset().mockResolvedValue([]);
@@ -111,6 +115,8 @@ describe("internal member platform", () => {
       memberId: "member", email: signedIn.account.email, name: signedIn.account.name, departmentId: "finance",
       roles: [], features: ["team.business-marketing", "team.finance", "team.mechanical-production", "recruitment.manage", "member_access.manage"],
     };
+    workspaceDirectory.projectAccess = true;
+    workspaceDirectory.viewerId = "member";
     workspaceDirectory.departments = [...departmentDirectory];
     financialsAllowed = true;
     workspaceDirectory.members = [];
@@ -131,9 +137,13 @@ describe("internal member platform", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
-  async function open(path: string) {
-    router = createMemoryRouter([{ path: "*", element: <MemberPlatform /> }], { initialEntries: [path] });
+  async function open(path: string, history: string[] = []) {
+    router = createMemoryRouter([{ path: "*", element: <MemberPlatform /> }], { initialEntries: [...history, path] });
     await act(async () => root.render(<RouterProvider router={router} />));
+  }
+  function sidebarItem(title: string) {
+    return [...container.querySelectorAll<HTMLElement>('[data-sidebar="content"] :is(button, a, [data-sidebar="group-label"])')]
+      .find(button => button.textContent?.trim() === title);
   }
   async function profileMenu() {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Profile menu"]')?.click());
@@ -170,6 +180,17 @@ describe("internal member platform", () => {
     expect(reportMemberRender).not.toHaveBeenCalled();
     await act(async () => directory(Response.json(workspaceDirectory)));
     expect(reportMemberRender.mock.calls).toEqual([[path, "usable"]]);
+  });
+
+  it.each(["/production/projects", "/business/projects"])("requires project access for %s", async path => {
+    session.landing.mockResolvedValue(signedIn);
+    const directory = holdRequest("/api/member-login?__module=workspace");
+    await open(path);
+    expect(reportMemberRender).not.toHaveBeenCalled();
+    await act(async () => directory(Response.json({ ...workspaceDirectory, projectAccess: false })));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
+    expect(container.querySelector('[aria-label="Production projects"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Business & Marketing projects"]')).toBeNull();
   });
 
   it.each([200, 503])("waits for Inbox list status %s even if the initial list looks empty", async status => {
@@ -253,8 +274,8 @@ describe("internal member platform", () => {
 
     await open("/");
     await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="Toggle Business & Marketing pages"]')?.click();
-      container.querySelector<HTMLButtonElement>('[aria-label="Toggle Finance pages"]')?.click();
+      sidebarItem("Business & Marketing")!.click();
+      sidebarItem("Finance")!.click();
     });
     for (const href of ["/sponsor-pipeline", "/companies", "/contacts", "/partner-deals"]) {
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
@@ -271,6 +292,86 @@ describe("internal member platform", () => {
     await vi.waitFor(() => expect(sponsorDataRequests()).toEqual(["/api/partner-deals?view=pipeline"]));
   });
 
+  it("leaves saved favorites and space order untouched while removing both from navigation", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const favorite = "helix-profile-preferences:member";
+    const order = "helix-space-order:member";
+    const stars = JSON.stringify({ other: { favorite: true } });
+    const saved = JSON.stringify(["/departments/finance", "/season-overview"]);
+    workspaceDirectory.members = [{ id: "other", name: "Other Member", helixRole: null, role: "Member", joinedAt: null, lastSeenAt: null, revision: 1 }];
+    localStorage.setItem(favorite, stars);
+    localStorage.setItem(order, saved);
+    try {
+      await open("/");
+      expect(sidebarItem("Favorites")).toBeUndefined();
+      expect(sidebarItem("Other Member")).toBeUndefined();
+      expect(sidebarItem("Your spaces")).toBeUndefined();
+      expect(sidebarItem("Chats")).toBeUndefined();
+      for (const title of ["Workspace", "Modules", "Organization"]) {
+        expect(sidebarItem(title)?.tagName).toBe("H2");
+      }
+      expect(localStorage.getItem(favorite)).toBe(stars);
+      expect(localStorage.getItem(order)).toBe(saved);
+      expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("save_space_order"))).toBe(false);
+    } finally {
+      localStorage.removeItem(favorite);
+      localStorage.removeItem(order);
+    }
+  });
+
+  it("waits for independent grants and only exposes Agreements to an agreements-only viewer", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    workspaceDirectory.projectAccess = false;
+    const access = holdRequest("/api/member-access?action=self");
+    await open("/");
+    expect(sidebarItem("Modules")).toBeUndefined();
+    expect(sidebarItem("Season Overview")).toBeUndefined();
+    expect(sidebarItem("Projects")).toBeDefined();
+    await act(async () => access(Response.json({
+      ...selfAccess, sponsorPages: { directory: true, agreements: true, pipeline: false },
+    })));
+    expect(sidebarItem("Modules")).toBeDefined();
+    expect(sidebarItem("Production")).toBeUndefined();
+    await act(async () => sidebarItem("Business & Marketing")!.click());
+    expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.textContent)).toEqual(["Agreements"]);
+    expect(container.querySelector('a[href="/partner-deals"]')).not.toBeNull();
+  });
+
+  it("gates each module on authorized projects or separate capabilities, and clears stale module links", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    const directory = holdRequest("/api/member-login?__module=workspace");
+    await open("/");
+    expect(sidebarItem("Modules")).toBeUndefined();
+    const projects = [
+      { id: "line", season: "S27", moduleKeys: ["production", "business"], total: 0 },
+      { id: "old", season: "S26", moduleKeys: ["production"] },
+    ];
+    await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
+    await act(async () => sidebarItem("Production")!.click());
+    await act(async () => sidebarItem("Business & Marketing")!.click());
+    expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"))).toEqual([
+      "/production/projects", "/production/tasks", "/business/projects", "/business/tasks",
+    ]);
+    expect(sidebarItem("Recruiting")).toBeUndefined();
+    const revoked = holdRequest("/api/member-login?__module=workspace");
+    await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+    await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], season: "S27" })));
+    expect(sidebarItem("Modules")).toBeUndefined();
+  });
+
+  it("keeps catalogue access independent from shared work and uses Production for its active state", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.projectAccess = false;
+    workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
+    await open("/departments/management/vehicle-systems");
+    const sidebar = container.querySelector('[data-sidebar="content"]')!;
+    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Vehicle systems");
+    expect(sidebar.querySelector('a[href="/production/projects"]')).toBeNull();
+    expect(sidebarItem("Departments")?.getAttribute("aria-current")).toBeNull();
+  });
+
   it("keeps the funding review link behind Finance access", async () => {
     session.landing.mockResolvedValue(signedIn);
     financialsAllowed = false;
@@ -279,7 +380,7 @@ describe("internal member platform", () => {
       ? Response.json({ ...selfAccess, sponsorPages: { pipeline: false, agreements: false, financeReviews: true } })
       : request(input, init));
     await open("/");
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Toggle Finance pages"]')?.click());
+    expect(sidebarItem("Finance")).toBeUndefined();
     expect(container.querySelector('a[href="/finance/sponsor-reviews"]')).toBeNull();
   });
 
@@ -297,6 +398,7 @@ describe("internal member platform", () => {
       return request(input, init);
     });
     await open("/members");
+    await act(async () => vi.dynamicImportSettled());
     const edit = container.querySelector<HTMLButtonElement>('[aria-label="Edit Other Member"]')!;
     expect(edit.querySelector("svg")).not.toBeNull();
     expect(edit.textContent).toBe("");
@@ -304,11 +406,20 @@ describe("internal member platform", () => {
     await act(async () => vi.dynamicImportSettled());
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Department access");
-    expect(dialog.textContent).toContain("Space access");
+    expect(dialog.textContent).toContain("Feature access");
     for (const space of ["Season Overview", "Recruiting", "Finance"]) expect(dialog.textContent).toContain(space);
     expect(dialog.textContent).not.toContain("Assigned Helix Position");
-    const adminLabel = [...dialog.querySelectorAll("label")].find(label => label.textContent === "Finance" && label.querySelector('[role="checkbox"]'))!;
-    await act(async () => adminLabel.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
+    const feature = (name: string) => [...dialog.querySelectorAll("label")].find(label =>
+      label.textContent === name && label.querySelector('[role="checkbox"]'),
+    )!.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
+    const save = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(save.disabled).toBe(true);
+    await act(async () => feature("Pipeline").click());
+    expect(feature("Agreements").getAttribute("aria-checked")).toBe("true");
+    await act(async () => feature("Agreements").click());
+    expect(feature("Pipeline").getAttribute("aria-checked")).toBe("false");
+    expect(save.disabled).toBe(true);
+    await act(async () => feature("Finance").click());
     await act(async () => dialog.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/member-access", expect.objectContaining({
       method: "POST", body: JSON.stringify({ action: "save_workspace_access", memberId: "other", expectedRevision: 1, departments: departmentDirectory.map(d => ({ id: d.id, revision: d.revision, member: false, lead: false, access: null })), spaceKeys: ["financials"], partnerSpacesConfigured: true }),
@@ -336,6 +447,96 @@ describe("internal member platform", () => {
       expect(Boolean(rows[1].querySelector("td button"))).toBe(manager);
     } finally {
       workspaceDirectory.canManageProjects = false;
+    }
+  });
+
+  it("keeps lead and viewer access distinct for members of multiple teams", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    workspaceDirectory.departments = departmentDirectory.map(d => ({
+      ...d,
+      memberIds: d.name === "Business & Marketing" ? [] : ["member"],
+      leadId: d.name === "Finance" ? "member" : null,
+      viewerIds: d.name === "Mechanical & Production" ? ["member"] : [],
+    }));
+    await open("/departments");
+    await act(async () => vi.dynamicImportSettled());
+    const rows = [...container.querySelectorAll('table[aria-label="Departments"] tbody tr')];
+    expect(rows.map(row => row.querySelector("td button")?.textContent)).toEqual(["Mechanical & Production", "Finance", undefined]);
+    expect(rows[0].textContent).toContain("Viewer");
+    expect(rows[1].textContent).toContain("Lead");
+  });
+
+  it.each(["", "/tasks", "/projects"])("redirects denied team links before mounting team content (%s)", async suffix => {
+    session.landing.mockResolvedValue(signedIn);
+    // Disable the independent workspace-wide prefetch to isolate denied route reads.
+    workspaceDirectory.projectAccess = false;
+    workspaceDirectory.departments = departmentDirectory.map(d => ({ ...d, memberIds: [] }));
+    await open("/departments/finance" + suffix);
+    await act(async () => vi.dynamicImportSettled());
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/departments"));
+    expect(container.querySelector('[aria-label="Department workspace"]')).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).startsWith("/api/projects"))).toBe(false);
+  });
+
+  it("combines viewer favorites with search and role, and leaves the empty filter clearable", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const defaults = { helixRole: null, joinedAt: null, lastSeenAt: null, revision: 1 };
+    workspaceDirectory.members = [
+      { ...defaults, id: "first", name: "Sam One", role: "Member" },
+      { ...defaults, id: "second", name: "Sam Two", role: "Member" },
+      { ...defaults, id: "third", name: "Sam Three", role: "Admin" },
+      { ...defaults, id: "fourth", name: "Alex Four", role: "Member" },
+    ];
+    const key = "helix-profile-preferences:member";
+    const stars = JSON.stringify({ first: { favorite: true }, third: { favorite: true }, fourth: { favorite: true } });
+    localStorage.setItem(key, stars);
+    try {
+      await open("/members?search=Sam&roles=Member&sort=joined");
+      await act(async () => vi.dynamicImportSettled());
+      const toggle = () => [...container.querySelectorAll<HTMLButtonElement>("main button")].find(button => button.textContent === "Favorites")!;
+      const names = () => [...container.querySelectorAll("tbody a")].map(link => link.textContent);
+      await act(async () => toggle().click());
+      expect(names()).toEqual(["Sam One"]);
+      expect(localStorage.getItem(key)).toBe(stars);
+      await act(async () => {
+        localStorage.setItem(key, "{}");
+        window.dispatchEvent(new Event("helix-profile-preferences"));
+      });
+      expect(names()).toEqual([]);
+      expect(toggle().getAttribute("aria-pressed")).toBe("true");
+      await act(async () => toggle().click());
+      expect(names()).toEqual(["Sam One", "Sam Two"]);
+      expect(router.state.location.search).toBe("?search=Sam&roles=Member&sort=joined");
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("shows only the signed-in viewer’s stars when reopening the same directory", async () => {
+    const defaults = { helixRole: null, joinedAt: null, lastSeenAt: null, revision: 1 };
+    workspaceDirectory.members = [
+      { ...defaults, id: "first", name: "Sam One", role: "Member" },
+      { ...defaults, id: "second", name: "Sam Two", role: "Member" },
+    ];
+    const accounts = [
+      { viewer: "member", star: "first", expected: "Sam One" },
+      { viewer: "another", star: "second", expected: "Sam Two" },
+    ];
+    try {
+      for (const { viewer, star } of accounts) {
+        localStorage.setItem("helix-profile-preferences:" + viewer, JSON.stringify({ [star]: { favorite: true } }));
+      }
+      for (const { viewer, expected } of [...accounts, accounts[0]]) {
+        workspaceDirectory.viewerId = viewer;
+        selfAccess = { ...selfAccess, memberId: viewer };
+        session.landing.mockResolvedValue({ ...signedIn, userId: viewer });
+        await open("/members?favorites=1");
+        await act(async () => vi.dynamicImportSettled());
+        expect([...container.querySelectorAll("tbody a")].map(link => link.textContent)).toEqual([expected]);
+        await act(async () => root.render(null));
+      }
+    } finally {
+      for (const { viewer } of accounts) localStorage.removeItem("helix-profile-preferences:" + viewer);
     }
   });
 
@@ -367,8 +568,8 @@ describe("internal member platform", () => {
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input) !== "/api/projects") return request(input, init);
       return new Response(JSON.stringify({ ...work, viewerId: "member", canManage: false, tasks: [
-        { ...task, title: "Assigned review", assigneeIds: ["other"], creatorId: "member" },
-        { ...task, id: "created", title: "Created review", assigneeIds: [], creatorId: "other" },
+        { ...task, projectId: null, title: "Assigned review", assigneeIds: ["other"], creatorId: "member" },
+        { ...task, projectId: null, id: "created", title: "Created review", assigneeIds: [], creatorId: "other" },
       ] }));
     });
     workspaceDirectory.members = [{ id: "other", name: "Other Member", helixRole: "Engineer", role: "Member", joinedAt: null, lastSeenAt: null, revision: 1 }];
@@ -453,16 +654,40 @@ describe("internal member platform", () => {
     if (admin) selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     if (management) workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
     await open("/");
-    const footer = container.querySelector("footer");
-    expect(!!footer?.textContent?.includes("Feature toggles")).toBe(admin);
-    expect(!!footer?.textContent?.includes("Register a purchase")).toBe(management);
+    expect(container.querySelector("footer")).toBeNull();
+    await profileMenu();
+    const menu = document.querySelector('[aria-label="Account menu"]')!;
+    expect(menu.textContent?.includes("Feature toggles")).toBe(admin);
+    expect(menu.textContent).not.toContain("Register a purchase");
+    await profileMenu();
+    await act(async () => sidebarItem("Finance")!.click());
+    expect(!!sidebarItem("Purchases")).toBe(management);
+    await act(async () => router.navigate("/finance/purchases"));
+    await act(async () => vi.dynamicImportSettled());
+    expect(router.state.location.pathname).toBe(management ? "/finance/purchases" : "/");
+    expect(container.textContent?.includes("Register a purchase")).toBe(management);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=managementPurchases"))).toBe(management);
+  });
+
+  it("allows Management to register without access to financial reports", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
+    await open("/departments/management/purchases?legacy=1#claims");
+    await vi.waitFor(() => expect(container.textContent).toContain("Register a purchase"));
+    expect(router.state.location).toMatchObject({ pathname: "/finance/purchases", search: "?legacy=1", hash: "#claims" });
+    expect(sidebarItem("Purchases")?.getAttribute("aria-current")).toBe("page");
+    expect(sidebarItem("Income & Spend")).toBeUndefined();
+    expect(sidebarItem("Budgets")).toBeUndefined();
   });
 
   it("saves just the selected toggle and keeps the last confirmed value after a failed write", async () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     await open("/");
-    await act(async () => container.querySelector<HTMLButtonElement>("footer button")!.click());
+    await profileMenu();
+    const toggle = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Account menu"] button')].find(button => button.textContent === "Feature toggles")!;
+    await act(async () => toggle.click());
     const calendar = container.querySelector<HTMLButtonElement>("#feature-calendar")!;
     const inbox = container.querySelector<HTMLButtonElement>("#feature-inbox")!;
     expect(calendar.getAttribute("aria-checked")).toBe("true");
@@ -480,6 +705,39 @@ describe("internal member platform", () => {
     expect(inbox.getAttribute("aria-checked")).toBe("true");
     expect(container.querySelector('[data-sidebar="header"] [aria-label="Inbox"]')).not.toBeNull();
     await vi.waitFor(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain("Could not update Inbox"));
+  });
+
+  it("resumes a protected link when the login page finds a signed-in session", async () => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    await open("/user-guide?topic=language#language");
+    expect(router.state.location).toMatchObject({ pathname: "/user-guide", search: "?topic=language", hash: "#language" });
+  });
+
+  it("handles a next parameter when the login page finds an existing session", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    await open("/login?next=%2Fsettings%3Ftab%3Daccount%23language");
+    expect(router.state.location).toMatchObject({ pathname: "/settings", search: "?tab=account", hash: "#language" });
+  });
+
+  it("rechecks Recruiting access when returning through a legacy link", async () => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    selfAccess.features = [];
+    await open("/recruitment?tab=positions");
+    expect(router.state.location.pathname).toBe("/");
+    expect(recruitment.list).not.toHaveBeenCalled();
+    expect(recruitment.positions).not.toHaveBeenCalled();
+  });
+
+  it.each(["/calendar", "/mail"])("checks disabled features after sign-in and Back at %s", async path => {
+    session.landing.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
+    selfAccess.featureToggles = resolveFeatureToggles({ calendar: false, inbox: false });
+    await open(path, ["/user-guide", path]);
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/user-guide");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => /^\/api\/(gmail|calendar)/.test(String(url)))).toBe(false);
   });
 
   it.each(["/calendar", "/mail"])("redirects disabled deep links at %s without requesting Google data", async path => {
@@ -503,7 +761,7 @@ describe("internal member platform", () => {
       window.localStorage.setItem(key, "nb");
       await act(async () => window.dispatchEvent(new StorageEvent("storage", { key })));
       expect(container.querySelector('[aria-label="Innboks"]')?.getAttribute("data-active")).toBe("true");
-      expect(container.querySelector('[aria-label="Avdelinger"]')).not.toBeNull();
+      expect(container.querySelector('[data-sidebar="content"] [aria-label="Avdelinger"]')).not.toBeNull();
       expect(container.querySelector('a[href="/user-guide"]')?.textContent).toBe("Brukerveiledning");
       expect(container.querySelector('[aria-label="Ny samtale"]')).not.toBeNull();
       expect(container.querySelector('[aria-label="Kalender"]')).not.toBeNull();
@@ -539,7 +797,7 @@ describe("internal member platform", () => {
     expect(recruitment.list).not.toHaveBeenCalled();
   });
 
-  it("shows only the assigned department team and blocks direct access to another team", async () => {
+  it("keeps department rows out of navigation and blocks direct access to another team", async () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess = { ...selfAccess, features: ["team.finance"] };
     workspaceDirectory.departments = departmentDirectory.filter(department => department.name === "Finance");
@@ -562,24 +820,19 @@ describe("internal member platform", () => {
     workspaceDirectory.departments = department ? departmentDirectory.filter((item) => item.name === "Finance") : [];
     financialsAllowed = financials;
     await open("/");
-    const group = [...container.querySelectorAll('[data-sidebar="group"]')].find((item) => item.querySelector('[data-sidebar="group-label"]')?.textContent === "Your spaces");
-    expect(group).toBeTruthy();
-    const names = [...group!.querySelectorAll("button")].map((button) => button.textContent?.trim());
-    expect(names.includes("Finance")).toBe(department || financials);
-    expect(names.includes("Financials")).toBe(false);
-    if (department || financials) {
-      const finance = [...group!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Finance")!;
-      await act(async () => finance.click());
-      expect(group!.querySelector('a[href="/departments/finance"]') !== null).toBe(department);
-      expect(group!.querySelector('a[href="/finance"]') !== null).toBe(financials);
-    }
+    expect(Boolean(sidebarItem("Finance"))).toBe(financials);
+    expect(sidebarItem("Departments")).toBeDefined();
+    if (financials) await act(async () => sidebarItem("Finance")!.click());
+    expect(container.querySelector('a[href="/departments/finance"]')).toBeNull();
+    expect(Boolean(container.querySelector('a[href="/finance"]'))).toBe(financials);
+    expect(Boolean(container.querySelector('a[href="/finance/budgets"]'))).toBe(financials);
   });
 
   it("redirects legacy recruitment links to the Recruiting route", async () => {
     session.landing.mockResolvedValue(signedIn);
     recruitment.session.mockResolvedValue({ email: signedIn.account.email });
     await open("/recruitment?season=S27#applications");
-    expect(router.state.location.pathname).toBe("/recruiting");
+    expect(router.state.location.pathname).toBe("/recruiting/applications");
     expect(router.state.location.search).toBe("?season=S27");
     expect(router.state.location.hash).toBe("#applications");
   });
@@ -588,22 +841,27 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue({ ...signedIn, account: { ...signedIn.account, role } });
     recruitment.session.mockResolvedValue({ email: signedIn.account.email });
     await open("/");
-    const management = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Management")!;
-    await act(async () => management.click());
-    const link = container.querySelector<HTMLAnchorElement>('a[href="/recruiting"]');
-    expect(link).not.toBeNull();
-    await act(async () => link!.click());
-    expect(router.state.location.pathname).toBe("/recruiting");
-    await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Recruiting"));
+    expect(sidebarItem("Management")).toBeUndefined();
+    await act(async () => sidebarItem("Recruiting")!.click());
+    expect(recruitment.list).not.toHaveBeenCalled();
+    await act(async () => sidebarItem("Applications")!.click());
+    expect(router.state.location.pathname).toBe("/recruiting/applications");
+    await vi.waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Applications"));
+    expect(sidebarItem("Applications")?.getAttribute("aria-current")).toBe("page");
+    await act(async () => sidebarItem("Positions")!.click());
+    expect(router.state.location.pathname).toBe("/recruiting/positions");
+    expect(sidebarItem("Positions")?.getAttribute("aria-current")).toBe("page");
+    expect(container.querySelector("h1")?.textContent).toBe("Positions");
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(container.querySelector('[aria-label="Profile menu"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Recruiter sign in");
   });
 
-  it("does not load recruiting records on a direct visit without the member feature", async () => {
+  it.each(["/recruiting", "/recruiting/applications", "/recruiting/positions"])("does not load recruiting records at %s without the member feature", async path => {
     session.landing.mockResolvedValue(signedIn);
     recruitment.session.mockResolvedValue({ email: signedIn.account.email });
     selfAccess.features = [];
-    await open("/recruiting");
+    await open(path);
     expect(router.state.location.pathname).toBe("/");
     expect(recruitment.list).not.toHaveBeenCalled();
     expect(recruitment.positions).not.toHaveBeenCalled();
@@ -619,8 +877,8 @@ describe("internal member platform", () => {
     expect(recruitment.positions).not.toHaveBeenCalled();
     await act(async () => router.navigate("/recruiting"));
     await vi.waitFor(() => expect(container.textContent).toContain("Applicant One"));
-    expect(reportMemberRender).toHaveBeenCalledWith("/recruiting", "usable");
-    expect(reportMemberRender).not.toHaveBeenCalledWith("/recruiting", "rendered");
+    expect(reportMemberRender).toHaveBeenCalledWith("/recruiting/applications", "usable");
+    expect(reportMemberRender).not.toHaveBeenCalledWith("/recruiting/applications", "rendered");
     expect(recruitment.list).toHaveBeenCalledOnce();
     expect(recruitment.positions).toHaveBeenCalledOnce();
     await act(async () => router.navigate("/profile"));
@@ -652,6 +910,44 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/");
     expect(container.querySelector('[aria-label="Recruiting"]')).toBeNull();
     expect(container.textContent).not.toContain("Applications");
+  });
+
+  const id = "b85511ec-6231-4d76-b49d-30a9f54a7a63";
+  it.each([
+    "/", "/settings", "/profile", "/mail", "/calendar", "/members", `/members/${id}/created`,
+    `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
+    "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
+    "/departments/management/vehicle-systems", "/departments/management/season-structure",
+    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects",
+    "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
+    "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
+    "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",
+  ])("preserves %s and its query and fragment through both sign-in paths", pathname => {
+    const origin = "https://internal.helixnmbu.no";
+    const from = { pathname, search: "?q=%C3%85s&view=open", hash: "#details" };
+    const expected = pathname + from.search + from.hash;
+    expect(memberLoginDestination({ from })).toBe(expected);
+    expect(googleSignInRequest({ from }, origin).callbackURL).toBe(origin + expected);
+  });
+
+  it.each([
+    { pathname: "/settings", search: "oops" },
+    { pathname: "/profile", hash: 4 },
+    { pathname: "/calendar", search: "?q=x#bad" },
+  ])("rejects a malformed router location %j", from => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe("/");
+    expect(googleSignInRequest({ from }, origin).callbackURL).toBe(origin + "/");
+  });
+
+  it.each([
+    "/tasks/no-id", "/departments/unknown/tasks", "/departments/finance/projects/other",
+    "/teams/finance/unknown", "/teams/finance/%2f%2foutside", "/business/settings", "/%2Fexternal.example", "/%5Cexternal.example", "/login?next=/profile",
+    "/unknown/../profile", "/tasks/%2e%2e/calendar", "/mail?bad=%zz", "/ma\nil", "/settings//",
+  ])("falls back to Home for %s in both sign-in paths", from => {
+    const origin = "https://internal.helixnmbu.no";
+    expect(memberLoginDestination({ from })).toBe("/");
+    expect(googleSignInRequest(from, origin).callbackURL).toBe(origin + "/");
   });
 
   it.each([
@@ -696,10 +992,10 @@ describe("internal member platform", () => {
     expect(router.state.location.hash).toBe("#items");
     await act(async () => router.navigate("/teams/finance/expenses?view=open#claims"));
     await act(async () => vi.dynamicImportSettled());
-    expect(router.state.location.pathname).toBe("/departments");
+    expect(router.state.location.pathname).toBe("/");
     expect(router.state.location.search).toBe("");
     expect(router.state.location.hash).toBe("");
-
+    expect(container.textContent).not.toContain("Register a purchase");
   });
 
   it("opens a department budget from its dashboard card and returns through the parent breadcrumb", async () => {
@@ -719,7 +1015,7 @@ describe("internal member platform", () => {
     const breadcrumb = container.querySelector('[aria-label="breadcrumb"]')!;
     expect(breadcrumb.textContent).toContain("Budgets");
     expect(breadcrumb.textContent).toContain("Mechanical & Production");
-    const parent = [...breadcrumb.querySelectorAll("button")].find(button => button.textContent === "Budgets")!;
+    const parent = [...breadcrumb.querySelectorAll("a")].find(button => button.textContent === "Budgets")!;
     scrollArea.scrollTop = 300;
     await act(async () => parent.click());
     expect(scrollArea.isConnected).toBe(true);
@@ -733,7 +1029,7 @@ describe("internal member platform", () => {
   it("preserves finance pages as member login destinations", () => {
     const origin = "https://internal.helixnmbu.no";
     expect(memberLoginDestination({ from: "/finance/budgets?season=S27#items" })).toBe("/finance/budgets?season=S27#items");
-    expect(memberLoginDestination({ from: "/teams/finance/expenses?legacy=1#claims" })).toBe("/departments/management/purchases?legacy=1#claims");
+    expect(memberLoginDestination({ from: "/teams/finance/expenses?legacy=1#claims" })).toBe("/finance/purchases?legacy=1#claims");
     expect(googleSignInRequest("/finance/purchases", origin).callbackURL).toBe(`${origin}/finance/purchases`);
     expect(googleSignInRequest("/teams/finance/budget", origin).callbackURL).toBe(`${origin}/teams/finance/budget`);
   });
@@ -1018,8 +1314,13 @@ describe("internal member platform", () => {
   it("lets the editor save or confirm unsaved changes before sidebar navigation or sign-out", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/profile");
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Home"]')?.click());
-    expect(session.editorNavigate).toHaveBeenCalledWith("/", expect.any(HTMLButtonElement));
+    const home = container.querySelector<HTMLAnchorElement>('a[aria-label="Home"][href="/"]')!;
+    await act(async () => home.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/", home);
+    await act(async () => sidebarItem("Finance")!.click());
+    const budgets = container.querySelector<HTMLAnchorElement>('a[href="/finance/budgets"]')!;
+    await act(async () => budgets.click());
+    expect(session.editorNavigate).toHaveBeenLastCalledWith("/finance/budgets", budgets);
     expect(router.state.location.pathname).toBe("/profile");
     await profileMenu();
     const signOut = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent?.includes("Sign out"));
@@ -1032,9 +1333,10 @@ describe("internal member platform", () => {
   it("keeps profile and CV access in the account panel and guards Settings navigation from the editor", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/");
-    expect(container.textContent).toContain("Business & Marketing");
-    expect(container.textContent).toContain("Finance");
-    expect(container.textContent).toContain("Mechanical & Production");
+    expect(sidebarItem("Business & Marketing")).toBeUndefined();
+    expect(sidebarItem("Finance")).toBeDefined();
+    expect(sidebarItem("Mechanical & Production")).toBeUndefined();
+    expect(sidebarItem("Departments")).toBeDefined();
     expect(container.querySelector('a[href^="/profile"]')).toBeNull();
     expect(container.querySelector('[aria-label="Profile"]')).toBeNull();
     expect(container.querySelector('[data-sidebar="footer"]')?.textContent).not.toContain("Settings");

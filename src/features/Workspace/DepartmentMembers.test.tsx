@@ -36,6 +36,15 @@ describe("department member displays", () => {
     data.departments = [department];
     await act(async () => root.render(<MemoryRouter initialEntries={[`/departments/management${tab}`]}><MemberThemeProvider><DepartmentWorkspace department={department} data={data} /><FeedbackToaster /></MemberThemeProvider></MemoryRouter>));
   }
+  it.each(["overview", "members", "documents"])("keeps team work links separate from %s tab navigation", async tab => {
+    await open(`?tab=${tab}`);
+    const links = container.querySelectorAll('header nav[aria-label="Department work"] a');
+    expect([...links].map(link => link.getAttribute("href"))).toEqual([
+      "/departments/management/projects",
+      "/departments/management/tasks",
+    ]);
+    expect(container.querySelector('[role="tablist"] a')).toBeNull();
+  });
   it("excludes Viewers from home avatars while retaining Leads and Members", async () => {
     await open("");
     const button = container.querySelector('[aria-label="View 2 department members"]');
@@ -59,6 +68,7 @@ describe("department member displays", () => {
     await act(async () => root.render(<MemoryRouter initialEntries={["/departments/management?tab=budgets"]}><MemberThemeProvider><DepartmentWorkspace department={department} data={data}/><FeedbackToaster /></MemberThemeProvider></MemoryRouter>));
     expect(container.querySelector('[role="tab"][data-state="active"]')?.textContent).toBe(included ? "Budget" : "Home");
     expect([...container.querySelectorAll('[role="tab"]')].some(tab => tab.textContent === "Budget")).toBe(included);
+    expect(container.querySelectorAll('header nav[aria-label="Department work"] a')).toHaveLength(2);
     if (included) expect(container.textContent).toContain("No approved project budgets yet.");
     expect(request.mock.calls.some(call => /departmentBudgetPackage|departmentBudgetPreview|action=projectBudget/.test(String(call[0])))).toBe(false);
   });

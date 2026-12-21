@@ -2,9 +2,9 @@
 // actual path, request parameters or free-form error text as dimensions.
 export const routes = [
   "/", "/mail", "/profile", "/members", "/projects", "/departments", "/tasks",
-  "/calendar", "/recruiting", "/companies", "/contacts", "/sponsor-pipeline",
+  "/calendar", "/recruiting", "/recruiting/applications", "/recruiting/positions", "/companies", "/contacts", "/sponsor-pipeline",
   "/partner-deals", "/season-overview", "/user-guide", "/settings", "/finance",
-  "/finance/budgets", "/finance/funding-applications", "/finance/sponsor-reviews",
+  "/finance/purchases", "/finance/budgets", "/finance/funding-applications", "/finance/sponsor-reviews",
   "/members/:id", "/members/:id/:view", "/projects/:id", "/tasks/:id", "/departments/:id",
   "/departments/:id/projects", "/departments/:id/tasks", "/chats/:id",
   "/finance/budgets/:id", "/teams/:id/:section", "/departments/management/vehicle-systems",

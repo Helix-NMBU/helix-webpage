@@ -1,9 +1,61 @@
 import { describe, expect, it } from "vitest";
 import { directoryFixture } from "./fixtures.test-support";
-import { projectGroups, projectView, visibleProjects } from "./project-view";
+import { moduleProjects, projectGroups, projectView, projectVisibility, visibleProjectParams, visibleProjects } from "./project-view";
 import { milestonePositions, offscreenProject, timelinePointerDate, timelinePointerPosition, timelineRange, timelineTicks } from "./ProjectTimeline";
 
 describe("project views", () => {
+  it("removes private filters after access loss without discarding layout or public group state", () => {
+    const data = directoryFixture();
+    const params = new URLSearchParams({
+      department: data.departments[0].id, lead: data.members[0].id,
+      search: "private", view: "list", group: "status", collapsed: "done,private",
+    });
+    expect(visibleProjectParams(params, { ...data, projectAccess: false }).toString())
+      .toBe("view=list&group=status&collapsed=done");
+    expect(visibleProjectParams(params, { ...data, season: "new" }, projectVisibility(data)).toString())
+      .toBe("view=list&group=status&collapsed=done");
+    expect(visibleProjectParams(params, { ...data, projects: [] }, projectVisibility(data)).has("search")).toBe(false);
+    expect(visibleProjectParams(params, data, projectVisibility(data)).get("search")).toBe("private");
+  });
+
+  it("checks collapsed team names and lead IDs against the current directory", () => {
+    const data = directoryFixture();
+    const team = data.departments[0];
+    for (const [group, value] of [["department", team.name], ["lead", data.members[0].id]]) {
+      const params = new URLSearchParams({ group, collapsed: `expired,${value}`, department: team.id, lead: "none" });
+      const next = visibleProjectParams(params, data);
+      expect(next.get("collapsed")).toBe(value);
+      expect(next.get("department")).toBe(team.id);
+      expect(next.get("lead")).toBe("none");
+      expect(visibleProjectParams(params, { ...data, members: [], departments: [] }).has("collapsed")).toBe(false);
+    }
+  });
+
+  it.each(["list", "board", "timeline"])("scopes %s before filters and counts shared projects once", view => {
+    const data = directoryFixture();
+    const shared = data.projects[0];
+    data.projects = [
+      { ...shared, moduleKeys: ["production", "business"] },
+      { ...shared, moduleKeys: ["production", "business"] },
+      { ...shared, id: "excluded", moduleKeys: [] },
+      { ...shared, id: "included", name: "Business plan", category: "operations", moduleKeys: ["business"] },
+      { ...shared, id: "other-season", season: "S26" },
+    ];
+    data.season = "S27";
+    const business = moduleProjects(data, "business");
+    const production = moduleProjects(data, "production");
+    const options = projectView(new URLSearchParams({ view, group: "department", module: "business" }));
+    expect(visibleProjects(business, options, "plan").map(p => p.id)).toEqual(["included"]);
+    expect(visibleProjects(business, options, "")).toHaveLength(2);
+    expect(visibleProjects(production, options, "plan")).toEqual([]);
+    const cleared = visibleProjects(production, options, "");
+    expect(cleared.map(p => p.id)).toEqual([shared.id]);
+    const groups = projectGroups(cleared, production, options.group, undefined, view === "board");
+    expect(groups.flatMap(group => group.projects.map(p => p.id))).toEqual([shared.id, shared.id]);
+    expect(moduleProjects({ ...data, projectAccess: false }, "business").projects).toEqual([]);
+    expect(data.projects).toHaveLength(5);
+  });
+
   it("keeps the pointer guide at the project column edge when hovering the project area", () => {
     expect(timelinePointerPosition(100, 304)).toBe(304);
     expect(timelinePointerPosition(450, 304)).toBe(450);

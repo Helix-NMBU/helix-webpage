@@ -1,3 +1,4 @@
+import { serializeMemberChange } from "./project-modules";
 import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
@@ -21,7 +22,7 @@ export function createProjectRepository(token?: () => Promise<string>, request: 
     const response = await memberFetch("projects", "/api/projects", {
       method: mutation ? "POST" : "GET", cache: "no-store",
       headers: { Authorization: `Bearer ${accessToken}`, ...(mutation ? { "Content-Type": "application/json" } : {}) },
-      ...(mutation ? { body: JSON.stringify(mutation) } : {}),
+      ...(mutation ? { body: serializeMemberChange(mutation) } : {}),
     }, request);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {

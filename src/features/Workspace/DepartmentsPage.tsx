@@ -1,3 +1,4 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { departmentAccess, departmentMemberIds } from "../ProjectManagement/permissions";
 import {
   Table,
@@ -40,10 +41,7 @@ export function DepartmentsPage() {
     );
   return (
     <section aria-label={t("Departments")} className="people-directory">
-      <header className="people-directory-heading">
-        <h1 className="text-sm font-medium">{t("Departments")}</h1>
-        <span className="ml-2 text-xs text-muted-foreground">{departments.length}</span>
-      </header>
+      <DirectoryHeader title={t("Departments")} count={departments.length} />
       <Table aria-label={t("Departments")}>
         <TableHeader>
           <TableRow>

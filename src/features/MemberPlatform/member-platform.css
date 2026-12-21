@@ -144,6 +144,32 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
 }
 .member-sidebar [data-sidebar="menu-sub-button"] { height: 1.75rem; }
 
+/* Align the trunk with the parent icon and stop at the last visible child. */
+.member-sidebar [data-sidebar="menu-sub"] {
+  --branch-indent: 1rem;
+  --branch-color: color-mix(in srgb, var(--sidebar-foreground) 20%, var(--sidebar));
+  padding-inline-start: var(--branch-indent);
+}
+.member-sidebar [data-sidebar="menu-sub-item"]::before,
+.member-sidebar [data-sidebar="menu-sub-item"]:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: calc(1px - var(--branch-indent));
+  border-inline-start: 1px solid var(--branch-color);
+}
+.member-sidebar [data-sidebar="menu-sub-item"]::before {
+  top: -0.125rem;
+  bottom: 50%;
+  width: calc(var(--branch-indent) - 0.1875rem);
+  border-bottom: 1px solid var(--branch-color);
+  border-end-start-radius: 0.375rem;
+}
+.member-sidebar [data-sidebar="menu-sub-item"]:not(:last-child)::after {
+  top: 0;
+  bottom: 0;
+}
+
 /* Keep the workspace frame fixed even when a scroll gesture reaches an edge. */
 @media (min-width: 768px) {
   html:has(.member-workspace-content),

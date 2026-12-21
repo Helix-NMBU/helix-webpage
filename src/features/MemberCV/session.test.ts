@@ -35,6 +35,14 @@ describe("member auth URL", () => {
 });
 
 describe("Google sign-in callback", () => {
+  it("keeps a nested team's filters and anchor from each sign-in source", () => {
+    const memberOrigin = "https://internal.helixnmbu.no";
+    const path = "/departments/electronics/tasks?status=in%20progress&owner=me#assigned";
+    for (const source of [path, { redirect: path }, { next: path }, { from: path }]) {
+      expect(googleSignInRequest(source, memberOrigin).callbackURL).toBe(memberOrigin + path);
+    }
+  });
+
   const origin = "https://helix.example";
 
   it("sends an absolute callback on the current origin pointing at the profile by default", () => {

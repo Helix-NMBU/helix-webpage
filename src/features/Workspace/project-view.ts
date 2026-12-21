@@ -1,6 +1,6 @@
 import { priorities } from "../ProjectManagement/ProjectIndicators";
 import { addDays, osloDate } from "../ProjectManagement/model";
-import { STATUS_LABELS, TASK_STATUSES, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
+import { STATUS_LABELS, TASK_STATUSES, TASK_WORKFLOW_STATUSES, type ProjectInput, type ProjectModuleKey } from "../ProjectManagement/types";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 
 const colors = ["text-chart-2", "text-(--success)", "text-(--forecast-moderate)", "text-(--forecast-optimistic)"];
@@ -67,6 +67,48 @@ export function projectView(params: URLSearchParams) {
   };
 }
 export type ProjectView = ReturnType<typeof projectView>;
+
+export function projectVisibility(data: WorkspaceDirectory) {
+  return { viewer: data.viewerId, season: data.season, ids: new Set(data.projects.map(project => project.id)) };
+}
+
+export function visibleProjectParams(
+  params: URLSearchParams,
+  data: WorkspaceDirectory,
+  previous?: ReturnType<typeof projectVisibility>,
+) {
+  const next = new URLSearchParams(params);
+  const current = projectVisibility(data);
+  const changedViewer = previous && (previous.viewer !== current.viewer || previous.season !== current.season);
+  const lostProjects = previous && [...previous.ids].some(id => !current.ids.has(id));
+  const clearPrivate = changedViewer || !data.projectAccess;
+  if (clearPrivate || lostProjects) next.delete("search");
+
+  const { department, lead, group } = projectView(params);
+  if (clearPrivate || (department !== "all" && !data.departments.some(item => item.id === department))) {
+    next.delete("department");
+  } else if (params.has("department")) next.set("department", department);
+  if (clearPrivate || (!["none", "all"].includes(lead) && !data.members.some(item => item.id === lead))) {
+    next.delete("lead");
+  } else if (params.has("lead")) next.set("lead", lead);
+
+  // Team groups use names, while the department filter uses an ID.
+  if (params.has("collapsed")) {
+    const allowed = new Set<string>();
+    if (group === "status") TASK_STATUSES.forEach(status => allowed.add(status));
+    if (group === "priority") priorities.forEach(item => allowed.add(item.value));
+    if (!clearPrivate && (group === "department" || group === "lead")) {
+      allowed.add("none");
+      if (group === "department") data.departments.forEach(team => allowed.add(team.name));
+      else data.members.forEach(member => allowed.add(member.id));
+    }
+    const collapsed = params.get("collapsed")!.split(",").filter(value => allowed.has(value));
+    if (collapsed.length) next.set("collapsed", collapsed.join(","));
+    else next.delete("collapsed");
+  }
+  return next;
+}
+
 export const projectComplete = (project: WorkspaceProject) =>
   project.status === "done" || (project.total > 0 && project.done >= project.total);
 
@@ -75,6 +117,18 @@ export function projectDue(project: WorkspaceProject, today: string) {
   if (projectComplete(project) || project.status === "cancelled") return null;
   if (project.deadline < today) return "overdue";
   return project.deadline <= addDays(today, 7) ? "week" : null;
+}
+
+// Scope the directory once, including the timeline range and details sheet.
+// Explicit membership overrides the category. Filters never determine membership.
+export function moduleProjects(data: WorkspaceDirectory, module: ProjectModuleKey): WorkspaceDirectory {
+  if (!data.projectAccess) return { ...data, projects: [] };
+  const projects = new Map<string, WorkspaceProject>();
+  for (const project of data.projects) {
+    if (data.season && project.season !== data.season) continue;
+    if (project.moduleKeys?.includes(module)) projects.set(project.id, project);
+  }
+  return { ...data, projects: [...projects.values()] };
 }
 
 export function visibleProjects(

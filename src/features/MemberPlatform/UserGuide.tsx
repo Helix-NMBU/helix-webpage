@@ -54,6 +54,15 @@ export default function UserGuide() {
                   {article.steps.map(step => <li key={step} className="pl-1">{step}</li>)}
                 </ol>
                 <p>{article.result}</p>
+                {article.links.length > 0 && (
+                  <nav aria-label={t("Go to")} className="flex flex-wrap gap-2">
+                    {article.links.map(link => (
+                      <Button key={link.to} asChild variant="outline" size="sm">
+                        <Link to={link.to}>{t(link.label)}</Link>
+                      </Button>
+                    ))}
+                  </nav>
+                )}
                 <section className="space-y-1 border-t pt-4">
                   <h2 className="font-medium">{t("If you need help")}</h2>
                   <p className="text-foreground/70 dark:text-muted-foreground">{article.help}</p>
@@ -64,7 +73,7 @@ export default function UserGuide() {
         </>
       ) : (
         <>
-          <h1 ref={heading} tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none">{t("User Guide")}</h1>
+          <h1 ref={heading} tabIndex={-1} className="sr-only">{t("User Guide")}</h1>
           <div className="flex gap-2">
             <Input
               ref={search}

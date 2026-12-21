@@ -236,9 +236,9 @@ function ConnectedMailSidebar({
   return (
     <SidebarProvider open className="h-full !min-h-0 min-h-0 w-80 shrink-0">
       <Sidebar collapsible="none" className="hidden h-full !w-80 shrink-0 border-r md:flex">
-        <SidebarHeader className="gap-3.5 border-b p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-base font-medium text-foreground">{folder.label}</div>
+        <SidebarHeader className="gap-0 border-b p-0">
+          <header className="flex h-member-header items-center justify-between gap-3 border-b pr-3 pl-5">
+            <div className="min-w-0 truncate text-sm font-medium text-foreground">{folder.label}</div>
             <div className="flex items-center gap-1">
               <SidebarMenuButton type="button" size="sm" aria-label="Refresh mail" tooltip={{ children: "Refresh mail", hidden: false }} className="size-8 justify-center p-0" disabled={loading} onClick={onRefresh}><IconRefresh className={loading ? "animate-spin" : ""} /></SidebarMenuButton>
               <SidebarMenuButton
@@ -308,8 +308,8 @@ function ConnectedMailSidebar({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-          </div>
-          <div className="relative">
+          </header>
+          <div className="relative mx-4 my-2">
             <IconSearch
               className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground"
               aria-hidden="true"

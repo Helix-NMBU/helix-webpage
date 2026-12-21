@@ -1,4 +1,5 @@
-import { TASK_STATUSES, type Task } from "../ProjectManagement/types";
+import { addDays, isOpen, osloDate } from "../ProjectManagement/model";
+import { TASK_STATUSES, type ProjectWorkspace, type Task } from "../ProjectManagement/types";
 export function projectTaskView(params: URLSearchParams) {
   const status = params.get("status") ?? "all";
   return {
@@ -7,6 +8,9 @@ export function projectTaskView(params: URLSearchParams) {
       status === "all" || TASK_STATUSES.includes(status as Task["status"])
         ? status
         : "all",
+    project: params.get("project") ?? "all",
+    team: params.get("team") ?? "all",
+    deadline: params.get("deadline") ?? "all",
     assignee: params.get("assignee") ?? "all",
     priority: params.get("priority") ?? "all",
     sort: params.get("sort") ?? "deadline",
@@ -20,12 +24,28 @@ export function visibleProjectTasks(
   options: ProjectTaskView,
   search: string,
   kind: Task["kind"] = "task",
+  moduleWork?: ProjectWorkspace,
+  today = osloDate(),
 ) {
+  const team = moduleWork?.departments.find(item => item.id === options.team);
+  const projectIds = moduleWork && new Set(moduleWork.projects
+    .filter(project => (options.project === "all" || project.id === options.project) &&
+      (options.team === "all" || (team && project.departments.includes(team.name))))
+    .map(project => project.id));
+  const end = addDays(today, 6);
+  function inScope(task: Task) {
+    if (!projectIds) return true;
+    if (!task.projectId || !projectIds.has(task.projectId)) return false;
+    if (options.deadline === "none") return !task.deadline;
+    if (options.deadline === "overdue") return isOpen(task) && !!task.deadline && task.deadline < today;
+    if (options.deadline === "week") return !!task.deadline && task.deadline >= today && task.deadline <= end;
+    return true;
+  }
   const priorities = ["urgent", "high", "normal", "low"];
   return tasks
     .filter(
       (task) =>
-        task.kind === kind &&
+        task.kind === kind && inScope(task) &&
         (options.status === "all" || task.status === options.status) &&
         (options.priority === "all" || task.priority === options.priority) &&
         (options.assignee === "all" ||

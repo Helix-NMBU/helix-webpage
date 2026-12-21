@@ -1,4 +1,7 @@
-import { useSearchParams } from "react-router-dom";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { useRecordOpener } from "../Workspace/ProjectLink";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "../ProjectManagement/TaskBoard";
 import { canManageTask } from "../ProjectManagement/permissions";
@@ -27,10 +30,12 @@ import {
 import {
   STATUS_LABELS,
   TASK_STATUSES,
+  type ProjectModuleKey,
   type ProjectWorkspace,
   type Task,
 } from "../ProjectManagement/types";
 export function ProjectTaskList({
+  moduleKey,
   tasks,
   allTasks,
   milestones,
@@ -40,7 +45,7 @@ export function ProjectTaskList({
   canCreate,
   filterLabel,
   onClear,
-  onOpen,
+  onOpen: openRecord,
   onStatusChange,
   onSaveAssignees,
   onSaveProperties,
@@ -48,6 +53,7 @@ export function ProjectTaskList({
   heading,
   filterLabelText = "Milestone:",
 }: {
+  moduleKey?: ProjectModuleKey;
   tasks: Task[];
   allTasks: Task[];
   milestones: Task[];
@@ -65,115 +71,83 @@ export function ProjectTaskList({
   heading?: string;
   filterLabelText?: string;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  const location = useLocation();
+  const navigate = useNavigate();
   const search = params.get("search") ?? "";
   const groups = useListGroups();
+  const { region, onOpen } = useRecordOpener(workspace, openRecord);
   const options = projectTaskView(params);
-  const board = options.view === "board";
-  const visible = visibleProjectTasks(tasks, options, search);
+  const visible = visibleProjectTasks(tasks, options, search, "task", moduleKey ? workspace : undefined);
+  function update(next: URLSearchParams) {
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+  }
   function change(key: string, value: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("cancelled");
-        next.set(key, value);
-        return next;
-      },
-      { replace: true },
-    );
+    const next = new URLSearchParams(params);
+    next.delete("cancelled");
+    if (value) next.set(key, value);
+    else next.delete(key);
+    update(next);
   }
-  function setSearch(value: string) {
-    setParams(current => {
-      const next = new URLSearchParams(current);
-      if (value) next.set("search", value);
-      else next.delete("search");
-      return next;
-    }, { replace: true });
+  function resetFilters(clearMilestone = false) {
+    const next = new URLSearchParams(params);
+    const keys = ["status", "priority", "assignee", "completed", "cancelled", "sort", "search", "collapsed"];
+    if (moduleKey) keys.push("project", "team", "deadline");
+    if (clearMilestone) keys.push("milestone");
+    else keys.push("group");
+    for (const key of keys) next.delete(key);
+    update(next);
   }
-  function resetFilters() {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const key of [
-          "status",
-          "priority",
-          "assignee",
-          "completed",
-          "cancelled",
-          "sort",
-          "group",
-          "search",
-          "collapsed",
-        ])
-          next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
-  }
-  function clearAll() {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const key of [
-          "milestone",
-          "status",
-          "priority",
-          "assignee",
-          "completed",
-          "cancelled",
-          "sort",
-          "search",
-          "collapsed",
-        ])
-          next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
-  }
+  function clearAll() { resetFilters(true); }
   const hidden = allTasks.length - visible.length;
+  const actions = (
+    <div className="ml-auto flex items-center gap-2">
+      <ProjectTaskViewMenu
+        workspace={workspace}
+        moduleFilters={!!moduleKey}
+        options={options}
+        onChange={change}
+        onReset={() => resetFilters()}
+      />
+      {canCreate && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={e => onCreate("todo", e.currentTarget)}
+        >
+          New task
+        </Button>
+      )}
+    </div>
+  );
   return (
     <section
-      aria-label="Project tasks"
-      className={
-        board
-          ? "flex h-full min-h-0 min-w-0 flex-col gap-4"
-          : "min-w-0 space-y-4"
-      }
+      ref={region}
+      tabIndex={-1}
+      aria-label={moduleKey ? heading : t("Project tasks")}
+      className="flex h-full min-h-0 min-w-0 flex-col gap-4"
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-medium">
-          {heading ?? "Tasks"}{" "}
-          <span className="ml-1 text-sm text-muted-foreground">
-            {allTasks.length}
-          </span>
-        </h2>
-        <div className="flex items-center gap-2">
-          <ProjectTaskViewMenu
-            workspace={workspace}
-            options={options}
-            onChange={change}
-            onReset={resetFilters}
-          />
-          {canCreate && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={e => onCreate("todo", e.currentTarget)}
-            >
-              New task
-            </Button>
-          )}
+      {moduleKey ? (
+        <DirectoryHeader className="-mx-4 -mt-4" title={heading ?? t("Tasks")} count={allTasks.length}>
+          {actions}
+        </DirectoryHeader>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <h2 className={heading ? "sr-only" : "text-xl font-medium"}>
+            {heading ?? t("Tasks")}{" "}
+            <span className="ml-1 text-sm text-muted-foreground">{allTasks.length}</span>
+          </h2>
+          {actions}
         </div>
-      </div>
+      )}
       <Input
-        aria-label="Search project tasks"
-        placeholder="Search tasks…"
+        aria-label={t("Search project tasks")}
+        placeholder={t("Search tasks…")}
         className="h-8 max-w-sm shrink-0"
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
+        onChange={(event) => change("search", event.target.value)}
       />
       {filterLabel && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -190,14 +164,14 @@ export function ProjectTaskList({
           tasks={visible}
           workspace={workspace}
           busy={busy}
-          columns={["priority", "milestone", "assignee", "deadline"]}
+          columns={moduleKey ? ["project", "priority", "milestone", "assignee", "deadline"] : ["priority", "milestone", "assignee", "deadline"]}
           onOpen={onOpen}
           onStatusChange={onStatusChange}
           onSaveAssignees={onSaveAssignees}
           onSaveProperties={onSaveProperties}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="min-h-0 space-y-5 overflow-y-auto">
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status
               ? visible.filter((task) => task.status === status)
@@ -211,13 +185,13 @@ export function ProjectTaskList({
               <section
                 key={status ?? "all"}
                 aria-label={
-                  status ? `${STATUS_LABELS[status]} tasks` : "All tasks"
+                  status ? t("{status} tasks", { status: t(STATUS_LABELS[status]) }) : t("All tasks")
                 }
               >
                 {status && (
                   <ListGroup id={status} groups={groups} count={group.length === total ? total : `${group.length} / ${total}`}>
                     <TaskStatusIcon status={status} />
-                    {STATUS_LABELS[status]}
+                    {t(STATUS_LABELS[status])}
                   </ListGroup>
                 )}
                 {open && (
@@ -239,11 +213,13 @@ export function ProjectTaskList({
                           <div className="min-w-0 flex-1">
                             <button
                               type="button"
-                              className="block w-full text-left text-sm leading-5 hover:underline"
+                              data-record-open={task.id}
+                              className="block w-full rounded text-left text-sm leading-5 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                               onClick={() => onOpen(task)}
                             >
                               {task.title}
                             </button>
+                            {moduleKey && <p className="truncate text-xs text-muted-foreground">{workspace.projects.find(project => project.id === task.projectId)?.name}</p>}
                             {task.status === "blocked" &&
                               task.blockedReason && (
                                 <p className="mt-1 text-xs text-muted-foreground">
@@ -273,17 +249,18 @@ export function ProjectTaskList({
           {!milestones.length && !allTasks.length && <EmptyIllustration kind="diamond" />}
           <EmptyHeader>
             <EmptyTitle>
-              {allTasks.length ? "No matching tasks" : "No tasks yet"}
+              {t(allTasks.length ? "No matching tasks" : "No tasks yet")}
             </EmptyTitle>
             <EmptyDescription>
-              {allTasks.length
-                ? "Choose another milestone or clear the filters."
+              {moduleKey
+                ? t(allTasks.length ? "Try another filter or clear the filters." : "Tasks from projects in this module will appear here.")
+                : allTasks.length ? "Choose another milestone or clear the filters."
                 : "Tasks added to this project’s milestones will appear here."}
             </EmptyDescription>
           </EmptyHeader>
-          {(filterLabel || search) && (
+          {!moduleKey && (filterLabel || search) && (
             <Button variant="outline" size="sm" onClick={clearAll}>
-              Clear filters
+              {t("Clear filters")}
             </Button>
           )}
         </Empty>
@@ -291,11 +268,10 @@ export function ProjectTaskList({
       {hidden > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 py-4 text-xs text-muted-foreground">
           <span>
-            {hidden} task
-            {hidden === 1 ? "" : "s"} hidden by filters
+            {t(hidden === 1 ? "{count} task hidden by filters" : "{count} tasks hidden by filters", { count: hidden })}
           </span>
           <Button variant="ghost" size="sm" onClick={clearAll}>
-            Clear filters
+            {t("Clear filters")}
           </Button>
         </div>
       )}

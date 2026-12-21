@@ -136,7 +136,7 @@ export function ProjectDetail({
   const generation = useRef(0);
   const alive = useRef(false);
   const saving = useRef(false);
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab =
     selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget"
@@ -230,23 +230,29 @@ export function ProjectDetail({
   );
   const canCreate = !!workspace && canManageProject(project, workspace);
   const canEdit = canEditProject(project, directory);
+  function updateView(next: URLSearchParams) {
+    navigate({ search: next.toString(), hash: location.hash }, {
+      state: location.state,
+      replace: Boolean(location.state?.from),
+    });
+  }
   function selectTab(value: string) {
     const next = new URLSearchParams(params);
     if (value === "tasks") next.delete("tab");
     else next.set("tab", value);
-    setParams(next);
+    updateView(next);
   }
   function selectMilestone(id: string) {
     const next = new URLSearchParams(params);
     if (selectedMilestone === id) next.delete("milestone");
     else next.set("milestone", id);
     next.delete("tab");
-    setParams(next);
+    updateView(next);
   }
   function clearMilestone() {
     const next = new URLSearchParams(params);
     next.delete("milestone");
-    setParams(next);
+    updateView(next);
   }
   async function save(change: ProjectMutation): Promise<boolean> {
     if (saving.current) return false;
@@ -394,7 +400,7 @@ export function ProjectDetail({
               tabIndex={0}
               role="region"
               aria-label="Project content"
-              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" && params.get("view") === "board" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
+              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
             >
               {tab === "overview" ? (
                 <section aria-label="Project overview" className="mx-auto max-w-4xl space-y-8 py-4">
@@ -435,7 +441,7 @@ export function ProjectDetail({
                   })}</ul> : <Empty className="min-h-48 border"><EmptyHeader><EmptyTitle>No recorded activity yet</EmptyTitle></EmptyHeader></Empty>}
                 </section>
               ) : (
-                <div className={params.get("view") === "board" ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-3"}>
+                <div className="flex min-h-0 flex-1 flex-col">
                 <ProjectTaskList
                   key={project.id}
                   tasks={filtered}

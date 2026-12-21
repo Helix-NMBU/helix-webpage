@@ -30,6 +30,7 @@ import { MemberErrors, FeedbackToaster, useNotify } from "./MemberNotifications"
 import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
+import { selectLocalMemberProfile } from "./local-member-profile-selection";
 import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
@@ -57,6 +58,7 @@ const CalendarPage = lazy(memberPages.CalendarPage);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
 const RecruitmentPortal = lazy(memberPages.RecruitmentPortal);
 const DepartmentBudgetPage = lazy(() => import("../Finance/DepartmentBudgetPage"));
+const ManagementPurchasesPage = lazy(memberPages.ManagementPurchasesPage);
 const FinanceEntry = lazy(memberPages.FinanceEntry);
 const MemberProfile = lazy(() => import("../Workspace/MemberProfile"));
 const MembersPage = lazy(memberPages.MembersPage);
@@ -66,6 +68,7 @@ const ProjectsPage = lazy(memberPages.ProjectsPage);
 const DepartmentsPage = lazy(memberPages.DepartmentsPage);
 const VehicleCatalogPage = lazy(memberPages.VehicleCatalogPage);
 const DepartmentProjectsPage = lazy(memberPages.DepartmentProjectsPage);
+const ModuleTasksPage = lazy(memberPages.ModuleTasksPage);
 const DepartmentTasksPage = lazy(memberPages.DepartmentTasksPage);
 const ProjectManagement = lazy(memberPages.ProjectManagement);
 const TaskDetailPage = lazy(() => import("../ProjectManagement/TaskDetail"));
@@ -103,6 +106,10 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
     let active = true;
     void ensureMemberLanding()
       .then(async (next) => {
+        // Capture the fixture role before page preferences remove setup parameters.
+        if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && next.phase === "signed-in") {
+          selectLocalMemberProfile(isLocalMemberMode());
+        }
         if (import.meta.env.DEV && import.meta.env.MODE === "member-local" && isLocalMemberMode() && next.phase === "signed-in" && ["season", "forecast"].includes(new URLSearchParams(window.location.search).get("financeScenario") ?? "")) {
           try { const scenarios = await import("../Finance/local-season-scenario"); if (new URLSearchParams(window.location.search).get("financeScenario") === "forecast") await scenarios.prepareLocalPipelineForecastScenario(); else await scenarios.prepareLocalSeasonScenario(); }
           catch (error) { if (active) notify("Could not prepare test data", error instanceof Error ? error.message : "Try again.", { variant: "error", href: null, action: { label: "Try again", onClick: retryAccess } }); }
@@ -216,7 +223,9 @@ export default function MemberPlatform() {
                 <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="calendar" element={<RequireEnabledFeature feature="calendar"><CalendarPage /></RequireEnabledFeature>} />
-                <Route path="recruiting" element={<RecruitmentFeatureRoute />} />
+                <Route path="recruiting" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruiting/applications" element={<RecruitmentFeatureRoute />} />
+                <Route path="recruiting/positions" element={<RecruitmentFeatureRoute />} />
                 <Route path="companies" element={<PartnerDirectory key="companies" kind="company" />} />
                 <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
@@ -224,8 +233,8 @@ export default function MemberPlatform() {
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
                 <Route path="finance/sponsor-reviews" element={<FinanceReviews />} />
                 <Route path="finance" element={<FinanceEntry page="overview" />} />
-                <Route path={financeRoutes.purchases} element={<Navigate to="/departments/management" replace />} />
-                <Route path="finance/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />
+                <Route path={financeRoutes.purchases} element={<ManagementPurchasesPage />} />
+                <Route path="departments/management/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />
                 <Route path="finance/budgets/:budgetDepartmentSlug" element={<DepartmentBudgetPage />} />
                 <Route path="finance/budgets" element={<FinanceEntry page="budgets" />} />
                 <Route path="finance/financing" element={<LegacyMemberRedirect to={financeRoutes.overview} />} />
@@ -239,6 +248,8 @@ export default function MemberPlatform() {
                 <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
+                <Route path="production/projects" element={<ProjectsPage moduleScope="production" />} />
+                <Route path="business/projects" element={<ProjectsPage moduleScope="business" />} />
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />
                 <Route path="departments/:departmentId/tasks" element={<DepartmentTasksPage />} />
@@ -246,6 +257,8 @@ export default function MemberPlatform() {
                 <Route path="departments/management/season-structure" element={<LegacyMemberRedirect to={vehicleCatalogPath} />} />
                 <Route path="departments/:departmentId/projects" element={<DepartmentProjectsPage />} />
                 <Route path="departments/:departmentId" element={<DepartmentHomePage />} />
+                <Route path="production/tasks" element={<ModuleTasksPage moduleKey="production" />} />
+                <Route path="business/tasks" element={<ModuleTasksPage moduleKey="business" />} />
                 <Route path="tasks" element={<ProjectManagement key="tasks" personal />} />
                 <Route path="tasks/:taskId" element={<TaskDetailPage />} />
                 <Route path="season-overview" element={<ProjectManagement key="season" />} />
@@ -255,9 +268,9 @@ export default function MemberPlatform() {
                 <Route path="user-guide" element={<UserGuide />} />
                 <Route path="settings" element={<MemberSettingsPreview />} />
                 <Route path="teams/:teamId/:sectionId" element={<TeamFeatureRoute />} />
-                <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting" />} />
-                <Route path="recruitment" element={<LegacyMemberRedirect to="/recruiting" />} />
-                <Route path="recruitment/*" element={<LegacyMemberRedirect to="/recruiting" />} />
+                <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruitment" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
+                <Route path="recruitment/*" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
                 <Route path="member/login" element={<LegacyMemberRedirect to="/login" />} />
                 <Route path="member/profile" element={<LegacyMemberRedirect to="/profile" />} />
                 <Route path="cv-bank" element={<LegacyMemberRedirect to="/login" />} />

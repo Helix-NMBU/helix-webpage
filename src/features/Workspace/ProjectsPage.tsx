@@ -1,8 +1,9 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { Button } from "@libs/components/ui/button";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { osloDate } from "../ProjectManagement/model";
 import { ProjectDirectory, ProjectDetailsSheet } from "./ProjectDirectory";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -14,13 +15,18 @@ import {
   PROJECT_COLUMNS,
   defaultProjectGrouping,
   projectView,
+  projectVisibility,
+  visibleProjectParams,
+  moduleProjects,
   visibleProjects,
   projectGroups,
   acceptsProject,
   projectGroupChanges,
 } from "./project-view";
+import { useRestoreProjectFocus } from "./ProjectLink";
+import type { WorkspaceDirectory } from "./types";
 import { ProjectBoard } from "./ProjectBoard";
-import type { ProjectInput, ProjectMutation } from "../ProjectManagement/types";
+import type { ProjectInput, ProjectMutation, ProjectModuleKey } from "../ProjectManagement/types";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import "./people-directory.css";
@@ -32,10 +38,39 @@ const warmProjectComposer = () => {
   void loadProjectComposer().catch(() => {});
 };
 
-export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string } = {}) {
+type ProjectScope = { departmentIdScope?: string; moduleScope?: ProjectModuleKey };
+
+export function ProjectsPage({ departmentIdScope, moduleScope }: ProjectScope = {}) {
+  const directory = useWorkspace()?.data;
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Keep only IDs while the directory reloads after a grant change.
+  const previous = useRef<ReturnType<typeof projectVisibility> | undefined>(undefined);
+  useEffect(() => {
+    if (!directory || (moduleScope && !directory.projectAccess)) return;
+    const params = new URLSearchParams(location.search);
+    const next = visibleProjectParams(params, directory, previous.current);
+    previous.current = projectVisibility(directory);
+    if (next.toString() !== params.toString()) {
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }, [directory, location, moduleScope, navigate]);
+  if (!directory) return <LoadDirectory title="Projects" columns={5} />;
+  if (moduleScope && !directory.projectAccess) return <Navigate to="/projects" replace />;
+  return <ProjectViews
+    key={`${directory.viewerId}:${directory.season}:${moduleScope ?? departmentIdScope ?? "all"}`}
+    directory={directory}
+    departmentIdScope={departmentIdScope}
+    moduleScope={moduleScope}
+  />;
+}
+
+function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScope & { directory: WorkspaceDirectory }) {
   const { t: uiText } = useMemberLanguage();
   const workspace = useWorkspace();
-  const data = workspace?.data;
+  const data = moduleScope ? moduleProjects(directory, moduleScope) : directory;
+  const [outsideProjectId, setOutsideProjectId] = useState<string>();
+  const heading = useRestoreProjectFocus();
   const [params, setParams] = useSearchParams();
   const notify = useNotify();
   const search = params.get("search") ?? "";
@@ -44,7 +79,11 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
   const opener = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false);
   const timelineRef = useRef<{ centerToday: () => void }>(null);
-  if (!data) return <LoadDirectory title="Projects" columns={5} />;
+  if (outsideProjectId && directory.projects.some(project => project.id === outsideProjectId)) {
+    return <Navigate to={`/projects/${outsideProjectId}`} />;
+  }
+  const title = uiText(moduleScope === "business" ? "Business & Marketing projects"
+    : moduleScope === "production" ? "Production projects" : "Projects");
   const leadDepartments = data.departments
     .filter((d) => (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(data.viewerId))
     .map((d) => d.name);
@@ -108,12 +147,16 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
     if (change.action !== "save_project" || busy || !workspace) return;
     setBusy(true);
     try {
-      await workspace.saveProject(change);
+      const next = await workspace.saveProject(change);
+      const saved = next.projects.find(project => project.id === change.id);
+      // A deliberate area choice can place a new project outside this module.
+      if (moduleScope && saved && !saved.moduleKeys.includes(moduleScope)) setOutsideProjectId(saved.id);
       setEditing(undefined);
     } catch (error) {
-      notify("Could not save project", error instanceof Error ? error.message : "Try again.", {
+      notify(uiText("Could not save project"), error instanceof Error ? error.message : uiText("Try again."), {
         variant: "error",
         href: null,
+        action: { label: uiText("Reload projects"), onClick: () => void workspace.refresh() },
       });
     } finally {
       setBusy(false);
@@ -143,18 +186,13 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
   return (
     <>
       <section
-        aria-label={uiText("Projects")}
-        className={`people-directory project-directory ${timeline || board ? "projects-timeline flex flex-col overflow-hidden" : ""}`}
+        aria-label={title}
+        className={`people-directory project-directory ${timeline || board ? "overflow-hidden" : ""}`}
       >
-        <header className="people-directory-heading shrink-0">
-          <h1 className="text-sm font-medium">{uiText("Projects")}</h1>
-          <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-            {projects.length}
-            <span className="sr-only">
-              {" "}
-              {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}
-            </span>
-          </span>
+        <DirectoryHeader title={title} headingRef={heading} count={<>
+          {projects.length}
+          <span className="sr-only"> {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}</span>
+        </>}>
           {departmentId && (
             <span className="ml-3 min-w-0 truncate text-sm text-muted-foreground">
               {department?.name ?? uiText("Unknown department")}
@@ -182,7 +220,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
               {uiText("+ New project")}
             </Button>
           )}
-        </header>
+        </DirectoryHeader>
         <div className="people-directory-toolbar project-toolbar shrink-0 flex-wrap gap-1">
           <Button
             variant="ghost"
@@ -264,7 +302,7 @@ export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string
               (opener.current ?? createButton.current)?.focus();
             }}
             initialProperties={editing}
-            category="production"
+            category={moduleScope === "business" ? "marketing" : "production"}
             members={data.members}
             taskLeadCategories={
               canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []

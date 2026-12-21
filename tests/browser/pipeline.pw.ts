@@ -12,6 +12,8 @@ test("contact and nested company dialogs blur the layer behind them", async ({ p
   await addCompany.press("Enter");
   await expect(overlays).toHaveCount(2);
   await expect(overlays.last()).toHaveCSS("backdrop-filter", /blur\([1-9]/);
+  const company = page.getByRole("dialog", { name: "Create Company" });
+  await expect(company.getByRole("textbox", { name: "Company name" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(overlays).toHaveCount(1);
   await expect(addCompany).toBeFocused();
@@ -319,6 +321,7 @@ test("company cells edit in place, cancel on Escape and filter together", async 
   await button("Add filter").click();
   await option("Domain").click();
   await option("contains").click();
+  await expect(page.getByLabel("Value 2")).toBeFocused();
   await page.getByLabel("Value 2").fill("other.no");
   await expect(page.getByText("No matches")).toBeVisible();
   await button("Combine conditions").click();
@@ -436,8 +439,9 @@ test("contact phone editors share a searchable country picker and national forma
   await expect(country).toContainText("+47");
   await phone.pressSequentially("98765432");
   await expect(phone).toHaveValue("987-65-432");
-  await phone.press("Home");
-  await phone.press("ArrowRight");
+  // Set the starting caret directly. Home and arrow shortcuts depend on the OS.
+  await phone.evaluate((field: HTMLInputElement) => field.setSelectionRange(1, 1));
+  await expect(phone).toHaveJSProperty("selectionStart", 1);
   await phone.press("Delete");
   await phone.press("8");
   await expect(phone).toHaveValue("987-65-432");

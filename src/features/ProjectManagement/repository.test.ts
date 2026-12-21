@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cachedProjectWorkspace, clearProjectWorkspaceCache, createProjectRepository, projectRepository, ProjectRequestError } from "./repository";
+import { createLocalWorkspaceRepository } from "../Workspace/local-repository";
+import { createWorkspaceRepository } from "../Workspace/repository";
 import { osloDate } from "./model";
 import { createLocalProjectRepository } from "./local-repository";
 import { CvRequestError } from "../MemberCV/repository";
@@ -39,6 +41,41 @@ describe("project repository", () => {
 
 describe("dedicated local project mode", () => {
   beforeEach(() => { localStorage.clear(); vi.stubEnv("DEV", true); vi.stubEnv("MODE", "member-local"); });
+  it("recomputes membership on both local reads and never posts derived keys", async () => {
+    const id = crypto.randomUUID();
+    const overrides = { [id]: { business: "include" as const } };
+    const projects = createLocalProjectRepository(overrides);
+    const directory = createLocalWorkspaceRepository(overrides);
+    const workspace = await projects.load();
+    expect(workspace.projects.map(p => p.moduleKeys)).toEqual([["production"], ["business"], ["business"], []]);
+    const change = { action: "save_project" as const, id, expectedRevision: 0, project: { ...workspace.projects[0], moduleKeys: [] } };
+    const created = await directory.saveProject(change);
+    expect(created.projects.find(p => p.id === id)?.moduleKeys).toEqual(["production", "business"]);
+    const saved = await projects.mutate({ ...change, expectedRevision: 1, project: { ...change.project, category: "operations" } });
+    expect(saved.projects.find(p => p.id === id)?.moduleKeys).toEqual(["business"]);
+    expect((await directory.load()).projects.find(p => p.id === id)?.moduleKeys).toEqual(["business"]);
+    expect((await createLocalProjectRepository().load()).projects.find(p => p.id === id)?.moduleKeys).toEqual([]);
+
+    const request = vi.fn().mockImplementation(async () => new Response("{}"));
+    await createProjectRepository(async () => "token", request).mutate(change);
+    await createWorkspaceRepository(async () => "token", request).saveProject(change);
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [, init] of request.mock.calls) {
+      expect(JSON.parse(init.body).project).not.toHaveProperty("moduleKeys");
+    }
+  });
+  it("projects only current-season loopback work without dropping records in storage", async () => {
+    const key = "helix-member-local-projects-v1";
+    const repository = createLocalProjectRepository();
+    const workspace = await repository.load();
+    const old = { ...workspace.projects[0], id: crypto.randomUUID(), season: "S26" };
+    workspace.projects.push(old);
+    workspace.tasks.push({ ...workspace.tasks[0], id: crypto.randomUUID(), season: old.season, projectId: old.id });
+    localStorage.setItem(key, JSON.stringify(workspace));
+    expect((await repository.load()).tasks.some(t => t.projectId === old.id)).toBe(false);
+    expect((await createLocalWorkspaceRepository().load()).projects.some(p => p.id === old.id)).toBe(false);
+    expect(localStorage.getItem(key)).toContain(old.id);
+  });
   it("can render a fresh workspace immediately only for the same viewer", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

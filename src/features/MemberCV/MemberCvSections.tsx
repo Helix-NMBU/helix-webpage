@@ -660,7 +660,7 @@ export default function MemberCvSections() {
   }, [language, login, navigate, notify, saving, setEditor, uiText]);
 
   if (!saved) return <div className="mx-auto max-w-6xl space-y-3 p-6">
-    <h1 className="text-3xl font-medium">{uiText("Profile")}</h1>
+    <h1 className="sr-only">{uiText("Profile")}</h1>
     {loading ? <p>{uiText("Loading profile")}</p> : <Button onClick={() => void reload(true)}>{uiText("Try again")}</Button>}
   </div>;
   const { sharing, published, lastSection } = saved;
@@ -759,7 +759,7 @@ export default function MemberCvSections() {
   const section = view in sections ? view as Section : null;
   return <div className="mx-auto w-full max-w-6xl space-y-6 px-2 py-6 sm:px-4 lg:py-8" lang={language}>
     {view === "profile" && <>
-      {title("Profile", "Manage your profile, CV and sponsor visibility.")}
+      <h1 ref={heading} tabIndex={-1} className="sr-only">{uiText("Profile")}</h1>
       <Card className="max-w-3xl shadow-none"><CardContent className="flex items-center gap-4">
         <Avatar className="size-12"><AvatarFallback>{accountInitials(cv.fullName)}</AvatarFallback></Avatar>
         <div className="min-w-0 space-y-1"><p className="font-medium">{cv.fullName}</p><p className="text-sm text-muted-foreground">{cv.experience.find(entry => entry.id === managedHelixRoleId)?.title || cv.headline}</p></div>

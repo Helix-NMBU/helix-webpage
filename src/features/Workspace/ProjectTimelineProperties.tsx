@@ -4,6 +4,7 @@ import { Checkbox } from "@libs/components/ui/checkbox";
 import { DatePicker } from "@libs/components/ui/date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@libs/components/ui/select";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { TextProperty } from "../MemberPlatform/TextProperty";
 import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssignees";
@@ -28,6 +29,7 @@ import { canEditProject } from "./access";
 
 export function useProjectEdit(directory: WorkspaceDirectory) {
   const session = useWorkspace();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
   async function save(project: WorkspaceProject, changes: Partial<ProjectInput>) {
@@ -42,9 +44,9 @@ export function useProjectEdit(directory: WorkspaceDirectory) {
       });
       return true;
     } catch (error) {
-      notify("Could not save project", error instanceof Error ? error.message : "Try again.", {
+      notify(t("Could not save project"), error instanceof Error ? error.message : t("Try again."), {
         variant: "error",
-        action: { label: "Reload projects", onClick: () => void session.refresh() },
+        action: { label: t("Reload projects"), onClick: () => void session.refresh() },
       });
       return false;
     } finally {
@@ -68,6 +70,7 @@ export function ProjectProperty({
 }) {
   const id = useId();
   const { directory, busy } = edit;
+  const { t } = useMemberLanguage();
   const [leads, setLeads] = useState<string[]>();
   const [departments, setDepartments] = useState<string[]>();
   const canEdit = canEditProject(project, directory);
@@ -98,7 +101,7 @@ export function ProjectProperty({
           disabled={busy}
           onValueChange={(value) => void save({ status: value as ProjectInput["status"] })}
         >
-          <SelectTrigger aria-label={`Change status for ${project.name}`} className={trigger}>
+          <SelectTrigger aria-label={t("Change status for {title}", { title: project.name })} className={trigger}>
             {display}
           </SelectTrigger>
           <SelectContent position="popper" align="start" sideOffset={4} className="min-w-40">
@@ -107,7 +110,7 @@ export function ProjectProperty({
                 <SelectItem key={value} value={value}>
                   <span className="flex items-center gap-2">
                     <TaskStatusIcon status={value} />
-                    {STATUS_LABELS[value]}
+                    {t(STATUS_LABELS[value])}
                   </span>
                 </SelectItem>
               ),
@@ -126,7 +129,7 @@ export function ProjectProperty({
           disabled={busy}
           onValueChange={(value) => void save({ priority: value as ProjectInput["priority"] })}
         >
-          <SelectTrigger aria-label={`Change priority for ${project.name}`} className={trigger}>
+          <SelectTrigger aria-label={t("Change priority for {title}", { title: project.name })} className={trigger}>
             {display}
           </SelectTrigger>
           <SelectContent position="popper" align="start" sideOffset={4} className="min-w-40">
@@ -134,7 +137,7 @@ export function ProjectProperty({
               <SelectItem key={value} value={value}>
                 <span className="flex items-center gap-2">
                   <PriorityIndicator priority={value} />
-                  {label}
+                  {t(label)}
                 </span>
               </SelectItem>
             ))}
@@ -161,8 +164,8 @@ export function ProjectProperty({
           disabled={busy}
           onChange={setLeads}
           onOpenChange={() => setLeads(undefined)}
-          triggerLabel={`Change leads for ${project.name}`}
-          groupLabel="Project leads"
+          triggerLabel={t("Change leads for {project}", { project: project.name })}
+          groupLabel={t("Project leads")}
           onCommit={(leadIds) => save({ leadIds })}
         />
       ) : (
@@ -180,20 +183,20 @@ export function ProjectProperty({
       const value = project[key] ?? null;
       return canEdit ? (
         <DatePicker
-          label={`Change ${field === "start" ? "start" : "target"} date for ${project.name}`}
+          label={t(field === "start" ? "Change start date for {title}" : "Change target date for {title}", { title: project.name })}
           value={value}
           disabled={busy}
-          placeholder="Not set"
+          placeholder={t("Not set")}
           onChange={(date) => save({ [key]: date })}
         />
       ) : value ? (
         <TargetDate deadline={value} />
       ) : (
-        "Not set"
+        t("Not set")
       );
     }
     case "department": {
-      const display = project.departments.join(", ") || "No department";
+      const display = project.departments.join(", ") || t("No department");
       return canEdit ? (
         <Popover
           open={!!departments}
@@ -206,8 +209,8 @@ export function ProjectProperty({
               disabled={busy}
               variant="ghost"
               size="sm"
-              className="h-auto w-48 max-w-52 justify-start px-1 py-1 text-left font-normal whitespace-normal"
-              aria-label={`Change departments for ${project.name}, ${display}`}
+              className="h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
+              aria-label={t("Change departments for {name}, {departments}", { name: project.name, departments: display })}
             >
               {display}
             </Button>
@@ -232,7 +235,7 @@ export function ProjectProperty({
             ))}
             <div className="mt-2 flex justify-end gap-2 border-t pt-2">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDepartments(undefined)}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 size="sm"
@@ -241,7 +244,7 @@ export function ProjectProperty({
                   if (await save({ departments })) setDepartments(undefined);
                 }}
               >
-                Save
+                {t("Save")}
               </Button>
             </div>
           </PopoverContent>

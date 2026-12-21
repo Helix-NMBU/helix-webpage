@@ -255,7 +255,9 @@ describe("project management interface", () => {
     load.mockRejectedValue(new ProjectRequestError("Project access is required.", 403));
     await open();
     expect(container.querySelector("h1")).toBeNull();
-    expect(document.body.textContent).toContain("Project access unavailable");
+    // The shared toaster publishes on the next turn after the denied response.
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Project access unavailable");
     expect(button("Try again")).toBeDefined();
   });
   it("limits an assignee's editor to status updates", async () => {

@@ -16,6 +16,15 @@ export function projectMemberWorkspace(workspace: ProjectWorkspace): ProjectWork
     projects: workspace.projects.map(project => ({ ...project, leadIds: leads(project.leadIds ?? []) })),
     departments: workspace.departments.map(department => {
       const leadIds = leads(department.leadIds ?? (department.leadId ? [department.leadId] : []));
+      // Full test data adds the tester to Management. The restricted profile
+      // must not inherit its purchase or vehicle permissions after a switch.
+      if (department.name === "Management") {
+        return {
+          ...department, leadIds, leadId: leadIds[0] ?? null,
+          memberIds: department.memberIds.filter(id => id !== viewer),
+          viewerIds: department.viewerIds?.filter(id => id !== viewer),
+        };
+      }
       return { ...department, leadIds, leadId: leadIds[0] ?? null };
     }),
   };
