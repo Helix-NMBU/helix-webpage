@@ -1,5 +1,6 @@
 import { seasonPhaseIds, seasonPhaseStatuses, type SeasonPhase } from "../../src/features/ProjectManagement/season-schedule.js";
 import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES, type MilestoneChanges, type ProjectInput, type ProjectMutation, type TaskInput } from "../../src/features/ProjectManagement/types.js";
+import { statusIncludesTaskType } from "../../src/features/ProjectManagement/task-status-request.js";
 import { MemberCvError } from "./member-cv-error.js";
 
 function invalid(message = "Invalid project management request."): never { throw new MemberCvError(400, message); }
@@ -141,7 +142,7 @@ export function parseProjectMutation(value: unknown): ProjectMutation {
     return { action: body.action, id, expectedRevision, project: input, milestones };
   }
   if (body.action === "set_status") {
-    if ("taskType" in body || "task" in body) return invalid("Status changes cannot edit the task type.");
+    if (statusIncludesTaskType(body)) return invalid("Status changes cannot edit the task type.");
     const status = oneOf(body.status, TASK_STATUSES);
     const blockedReason = text(body.blockedReason, "blocked reason", 500);
     if (status === "blocked" && !blockedReason) return invalid("Explain what is blocking this task.");

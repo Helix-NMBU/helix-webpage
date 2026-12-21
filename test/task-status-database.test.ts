@@ -155,6 +155,7 @@ describe("task workflow persistence", () => {
     ]) await expect(service().mutate("verified", { ...change, task })).rejects.toMatchObject({ status: 400 });
     const status = { action: "set_status", id: save.id, expectedRevision: 1, status: "blocked", blockedReason: "Missing drawing" };
     await expect(service(2).mutate("verified", { ...status, taskType: "repair" })).rejects.toMatchObject({ status: 400 });
+    await expect(service(2).mutate("verified", { ...status, task: change.task })).rejects.toMatchObject({ status: 400 });
     await service(2).mutate("verified", status);
     await expect(service().mutate("verified", change)).rejects.toMatchObject({ status: 409 });
     expect((await service().load("verified")).tasks.find(task => task.id === save.id)).toMatchObject({
