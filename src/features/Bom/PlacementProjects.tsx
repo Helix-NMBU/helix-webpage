@@ -5,9 +5,10 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { bomProjectRepository } from "./repository";
+import type { BomProjectIndex } from "./project-links";
 import type { BomWorkspace } from "./types";
 
-type Links = Map<string, { id: string; name: string }[]>;
+type Links = Map<string, BomProjectIndex["projects"]>;
 const Projects = createContext<Links>(new Map());
 
 export function PlacementProjectProvider({ data, children }: { data: BomWorkspace; children: ReactNode }) {
@@ -58,6 +59,8 @@ export function PlacementProjects({ placementId }: { placementId: string }) {
   return <ul aria-label={t("Linked projects")} className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     {projects.map(project => <li key={project.id}>
       <Link className="underline underline-offset-2" to={"/projects/" + project.id + "?tab=bom"}>{project.name}</Link>
+      {project.tasks.filter(task => task.placementIds.includes(placementId)).map(task =>
+        <span key={task.id}> · <Link className="underline underline-offset-2" to={"/tasks/" + task.id}>{task.title}</Link></span>)}
     </li>)}
   </ul>;
 }
