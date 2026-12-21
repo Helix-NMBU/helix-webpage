@@ -36,7 +36,7 @@ export function MemberFeedbackTrigger({ disabled }: { disabled: boolean }) {
   const { t } = useMemberLanguage();
   return (
     <DialogTrigger asChild>
-      <SidebarMenuButton tooltip={t("Report a bug")} disabled={disabled}>
+      <SidebarMenuButton data-tour-target="feedback" tooltip={t("Report a bug")} disabled={disabled}>
         <IconBug aria-hidden="true" />
         <span>{t("Report a bug")}</span>
       </SidebarMenuButton>

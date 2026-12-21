@@ -1,3 +1,4 @@
+import { isTourEvent, type TourProgress } from "../../src/features/MemberPlatform/get-started-progress.js";
 import { TimedPool } from "./timed-pool.js";
 import { submitFeedback } from "./member-feedback.js";
 import {
@@ -21,6 +22,7 @@ const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid an
  seen as (update identity.members set last_seen_at=now() where id=(select id from actor) and (last_seen_at is null or last_seen_at<now()-interval '5 minutes') returning id,last_seen_at)
  select $1::uuid as "viewerId", project_management.current_season() as season,
  coalesce((select space_order from identity.member_preferences where member_id=$1::uuid), '[]'::jsonb) as "spaceOrder",
+ coalesce((select to_jsonb(pref)->'get_started' from identity.member_preferences pref where member_id=$1::uuid), '{}'::jsonb) as "getStarted",
  ((select active from project_management.access where member_id=$1::uuid) is true or project_management.is_department_manager($1::uuid) or exists(select 1 from project_management.department_members where member_id=$1::uuid)) as "projectAccess",
  coalesce((select to_jsonb(task_lead_categories) from project_management.access where member_id=$1::uuid and active),'[]'::jsonb) as "taskLeadCategories",
  project_management.is_department_manager($1::uuid) as "canManageProjects",
@@ -96,6 +98,7 @@ export function parseMemberChange(body: unknown): MemberChange {
   };
 }
 export interface WorkspaceServices {
+  saveGetStarted(token: string, event: unknown): Promise<{ getStarted: TourProgress }>;
   submitFeedback(token: string, body: unknown): Promise<{ submissionId: string }>;
   load(token: string): Promise<WorkspaceDirectory>;
   mutate(token: string, body: unknown): Promise<WorkspaceDirectory>;
@@ -122,6 +125,22 @@ export function createWorkspaceServices(deps: {
     return { ...directory, canAdmin: memberAccount(identity).role === "Admin" };
   }
   return {
+    async saveGetStarted(token, event) {
+      const identity = await deps.authenticate(token);
+      if (!isTourEvent(event)) throw new MemberCvError(400, "Choose a valid tour step.");
+      // A late save from another tab must never erase a step or undo Finish.
+      const { rows } = await deps.db.query<{ getStarted: TourProgress }>(`
+        insert into identity.member_preferences as pref (member_id, get_started)
+        select m.id, $4::jsonb ${eligible}
+          and m.id=$1::uuid and m.google_sub=$2 and m.email=$3
+        on conflict (member_id) do update
+          set get_started = pref.get_started || excluded.get_started
+        returning get_started as "getStarted"`, [
+        identity.userId, identity.googleSub, identity.email, JSON.stringify({ offered: true, [event]: true }),
+      ]);
+      if (!rows[0]) throw new MemberCvError(403, "Workspace access required.");
+      return rows[0];
+    },
     async submitFeedback(token, body) {
       return submitFeedback(deps.db, await deps.authenticate(token), body);
     },

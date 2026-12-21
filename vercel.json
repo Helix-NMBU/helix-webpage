@@ -145,7 +145,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "codex/project-budget-approvals": false
+      "codex/project-budget-approvals": false,
+      "codex/get-started": false
     }
   }
 }

@@ -1,6 +1,7 @@
+import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { useTaskBoardMove } from "./useTaskBoardMove";
 import { BlockedTaskDropDialog } from "./BlockedTaskDropDialog";
 import { ProjectLink } from "../Workspace/ProjectLink";
@@ -8,7 +9,9 @@ import { IconCube, IconDiamonds, IconPlus, IconUserPlus } from "@tabler/icons-re
 import { Card, CardContent } from "@libs/components/ui/card";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
-import { AssigneeAvatars, AssigneePicker } from "./TaskAssignees";
+import { InlineTaskDrafts, type DraftRecovery } from "./InlineTaskDrafts";
+import { taskControlKey } from "./useTaskRevisionReview";
+import { AssigneeAvatars, TaskAssigneePicker } from "./TaskAssignees";
 import { canManageTask } from "./permissions";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
@@ -60,22 +63,26 @@ export function boardAssignmentMutation(task: Task, assigneeIds: string[]): Proj
 
 export function BoardAssignees({ task, workspace, busy, onSave, onOpen }: { task: Task; workspace: ProjectWorkspace; busy: boolean; onSave?: SaveBoardAssignees; onOpen: (task: Task) => void }) {
   const { t } = useMemberLanguage();
-  const [draft, setDraft] = useState(task.assigneeIds);
   const notify = useNotify();
-  if (!onSave || !canManageTask(task, workspace)) return task.assigneeIds.length ? <AssigneeAvatars assigneeIds={task.assigneeIds} members={workspace.members} maxVisible={2} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} /> : <span role="img" aria-label={t(task.kind === "milestone" ? "No leads" : "Unassigned")} title={t(task.kind === "milestone" ? "No leads" : "Unassigned")} className="flex size-7 items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground"><IconUserPlus aria-hidden="true" className="size-4" /></span>;
-  return <AssigneePicker id={`board-assignees-${task.id}`} value={draft} members={workspace.members} onChange={setDraft} disabled={busy} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} inline inlineShowNames={false} emptyIcon triggerLabel={t(task.kind === "milestone" ? "Assign leads to {title}" : "Assign {title}", { title: task.title })} onOpenChange={() => setDraft(task.assigneeIds)} onCommit={ids => {
-    if (task.kind === "task" && (!task.projectId || !task.milestoneId)) {
-      notify(t("Organize this task first"), t("Choose a project and milestone before assigning this task."), { variant: "warning", href: null, action: { label: t("Open task"), onClick: () => onOpen(task) } });
-      return Promise.resolve(false);
-    }
-    return onSave(task, ids);
-  }} />;
+  if (!onSave || task.season !== workspace.season || !canManageTask(task, workspace)) return task.assigneeIds.length ? <AssigneeAvatars assigneeIds={task.assigneeIds} members={workspace.members} maxVisible={2} assignmentRole={task.kind === "milestone" ? "lead" : "assignee"} /> : <span role="img" aria-label={t(task.kind === "milestone" ? "No leads" : "Unassigned")} title={t(task.kind === "milestone" ? "No leads" : "Unassigned")} className="flex size-7 items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground"><IconUserPlus aria-hidden="true" className="size-4" /></span>;
+  return <TaskAssigneePicker key={taskControlKey(task, workspace)} id={`board-assignees-${task.id}`}
+    task={task} members={workspace.members} disabled={busy} compact
+    triggerLabel={t(task.kind === "milestone" ? "Assign leads to {title}" : "Assign {title}", { title: task.title })}
+    onCommit={ids => {
+      if (task.kind === "task" && (!task.projectId || !task.milestoneId)) {
+        notify(t("Organize this task first"), t("Choose a project and milestone before assigning this task."), { variant: "warning", href: null, action: { label: t("Open task"), onClick: () => onOpen(task) } });
+        return Promise.resolve(false);
+      }
+      return onSave(task, ids);
+    }} />;
 }
 
 export function TaskBoard({
+  recovery,
   tasks,
   onCreate,
   kind = "task",
+  renderReference,
   workspace,
   busy,
   columns,
@@ -84,9 +91,11 @@ export function TaskBoard({
   onSaveAssignees,
   onSaveProperties,
 }: {
+  recovery?: DraftRecovery;
   tasks: Task[];
   onCreate?: (status: Task["status"], opener: HTMLButtonElement) => void;
   kind?: Task["kind"];
+  renderReference?: (task: Task) => ReactNode;
   workspace: ProjectWorkspace;
   busy: boolean;
   columns: readonly PersonalTaskColumn[];
@@ -100,7 +109,7 @@ export function TaskBoard({
   const titles = useRef(new Map<string, HTMLButtonElement>());
   const records = tasks.filter((task) => task.kind === kind);
   const tasksById = new Map(records.map(task => [task.id, task]));
-  const movement = useTaskBoardMove(tasksById, workspace, busy, onStatusChange);
+  const movement = useTaskBoardMove(tasksById, workspace, busy, onStatusChange, recovery?.tasks);
   const statuses = TASK_STATUSES.filter(
     (status) => status !== "cancelled" || records.some((task) => task.status === status),
   );
@@ -119,7 +128,7 @@ export function TaskBoard({
   const today = osloDate();
   const show = (property: PersonalTaskColumn) => columns.includes(property);
   return (
-    <>
+    <InlineTaskDrafts recovery={recovery} workspace={workspace} tasks={records} canAssign={show("assignee") && !!onSaveAssignees}>
       <p id={instructionsId} className="sr-only">
         {t(`Drag ${noun}s between columns or use the status menu. Moving to Blocked requires a reason.`)} {t("To move a focused card, press Space, then Left or Right, then Space again.")}
       </p>
@@ -234,6 +243,7 @@ export function TaskBoard({
                           )}
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <TaskTypeLabel task={task} />
                           {show("priority") && (
                             <span className="relative z-10 inline-flex shrink-0 items-center">
                               {onSaveProperties && canManageTask(task, workspace) ? <MilestonePriorityControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} compact /> : <PriorityIndicator priority={task.priority} />}
@@ -268,6 +278,7 @@ export function TaskBoard({
                             </button>
                           )}
                         </div>
+                        {renderReference?.(task)}
                         {task.createdAt && <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>}
                       </CardContent>
                     </BoardTransferCard>
@@ -285,7 +296,7 @@ export function TaskBoard({
       </BoardTransfer>
       {movement.blockedTask && (
         <BlockedTaskDropDialog
-          key={`${movement.blockedTask.id}-${movement.blockedTask.revision}`}
+          key={movement.blockedTask.id}
           task={movement.blockedTask}
           busy={busy || movement.pending}
           onClose={movement.closeBlocked}
@@ -296,6 +307,6 @@ export function TaskBoard({
           onSave={movement.saveBlocked}
         />
       )}
-    </>
+    </InlineTaskDrafts>
   );
 }

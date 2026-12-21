@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createProjectServices } from "../api/_lib/project-management-service.js";
 import type { WorkspaceIdentity } from "../api/_lib/member-cv-service.js";
-import type { TaskInput, TaskStatus } from "../src/features/ProjectManagement/types.js";
+import { TASK_TYPES, type TaskInput, type TaskStatus } from "../src/features/ProjectManagement/types.js";
 const id = (n: number) => `50000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const identities: WorkspaceIdentity[] = ["Manager", "Lead", "Assignee", "Reader"].map(
   (name, index) => ({
@@ -117,10 +117,52 @@ describe("task workflow persistence", () => {
       task: { ...input(), kind: "milestone", milestoneId: null, title: "Assembly ready" },
     });
     await create(102, "cancelled");
+    await db.exec(migration("088_task_creator"));
+    await db.exec(migration("108_task_types"));
     await db.exec(migration("022_task_backlog_status"));
   }, 60000);
   afterAll(async () => {
     await db?.close();
+  });
+  it("reads legacy tasks as General and preserves all nine classifications through old clients", async () => {
+    const before = await service().load("verified");
+    expect(before.tasks.find(task => task.id === id(102))?.taskType).toBe("general");
+    expect(before.tasks.find(task => task.id === id(101))).not.toHaveProperty("taskType");
+    const save = { action: "save_task", id: id(301), expectedRevision: 0 };
+    let version = 0;
+    for (const taskType of ["manufacturing", ...TASK_TYPES]) {
+      const state = await service().mutate("verified", {
+        ...save, expectedRevision: version++, task: { ...input("blocked"), blockedReason: "Waiting for stock", taskType },
+      });
+      expect(state.tasks.find(task => task.id === save.id)).toMatchObject({
+        taskType, revision: version, creatorId: id(2), status: "blocked", blockedReason: "Waiting for stock",
+      });
+    }
+    await service().mutate("verified", { ...save, expectedRevision: version++, task: input() });
+    await db.exec(migration("108_task_types"));
+    expect((await service(2).load("verified")).tasks.find(task => task.id === save.id)).toMatchObject({
+      revision: version, taskType: "repair", status: "todo",
+    });
+  });
+  it("rejects unauthorized classification, invalid types and typed milestones without affecting the status path", async () => {
+    const save = { action: "save_task", id: id(302), task: { ...input(), taskType: "manufacturing" } };
+    await service().mutate("verified", { ...save, expectedRevision: 0 });
+    const change = { ...save, expectedRevision: 1, task: { ...input(), taskType: "design" } };
+    for (const actor of [2, 3]) await expect(service(actor).mutate("verified", change)).rejects.toMatchObject({ status: 403 });
+    for (const task of [
+      { ...change.task, taskType: "admin" }, { ...change.task, taskType: null },
+      { ...change.task, kind: "milestone", milestoneId: null }, { ...change.task, followUpDealId: id(202) },
+    ]) await expect(service().mutate("verified", { ...change, task })).rejects.toMatchObject({ status: 400 });
+    const status = { action: "set_status", id: save.id, expectedRevision: 1, status: "blocked", blockedReason: "Missing drawing" };
+    await expect(service(2).mutate("verified", { ...status, taskType: "repair" })).rejects.toMatchObject({ status: 400 });
+    await expect(service(2).mutate("verified", { ...status, task: change.task })).rejects.toMatchObject({ status: 400 });
+    await service(2).mutate("verified", status);
+    await expect(service().mutate("verified", change)).rejects.toMatchObject({ status: 409 });
+    expect((await service().load("verified")).tasks.find(task => task.id === save.id)).toMatchObject({
+      taskType: "manufacturing", revision: 2, blockedReason: "Missing drawing",
+    });
+    await expect(db.query("update project_management.tasks set task_type='admin' where id=$1", [save.id])).rejects.toMatchObject({ code: "23514" });
+    await expect(db.query("update project_management.tasks set task_type='design' where id=$1", [id(101)])).rejects.toMatchObject({ code: "23514" });
   });
   it("persists all five statuses through an assigned member and records completion transitions", async () => {
     let workspace = await create(200, "backlog");

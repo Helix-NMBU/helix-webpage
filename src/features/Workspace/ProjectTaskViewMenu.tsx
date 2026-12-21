@@ -12,7 +12,7 @@ import {
 import { Label } from "@libs/components/ui/label";
 import { Switch } from "@libs/components/ui/switch";
 import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
-import { Choice, Field } from "../ProjectManagement/TaskFields";
+import { Choice, Field, taskTypeChoices } from "../ProjectManagement/TaskFields";
 import {
   STATUS_LABELS,
   TASK_STATUSES,
@@ -22,20 +22,23 @@ import type { ProjectTaskView } from "./project-task-view";
 
 export function ProjectTaskViewMenu({
   moduleFilters = false,
+  filterByType = false,
   workspace,
   options,
   onChange,
   onReset,
 }: {
   moduleFilters?: boolean;
+  filterByType?: boolean;
   workspace: ProjectWorkspace;
   options: ProjectTaskView;
   onChange: (key: string, value: string) => void;
   onReset: () => void;
 }) {
-  const { t } = useMemberLanguage();
+  const { t, language } = useMemberLanguage();
   const active =
     (moduleFilters && (options.project !== "all" || options.team !== "all" || options.deadline !== "all")) ||
+    options.taskType !== "all" ||
     options.status !== "all" ||
     options.priority !== "all" ||
     options.assignee !== "all" ||
@@ -72,6 +75,13 @@ export function ProjectTaskViewMenu({
               ]}
             />
           </Field>
+          {filterByType && <Field id="project-task-type" label={t("Task type")}>
+            <Choice id="project-task-type" value={options.taskType} onChange={value => onChange("type", value)}
+              options={[
+                { value: "all", label: t("All task types") },
+                ...taskTypeChoices(language),
+              ]} />
+          </Field>}
           {moduleFilters && <>
             <Field id="project-task-project" label={t("Project")}>
               <Choice id="project-task-project" value={options.project} onChange={value => onChange("project", value)}

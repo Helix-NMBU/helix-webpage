@@ -124,6 +124,52 @@ describe("task status menu", () => {
     expect(save.mock.calls[1][0].revision).toBe(1);
     expect(container.querySelector('[data-task-status="blocked"]')).not.toBeNull();
   });
+  it("shows the latest saved reason and requires review before applying an inline draft to a new revision", async () => {
+    const workspace = initialLocalWorkspace();
+    const task = workspace.tasks.find(item => item.status === "blocked")!;
+    const render = (current: Task) => act(async () => root.render(
+      <TaskStatusControl task={current} workspace={workspace} busy={false} onSave={save} />,
+    ));
+    await render(task);
+    await menu();
+    await choose("Blocked");
+    await reason("Waiting for the jig");
+    save.mockResolvedValueOnce(false);
+    await submit();
+    const next = { ...task, revision: task.revision + 1, blockedReason: "Awaiting a new drawing" };
+    await render(next);
+    expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toContain(next.blockedReason);
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Blocked reason"]')?.value).toBe("Waiting for the jig");
+    await submit();
+    expect(save).toHaveBeenCalledOnce();
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
+    await submit();
+    expect(save).toHaveBeenLastCalledWith(next, "blocked", "Waiting for the jig");
+    await menu();
+    await choose("Blocked");
+    expect(document.querySelector('[role="checkbox"]')).toBeNull();
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Blocked reason"]')?.value).toBe(next.blockedReason);
+  });
+  it.each(["viewer", "season", "task", "permission"])("dismisses the inline reason when the %s changes", async change => {
+    const workspace = initialLocalWorkspace();
+    const task = workspace.tasks.find(item => item.status === "blocked")!;
+    const render = (current: Task, data: ProjectWorkspace) => act(async () => root.render(
+      <TaskStatusControl task={current} workspace={data} busy={false} onSave={save} />,
+    ));
+    await render(task, workspace);
+    await menu();
+    await choose("Blocked");
+    await reason("Private draft");
+    if (change === "viewer") await render(task, { ...workspace, viewerId: "new-viewer" });
+    if (change === "season") await render({ ...task, season: "S28" }, { ...workspace, season: "S28" });
+    if (change === "task") await render({ ...task, id: "new-task" }, workspace);
+    if (change === "permission") {
+      await render({ ...task, assigneeIds: [] }, { ...workspace, canManage: false, departments: [] });
+      expect(container.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
+    }
+    expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
   it("does not send another write when the current status is selected", async () => {
     await open("in_progress");
     await menu();

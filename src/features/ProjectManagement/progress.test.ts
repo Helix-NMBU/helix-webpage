@@ -66,6 +66,12 @@ describe("milestone membership", () => {
     expect(compatibleMilestones([cancelled, otherArea, otherProject, season], task).map(item => item.id)).toEqual([milestone.id]);
     expect(compatibleMilestones([cancelled], { ...task, milestoneId: null })).toEqual([]);
   });
+  it("submits the displayed General type after a manufacturing draft is converted back from a milestone", () => {
+    const task = { ...workspace.tasks[0], taskType: "manufacturing" as const };
+    const converted = updateTaskDraft(task, "kind", "milestone", workspace.tasks);
+    expect(converted).not.toHaveProperty("taskType");
+    expect(updateTaskDraft(converted, "kind", "task", workspace.tasks)).toMatchObject({ kind: "task", taskType: "general" });
+  });
   it("clears an incompatible link when changing project or converting a task into a milestone", () => {
     const task = workspace.tasks[0];
     expect(updateTaskDraft(task, "projectId", null, workspace.tasks).milestoneId).toBeNull();

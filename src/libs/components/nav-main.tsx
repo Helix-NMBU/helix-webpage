@@ -47,7 +47,7 @@ function NavDestination({ item, nested, activeUrl, onIntent, onNavigate, disable
     onPointerLeave: cancelHover,
   };
   const label = <>{item.icon && <item.icon aria-hidden="true" />}<span>{t(item.title)}</span></>;
-  const link = <a {...destinationLink(item.url, disabled, onNavigate)}>{label}</a>;
+  const link = <a data-tour-target={item.url === "/calendar" ? "calendar" : undefined} {...destinationLink(item.url, disabled, onNavigate)}>{label}</a>;
   return nested
     ? <SidebarMenuSubButton {...props} asChild>{link}</SidebarMenuSubButton>
     : <SidebarMenuButton {...props} asChild>{link}</SidebarMenuButton>;

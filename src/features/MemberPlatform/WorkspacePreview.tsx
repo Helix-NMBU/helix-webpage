@@ -232,7 +232,7 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
       )}
 
       <div className={chat ? "mx-auto w-full max-w-3xl shrink-0 px-6 pb-1" : "space-y-3"}>
-        <form onSubmit={event => { event.preventDefault(); void send(text); }}>
+        <form data-tour-target="home" onSubmit={event => { event.preventDefault(); void send(text); }}>
           <InputGroup className={chat
             ? "rounded-2xl border-border/80 bg-card shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-sidebar-primary/40 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"
             : "rounded-3xl border-border/80 bg-card shadow-sm outline-2 outline-solid outline-muted has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"}

@@ -27,6 +27,7 @@ export interface WorkspaceDirectory {
   season?: string;
   viewerId: string;
   spaceOrder?: string[];
+  getStarted?: import("../MemberPlatform/get-started-progress.js").TourProgress;
   canAdmin: boolean;
   projectAccess: boolean;
   canManageProjects: boolean;

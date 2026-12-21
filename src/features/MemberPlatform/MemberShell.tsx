@@ -1,3 +1,4 @@
+import { useGetStarted } from "./GetStarted";
 import { destinationLink } from "./destination-link";
 import { sidebarDestination } from "./sidebar-destination";
 import { Suspense } from "react";
@@ -40,6 +41,7 @@ import { MemberPagePreferences } from "./MemberPagePreferences";
 const titles: Record<string, string> = {
   "/companies": "Companies",
   "/contacts": "Contacts",
+  "/production/bom": "Bill of materials",
   [vehicleCatalogPath]: "Vehicle systems",
   "/finance/sponsor-reviews": "Sponsor funding reviews",
   "/finance/funding-applications": "Funding applications",
@@ -132,12 +134,14 @@ function Workspace({ children }: { children?: ReactNode }) {
     </MemberPageBoundary>
   );
 
-  function go(to: string, opener?: HTMLElement) {
+  const tour = useGetStarted(go, disabled, breadcrumb?.href);
+  function go(to: string, opener?: HTMLElement, replace = false, from?: string) {
     if (disabled) return;
     if (isMobile) setOpenMobile(false);
     if (navigation?.editor) navigation.editor.navigate(to, opener);
     else {
-      navigate(to);
+      const source = from && sidebarDestination(to.split(/[?#]/, 1)[0], from, directory, finance.access === "allowed").breadcrumb?.href;
+      navigate(to, { replace, state: source && source === from ? { from } : undefined });
       window.scrollTo({ top: 0 });
     }
   }
@@ -162,6 +166,7 @@ function Workspace({ children }: { children?: ReactNode }) {
       <MemberPagePreferences />
       <MemberFeedbackDialog>
         <AppSidebar
+          getStarted={tour.sidebar}
           activeUrl={activeUrl}
           variant="inset"
           onNavigate={go}
@@ -170,6 +175,7 @@ function Workspace({ children }: { children?: ReactNode }) {
         />
       </MemberFeedbackDialog>
       <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0">
+      {tour.panel}
       <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">

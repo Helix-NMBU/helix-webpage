@@ -8,6 +8,7 @@ import { Checkbox } from "@libs/components/ui/checkbox";
 import { Label } from "@libs/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@libs/components/ui/sheet";
 import { Skeleton } from "@libs/components/ui/skeleton";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { PropertyWidget } from "../MemberPlatform/PropertyWidget";
 import { ProjectRequestError } from "../ProjectManagement/repository";
@@ -154,6 +155,7 @@ export default function VehicleCatalogPage() {
   const generation = useRef(0);
   const navigate = useNavigate();
   const notify = useNotify();
+  const { t } = useMemberLanguage();
 
   const load = useCallback(async () => {
     const current = ++generation.current;
@@ -200,8 +202,8 @@ export default function VehicleCatalogPage() {
       return true;
     } catch (error) {
       const recover = error instanceof ProjectRequestError && (error.status === 404 || error.status === 409);
-      notify("action" in change ? "Could not delete catalog item" : "Could not save vehicle systems", error instanceof Error ? error.message : "Please try again.", {
-        variant: "error", href: null, ...(recover ? { action: { label: "Reload saved version", onClick: () => void load() } } : {}),
+      notify(t("action" in change ? "Could not delete catalog item" : "Could not save vehicle systems"), t(error instanceof Error ? error.message : "Please try again."), {
+        variant: "error", href: null, ...(recover ? { action: { label: t("Reload saved version"), onClick: () => void load() } } : {}),
       });
       if (error instanceof ProjectRequestError && (error.status === 401 || error.status === 403)) {
         navigate(error.status === 401 ? "/login" : "/departments", { replace: true });

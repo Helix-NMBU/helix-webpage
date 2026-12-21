@@ -1,13 +1,16 @@
+import type { ReactNode } from "react";
 import type { TaskScope } from "../ProjectManagement/task-scopes";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { TaskTypeLabel } from "../ProjectManagement/TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "../ProjectManagement/TaskBoard";
 import { canManageTask } from "../ProjectManagement/permissions";
 import { ProjectTaskViewMenu } from "./ProjectTaskViewMenu";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
+import { InlineTaskDrafts } from "../ProjectManagement/InlineTaskDrafts";
 import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -36,6 +39,7 @@ import {
 } from "../ProjectManagement/types";
 export function ProjectTaskList({
   moduleKey,
+  renderReference,
   tasks,
   allTasks,
   milestones,
@@ -54,6 +58,7 @@ export function ProjectTaskList({
   filterLabelText = "Milestone:",
 }: {
   moduleKey?: TaskScope;
+  renderReference?: (task: Task) => ReactNode;
   tasks: Task[];
   allTasks: Task[];
   milestones: Task[];
@@ -78,21 +83,24 @@ export function ProjectTaskList({
   const search = params.get("search") ?? "";
   const groups = useListGroups();
   const { region, onOpen } = useRecordOpener(workspace, openRecord);
-  const options = projectTaskView(params);
+  const filterByType = moduleKey === "production";
+  const options = projectTaskView(params, filterByType);
   const visible = visibleProjectTasks(tasks, options, search, "task", moduleKey ? workspace : undefined);
   function update(next: URLSearchParams) {
     navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
   }
   function change(key: string, value: string) {
-    const next = new URLSearchParams(params);
+    // BrowserRouter updates the URL before React renders the previous filter change.
+    const next = new URLSearchParams(window.location.search);
     next.delete("cancelled");
     if (value) next.set(key, value);
     else next.delete(key);
     update(next);
   }
   function resetFilters(clearMilestone = false) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     const keys = ["status", "priority", "assignee", "completed", "cancelled", "sort", "search", "collapsed"];
+    if (filterByType) keys.push("type");
     if (moduleKey) keys.push("project", "team", "deadline");
     if (clearMilestone) keys.push("milestone");
     else keys.push("group");
@@ -100,12 +108,14 @@ export function ProjectTaskList({
     update(next);
   }
   function clearAll() { resetFilters(true); }
+  const recovery = { tasks: allTasks, clearFilters: clearAll };
   const hidden = allTasks.length - visible.length;
   const actions = (
     <div className="ml-auto flex items-center gap-2">
       <ProjectTaskViewMenu
         workspace={workspace}
         moduleFilters={!!moduleKey}
+        filterByType={filterByType}
         options={options}
         onChange={change}
         onReset={() => resetFilters()}
@@ -160,7 +170,9 @@ export function ProjectTaskList({
       )}
       {options.view === "board" ? (
         <TaskBoard
+          recovery={recovery}
           onCreate={canCreate ? onCreate : undefined}
+          renderReference={renderReference}
           tasks={visible}
           workspace={workspace}
           busy={busy}
@@ -172,6 +184,8 @@ export function ProjectTaskList({
         />
       ) : (
         <div className="min-h-0 space-y-5 overflow-y-auto">
+          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={!!onSaveAssignees}
+            tasks={options.group === "none" ? visible : visible.filter(task => groups.isOpen(task.status))}>
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status
               ? visible.filter((task) => task.status === status)
@@ -197,6 +211,7 @@ export function ProjectTaskList({
                 {open && (
                   <ul>
                     {group.map((task) => {
+                      const reference = renderReference?.(task);
                       const milestone = workspace.tasks.find(item => item.kind === "milestone" && item.id === task.milestoneId && item.projectId === task.projectId);
                       return (
                         <li
@@ -210,7 +225,7 @@ export function ProjectTaskList({
                             busy={busy}
                             onSave={onStatusChange}
                           />
-                          <div className="min-w-0 flex-1">
+                          <div className={reference ? "min-w-0 flex-[1_1_15rem]" : "min-w-0 flex-1"}>
                             <button
                               type="button"
                               data-record-open={task.id}
@@ -220,6 +235,7 @@ export function ProjectTaskList({
                               {task.title}
                             </button>
                             {moduleKey && <p className="truncate text-xs text-muted-foreground">{workspace.projects.find(project => project.id === task.projectId)?.name}</p>}
+                            {reference}
                             {task.status === "blocked" &&
                               task.blockedReason && (
                                 <p className="mt-1 text-xs text-muted-foreground">
@@ -227,6 +243,7 @@ export function ProjectTaskList({
                                 </p>
                               )}
                           </div>
+                          <TaskTypeLabel task={task} />
                           {!selectedMilestone && milestone && task.projectId && <MilestonePill milestone={milestone} projectId={task.projectId} />}
                           <span className="shrink-0">
                             <BoardAssignees task={task} workspace={workspace} busy={busy} onSave={onSaveAssignees} onOpen={onOpen} />
@@ -242,6 +259,7 @@ export function ProjectTaskList({
               </section>
             );
           })}
+          </InlineTaskDrafts>
         </div>
       )}
       {!visible.length && options.view !== "board" && (

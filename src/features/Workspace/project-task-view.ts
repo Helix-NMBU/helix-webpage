@@ -1,9 +1,11 @@
 import { addDays, isOpen, osloDate } from "../ProjectManagement/model";
-import { TASK_STATUSES, type ProjectWorkspace, type Task } from "../ProjectManagement/types";
-export function projectTaskView(params: URLSearchParams) {
+import { TASK_STATUSES, TASK_TYPES, type ProjectWorkspace, type Task } from "../ProjectManagement/types";
+export function projectTaskView(params: URLSearchParams, filterByType = false) {
+  const taskType = filterByType ? TASK_TYPES.find(type => type === params.get("type")) : undefined;
   const status = params.get("status") ?? "all";
   return {
     view: params.get("view") === "board" ? "board" : "list",
+    taskType: taskType ?? "all",
     status:
       status === "all" || TASK_STATUSES.includes(status as Task["status"])
         ? status
@@ -46,6 +48,7 @@ export function visibleProjectTasks(
     .filter(
       (task) =>
         task.kind === kind && inScope(task) &&
+        (options.taskType === "all" || (kind === "task" && !task.followUpDealId && (task.taskType ?? "general") === options.taskType)) &&
         (options.status === "all" || task.status === options.status) &&
         (options.priority === "all" || task.priority === options.priority) &&
         (options.assignee === "all" ||

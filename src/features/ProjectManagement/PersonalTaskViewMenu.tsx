@@ -52,6 +52,7 @@ export function PersonalTaskViewMenu({
           size="icon-sm"
           className="relative shrink-0"
           aria-label="Task filters and view"
+          data-tour-target="tasks"
           title="Task filters and view"
         >
           <IconFilter2 aria-hidden="true" className="size-4" />

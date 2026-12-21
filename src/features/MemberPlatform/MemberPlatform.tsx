@@ -67,6 +67,7 @@ const ProjectDetailPage = lazy(memberPages.ProjectDetailPage);
 const DepartmentHomePage = lazy(memberPages.DepartmentHomePage);
 const ProjectsPage = lazy(memberPages.ProjectsPage);
 const DepartmentsPage = lazy(memberPages.DepartmentsPage);
+const BomPage = lazy(memberPages.BomPage);
 const VehicleCatalogPage = lazy(memberPages.VehicleCatalogPage);
 const DepartmentProjectsPage = lazy(memberPages.DepartmentProjectsPage);
 const ModuleTasksPage = lazy(memberPages.ModuleTasksPage);
@@ -254,6 +255,7 @@ export default function MemberPlatform() {
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />
                 <Route path="departments/:departmentId/tasks" element={<DepartmentTasksPage />} />
+                <Route path="production/bom" element={<BomPage />} />
                 <Route path={vehicleCatalogPath.slice(1)} element={<VehicleCatalogPage />} />
                 <Route path="departments/management/season-structure" element={<LegacyMemberRedirect to={vehicleCatalogPath} />} />
                 <Route path="departments/:departmentId/projects" element={<DepartmentProjectsPage />} />

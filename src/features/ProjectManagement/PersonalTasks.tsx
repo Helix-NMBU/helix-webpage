@@ -1,8 +1,9 @@
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { useDealFollowUps } from "./useDealFollowUps";
+import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IconCube, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -23,6 +24,7 @@ import {
 import { Badge } from "@libs/components/ui/badge";
 import { TaskStatusControl, type SaveTaskStatus } from "./TaskStatus";
 import { PriorityIndicator } from "./MilestoneTableControls";
+import { InlineTaskDrafts } from "./InlineTaskDrafts";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "./TaskBoard";
 import { TaskComposer } from "./TaskComposer";
 import { canManageProject, canManageTask } from "./permissions";
@@ -59,6 +61,13 @@ export function PersonalTasks({
   onSaveProperties: SaveTaskProperties;
 }) {
   const [params, setParams] = useSearchParams();
+  // Each click must see the preceding change even before the router renders it.
+  const latestParams = useRef(params);
+  useLayoutEffect(() => { latestParams.current = params; }, [params]);
+  function replaceParams(next: URLSearchParams) {
+    latestParams.current = next;
+    setParams(next, { replace: true });
+  }
   const { t, language } = useMemberLanguage();
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
@@ -80,6 +89,14 @@ export function PersonalTasks({
   const today = osloDate();
   const assigned = assignedTasks(workspace);
   const disclosure = useListGroups();
+  const recovery = {
+    tasks: assigned,
+    clearFilters() {
+      const next = new URLSearchParams(latestParams.current);
+      for (const key of ["status", "area", "project", "milestone", "completed", "collapsed"]) next.delete(key);
+      replaceParams(next);
+    },
+  };
   const groups = personalTaskGroups(
     workspace,
     options.view === "board" ? { ...options, group: "status" } : options,
@@ -114,16 +131,11 @@ export function PersonalTasks({
     options.columns.includes(column);
   const columns = 1 + options.columns.length;
   function change(key: string, value: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("cancelled");
-        next.set(key, value);
-        if (key === "project") next.delete("milestone");
-        return next;
-      },
-      { replace: true },
-    );
+    const next = new URLSearchParams(latestParams.current);
+    next.delete("cancelled");
+    next.set(key, value);
+    if (key === "project") next.delete("milestone");
+    replaceParams(next);
   }
   return (
     <section
@@ -148,7 +160,7 @@ export function PersonalTasks({
             assigned={assigned}
             options={options}
             onChange={change}
-            onReset={() => setParams({}, { replace: true })}
+            onReset={() => replaceParams(new URLSearchParams())}
           />
           <Button
             variant="outline"
@@ -188,10 +200,11 @@ export function PersonalTasks({
             : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
-        {followUps.loading && !groups.length ? (
+        {followUps.loading && !groups.length && !assigned.length ? (
           <p role="status" className="p-4 text-sm text-muted-foreground">{t("Loading tasks")}</p>
         ) : options.view === "board" ? (
           <TaskBoard
+            recovery={recovery}
             onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
             workspace={workspace}
@@ -202,8 +215,10 @@ export function PersonalTasks({
             onSaveAssignees={onSaveAssignees}
             onSaveProperties={onSaveProperties}
           />
-        ) : groups.length ? (
-          <Table>
+        ) : (
+          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
+            tasks={groups.flatMap(group => !group.label || disclosure.isOpen(group.id) ? group.tasks : [])}>
+          {groups.length ? <Table>
             <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
                 <TableHead className="min-w-64 px-4">Task</TableHead>
@@ -263,6 +278,7 @@ export function PersonalTasks({
                             >
                               {task.title}
                             </button>
+                            <TaskTypeLabel task={task} />
                             {task.status === "blocked" && (
                               <div className="mt-1 flex flex-wrap items-center gap-2">
                                 <Badge variant="secondary" className="text-xs">
@@ -335,8 +351,7 @@ export function PersonalTasks({
                 })}
               </TableBody>
             ))}
-          </Table>
-        ) : (
+          </Table> : (
           <Empty className="min-h-64">
             <EmptyHeader>
               <EmptyTitle>
@@ -350,7 +365,8 @@ export function PersonalTasks({
                   : "Tasks assigned to you will appear here."}
               </EmptyDescription>
             </EmptyHeader>
-          </Empty>
+          </Empty>)}
+          </InlineTaskDrafts>
         )}
       </div>
       {options.view !== "board" && (

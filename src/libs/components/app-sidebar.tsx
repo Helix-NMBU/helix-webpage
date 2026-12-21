@@ -54,9 +54,11 @@ import { useFinanceAccess } from "@/features/MemberPlatform/FinanceAccess";
 import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
 import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
+import { canBrowseBom } from "@/features/Bom/access";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "@/features/VehicleCatalog/access";
 
 export type MemberSidebarActions = {
+  getStarted?: React.ReactNode;
   activeUrl: string;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   onSignOut: () => void;
@@ -64,6 +66,7 @@ export type MemberSidebarActions = {
 };
 
 export function AppSidebar({
+  getStarted,
   activeUrl,
   onNavigate,
   onSignOut,
@@ -90,6 +93,9 @@ export function AppSidebar({
     { title: "Tasks", url: `/${module}/tasks`, icon: IconCheckbox },
   ] : [];
   const production = workLinks("production");
+  if (canBrowseBom(workspace)) {
+    production.push({ title: "Bill of materials", url: "/production/bom", icon: IconChecklist });
+  }
   if (canManageVehicleCatalog(workspace)) {
     production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
   }
@@ -154,6 +160,7 @@ export function AppSidebar({
         <div className="flex shrink-0 items-center gap-0.5">
           {toggles?.inbox && <MemberIconButton
             icon={IconInbox}
+            data-tour-target="inbox"
             label="Inbox"
             data-active={location.pathname.startsWith("/mail")}
             aria-current={location.pathname.startsWith("/mail") ? "page" : undefined}
@@ -192,6 +199,7 @@ export function AppSidebar({
       <SidebarFooter className="no-scrollbar max-h-[50svh] shrink-0 gap-1.5 overflow-y-auto py-1">
         <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
+          {getStarted}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={uiText("User Guide")}

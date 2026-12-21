@@ -84,6 +84,7 @@ const departmentDirectory = ["Business & Marketing", "Finance", "Mechanical & Pr
   id: `department-${index}`, name, season: "S27", revision: 1, leadId: null as string | null, memberIds: ["member"],
 }));
 const workspaceDirectory = {
+  getStarted: { offered: true },
   viewerId: "member", canAdmin: false, projectAccess: true, canManageProjects: false,
   members: [] as WorkspaceMember[], projects: [],
   departments: [...departmentDirectory],
@@ -245,6 +246,27 @@ describe("internal member platform", () => {
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=members"))).toBe(false);
   });
 
+  it("offers the tour once without replacing a deep link and respects the profile guard", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    const events: unknown[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input) !== "/api/member-login?__module=workspace") return request(input, init);
+      if (!init?.body) return Response.json({ ...workspaceDirectory, getStarted: {} });
+      events.push(JSON.parse(String(init.body)));
+      return Response.json({ getStarted: { offered: true } });
+    });
+    await open("/profile");
+    await vi.waitFor(() => expect(container.querySelector('[data-profile-editor="classic"]')).not.toBeNull());
+    expect(events).toEqual([{ action: "save_get_started", event: "offered" }]);
+    const start = [...container.querySelectorAll<HTMLButtonElement>("#get-started button")].find(button => button.textContent === "Start tour")!;
+    await act(async () => start.click());
+    expect(session.editorNavigate).toHaveBeenCalledWith("/", start);
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(container.querySelector("#get-started")?.textContent).toContain("Show me");
+    expect(container.querySelector("[data-tour-current]")).toBeNull();
+  });
+
   it("retains the workspace directory across navigation", async () => {
     session.landing.mockResolvedValue(signedIn);
     await open("/members");
@@ -352,12 +374,12 @@ describe("internal member platform", () => {
     await act(async () => sidebarItem("Production")!.click());
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"))).toEqual([
-      "/production/projects", "/production/tasks", "/business/projects", "/business/tasks",
+      "/production/projects", "/production/tasks", "/production/bom", "/business/projects", "/business/tasks",
     ]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
     const revoked = holdRequest("/api/member-login?__module=workspace");
     await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
-    await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], season: "S27" })));
+    await act(async () => revoked(Response.json({ ...workspaceDirectory, projects: [projects[1]], departments: [], season: "S27" })));
     expect(sidebarItem("Modules")).toBeUndefined();
   });
 
@@ -918,7 +940,7 @@ describe("internal member platform", () => {
     `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
-    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
+    "/production/bom", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
     "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",
