@@ -54,7 +54,7 @@ export function TaskAssigneePicker({ id, task, members, disabled, triggerLabel, 
   onCommit: (ids: string[]) => Promise<boolean>;
 }) {
   const { t } = useMemberLanguage();
-  const { value, change, clear, review } = useInlineTaskDraft(task, "assignees", disabled);
+  const { value, change, clear, review, revealTrigger } = useInlineTaskDraft(task, "assignees", disabled);
   const lead = task.kind === "milestone";
   const saved = review.control && task.assigneeIds.map(id => members.find(member => member.id === id)?.name ?? t("Inactive member")).join(", ");
   const control = review.control && <div className="space-y-2 border-t p-2 text-sm [overflow-wrap:anywhere]">
@@ -66,11 +66,11 @@ export function TaskAssigneePicker({ id, task, members, disabled, triggerLabel, 
     triggerLabel={triggerLabel} assignmentRole={lead ? "lead" : "assignee"} disabled={disabled}
     value={Array.isArray(value) ? value : task.assigneeIds} onChange={change}
     onOpenChange={open => open ? review.begin() : clear()}
-    review={{ required: review.required, control, hasDraft: value !== undefined }} onCommit={onCommit} />;
+    review={{ required: review.required, control, revealTrigger, hasDraft: value !== undefined }} onCommit={onCommit} />;
 }
 
 export function AssigneePicker({ id, value, members, onChange, disabled = false, assignmentRole = "assignee", inline = false, inlineShowNames = true, inlineMaxVisible = 3, inlineShowOverflowCount = true, emptyIcon = false, circular = false, compact = false, triggerLabel, groupLabel, optionLabel, onOpenChange, onCommit, review, maxSelected = MAX_TASK_ASSIGNEES }: {
-  review?: { required: boolean; control: ReactNode; hasDraft: boolean };
+  review?: { required: boolean; control: ReactNode; revealTrigger: (node: HTMLButtonElement | null) => void; hasDraft: boolean };
   id: string; value: string[]; members: ProjectMember[]; onChange: (ids: string[]) => void; disabled?: boolean; assignmentRole?: "assignee" | "lead" | "member"; inline?: boolean; inlineShowNames?: boolean; inlineMaxVisible?: number; inlineShowOverflowCount?: boolean; emptyIcon?: boolean; circular?: boolean; compact?: boolean; triggerLabel?: string; groupLabel?: string; optionLabel?: (name: string) => string; onOpenChange?: (open: boolean) => void; onCommit?: (ids: string[]) => Promise<boolean>; maxSelected?: number;
 }) {
   const [opened, setOpen] = useState(false);
@@ -104,7 +104,7 @@ export function AssigneePicker({ id, value, members, onChange, disabled = false,
     if (!onCommit || await onCommit(value)) changeOpen(false);
   }
   return <Popover open={open} onOpenChange={changeOpen}>
-    <PopoverTrigger asChild><Button id={id} type="button" variant={inline ? "ghost" : "outline"} disabled={disabled} aria-label={triggerLabel ?? t(assignmentRole === "member" ? "Choose department members" : assignmentRole === "lead" ? "Choose milestone leads" : "Choose task assignees")} aria-labelledby={inline && inlineShowNames ? `${id} ${id}-summary` : undefined} aria-describedby={inline && inlineShowNames ? undefined : `${id}-summary`} className={circular ? `size-6 shrink-0 rounded-full border border-muted-foreground/30 bg-transparent p-0 text-muted-foreground [&_svg]:size-3.5 [&_[data-slot=avatar]]:size-5 ${!value.length ? "border-dashed" : ""}` : emptyIcon && !value.length ? "size-7 rounded-full border border-dashed border-muted-foreground/50 p-1 text-muted-foreground" : inline ? "-mx-2 h-auto justify-start px-2 py-1 font-normal" : "h-9 w-full justify-start gap-2 font-normal"}>
+    <PopoverTrigger asChild><Button ref={review?.revealTrigger} id={id} type="button" variant={inline ? "ghost" : "outline"} disabled={disabled} aria-label={triggerLabel ?? t(assignmentRole === "member" ? "Choose department members" : assignmentRole === "lead" ? "Choose milestone leads" : "Choose task assignees")} aria-labelledby={inline && inlineShowNames ? `${id} ${id}-summary` : undefined} aria-describedby={inline && inlineShowNames ? undefined : `${id}-summary`} className={circular ? `size-6 shrink-0 rounded-full border border-muted-foreground/30 bg-transparent p-0 text-muted-foreground [&_svg]:size-3.5 [&_[data-slot=avatar]]:size-5 ${!value.length ? "border-dashed" : ""}` : emptyIcon && !value.length ? "size-7 rounded-full border border-dashed border-muted-foreground/50 p-1 text-muted-foreground" : inline ? "-mx-2 h-auto justify-start px-2 py-1 font-normal" : "h-9 w-full justify-start gap-2 font-normal"}>
       {emptyIcon && !value.length ? <IconUserPlus aria-hidden="true" className="size-4" /> : inline ? <AssigneeAvatars assigneeIds={value} members={members} assignmentRole={assignmentRole} maxVisible={inlineMaxVisible} showOverflowCount={inlineShowOverflowCount} showNames={inlineShowNames} /> : value.length ? <><AssigneeAvatars assigneeIds={value} members={members} maxVisible={2} assignmentRole={assignmentRole} /><span data-assignee-names className="hidden truncate text-xs xl:inline">{value.length === 1 ? members.find(member => member.id === value[0])?.name ?? t("Inactive member") : t(assignmentRole === "member" ? "{count} members" : assignmentRole === "lead" ? "{count} leads" : "{count} assignees", { count: value.length })}</span></> : t(assignmentRole === "member" ? "Choose members…" : assignmentRole === "lead" ? "Add leads…" : "Assign to…")}
     </Button></PopoverTrigger>
     <span id={`${id}-summary`} className="sr-only">{summary}.</span>

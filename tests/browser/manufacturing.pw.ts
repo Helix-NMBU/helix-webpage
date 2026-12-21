@@ -36,6 +36,14 @@ async function seed(page: Page, assigned = true) {
   }, { title, jig, drawing, assigned });
 }
 
+async function expectBlockedReason(page: Page, taskId: string, reason: string) {
+  // The saved board preference is restored unless the link explicitly selects List.
+  await page.goto("/production/tasks?type=manufacturing&view=list&status=blocked");
+  const row = page.getByRole("region", { name: "Blocked tasks" }).getByRole("listitem");
+  await expect(row.locator("[data-record-open]")).toHaveAttribute("data-record-open", taskId);
+  await expect(row.getByText(reason, { exact: true })).toBeVisible();
+}
+
 test.beforeEach(() => test.setTimeout(90_000));
 
 test("Production filters the same manufacturing records and exact drawings in both layouts at 768 px", async ({ page }) => {
@@ -71,7 +79,13 @@ test("Production filters the same manufacturing records and exact drawings in bo
     await expect(region).not.toContainText("ARM · A");
     await expect(region).toContainText("MNT · B · Mount · No drawing linked");
     await expect(region).toContainText("No revision linked");
-    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    // The directory header extends into the page padding. Check the page's
+    // scroll boundary and each record, allowing horizontal travel inside the board.
+    const pane = page.locator("[data-slot=member-page-content]");
+    await expect.poll(() => pane.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const rows = region.getByRole(view === "board" ? "article" : "listitem");
+    await expect(rows).toHaveCount(2);
+    expect(await rows.evaluateAll(nodes => nodes.map(node => node.scrollWidth - node.clientWidth))).toEqual([0, 0]);
     expect(page.url()).toContain("sort=title&project=" + projectId + "&assignee=" + owner + "&type=manufacturing");
     expect(page.url()).toMatch(/#work$/);
   }
@@ -117,8 +131,7 @@ test("Manufacturing uses shared keyboard and pointer moves and preserves blocked
     await expect(saved.locator("[data-record-open]")).toHaveAttribute("data-record-open", taskId);
     await expect(saved).toContainText("Manufacturing");
   }
-  await page.goto("/production/tasks?type=manufacturing&status=blocked");
-  await expect(page.getByText("Check the revision before machining", { exact: true })).toBeVisible();
+  await expectBlockedReason(page, taskId, "Check the revision before machining");
 });
 
 test("a member cannot move another owner's manufacturing task", async ({ page }) => {
@@ -218,8 +231,7 @@ test("long competing blocked reasons leave the review and footer reachable in a 
   await expect(save).toBeInViewport();
   await save.press("Enter");
   await expect(dialog).toHaveCount(0);
-  await page.goto("/production/tasks?type=manufacturing&status=blocked");
-  await expect(page.getByText("Waiting for bolts", { exact: true })).toBeVisible();
+  await expectBlockedReason(page, taskId, "Waiting for bolts");
 });
 
 async function reviewMovedTask(page: Page, query: string) {
@@ -242,6 +254,8 @@ async function reviewMovedTask(page: Page, query: string) {
   await status.click();
   await expect(review).toBeEnabled();
   await expect(review).toBeFocused();
+  await expect(page.getByRole("button", { name: "Change status for " + title })).toBeInViewport();
+  await expect(review).toBeInViewport();
   await expect(status).toBeDisabled();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("Check the material");
   await expect(page.getByLabel("Blocked reason", { exact: true })).toHaveValue("Check the jig");
@@ -265,6 +279,8 @@ async function reviewMovedTask(page: Page, query: string) {
   await assign.click();
   await expect(review).toBeEnabled();
   await expect(review).toBeFocused();
+  await expect(trigger).toBeInViewport();
+  await expect(review).toBeInViewport();
   await expect(assign).toBeDisabled();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("Unassigned");
   await expect(page.getByRole("checkbox", { name: "Assign Sam Example" })).toBeChecked();

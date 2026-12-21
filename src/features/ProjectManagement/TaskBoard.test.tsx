@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardAssignmentMutation, boardPropertyMutation, TaskBoard } from "./TaskBoard";
+import { PortalContainerContext } from "@libs/components/ui/portal-container";
 import { dragBoardCard } from "@libs/components/ui/board-transfer.test-support";
 import { initialLocalWorkspace } from "./local-repository";
 import type { ProjectWorkspace } from "./types";
@@ -47,17 +48,19 @@ describe("shared task board", () => {
     await act(async () =>
       root.render(
         <MemoryRouter>
-          <TaskBoard
-            tasks={data.tasks}
-            kind={kind}
-            workspace={data}
-            busy={busy}
-            columns={columns}
-            onOpen={onOpen}
-            onStatusChange={onSave}
-            onSaveAssignees={onSaveAssignees}
-            onSaveProperties={onSaveProperties}
-          />
+          <PortalContainerContext.Provider value={document.body}>
+            <TaskBoard
+              tasks={data.tasks}
+              kind={kind}
+              workspace={data}
+              busy={busy}
+              columns={columns}
+              onOpen={onOpen}
+              onStatusChange={onSave}
+              onSaveAssignees={onSaveAssignees}
+              onSaveProperties={onSaveProperties}
+            />
+          </PortalContainerContext.Provider>
         </MemoryRouter>,
       ),
     );
@@ -106,7 +109,9 @@ describe("shared task board", () => {
     expect(document.querySelector(`[aria-label="Assign ${first.name}"]`)?.getAttribute("aria-checked")).toBe("true");
     expect(save().disabled).toBe(true);
     expect(onSaveAssignees).toHaveBeenCalledOnce();
-    await act(async () => document.querySelector<HTMLButtonElement>('[role="checkbox"]:not([aria-label])')!.click());
+    const review = document.querySelector<HTMLButtonElement>('[role="checkbox"]:not([aria-label])')!;
+    expect(document.activeElement).toBe(review);
+    await act(async () => review.click());
     await act(async () => save().click());
     expect(onSaveAssignees).toHaveBeenLastCalledWith(latest, [first.id, second.id]);
     expect(trigger().querySelector('[role="group"]')?.getAttribute("aria-label")).toBe("Assigned to " + second.name);

@@ -104,7 +104,7 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
   const notify = useNotify();
   const { t } = useMemberLanguage();
   const disabled = busy || pending || !allowed;
-  const { value, change, clear, review } = useInlineTaskDraft(task, "reason", disabled);
+  const { value, change, clear, review, revealTrigger } = useInlineTaskDraft(task, "reason", disabled);
   const [open, setOpen] = useState(false);
   const [blocking, setBlocking] = useState(value !== undefined);
   const reason = typeof value === "string" ? value : task.blockedReason;
@@ -170,6 +170,7 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
     >
       <PopoverTrigger asChild>
         <Button
+          ref={revealTrigger}
           type="button"
           variant="ghost"
           size={showLabel ? "sm" : "icon-sm"}
