@@ -34,7 +34,8 @@ import { selectLocalMemberProfile } from "./local-member-profile-selection";
 import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
-import { FinanceAccessProvider } from "./FinanceAccess";
+import { FinanceAccessProvider, FinanceGate } from "./FinanceAccess";
+import { taskScopeKeys, taskScopes } from "../ProjectManagement/task-scopes";
 import { financeRoutes } from "../Finance/routes";
 import { WorkspaceProvider } from "../Workspace/WorkspaceContext";
 import {
@@ -257,8 +258,11 @@ export default function MemberPlatform() {
                 <Route path="departments/management/season-structure" element={<LegacyMemberRedirect to={vehicleCatalogPath} />} />
                 <Route path="departments/:departmentId/projects" element={<DepartmentProjectsPage />} />
                 <Route path="departments/:departmentId" element={<DepartmentHomePage />} />
-                <Route path="production/tasks" element={<ModuleTasksPage moduleKey="production" />} />
-                <Route path="business/tasks" element={<ModuleTasksPage moduleKey="business" />} />
+                {taskScopeKeys.map(key => {
+                  const page = <ModuleTasksPage moduleKey={key} />;
+                  return <Route key={key} path={taskScopes[key].path}
+                    element={key === "finance" ? <FinanceGate page="tasks">{page}</FinanceGate> : page} />;
+                })}
                 <Route path="tasks" element={<ProjectManagement key="tasks" personal />} />
                 <Route path="tasks/:taskId" element={<TaskDetailPage />} />
                 <Route path="season-overview" element={<ProjectManagement key="season" />} />

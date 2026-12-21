@@ -1,3 +1,4 @@
+import type { TaskScope } from "../ProjectManagement/task-scopes";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -30,7 +31,6 @@ import {
 import {
   STATUS_LABELS,
   TASK_STATUSES,
-  type ProjectModuleKey,
   type ProjectWorkspace,
   type Task,
 } from "../ProjectManagement/types";
@@ -53,7 +53,7 @@ export function ProjectTaskList({
   heading,
   filterLabelText = "Milestone:",
 }: {
-  moduleKey?: ProjectModuleKey;
+  moduleKey?: TaskScope;
   tasks: Task[];
   allTasks: Task[];
   milestones: Task[];
@@ -117,7 +117,7 @@ export function ProjectTaskList({
           disabled={busy}
           onClick={e => onCreate("todo", e.currentTarget)}
         >
-          New task
+          {t("New task")}
         </Button>
       )}
     </div>

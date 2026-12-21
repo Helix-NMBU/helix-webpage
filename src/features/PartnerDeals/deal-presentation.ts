@@ -36,7 +36,7 @@ export function dealPresentation(deal: Deal, data: PipelineData, members: { id: 
 }
 
 // Repeated companies and grant titles need distinct control names on the board.
-export function dealLabel(deal: Deal) {
+export function dealLabel(deal: Pick<Deal, "opportunityKind" | "title" | "organizationName" | "dealNumber">) {
   const name = deal.opportunityKind === "grant" ? deal.title : deal.organizationName;
   return deal.dealNumber ? `${name} #${deal.dealNumber}` : deal.title;
 }

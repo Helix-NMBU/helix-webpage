@@ -99,8 +99,8 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await button("Finance").press("Space");
   await button("Recruiting").press("Enter");
   await expect(content.locator('[data-sidebar="menu-sub-button"]')).toHaveText([
-    "Projects", "Tasks", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Projects", "Tasks",
-    "Income & Spend", "Budgets", "Purchases", "Applications", "Positions",
+    "Projects", "Tasks", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Deliverables", "Projects", "Tasks",
+    "Income & Spend", "Budgets", "Purchases", "Tasks", "Applications", "Positions",
   ]);
   await button("Production").click();
   const labels = content.locator('h2[data-sidebar="group-label"]');
@@ -339,7 +339,7 @@ test("workspace and partner page headers match Projects", async ({ page }) => {
   test.setTimeout(120_000);
   for (const route of [
     "projects", "members", "departments", "contacts", "companies", "sponsor-pipeline", "tasks",
-    "production/tasks", "business/tasks", "season-overview", "calendar", "user-guide", "settings", "profile",
+    "production/tasks", "business/tasks", "finance/tasks", "business/partner-deliverables", "season-overview", "calendar", "user-guide", "settings", "profile",
     "partner-deals", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
     "finance", "finance/budgets", "finance/purchases", "recruiting/applications", "recruiting/positions",
   ]) {

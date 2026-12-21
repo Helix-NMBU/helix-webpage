@@ -108,13 +108,13 @@ export const articles: readonly GuideTopic[] = [
     id: "business-work", group: "Work", feature: "businessWork",
     links: [{ label: "Business & Marketing projects", to: "/business/projects" }, { label: "Business & Marketing tasks", to: "/business/tasks" }],
     en: article("Find Business & Marketing projects and tasks", "Follow marketing work and partnership deliverables across departments.", [
-      "Under Modules, expand Business & Marketing and choose Projects. Search for a name or filter by department to narrow the list.",
-      "Choose Tasks in the same module. Filter by status, priority or deadline, then switch between List and Board to plan the work.",
+      "Under Modules, expand Business & Marketing, then open Marketing and choose Projects. Search for a name or filter by department to narrow the list.",
+      "Open Deliverables under Partnerships to see partner commitments. Choose Tasks under Marketing for all module tasks. Filter by deadline or switch to Board.",
       "Open a task to check the assignees. A task shared by several people appears once in the list.",
     ], "Projects and Tasks remember their own settings. All participating departments see the same changes.", "Clear the search and filters. If a project has no tasks yet, look for it in Projects."),
     nb: article("Finn prosjekter og oppgaver i Forretning og markedsføring", "Følg markedsføring og partnerleveranser på tvers av avdelinger.", [
-      "Åpne Forretning og markedsføring under Moduler og velg Prosjekter. Søk etter navn eller filtrer på avdeling for å avgrense listen.",
-      "Velg Oppgaver i samme modul. Filtrer etter status, prioritet eller frist og bytt mellom Liste og Tavle for å planlegge arbeidet.",
+      "Åpne Forretning og markedsføring under Moduler, deretter Markedsføring og Prosjekter. Søk etter navn eller filtrer på avdeling for å avgrense listen.",
+      "Velg Leveranser under Partnerskap for å se avtalte leveranser. Velg Oppgaver under Markedsføring for alle oppgavene i modulen. Filtrer etter frist eller velg Tavle.",
       "Åpne en oppgave for å se hvem som er ansvarlig. En oppgave med flere ansvarlige vises én gang i listen.",
     ], "Prosjektvisningen og oppgavevisningen husker hver sine innstillinger. Endringer vises hos alle avdelingene som deler arbeidet.", "Tøm søket og fjern filtrene. Hvis prosjektet ennå ikke har oppgaver, finner du det under Prosjekter."),
   },
@@ -237,10 +237,12 @@ export const articles: readonly GuideTopic[] = [
     en: article("Read income, spending and budgets", "Members with Finance access can compare spending with approved allocations.", [
       "Under Modules, expand Finance and open Income & Spend. Check the season, income and spending totals.",
       "Open Budgets, choose a department and inspect its projects. Compare approved amounts with purchases charged to each budget.",
+      "If you have access to Finance projects, open Tasks to follow invoices. To track a grant report, choose New task in a project you manage and enter the deadline from the award letter.",
     ], "You can see how much of a published allocation remains.", "If figures are missing, check the season and whether the budget has been approved."),
     nb: article("Les inntekter, utgifter og budsjetter", "Medlemmer med tilgang til Økonomi kan sammenligne forbruk med godkjente beløp.", [
       "Åpne Økonomi under Moduler, velg Inntekter og utgifter og sjekk sesong, inntekter og utgifter.",
       "Åpne Budsjetter, velg en avdeling og se på prosjektene. Sammenlign godkjente beløp med innkjøpene som er ført på hvert budsjett.",
+      "Har du tilgang til økonomiprosjekter, kan du følge opp fakturaer under Oppgaver. Velg Ny oppgave i et prosjekt du administrerer, og legg inn rapporteringsfristen fra tilskuddsbrevet.",
     ], "Du ser hvor mye som gjenstår av et publisert budsjett.", "Hvis tall mangler, sjekk sesongen og om budsjettet er godkjent."),
   },
   {
@@ -352,12 +354,12 @@ export const articles: readonly GuideTopic[] = [
     id: "directory", group: "Partnerships and recruitment", feature: "directory",
     links: [{ label: "Companies", to: "/companies" }, { label: "Contacts", to: "/contacts" }],
     en: article("Add companies and contacts", "Members with directory access can link people to partner organizations.", [
-      "Under Modules, expand Business & Marketing and open Companies and search for the organization before choosing New company.",
+      "Under Modules, expand Business & Marketing, then Partnerships. Open Companies and search for the organization before choosing New company.",
       "Edit a field in the table or use the pencil beside a link. Press Enter to save a single line or Escape to cancel. Open Contacts, search for the person and use New contact if needed.",
       "Choose the correct company, check the contact details and save.",
     ], "The contact is linked to the company in the directory.", "If the company is missing, check its spelling and confirm the company record was saved."),
     nb: article("Legg til bedrifter og kontaktpersoner", "Medlemmer med registertilgang kan knytte personer til samarbeidspartnere.", [
-      "Åpne Forretning og markedsføring under Moduler, velg Bedrifter og søk etter bedriften før du velger New company.",
+      "Åpne Forretning og markedsføring under Moduler, velg Partnerskap og deretter Bedrifter. Søk etter bedriften før du velger New company.",
       "Rediger et felt i tabellen eller bruk blyanten ved siden av en lenke. Trykk Enter for å lagre en linje eller Escape for å avbryte. Åpne Kontakter, søk etter personen og bruk New contact ved behov.",
       "Velg riktig bedrift, sjekk kontaktopplysningene og lagre.",
     ], "Kontaktpersonen knyttes til bedriften i registeret.", "Hvis du savner bedriften, sjekk skrivemåten og at bedriften er lagret."),
@@ -366,26 +368,28 @@ export const articles: readonly GuideTopic[] = [
     id: "pipeline", group: "Partnerships and recruitment", feature: "pipeline",
     links: [{ label: "Pipeline", to: "/sponsor-pipeline" }],
     en: article("Move a deal or grant through Pipeline", "Pipeline members can follow sponsorship discussions and grant applications.", [
-      "Under Modules, open Business & Marketing and choose Pipeline. For applications, select Grants in the Pipeline selector.",
+      "Under Modules, expand Business & Marketing, then Partnerships and choose Pipeline. For applications, select Grants in the Pipeline selector.",
       "Use the plus in a column to add an opportunity. Open its card to update the stage or drag it to another column.",
+      "Assign the card to a Pipeline member and set a follow-up date. The owner sees the deadline in My tasks. Completing the follow-up clears the date on the card.",
       "For a signed sponsor agreement, confirm Won. For a successful grant, choose Approved.",
-    ], "A signed deal goes to follow-up. Invoice and payment dates are recorded separately.", "If a move is blocked, open the card to check required details before trying again."),
+    ], "Closing a deal removes its follow-up from My tasks. Invoice and payment dates are recorded separately.", "If a move is blocked, open the card to check required details before trying again."),
     nb: article("Følg opp avtaler og søknader i Pipeline", "Medlemmer med tilgang til Pipeline kan følge sponsordialog og tilskuddssøknader.", [
-      "Åpne Forretning og markedsføring under Moduler og velg Pipeline. For søknader velger du Grants i menyen i Pipeline.",
+      "Åpne Forretning og markedsføring under Moduler og velg Partnerskap og deretter Pipeline. For søknader velger du Grants i menyen i Pipeline.",
       "Bruk plusstegnet i en kolonne for å legge til en mulighet. Endre fase i kortet eller dra det til riktig kolonne.",
+      "Tildel kortet til et medlem med tilgang til Pipeline og sett en dato for oppfølging. Den ansvarlige ser fristen i Mine oppgaver. Når oppfølgingen er fullført, fjernes datoen fra kortet.",
       "For en signert sponsoravtale bekrefter du Won. For en innvilget søknad velger du Approved.",
-    ], "En signert avtale går videre til oppfølging. Fakturadato og betalingsdato registreres separat.", "Hvis du ikke kan flytte kortet, åpne det og sjekk obligatoriske felt før du prøver igjen."),
+    ], "Når avtalen lukkes, fjernes oppfølgingen fra Mine oppgaver. Fakturadato og betalingsdato registreres separat.", "Hvis du ikke kan flytte kortet, åpne det og sjekk obligatoriske felt før du prøver igjen."),
   },
   {
     id: "agreements", group: "Partnerships and recruitment", feature: "agreements",
     links: [{ label: "Agreements", to: "/partner-deals" }],
     en: article("Follow partner agreements and deliverables", "Members with agreement access can check commitments after signing.", [
-      "Open Agreements under Business & Marketing and select the partner and season. Review the agreed contributions.",
+      "Under Business & Marketing, open Partnerships, then Agreements. Select the partner and season. Review the agreed contributions.",
       "Open Deliverables and filter the tasks by status. If you can manage deliverables, update the responsible person and due date.",
       "Check the invoicing task for the dates the invoice was sent and paid.",
     ], "You can distinguish outstanding commitments from completed work.", "Check filters and the agreement season before creating another deliverable."),
     nb: article("Følg opp partneravtaler og leveranser", "Medlemmer med avtaletilgang kan sjekke forpliktelser etter signering.", [
-      "Velg Avtaler under Forretning og markedsføring og finn riktig partner og sesong. Se gjennom avtalte bidrag.",
+      "Åpne Partnerskap under Forretning og markedsføring. Velg Avtaler og finn riktig partner og sesong. Se gjennom avtalte bidrag.",
       "Åpne Deliverables og filtrer oppgavene etter status. Har du redigeringstilgang, kan du oppdatere ansvarlig og frist.",
       "Sjekk faktureringsoppgaven for å se når fakturaen ble sendt og betalt.",
     ], "Du ser hvilke forpliktelser som gjenstår og hvilke som er oppfylt.", "Sjekk filtre og sesong før du oppretter en ny leveranse."),

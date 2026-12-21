@@ -1,7 +1,11 @@
+import { taskScopes } from "@/features/ProjectManagement/task-scopes";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
   IconBriefcase,
+  IconHeartHandshake,
+  IconTarget,
+  IconChecklist,
   IconShoppingCart,
   IconCalendar,
   IconTool,
@@ -89,16 +93,23 @@ export function AppSidebar({
   if (canManageVehicleCatalog(workspace)) {
     production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
   }
-  const business: Destination[] = [];
+  const partnerships: Destination[] = [];
   if (sponsor?.pipeline) {
-    business.push({ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban });
-    if (sponsor.directory) business.push(
+    partnerships.push({ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban });
+    if (sponsor.directory) partnerships.push(
       { title: "Companies", url: "/companies", icon: IconBuilding },
       { title: "Contacts", url: "/contacts", icon: IconAddressBook },
     );
   }
-  if (sponsor?.agreements) business.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
-  business.push(...workLinks("business"));
+  if (sponsor?.agreements) partnerships.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
+  if (hasModuleWork(workspace, "deliverables")) {
+    partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
+  }
+  const marketing = workLinks("business");
+  const business = [
+    { id: "partnerships" as const, title: "Partnerships", icon: IconHeartHandshake, items: partnerships },
+    { id: "marketing" as const, title: "Marketing", icon: IconTarget, items: marketing },
+  ].filter(group => group.items.length);
 
   const financeLinks: Destination[] = finance.access === "allowed" ? [
     { title: "Income & Spend", url: financeRoutes.overview, icon: IconReceipt },
@@ -106,6 +117,9 @@ export function AppSidebar({
   ] : [];
   if (isManagementMember(workspace)) {
     financeLinks.push({ title: "Purchases", url: financeRoutes.purchases, icon: IconShoppingCart });
+  }
+  if (finance.access === "allowed" && hasModuleWork(workspace, "finance")) {
+    financeLinks.push({ title: "Tasks", url: taskScopes.finance.path, icon: IconCheckbox });
   }
   const modules: NavItem[] = [
     { id: "production", title: "Production", icon: IconTool, items: production },
@@ -130,7 +144,7 @@ export function AppSidebar({
 
   // Late access results can push the active destination below the viewport.
   React.useLayoutEffect(revealCurrentPage, [
-    activeUrl, location.pathname, production.length, business.length, financeLinks.length,
+    activeUrl, location.pathname, production.length, partnerships.length, marketing.length, financeLinks.length,
     recruitingAllowed, workspace?.projectAccess, toggles?.calendar,
   ]);
   return (

@@ -1,4 +1,6 @@
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
+import { useDealFollowUps } from "./useDealFollowUps";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -32,16 +34,17 @@ import {
   personalTaskView,
 } from "./personal-task-view";
 import { type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
-import { formatDate, osloDate } from "./model";
+import { osloDate } from "./model";
+import { projectDateLabel } from "./ProjectIndicators";
 
 export function PersonalTasks({
-  workspace,
+  workspace: projectWorkspace,
   busy,
   loading,
   onRefresh,
   onCreate,
   onOpen: openRecord,
-  onStatusChange,
+  onStatusChange: saveProjectStatus,
   onSaveAssignees,
   onSaveProperties,
 }: {
@@ -56,7 +59,18 @@ export function PersonalTasks({
   onSaveProperties: SaveTaskProperties;
 }) {
   const [params, setParams] = useSearchParams();
-  const { region, onOpen } = useRecordOpener(workspace, openRecord);
+  const { t, language } = useMemberLanguage();
+  const followUps = useDealFollowUps(projectWorkspace);
+  const onStatusChange: SaveTaskStatus = (task, status, reason) => {
+    if (!task.followUpDealId) return saveProjectStatus(task, status, reason);
+    return status === "done" ? followUps.complete(task) : Promise.resolve(false);
+  };
+  const workspace = { ...projectWorkspace, tasks: [...projectWorkspace.tasks, ...followUps.tasks] };
+  const navigate = useNavigate();
+  const { region, onOpen } = useRecordOpener(workspace, (task: Task) => {
+    if (task.followUpDealId) navigate("/sponsor-pipeline?deal=" + encodeURIComponent(task.followUpDealId));
+    else openRecord(task);
+  });
   const options = personalTaskView(params);
   const [creating, setCreating] = useState<Task["status"]>();
   const boardOpener = useRef<HTMLButtonElement | null>(null);
@@ -79,7 +93,6 @@ export function PersonalTasks({
       .filter((task) => task.kind === "milestone")
       .map((task) => [task.id, task]),
   );
-  const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
     const next = new URLSearchParams(location.search);
@@ -141,7 +154,7 @@ export function PersonalTasks({
             variant="outline"
             size="icon-sm"
             disabled={busy || loading}
-            onClick={onRefresh}
+            onClick={() => { followUps.reload(); onRefresh(); }}
             aria-label="Refresh tasks"
             title="Refresh tasks"
           >
@@ -151,7 +164,7 @@ export function PersonalTasks({
       </div>
       {creating && manageable.length > 0 && (
         <TaskComposer
-          workspace={workspace}
+          workspace={projectWorkspace}
           projectId={selected?.id ?? null}
           initialStatus={creating}
           initialMilestoneId={options.milestone}
@@ -234,6 +247,7 @@ export function PersonalTasks({
                       <TableCell className="px-4 py-3">
                         <div className="flex items-start gap-3">
                           <TaskStatusControl
+                            key={task.followUpDealId ? task.revision : undefined}
                             task={task}
                             workspace={workspace}
                             busy={busy || loading}
@@ -267,7 +281,7 @@ export function PersonalTasks({
                           className={`whitespace-nowrap ${!closed && task.deadline && task.deadline < today ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}
                         >
                           {canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || loading} onSave={onSaveProperties} /> : task.deadline
-                            ? formatDate(task.deadline)
+                            ? <time dateTime={task.deadline}>{projectDateLabel(task.deadline, language)}</time>
                             : "No due date"}
                         </TableCell>
                       )}
@@ -287,7 +301,7 @@ export function PersonalTasks({
                             </ProjectLink>
                           ) : (
                             <span className="text-muted-foreground">
-                              No project
+                              {task.followUpDealId ? t("Pipeline") : "No project"}
                             </span>
                           )}
                         </TableCell>
@@ -339,7 +353,8 @@ export function PersonalTasks({
       </div>
       {options.view !== "board" && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Select a status icon to update a task for all its assignees.
+          Select a status icon to update a task for all its assignees.{" "}
+          {followUps.tasks.length > 0 && t("Open the Pipeline card to change or clear a follow-up.")}
         </p>
       )}
     </section>

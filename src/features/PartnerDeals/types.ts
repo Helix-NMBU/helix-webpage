@@ -16,6 +16,11 @@ export type DealTask = { deadline?: string | null; id: string; title: string; st
 export type DealComment = { id:string; authorId:string; body:string; createdAt:string };
 export type CommentAction = { action:"postComment"; body:string } | { action:"deleteComment"; commentId:string };
 export type Deal = { wonAt?:string|null; wonByMemberId?:string|null; commentCount?:number; dealNumber?:number; tasks?:DealTask[]; contactId?:string|null; opportunityKind?: OpportunityKind; id: string; organizationId: string; organizationName: string; title: string; stage: DealStage; ownerMemberId: string | null; seasonId?: string | null; sponsorLevel?: string | null; probability?: number | null; followUpOn?: string | null; createdAt?: string; contactName: string; contactEmail: string; startsOn: string | null; endsOn: string | null; agreementLink: string; negotiationNotes: string; partnerNotes?: string; revision: number; cancelledAt?:string|null; financeReviews?: {contributionId:string;status:"pending"|"linked"|"separate"|"unlinked"|"stale"}[]; contributions: Contribution[]; deliverables: Deliverable[] };
+export type DealFollowUp = Pick<Deal, "id" | "title" | "organizationName" | "opportunityKind" | "dealNumber" | "revision"> & {
+  ownerMemberId: string;
+  followUpOn: string;
+  createdAt: string;
+};
 export type DealInput = Omit<Deal,"wonAt" | "wonByMemberId" | "commentCount" | "dealNumber" | "tasks" | "organizationName" | "id" | "revision" | "stage" | "createdAt"> & { id?:string; expectedRevision?:number; stage: Exclude<DealStage,"won"> };
 export type Organization = { domain?:string; description?:string; id:string; name:string; revision:number };
 export type Season = { id:string; code:string; name:string; startDate:string; endDate:string; status:string };

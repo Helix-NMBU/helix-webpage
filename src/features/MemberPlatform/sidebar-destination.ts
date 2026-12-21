@@ -1,14 +1,14 @@
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { financeRoutes } from "../Finance/routes";
 import { departmentPath, type WorkspaceDirectory } from "../Workspace/types";
-import type { ProjectModuleKey } from "../ProjectManagement/types";
+import { inTaskScope, taskScopeForPath, taskScopes, type TaskScope } from "../ProjectManagement/task-scopes";
 import { memberReturnPath } from "./return-path";
 
-export function hasModuleWork(directory: WorkspaceDirectory | null | undefined, module: ProjectModuleKey, projectId?: string) {
+export function hasModuleWork(directory: WorkspaceDirectory | null | undefined, module: TaskScope, projectId?: string) {
   return !!directory?.projectAccess && directory.projects.some(project =>
     (!projectId || project.id === projectId) &&
     (!directory.season || directory.season === project.season) &&
-    project.moduleKeys?.includes(module),
+    inTaskScope(project, module),
   );
 }
 
@@ -19,7 +19,7 @@ type Destination = {
 
 // Treat history state as an untrusted hint. A path that survives sign-in still
 // needs to be an appropriate, currently permitted origin for this record.
-export function sidebarDestination(pathname: string, from: unknown, directory?: WorkspaceDirectory | null): Destination {
+export function sidebarDestination(pathname: string, from: unknown, directory?: WorkspaceDirectory | null, financeAllowed = false): Destination {
   const path = pathname.replace(/\/$/, "") || "/";
   if (path === vehicleCatalogPath) return { activeUrl: path };
   if (path.startsWith("/departments/")) return { activeUrl: "/departments" };
@@ -43,12 +43,14 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   if (source === "/tasks" && directory?.projects.some(project => project.id === id)) {
     return { activeUrl: source, breadcrumb: { href, label: "My tasks" } };
   }
+  const scope = taskScopeForPath(source);
+  if (scope && (scope !== "finance" || financeAllowed) && hasModuleWork(directory, scope, personal ? undefined : id)) {
+    return { activeUrl: source, breadcrumb: { href, label: taskScopes[scope].title } };
+  }
   for (const module of ["production", "business"] as const) {
-    if (source !== `/${module}/${sourceKind}` || !hasModuleWork(directory, module, personal ? undefined : id)) continue;
-    const title = module === "production"
-      ? sourceKind === "tasks" ? "Production tasks" : "Production projects"
-      : sourceKind === "tasks" ? "Business & Marketing tasks" : "Business & Marketing projects";
-    return { activeUrl: source, breadcrumb: { href, label: title } };
+    if (personal || source !== `/${module}/projects` || !hasModuleWork(directory, module, id)) continue;
+    const label = module === "production" ? "Production projects" : "Business & Marketing projects";
+    return { activeUrl: source, breadcrumb: { href, label } };
   }
   const team = directory?.departments.find(item => source === `${departmentPath(item.name)}/${sourceKind}`);
   if (directory && team && (directory.canManageProjects || team.memberIds.includes(directory.viewerId))) {

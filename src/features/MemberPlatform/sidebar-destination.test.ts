@@ -20,6 +20,25 @@ describe("sidebar destination", () => {
     expect(sidebarDestination(detail, source, { ...directory, season: "S99" }).activeUrl).toBe("/projects");
   });
 
+  it("restores only authorized Finance and partner task origins", () => {
+    const directory = directoryFixture();
+    const project = directory.projects[0];
+    project.departments = ["Finance"];
+    const detail = "/projects/" + project.id;
+    const from = "/finance/tasks?view=board#work";
+    expect(sidebarDestination(detail, from, directory, true).breadcrumb?.href).toBe(from);
+    expect(sidebarDestination(detail, from, directory, false).activeUrl).toBe("/projects");
+    project.departments = ["Management"];
+    expect(sidebarDestination(detail, from, directory, true).activeUrl).toBe("/projects");
+    directory.projects = [{ ...project, moduleKeys: ["business"], category: "marketing" }];
+    const partner = "/business/partner-deliverables";
+    expect(sidebarDestination(detail, partner, directory).activeUrl).toBe("/projects");
+    directory.projects[0].category = "partnership-deliverables";
+    expect(sidebarDestination(detail, partner, directory).activeUrl).toBe(partner);
+    directory.projects = [{ ...directory.projects[0], moduleKeys: [] }];
+    expect(sidebarDestination(detail, partner, directory).activeUrl).toBe("/projects");
+  });
+
   it("keeps permitted team tasks under Teams without matching the catalogue as a team", () => {
     const directory = directoryFixture();
     const href = "/departments/mechanical-and-production/tasks?view=board#review";

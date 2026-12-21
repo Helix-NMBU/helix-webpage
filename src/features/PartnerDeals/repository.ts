@@ -5,7 +5,8 @@ import { activateLocalDealBudgetLinks, ensureLocalFundingFixtures, localFundingR
 import { memberSessionToken } from "../MemberCV/session";
 import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
-import type { Deal, DealComment, DealInput, PipelineData, DirectoryRepository } from "./types";
+import { editableDeal } from "./types";
+import type { Deal, DealFollowUp, DealComment, DealInput, PipelineData, DirectoryRepository } from "./types";
 import { addLocalWonEffects, localPipelineData, linkLocalContact, readLocalPartnerState, writeLocalPartnerState } from "./local-fixture";
 export class PipelineError extends Error { constructor(message:string,public status:number,public code?:string){super(message);} }
 // Drafts display the current directory entry. Signed agreements keep the recorded terms.
@@ -18,7 +19,7 @@ function currentContacts(data:PipelineData):PipelineData {
     ? {...deal,contactName:contact.name,contactEmail:contact.email} : deal;
  })};
 }
-export function createPipelineRepository(token?:()=>Promise<string>, request:typeof fetch=fetch):DirectoryRepository {
+export function createPipelineRepository(token?:()=>Promise<string>, request:typeof fetch=fetch):DirectoryRepository & { myFollowUps(): Promise<DealFollowUp[]> } {
  const owner={current:null as string|null};
  async function call(body?:unknown, query = "?view=pipeline"):Promise<unknown> {
   const accessToken=await (token ? token() : memberSessionToken(owner));
@@ -28,6 +29,7 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
   return data;
  }
  return {load:async()=>currentContacts(await call() as PipelineData),
+ myFollowUps:async()=>await call(undefined, "?view=myFollowUps") as DealFollowUp[],
  comments:async dealId=>await call(undefined, "?view=comments&dealId="+encodeURIComponent(dealId)) as DealComment[],
  changeComment:async (dealId,action)=>{await call({...action,dealId});},
  deleteRecord:async input=>{
@@ -139,6 +141,30 @@ const localRepository:DirectoryRepository={
  async requestFinanceReview(){readLocalPartnerState();throw new PipelineError("Finance review is unavailable. Try again later.",503);},
  async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.wonAt=new Date().toISOString();deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
 };
+export async function loadMyFollowUps(): Promise<DealFollowUp[]> {
+  if (!import.meta.env.DEV || !isLocalMemberMode()) return createPipelineRepository().myFollowUps();
+  const { createLocalProjectRepository } = await import("../ProjectManagement/local-repository");
+  const { viewerId } = await createLocalProjectRepository().load();
+  const { deals } = await localRepository.load();
+  return deals.flatMap(deal => {
+    if (deal.ownerMemberId !== viewerId || !deal.followUpOn || deal.cancelledAt ||
+        deal.stage === "won" || deal.stage === "lost") return [];
+    const { id, title, organizationName, opportunityKind, dealNumber, revision, followUpOn } = deal;
+    return [{ id, title, organizationName, opportunityKind, dealNumber, revision,
+      ownerMemberId: viewerId, followUpOn, createdAt: deal.createdAt ?? "" }];
+  });
+}
+
+// Use the same revision check and audit trail as clearing the date on the card.
+export async function completeFollowUp(item: DealFollowUp, repo: Pick<DirectoryRepository, "load" | "save"> = pipelineRepository()) {
+  const { deals } = await repo.load();
+  const deal = deals.find(candidate => candidate.id === item.id);
+  if (!deal || deal.ownerMemberId !== item.ownerMemberId || deal.revision !== item.revision ||
+      deal.followUpOn !== item.followUpOn || deal.cancelledAt || deal.stage === "won" || deal.stage === "lost") return false;
+  await repo.save({ ...editableDeal(deal), followUpOn: null });
+  return true;
+}
+
 export function pipelineRepository():DirectoryRepository{return import.meta.env.DEV && isLocalMemberMode()?localRepository:createPipelineRepository();}
 
 export type FinanceReviewCandidate = {id:string;revision:number;reference:string;status:string;amountOre:string;expectedDate:string|null};

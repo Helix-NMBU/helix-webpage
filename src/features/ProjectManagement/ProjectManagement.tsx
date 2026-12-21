@@ -85,7 +85,8 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const { section = "overview" } = useParams();
   const valid = personal || PROJECT_SECTIONS.some(item => item.id === section);
   const category = TASK_CATEGORIES.includes(section as TaskCategory) ? section as TaskCategory : null;
-  const directory = useWorkspace()?.data;
+  const context = useWorkspace();
+  const directory = context?.data;
   const viewerId = !supplied && directory?.projectAccess ? directory.viewerId : undefined;
   const [workspace, setWorkspace] = useState(() => cachedProjectWorkspace(viewerId));
   const [loading, setLoading] = useState(!workspace);
@@ -111,7 +112,12 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const active = useRef(false);
   const generation = useRef(0);
   const saving = useRef(false);
-  const financialUserId = useMemberFeatureAccess().authUserId;
+  const { authUserId: financialUserId, member, status: accessStatus } = useMemberFeatureAccess();
+  const waitingForAccess = personal && !supplied && (
+    (!directory && context?.loading) || (directory?.projectAccess === false && accessStatus === "loading")
+  );
+  const pipelineOnly = personal && !supplied && member?.sponsorPages?.pipeline && directory?.projectAccess === false
+    ? directory : null;
   const notify = useNotify();
   const navigate = useNavigate();
   const location = useLocation();
@@ -135,6 +141,16 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const load = useCallback(async () => {
     if (saving.current) return;
     const request = ++generation.current;
+    if (waitingForAccess) return;
+    // A Pipeline assignment does not require a project management grant.
+    if (pipelineOnly) {
+      setWorkspace({
+        viewerId: pipelineOnly.viewerId, season: pipelineOnly.season ?? "", members: pipelineOnly.members,
+        canManage: false, taskLeadCategories: [], departments: [], projects: [], tasks: [], progressEvents: [],
+      });
+      setLoading(false);
+      return;
+    }
     const cached = cachedProjectWorkspace(viewerId);
     if (cached) {
       setWorkspace(cached);
@@ -145,7 +161,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
     try { const next = await (await getRepository()).load(); if (active.current && request === generation.current) setWorkspace(next); }
     catch (error) { if (active.current && request === generation.current) report(error, () => void load()); }
     finally { if (active.current && request === generation.current) setLoading(false); }
-  }, [getRepository, report, viewerId]);
+  }, [getRepository, report, viewerId, pipelineOnly, waitingForAccess]);
   useEffect(() => { active.current = true; void load(); return () => { active.current = false; generation.current++; }; }, [load, section, personal]);
   useEffect(() => { setSearch(""); setStatus(personal || section === "partnership-deliverables" ? "all" : "open"); setProjectId("all"); setMilestoneId("all"); setView("tasks"); setTaskEditor(null); setProjectEditor(null); setComposerOpen(false); setOrganizationOpen(false); }, [section, personal]);
   useEffect(() => {

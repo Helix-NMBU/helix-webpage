@@ -63,6 +63,30 @@ describe("partner deals access and persistence",()=>{
   expect((await services.load(marketing,"shared")).deals).toHaveLength(0);
   expect((await pg.query("select * from partner_deals.contributions where deal_id=$1",[dealId])).rows).toHaveLength(2);
  });
+ it("returns dated open follow-ups only to their current owner with Pipeline access", async () => {
+  await expect(services.myFollowUps("partner-otp")).rejects.toMatchObject({status:401});
+  await expect(services.myFollowUps(marketing)).rejects.toMatchObject({status:403});
+  const mine = await services.myFollowUps(business);
+  expect(mine).toHaveLength(2);
+  expect(mine.find(item => item.id === dealId)).toMatchObject({
+    title: "Partner agreement", organizationName: "Renamed partner", ownerMemberId: business,
+    followUpOn: "2026-11-15", opportunityKind: "deal",
+  });
+  expect(JSON.stringify(mine)).not.toMatch(/negotiation|contactEmail|contributions|agreementLink/i);
+  expect(await services.myFollowUps(pm)).toEqual([]);
+  await pg.exec("begin");
+  try {
+    await pg.query("update partner_deals.deals set owner_member_id=$2, follow_up_on='2027-01-13' where id=$1", [dealId,pm]);
+    expect(await services.myFollowUps(business)).toHaveLength(1);
+    expect(await services.myFollowUps(pm)).toMatchObject([{id:dealId,followUpOn:"2027-01-13"}]);
+    for (const change of ["follow_up_on=null", "owner_member_id=null", "stage='lost'", "cancelled_at=now()"]) {
+      await pg.exec("savepoint change_follow_up");
+      await pg.query("update partner_deals.deals set " + change + " where id=$1", [dealId]);
+      expect(await services.myFollowUps(pm)).toEqual([]);
+      await pg.exec("rollback to change_follow_up");
+    }
+  } finally { await pg.exec("rollback"); }
+ });
  it("includes a task deadline only for pipeline members who can open that task", async () => {
   await pg.query(`with task as (
     insert into project_management.tasks values(gen_random_uuid(),'Follow up','todo','2027-02-12') returning id
@@ -89,6 +113,7 @@ describe("partner deals access and persistence",()=>{
  });
  it("only exposes won terms to shared readers and never returns negotiation notes",async()=>{
   await pg.query("update partner_deals.deals set stage='won',won_at=now(),won_by_member_id=$2 where id=$1",[dealId,business]);
+  expect((await services.myFollowUps(business)).some(item => item.id === dealId)).toBe(false);
   const shared=await services.load(marketing,"shared"); expect(shared.deals).toHaveLength(1);
   expect(shared.deals[0]).toMatchObject({ contributions: expect.arrayContaining([
    expect.objectContaining({ seasonCode:"S27", seasonName:"S27" }),

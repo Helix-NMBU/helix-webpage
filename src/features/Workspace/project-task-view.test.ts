@@ -83,6 +83,25 @@ describe("project task filters", () => {
 });
 
 describe("module task scope", () => {
+  it("requires both snapshots to agree on Finance projects and partner deliverables", () => {
+    const data = initialLocalWorkspace();
+    const directory = directoryFixture();
+    const project = data.projects.find(item => item.category === "partnership-deliverables")!;
+    const row = directory.projects.find(item => item.id === project.id)!;
+    const tasks = (key: "deliverables" | "finance") =>
+      moduleTaskWorkspace(directory, data, key)!.tasks.filter(item => item.kind === "task");
+    const partner = data.tasks.find(item => item.projectId === project.id && item.kind === "task")!;
+    expect(tasks("deliverables")).toEqual([partner]);
+    directory.projects = [{ ...row, moduleKeys: [] }];
+    expect(tasks("deliverables")).toEqual([]);
+    directory.projects[0].departments = ["Finance"];
+    expect(tasks("finance")).toEqual([]);
+    project.departments = ["Finance"];
+    expect(tasks("finance")).toEqual([partner]);
+    directory.projects[0].departments = ["Management"];
+    expect(tasks("finance")).toEqual([]);
+  });
+
   it("uses both current authorizations, counts shared tasks once, and never counts milestones", () => {
     const data = initialLocalWorkspace();
     const directory = directoryFixture();

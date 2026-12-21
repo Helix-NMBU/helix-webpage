@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { IconFilter2 } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Label } from "@libs/components/ui/label";
@@ -34,6 +35,7 @@ export function PersonalTaskViewMenu({
   onChange: (key: string, value: string) => void;
   onReset: () => void;
 }) {
+  const { t } = useMemberLanguage();
   const active = [
     options.area,
     options.status,
@@ -105,6 +107,8 @@ export function PersonalTaskViewMenu({
               onChange={(value) => onChange("area", value)}
               options={[
                 { value: "all", label: "All areas" },
+                ...(assigned.some(task => task.followUpDealId) || options.area === "pipeline"
+                  ? [{ value: "pipeline", label: t("Pipeline") }] : []),
                 ...Object.entries(CATEGORY_LABELS).map(([value, label]) => ({
                   value,
                   label,
