@@ -9,6 +9,8 @@ import { localSupply } from "./supply/storage";
 import { canBrowseBom } from "./access";
 import { readLocalBom, saveLocalBom, readLocalProjectLinks } from "./local-storage";
 import { applyBomChange, BomError } from "./model";
+import { checkInstalledComponents } from "./stock/model";
+import { localStockMovements } from "./stock/storage";
 import type { BomChange, BomSubsystem, BomWorkspace } from "./types";
 
 export async function loadLocalBom() {
@@ -47,10 +49,17 @@ export async function localBomRequest(input?: BomChange): Promise<BomWorkspace> 
     if (!input) return workspace;
     try {
       const next = applyBomChange(workspace, input);
-      if (input.action === "remove_placement" &&
-          (localSupply(workspace.season).some(item => item.placementId === input.id.toLowerCase() && item.allocations.length) ||
-           Object.values(readLocalProjectLinks(workspace.season)).some(link => link.placementIds.includes(input.id.toLowerCase())))) {
-        throw new BomError("This item has linked records. Check its references before saving.", 409);
+      if (input.action === "edit_placement") {
+        const buildId = input.placement.buildId.toLowerCase();
+        checkInstalledComponents(next, buildId, localStockMovements(workspace.season, buildId));
+      }
+      if (input.action === "remove_placement") {
+        const placement = workspace.placements.find(p => p.id === input.id.toLowerCase())!;
+        if (localStockMovements(workspace.season, placement.buildId).some(m => m.placementId === placement.id) ||
+            localSupply(workspace.season).some(item => item.placementId === placement.id && item.allocations.length) ||
+            Object.values(readLocalProjectLinks(workspace.season)).some(link => link.placementIds.includes(placement.id))) {
+          throw new BomError("This item has linked records. Check its references before saving.", 409);
+        }
       }
       saveLocalBom(next);
       return next;

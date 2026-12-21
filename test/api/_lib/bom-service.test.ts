@@ -4,6 +4,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createCostingService } from "../../../api/_lib/bom-costing-service.js";
 import { createVehicleCatalogServices } from "../../../api/_lib/vehicle-catalog-service.js";
+import { createTestingService } from "../../../api/_lib/bom-testing-service.js";
 import { createBomProjectServices } from "../../../api/_lib/bom-project-service.js";
 import { createBomServices, type BomDependencies } from "../../../api/_lib/bom-service.js";
 import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
@@ -27,8 +28,8 @@ const deps: BomDependencies = {
 const services = createBomServices(deps);
 const links = createBomProjectServices(deps);
 
-const handler = createProjectHandler(undefined, undefined, () => services, () => links);
-async function call(token: string, body?: unknown, length?: string, query: { view: string; projectId?: string } = { view: "bom" }) {
+const handler = createProjectHandler(undefined, undefined, () => services, () => links, () => createTestingService(deps));
+async function call(token: string, body?: unknown, length?: string, query: { view: string; projectId?: string; buildId?: string } = { view: "bom" }) {
   let status = 0;
   let result: unknown;
   const headers: Record<string,string> = {};
@@ -77,7 +78,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
   await db.exec(readFileSync(new URL("103_bom_project_links.sql", path), "utf8"));
   await db.exec(readFileSync(new URL("104_bom_task_links.sql", path), "utf8"));
-  for (const name of ["105_bom_supply.sql", "106_bom_receipts.sql", "107_bom_supply_history.sql", "110_bom_costing.sql"]) {
+  for (const name of ["105_bom_supply.sql", "106_bom_receipts.sql", "107_bom_supply_history.sql", "110_bom_costing.sql", "111_bom_stock.sql", "112_bom_testing.sql", "114_bom_movement_history.sql"]) {
     await db.exec(readFileSync(new URL(name, path), "utf8"));
   }
   const workspace = await services.load("manager");
@@ -86,7 +87,8 @@ beforeAll(async () => {
 }, 60000);
 
 beforeEach(async () => {
-  await db.exec(`truncate project_management.bom_cost_reports, project_management.bom_receipts, project_management.bom_supply, project_management.bom_demand, project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
+  await db.exec(`truncate project_management.bom_cost_reports, project_management.bom_test_events, project_management.bom_stock_movements, project_management.bom_receipts,
+    project_management.bom_supply, project_management.bom_demand, project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
     project_management.bom_revisions, project_management.bom_versions;
     update finance.seasons set status='active' where code='S27';
     update finance.settings set setting_value='"S27"' where setting_key='current_season';
@@ -290,6 +292,32 @@ it("links shared placements only under current project permissions, including th
   await expect(links.save("manager", first, change)).rejects.toMatchObject({ status: 409 });
   await expect(db.query("insert into project_management.bom_project_links values('S27',$1,$2)", [foreign,child.id]))
     .rejects.toMatchObject({ code: "23503" });
+});
+
+it("requires authenticated current-season membership and Vehicle systems edit access to log runs", async () => {
+  await services.save("manager", create(10, 0));
+  const query = { view: "bom-testing", buildId: id(10) };
+  const body = { action: "record", id: id(900), season: "S27", buildId: id(10),
+    expectedVersion: 1, expectedCount: 0, expectedStock: 0, canManage: true,
+    at: "2026-01-01T00:00:00.000Z", setup: "Dry", km: 12, result: "OK", feedback: "", fitted: [id(31)] };
+  expect((await call("", undefined, undefined, query)).status).toBe(401);
+  expect((await call("outsider", undefined, undefined, query)).status).toBe(403);
+  expect((await call("manager", body, "10001", query)).status).toBe(413);
+  expect(await call("viewer", undefined, undefined, query)).toMatchObject({ status: 200,
+    headers: { "Cache-Control": "no-store" }, result: { canEdit: false, runs: [] } });
+  expect((await call("viewer", body, undefined, query)).status).toBe(403);
+  expect(await call("manager", { ...body, id: "bad" }, undefined, query)).toMatchObject({
+    status: 400, result: { error: "Check the test details." },
+  });
+  expect((await call("manager", { ...body, season: "S28" }, undefined, query)).status).toBe(409);
+  expect((await call("manager", body, undefined, query)).status).toBe(400);
+  expect((await call("manager", undefined, undefined, { ...query, buildId: id(901) })).status).toBe(409);
+  await db.exec("set role authenticated");
+  try {
+    await expect(db.query("select * from project_management.bom_test_events")).rejects.toMatchObject({ code: "42501" });
+  } finally {
+    await db.exec("reset role");
+  }
 });
 
 const cost = createCostingService({

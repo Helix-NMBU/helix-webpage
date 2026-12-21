@@ -3,6 +3,8 @@ import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createBomProjectServices } from "./bom-project-service.js";
+import { createTestingService } from "./bom-testing-service.js";
+import { createStockService } from "./bom-stock-service.js";
 import { createSupplyService } from "./bom-supply-service.js";
 import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
@@ -22,6 +24,7 @@ export function createProjectHandler(
   getVehicleCatalogServices = () => createVehicleCatalogServices(neonProjectDependencies()),
   getBomServices = () => createBomServices({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
   getBomProjectServices = () => createBomProjectServices({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
+  getTestingService = () => createTestingService({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "no-store");
@@ -42,8 +45,16 @@ export function createProjectHandler(
         const weights = createBomWeightServices({ ...neonProjectDependencies(), transaction: inProjectTransaction });
         return res.status(200).json(req.method === "GET" ? await weights.load(token, req.query.buildId) : await weights.save(token, req.query.buildId, req.body));
       }
-      if (view === "bom-supply") {
+      if (view === "bom-supply" || view === "bom-stock" || view === "bom-testing") {
         checkPostSize(req, 10000);
+        if (view === "bom-testing") {
+          const testing = getTestingService();
+          return res.status(200).json(await testing(token, req.query.buildId, req.method === "POST" ? req.body ?? null : undefined));
+        }
+        if (view === "bom-stock") {
+          const stock = createStockService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+          return res.status(200).json(await stock(token, req.query.buildId, req.method === "POST" ? req.body ?? null : undefined));
+        }
         const supply = createSupplyService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
         return res.status(200).json(await supply(token, projectId, req.query.placementId, req.method === "POST" ? req.body ?? null : undefined));
       }

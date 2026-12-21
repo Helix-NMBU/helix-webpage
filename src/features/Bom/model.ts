@@ -232,3 +232,9 @@ export function applyBomChange(workspace: BomWorkspace, input: BomChange): BomWo
     }
   }
 }
+
+export function isPastTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-/.test(value) || value < "0001-") return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && time <= Date.now() && new Date(time).toISOString() === value;
+}
