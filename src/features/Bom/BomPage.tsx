@@ -8,6 +8,7 @@ import { BuildTotals, Placements, RevisionName } from "./BuildTables";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
@@ -114,8 +115,8 @@ export default function BomPage() {
     clearProjectWorkspaceCache();
     setData(null);
     navigate(status === 401 ? "/login" : "/", { replace: true });
-    if (status === 403) void refreshDirectory?.();
-  }, [navigate, refreshDirectory]);
+    window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
+  }, [navigate]);
 
   const run = useCallback(async (change?: BomChange, retry?: () => void): Promise<boolean> => {
     if (saving.current || !allowed) return false;
@@ -124,6 +125,19 @@ export default function BomPage() {
     setLoading(true);
     try {
       const next = await request(change).catch(async error => {
+        if (change && error instanceof ProjectRequestError && error.status === 403 && generation.current === current) {
+          // A former editor may still be a reader. Never treat this recheck as a successful write.
+          clearProjectWorkspaceCache();
+          const readable = await request().catch(readError => {
+            throw readError instanceof ProjectRequestError && readError.status === 401 ? readError : error;
+          });
+          if (generation.current === current) {
+            setData(readable);
+            void refreshDirectory?.();
+            notify(t("Could not save the bill of materials"), t(error.message), { variant: "error", href: null });
+          }
+          return null;
+        }
         // The previous response may have been lost after a successful insert.
         if (change && error instanceof ProjectRequestError && error.status === 409 &&
             !["edit_placement", "remove_placement"].includes(change.action)) {
@@ -132,7 +146,7 @@ export default function BomPage() {
         }
         throw error;
       });
-      if (generation.current !== current) return false;
+      if (!next || generation.current !== current) return false;
       setConflict(false);
       setData(next);
       return true;
@@ -158,7 +172,7 @@ export default function BomPage() {
         saving.current = false;
       }
     }
-  }, [allowed, onDenied, notify, request, t]);
+  }, [allowed, onDenied, notify, request, t, refreshDirectory]);
 
   useEffect(() => {
     if (allowed) void run();
