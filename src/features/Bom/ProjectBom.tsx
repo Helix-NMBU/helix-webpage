@@ -56,14 +56,14 @@ function useProjectBom(projectId: string, taskId?: string) {
       if (generation.current !== current) return;
       const status = error instanceof ProjectRequestError ? error.status : 0;
       const lost = [401, 403, 404].includes(status);
-      if (lost || !change) setData(undefined);
       if (lost) {
+        setData(undefined);
         setSelection("");
         if (status === 401) navigate("/login", { replace: true });
         else void refreshDirectory?.();
       }
       const conflict = status === 409;
-      if (conflict) setStale(true);
+      if (conflict || !change) setStale(true);
       notify(t(taskId ? "Could not update task links" : "Could not update project links"), error instanceof ProjectRequestError ? t(error.message) : t("Please try again."), {
         variant: "error", href: null,
         ...(!lost && (conflict || !status || status >= 500) ? { action: {
@@ -105,7 +105,7 @@ function useProjectBom(projectId: string, taskId?: string) {
     generation.current++;
     setSelection(value);
   }
-  return { data, pending, stale, selection, select, save, refresh: () => void run() };
+  return { data: data?.projectId === projectId ? data : undefined, pending, stale, selection, select, save, refresh: () => void run() };
 }
 
 export function ProjectBom({ projectId, taskId }: { projectId: string; taskId?: string }) {
@@ -148,7 +148,8 @@ export function ProjectBom({ projectId, taskId }: { projectId: string; taskId?: 
                 className="mt-1 block w-fit text-xs underline underline-offset-2">{item.title}</Link>)}
           </div>
           <span className="tabular-nums"><span className="sr-only">{t("Build quantity")} </span>{row.quantity} {row.placement.unit}</span>
-          <SupplyDialog projectId={projectId} placementId={row.placement.id} label={row.label} disabled={pending || stale} />
+          <SupplyDialog projectId={projectId} placementId={row.placement.id} label={row.label}
+            revisionId={row.placement.revisionId} unit={row.placement.unit} project={{ pending, stale, refresh }} />
           {editable && <MemberIconButton icon={IconLinkOff} label="Unlink placement · {name} · {id}"
             values={{ name: row.label, id: row.placement.id.slice(0, 8) }} disabled={pending || stale}
             onClick={() => save("unlink", row.placement.id)} />}

@@ -196,9 +196,9 @@ test("sponsored and split receipts survive lost responses and voided supply stay
   await dialog.getByRole("button", { name: "Link budget entry", exact: true }).click();
   await dialog.getByRole("combobox", { name: "Purchase line" }).click();
   await page.getByRole("option", { name: /Batch A/ }).click();
-  await dialog.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("4");
+  await dialog.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("3");
   await dialog.getByRole("button", { name: "Allocate" }).click();
-  await expect(summary("Committed")).toHaveText("6 pcs");
+  await expect(summary("Committed")).toHaveText("5 pcs");
   const purchase = dialog.getByRole("listitem").filter({ hasText: "Batch A" });
   const amount = purchase.getByLabel("Delivery quantity");
   const record = purchase.getByRole("button", { name: /Record receipt/ });
@@ -216,6 +216,12 @@ test("sponsored and split receipts survive lost responses and voided supply stay
   await record.press("Enter");
   await page.getByRole("button", { name: "Try again", exact: true, includeHidden: true }).click();
   await expect(summary("Received")).toHaveText("4 pcs");
+  await dialog.getByRole("combobox", { name: "Purchase line" }).click();
+  await page.getByRole("option", { name: /Batch A.*1 available/ }).click();
+  await dialog.getByLabel("Additional quantity").fill("1");
+  await dialog.getByRole("button", { name: "Increase allocation" }).click();
+  await expect(summary("Committed")).toHaveText("6 pcs");
+  await expect(purchase.getByRole("button", { name: /Receipts \(1\)/ })).toBeVisible();
   await amount.fill("1");
   await record.click();
   await expect(summary("Outstanding")).toHaveText("1 pcs");
@@ -238,4 +244,78 @@ test("sponsored and split receipts survive lost responses and voided supply stay
   await expect(dialog.getByText("Invalid allocation", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /Receipts \(2\)/ })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /Record receipt|Release/ })).toHaveCount(0);
+});
+
+test("supply uses the current revision and requires confirmation when the target changes", async ({ page }) => {
+  await seed(page);
+  const trigger = page.getByRole("button", { name: /Supply · PLUG · A/ });
+  const dialog = page.getByRole("dialog", { name: "Supply", exact: true });
+  const confirm = dialog.getByRole("button", { name: "Confirm revision and unit" });
+  const sponsor = dialog.getByRole("button", { name: "Add sponsored supply" });
+  await expect(trigger).toBeVisible();
+  await page.evaluate(() => {
+    const key = "helix-local-bom-v1";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    const revision = { ...saved.S27.revisions[0], id: crypto.randomUUID(), revision: "B", name: "Replacement" };
+    saved.S27.revisions.push(revision);
+    saved.S27.placements[0].revisionId = revision.id;
+    saved.S27.version++;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await trigger.click();
+  await expect(dialog).toContainText("PLUG · B · Replacement");
+  await expect(sponsor).toHaveCount(0);
+  await confirm.press("Enter");
+  await sponsor.click();
+  await dialog.getByLabel("Sponsored quantity").fill("2");
+  await page.evaluate(() => {
+    const key = "helix-local-bom-v1";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.S27.placements[0].unit = "sets";
+    saved.S27.version++;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await dialog.getByRole("button", { name: "Add commitment" }).click();
+  await dialog.getByRole("button", { name: "Reload saved version" }).click();
+  await expect(dialog).toContainText("6 sets");
+  await expect(sponsor).toHaveCount(0);
+  await confirm.click();
+  await sponsor.click();
+  await expect(dialog.getByLabel("Sponsored quantity")).toHaveValue("");
+  await expect(dialog).not.toContainText("PLUG · A");
+});
+
+test("failed focus refresh keeps supply drafts read-only until recovery and access loss clears them", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("button", { name: /Supply · PLUG/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Supply", exact: true });
+  await dialog.getByRole("button", { name: "Add sponsored supply" }).click();
+  const quantity = dialog.getByLabel("Sponsored quantity");
+  const add = dialog.getByRole("button", { name: "Add commitment" });
+  await quantity.fill("2");
+  await page.evaluate(() => {
+    const read = Storage.prototype.getItem;
+    localStorage.setItem("simulate-project-read-failure", "yes");
+    Storage.prototype.getItem = function (key) {
+      if (key === "helix-local-bom-projects-v1:S27" && read.call(this, "simulate-project-read-failure")) {
+        throw new TypeError("Connection lost");
+      }
+      return read.call(this, key);
+    };
+    window.dispatchEvent(new Event("focus"));
+  });
+  const reload = dialog.getByRole("button", { name: "Reload saved version" });
+  await expect(reload).toBeEnabled();
+  await expect(quantity).toHaveValue("2");
+  await expect(add).toBeDisabled();
+  await page.evaluate(() => localStorage.removeItem("simulate-project-read-failure"));
+  await reload.press("Enter");
+  await expect(add).toBeEnabled();
+  await expect(quantity).toHaveValue("2");
+  await page.evaluate(() => {
+    localStorage.setItem("helix-local-bom-projects-v1:S27", "{}");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("No placements linked to this project.")).toBeVisible();
 });

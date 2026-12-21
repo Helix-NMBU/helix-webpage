@@ -5,7 +5,7 @@ import {
   demand,
   supplyView,
   validateChange,
-  type SupplyAction,
+  type SupplyMutation,
   type SupplyChange,
   type SupplyData,
 } from "../../src/features/Bom/supply/model.js";
@@ -14,9 +14,11 @@ import { lockBomWorkspace, type BomDependencies } from "./bom-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
 
+type SupplyKey = [season: string, projectId: string, placementId: string];
+
 // Only project purchase authorities receive eligible references. For other
 // projects on this placement return aggregate quantities and validity only.
-async function readSupply(db: CvDatabase, actor: WorkspaceIdentity, key: string[]) {
+async function readSupply(db: CvDatabase, actor: WorkspaceIdentity, key: SupplyKey) {
   const { rows } = await db.query<SupplyData>(
     `
     with access as materialized (
@@ -59,9 +61,9 @@ async function readSupply(db: CvDatabase, actor: WorkspaceIdentity, key: string[
 
 async function persist(
   db: CvDatabase,
-  key: string[],
+  key: SupplyKey,
   placement: { revisionId: string; unit: string },
-  action: SupplyAction,
+  action: SupplyMutation,
   actorId: string,
 ) {
   switch (action.action) {
@@ -92,6 +94,13 @@ async function persist(
           placement.revisionId,
           placement.unit,
         ],
+      );
+      break;
+    case "increase":
+      await db.query(
+        `update project_management.bom_supply set quantity=quantity+$5
+          where season_code=$1 and project_id=$2 and placement_id=$3 and id=$4`,
+        [...key, action.id, action.quantity],
       );
       break;
     case "receive":
@@ -134,7 +143,7 @@ export function createSupplyService(deps: BomDependencies) {
         }
         const scope = await readBomProject(db, actor, projectId);
         const row = demand(scope, id);
-        const key = [scope.bom.season, projectId, id];
+        const key: SupplyKey = [scope.bom.season, projectId, id];
         const read = async () => supplyView(scope, id, await readSupply(db, actor, key));
         const view = await read();
         if (body === undefined) return view;
