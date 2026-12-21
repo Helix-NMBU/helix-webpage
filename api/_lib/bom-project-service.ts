@@ -40,7 +40,16 @@ export async function readBomProject(db: CvDatabase, actor: WorkspaceIdentity, p
 
 async function readIndex(db: CvDatabase, actor: WorkspaceIdentity) {
   const { rows } = await db.query<BomProjectIndex>(`
-    select b.season, coalesce((select jsonb_agg(linked order by linked.name, linked.id)
+    select b.season, b.version,
+      coalesce((select jsonb_object_agg(q.placement_id, jsonb_build_object(
+        'committed',q.committed,'received',q.received,'invalidated',q.invalidated))
+        from (select a.placement_id, bool_or(not a.valid) as invalidated,
+          sum(case when a.valid then a.quantity else 0 end) as committed,
+          sum(case when a.valid then coalesce((select sum(r.quantity)
+            from project_management.bom_receipts r where r.allocation_id=a.id),0) else 0 end) as received
+          from project_management.bom_supply_status a where a.season_code=b.season
+          group by a.placement_id) q),'{}') as supply,
+      coalesce((select jsonb_agg(linked order by linked.name, linked.id)
       from (select p.id,p.name,${taskLinksSql(true)} as tasks,array_agg(l.placement_id order by l.placement_id) as "placementIds"
         from project_management.bom_project_links l
         join project_management.projects p on p.id=l.project_id and p.season=l.season_code
