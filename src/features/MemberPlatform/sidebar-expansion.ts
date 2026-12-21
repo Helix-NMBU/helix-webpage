@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export type SidebarSection = "production" | "business" | "finance" | "recruiting" | "chats";
+export type SidebarSection = "production" | "business" | "partnerships" | "marketing" | "finance" | "recruiting" | "chats";
 
 function read(key: string | null, fallback: boolean) {
   try {

@@ -1,3 +1,4 @@
+import { taskScopes } from "../ProjectManagement/task-scopes";
 import { financeRoutes } from "../Finance/routes";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 
@@ -30,8 +31,7 @@ const destinations = new Map<string, () => Promise<unknown>>([
   ["/production/projects", memberPages.ProjectsPage],
   ["/business/projects", memberPages.ProjectsPage],
   ["/departments", memberPages.DepartmentsPage],
-  ["/business/tasks", memberPages.ModuleTasksPage],
-  ["/production/tasks", memberPages.ModuleTasksPage],
+  ...Object.values(taskScopes).map(scope => [scope.path, memberPages.ModuleTasksPage] as const),
   ["/tasks", memberPages.ProjectManagement],
   ["/season-overview", memberPages.ProjectManagement],
   ["/calendar", memberPages.CalendarPage],

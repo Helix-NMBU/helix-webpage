@@ -154,3 +154,63 @@ test("Bokmål lead controls localize task counts and editing without translating
   await expect(page.getByRole("checkbox", { name: "Tildel til Alex Example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lagre ansvarlige" })).toBeVisible();
 });
+
+test("Business separates partner records from marketing work and restores the selected branch", async ({ page }) => {
+  await page.goto("/business/partner-deliverables?memberRole=platform_tester&testData=full");
+  const sidebar = page.locator('[data-sidebar="content"]');
+  const partnerships = sidebar.getByRole("button", { name: "Partnerships", exact: true });
+  const marketing = sidebar.getByRole("button", { name: "Marketing", exact: true });
+  const current = sidebar.locator('[aria-current="page"]');
+  await expect(current).toHaveText("Deliverables");
+  await expect(page.getByRole("button", { name: other, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish workshop update", exact: true })).toHaveCount(0);
+  await marketing.press("Space");
+  await expect(sidebar.locator('a[href="/business/tasks"], a[href="/business/projects"]')).toHaveCount(0);
+  await expect(current).toBeVisible();
+  await partnerships.press("Enter");
+  await expect(sidebar.getByRole("link", { name: "Agreements" })).toHaveCount(0);
+  await expect(current).toHaveCount(0);
+  await page.goto("/business/partner-deliverables?view=board");
+  await expect(marketing).toHaveAttribute("aria-expanded", "false");
+  await expect(partnerships).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("article", { name: other })).toBeVisible();
+  await page.goto("/business/tasks");
+  await expect(current).toHaveText("Tasks");
+  await expect(partnerships).toHaveAttribute("aria-expanded", "false");
+  await expect(marketing).toHaveAttribute("aria-expanded", "true");
+});
+
+test("Finance tasks open invoicing work and save a grant deadline in a Finance project", async ({ page }) => {
+  await page.goto("/finance/tasks?memberRole=platform_tester&testData=full");
+  const current = page.locator('[data-sidebar="content"] [aria-current="page"]');
+  const invoice = page.getByRole("button", { name: "Invoice Atlas mobility", exact: true });
+  await expect(current).toHaveAttribute("href", "/finance/tasks");
+  await expect(page.getByRole("button", { name: other, exact: true })).toHaveCount(0);
+  await invoice.press("Enter");
+  await expect(page.getByRole("heading", { name: "Invoice progress" })).toBeVisible();
+  await expect(current).toHaveAttribute("href", "/finance/tasks");
+  await page.goBack();
+  await expect(invoice).toBeFocused();
+
+  const trigger = page.getByRole("button", { name: "New task", exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByRole("button", { name: "More details" }).click();
+  await expect(dialog.getByLabel("Start date")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Type" })).toHaveCount(0);
+  const title = "Submit receipts for the student equipment grant";
+  await dialog.getByRole("textbox", { name: "Task title" }).fill(title);
+  await dialog.getByRole("combobox", { name: "Related project" }).click();
+  await expect(page.getByRole("option", { name: "Chassis & assembly" })).toHaveCount(0);
+  await page.getByRole("option", { name: "Funding compliance" }).click();
+  await dialog.getByRole("button", { name: "Due date" }).click();
+  await page.getByLabel("Due date", { exact: true }).fill("2027-04-12");
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  const task = page.getByRole("button", { name: title, exact: true });
+  await expect(task).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ has: task })).toContainText("12 Apr");
+});

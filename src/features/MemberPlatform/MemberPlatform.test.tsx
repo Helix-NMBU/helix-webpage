@@ -99,7 +99,7 @@ describe("internal member platform", () => {
     gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
-    for (const section of ["production", "business", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
+    for (const section of ["production", "business", "partnerships", "marketing", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
       localStorage.removeItem("helix-member-navigation-v1:member:" + section);
     }
     vi.stubEnv("VITE_MEMBER_PLATFORM", "true");
@@ -918,7 +918,7 @@ describe("internal member platform", () => {
     `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
-    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects",
+    "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
     "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",

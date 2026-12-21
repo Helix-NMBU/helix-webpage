@@ -99,7 +99,9 @@ export function TaskStatusControl({
   const id = useId();
   const notify = useNotify();
   const { t } = useMemberLanguage();
-  const allowed = canChangeTaskStatus(task, workspace);
+  const allowed = task.followUpDealId
+    ? task.assigneeIds.includes(workspace.viewerId)
+    : canChangeTaskStatus(task, workspace);
   const disabled = busy || pending || !allowed;
   async function save(status: TaskStatus, blockedReason = "") {
     if (disabled || saving.current) return;
@@ -184,7 +186,14 @@ export function TaskStatusControl({
         className="w-56 p-0"
         aria-label={t("Status for {title}", { title: task.title })}
       >
-        {blocking ? (
+        {task.followUpDealId ? (
+          <div className="space-y-3 p-3">
+            <p className="text-sm">{t("Completing this follow-up clears its date in Pipeline.")}</p>
+            <Button type="button" size="sm" disabled={disabled} onClick={() => choose("done")}>
+              {t("Complete follow-up")}
+            </Button>
+          </div>
+        ) : blocking ? (
           <form onSubmit={submit} className="space-y-2 p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               <TaskStatusIcon status="blocked" />

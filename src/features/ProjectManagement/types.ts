@@ -51,6 +51,8 @@ export interface TaskInput {
   blockedReason: string;
 }
 export interface Task extends TaskInput {
+  /** Only present in My tasks. The Pipeline card owns this reminder. */
+  followUpDealId?: string;
   creatorId?: string | null;
   id: string;
   season: string;

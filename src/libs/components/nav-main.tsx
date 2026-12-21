@@ -12,7 +12,7 @@ import {
 } from "@libs/components/ui/sidebar";
 
 export type Destination = { title: string; url: string; icon?: TablerIcon };
-type Module = { id: Exclude<SidebarSection, "chats">; title: string; icon: TablerIcon; items: Destination[] };
+type Module = { id: Exclude<SidebarSection, "chats">; title: string; icon: TablerIcon; items: NavItem[] };
 export type NavItem = Destination | Module;
 
 type Navigation = {
@@ -53,24 +53,28 @@ function NavDestination({ item, nested, activeUrl, onIntent, onNavigate, disable
     : <SidebarMenuButton {...props} asChild>{link}</SidebarMenuButton>;
 }
 
-function NavModule({ item, ...nav }: Navigation & { item: Module }) {
+function containsDestination(item: NavItem, url: string): boolean {
+  return "items" in item ? item.items.some(child => containsDestination(child, url)) : item.url === url;
+}
+
+function NavModule({ item, nested = false, ...nav }: Navigation & { item: Module; nested?: boolean }) {
   const { t } = useMemberLanguage();
-  const active = item.items.some(child => child.url === nav.activeUrl);
-  const { open, toggle } = useSidebarExpansion(nav.owner, item.id, active ? nav.pathname : null, false);
+  const active = containsDestination(item, nav.activeUrl);
+  const { open, toggle } = useSidebarExpansion(nav.owner, item.id, active ? nav.pathname : null, nested);
   return (
-    <Collapsible open={open} onOpenChange={toggle} className="group/module">
+    <Collapsible open={open} onOpenChange={toggle} className={nested ? "member-subgroup" : undefined}>
       <CollapsibleTrigger asChild>
         <SidebarMenuButton className="h-auto! min-h-7.5" disabled={nav.disabled} isActive={active && !open}>
           <item.icon aria-hidden="true" />
           <span className="leading-tight">{t(item.title)}</span>
-          <IconChevronRight aria-hidden="true" className="ml-auto size-4 transition-transform group-data-[state=open]/module:rotate-90" />
+          <IconChevronRight aria-hidden="true" className={open ? "ml-auto size-4 rotate-90 transition-transform" : "ml-auto size-4 transition-transform"} />
         </SidebarMenuButton>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <SidebarMenuSub className="mr-0 border-l-0 pr-0">
           {item.items.map(child => (
-            <SidebarMenuSubItem key={child.url}>
-              <NavDestination item={child} nested {...nav} />
+            <SidebarMenuSubItem key={"items" in child ? child.id : child.url}>
+              {"items" in child ? <NavModule item={child} nested {...nav} /> : <NavDestination item={child} nested {...nav} />}
             </SidebarMenuSubItem>
           ))}
         </SidebarMenuSub>

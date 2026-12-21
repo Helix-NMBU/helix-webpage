@@ -27,6 +27,7 @@ import { signOutMember } from "../MemberCV/session";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
+import { taskScopeForPath } from "../ProjectManagement/task-scopes";
 import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
 import { useFinanceAccess } from "./FinanceAccess";
 import { useMemberFeatureAccess } from "./MemberFeatureAccess";
@@ -57,7 +58,7 @@ function MemberRouteTiming() {
   const { pathname } = useLocation();
   const workspace = useWorkspace();
   const member = useMemberFeatureAccess();
-  const needsDirectory = pathname === "/" || /^\/(projects|members|departments|(?:production|business)\/(?:projects|tasks))\/*$/i.test(pathname);
+  const needsDirectory = pathname === "/" || !!taskScopeForPath(pathname) || /^\/(projects|members|departments|(?:production|business)\/projects)\/*$/i.test(pathname);
   const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
   const recruiting = /^\/recruiting\/(applications|positions)\/*$/i.test(pathname);
   const access = pathname === "/" || recruiting ? member.status : "ready";
@@ -84,12 +85,13 @@ function Workspace({ children }: { children?: ReactNode }) {
   const notify = useNotify();
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
-  const taskBoard = /^\/(?:(?:departments\/[^/]+|production|business)\/)?(?:tasks|projects)\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
+  const scopedTasks = !!taskScopeForPath(location.pathname);
+  const taskBoard = (scopedTasks || /^\/(?:(?:departments\/[^/]+|production|business)\/)?(?:tasks|projects)\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "board";
   const record = new URLSearchParams(location.search).get("record");
   const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
   const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
   const agreementsIndex = /^\/partner-deals\/?$/.test(location.pathname) && !new URLSearchParams(location.search).get("deal");
-  const directoryIndex = projectIndex || agreementsIndex || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions)|(?:business|production)\/tasks)\/?$/.test(location.pathname);
+  const directoryIndex = projectIndex || agreementsIndex || scopedTasks || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions))\/?$/.test(location.pathname);
   const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
   const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
   const { chat, chatId } = useChats();
@@ -98,10 +100,11 @@ function Workspace({ children }: { children?: ReactNode }) {
   const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
   const directory = useWorkspace()?.data;
   const workKey = useWorkAccessKey(location.pathname, directory);
-  const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory);
+  const finance = useFinanceAccess();
+  const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory, finance.access === "allowed");
   const department = directory?.departments?.find(item => location.pathname === departmentPath(item.name) || location.pathname.startsWith(`${departmentPath(item.name)}/`));
   const budgetDetail = location.pathname.startsWith(`${financeRoutes.budgets}/`);
-  const budgetDirectory = useFinanceAccess().budgets;
+  const budgetDirectory = finance.budgets;
   const budgetDepartment = [...(budgetDirectory?.departments ?? []), ...(directory?.departments ?? [])].find(item => location.pathname === departmentBudgetPath(item.name));
   const project = directory?.projects?.find(item => location.pathname === `/projects/${item.id}`);
   const departmentSubpage = department && location.pathname !== departmentPath(department.name)

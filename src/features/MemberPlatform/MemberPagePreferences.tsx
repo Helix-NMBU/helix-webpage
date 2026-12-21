@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
+import { taskScopeForPath } from "../ProjectManagement/task-scopes";
 import { useMemberAccount } from "./MemberAccountContext";
 
 const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   // Record-specific filters live in the current history entry and expire with access.
-  [/^\/(?:business|production)\/tasks\/?$/, ["view", "status", "priority", "deadline", "completed", "sort", "group", "collapsed"]],
   [/^\/tasks\/?$/, ["view", "area", "status", "sort", "group", "completed", "columns", "search"]],
   [/^\/(?:production|business)\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
   [/^\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
@@ -59,9 +59,9 @@ export function MemberPagePreferences() {
     "member";
 
   useEffect(() => {
-    const allowed = preferenceKeys.find(([pattern]) =>
-      pattern.test(location.pathname),
-    )?.[1];
+    const allowed = taskScopeForPath(location.pathname)
+      ? ["view", "status", "priority", "deadline", "completed", "sort", "group", "collapsed"]
+      : preferenceKeys.find(([pattern]) => pattern.test(location.pathname))?.[1];
     if (!allowed) {
       handledPath.current = location.pathname;
       return;

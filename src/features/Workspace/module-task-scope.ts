@@ -1,13 +1,14 @@
-import type { ProjectModuleKey, ProjectWorkspace } from "../ProjectManagement/types";
+import { inTaskScope, type TaskScope } from "../ProjectManagement/task-scopes";
+import type { ProjectWorkspace } from "../ProjectManagement/types";
 import type { WorkspaceDirectory } from "./types";
 
-export function moduleTaskWorkspace(directory: WorkspaceDirectory, work: ProjectWorkspace, moduleKey: ProjectModuleKey): ProjectWorkspace | null {
+export function moduleTaskWorkspace(directory: WorkspaceDirectory, work: ProjectWorkspace, moduleKey: TaskScope): ProjectWorkspace | null {
   if (!directory.projectAccess || directory.viewerId !== work.viewerId || (directory.season && directory.season !== work.season)) return null;
   const allowed = new Set(directory.projects
-    .filter(project => project.season === work.season && project.moduleKeys.includes(moduleKey))
+    .filter(project => project.season === work.season && inTaskScope(project, moduleKey))
     .map(project => project.id));
   const projects = work.projects.filter(project =>
-    project.season === work.season && allowed.has(project.id) && project.moduleKeys.includes(moduleKey));
+    project.season === work.season && allowed.has(project.id) && inTaskScope(project, moduleKey));
   const ids = new Set(projects.map(project => project.id));
   const tasks = new Map(work.tasks
     .filter(task => task.season === work.season && task.projectId && ids.has(task.projectId))

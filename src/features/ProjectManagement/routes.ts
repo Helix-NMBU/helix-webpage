@@ -1,4 +1,5 @@
 import { departmentPath } from "../Workspace/types";
+import { taskScopeForPath } from "./task-scopes";
 import { ORGANIZATION_DEPARTMENTS } from "./types";
 
 const departmentPaths = new Set(ORGANIZATION_DEPARTMENTS.map(departmentPath));
@@ -6,7 +7,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function isProjectTaskPath(path: string): boolean {
   const pathname = path.split(/[?#]/, 1)[0];
-  if (/^\/(?:production|business)\/(?:projects|tasks)$/.test(pathname)) return true;
+  if (taskScopeForPath(pathname) || /^\/(?:production|business)\/projects$/.test(pathname)) return true;
   if (pathname.startsWith("/tasks/")) return uuid.test(pathname.slice("/tasks/".length));
   return /^\/(?:tasks|season-overview|project-management(?:\/(?:overview|production|partnership-deliverables|marketing|operations))?)$/.test(pathname);
 }

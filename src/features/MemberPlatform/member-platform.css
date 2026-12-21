@@ -170,6 +170,18 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
   bottom: 0;
 }
 
+/* A subgroup's elbow meets its button, independent of the number of open links. */
+.member-sidebar [data-sidebar="menu-sub-item"]:has(> .member-subgroup)::before {
+  bottom: auto;
+  height: 1.0625rem;
+}
+.member-sidebar .member-subgroup [data-sidebar="menu-sub"] {
+  --branch-indent: 0.8125rem;
+}
+.member-sidebar .member-subgroup [data-sidebar="menu-sub-button"] {
+  padding-inline-end: 0.25rem;
+}
+
 /* Keep the workspace frame fixed even when a scroll gesture reaches an edge. */
 @media (min-width: 768px) {
   html:has(.member-workspace-content),

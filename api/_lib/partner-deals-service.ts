@@ -1,4 +1,4 @@
-import type { DealComment } from "../../src/features/PartnerDeals/types.js";
+import type { DealComment, DealFollowUp } from "../../src/features/PartnerDeals/types.js";
 import { companyDomain, validPhone } from "../../src/features/PartnerDeals/directory-fields.js";
 import { loadDealBudgetLinks, saveDealBudgetLinks } from "./partner-budget-links.js";
 import type { DealBudgetLinks } from "../../src/features/PartnerDeals/deal-budget-links-types.js";
@@ -21,6 +21,7 @@ export type DealWorkspace = { canManage: boolean; canReviewFunding: boolean; can
 export type FundingCandidate = { id: string; revision: number; reference: string; status: string; amountOre: string; expectedDate: string | null };
 export type FundingCandidates = { contributionId: string; amountOre: string; linkedFundingId: string | null; candidates: FundingCandidate[] };
 export interface DealServices {
+  myFollowUps(token: string): Promise<DealFollowUp[]>;
   comments(token:string, dealId:unknown): Promise<DealComment[]>;
   changeComment(token:string, body:Record<string,unknown>): Promise<{id:string}>;
   budgetLinks(token:string,dealId:unknown):Promise<DealBudgetLinks>;
@@ -43,7 +44,7 @@ export interface DealServices {
   saveContact(token:string, body:Record<string,unknown>):Promise<{id:string}>;
   createOrganization(token: string, name: unknown): Promise<{ id: string }>;
   renameOrganization(token: string, id: unknown, revision: unknown, name: unknown): Promise<{ id: string }>;
-  save(token: string, body: unknown): Promise<{ id: string }>;
+  save(token: string, body: unknown): Promise<{ id: string; followUpUnavailable?: boolean }>;
   linkFunding(token: string, contributionId: unknown, fundingId: unknown, expectedRevision: unknown): Promise<{ ok: true }>;
   unlinkFunding(token: string, contributionId: unknown): Promise<{ ok: true }>;
   fundingCandidates(token: string, contributionId: unknown): Promise<FundingCandidates>;
@@ -203,6 +204,25 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
   }
 
   return {
+    async myFollowUps(token) {
+      try {
+        const actor = await identity(token);
+        const result = await deps.db.query<{ items: DealFollowUp[] }>(
+          `select coalesce((select jsonb_agg(jsonb_build_object(
+             'id', d.id, 'title', d.title, 'organizationName', o.name,
+             'opportunityKind', d.opportunity_kind, 'dealNumber', to_jsonb(d)->'deal_number',
+             'ownerMemberId', d.owner_member_id, 'followUpOn', d.follow_up_on,
+             'createdAt', d.created_at, 'revision', d.revision) order by d.follow_up_on, d.id)
+           from partner_deals.deals d join partner.organizations o on o.id=d.organization_id
+           where d.owner_member_id=$1::uuid and d.follow_up_on is not null
+             and d.stage not in ('won','lost') and d.cancelled_at is null), '[]'::jsonb) as items
+           from partner_deals.capabilities($1::uuid,$2,$3) caps where caps.pipeline`,
+          [actor.userId, actor.googleSub, actor.email],
+        );
+        if (!result.rows[0]) throw new MemberCvError(403, "You do not have access to sponsor deals.");
+        return result.rows[0].items;
+      } catch (error) { return errorFor(error); }
+    },
     async comments(token, dealId) {
       try {
         const actor = await identity(token);
@@ -526,7 +546,16 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
     async save(token, body) {
       try {
         const actor = await identity(token); const data = checkSave(body);
-        const result = await deps.db.query<{id: string}>("select partner_deals.save_deal($1::uuid,$2,$3,$4::jsonb) as id", [actor.userId,actor.googleSub,actor.email,JSON.stringify(data)]);
+        const result = await deps.db.query<{id: string; followUpUnavailable: boolean}>(
+          `select partner_deals.save_deal($1::uuid,$2,$3,$4::jsonb) as id,
+            ($5::uuid is not null and not exists (
+              select 1 from identity.members m
+              cross join lateral partner_deals.capabilities(m.id,m.google_sub,m.email) caps
+              where m.id=$5::uuid and caps.pipeline
+            )) as "followUpUnavailable"`,
+          [actor.userId, actor.googleSub, actor.email, JSON.stringify(data),
+            data.followUpOn && data.stage !== "lost" ? data.ownerMemberId || null : null],
+        );
         if (!result.rows[0]?.id) throw new Error("Missing identifier");
         return result.rows[0];
       } catch (error) { return errorFor(error); }

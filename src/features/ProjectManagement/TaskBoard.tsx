@@ -207,6 +207,7 @@ export function TaskBoard({
                         <div className="flex min-w-0 shrink-0 items-start gap-1.5">
                           <div className="relative z-10 -ml-1 -mt-1">
                             <TaskStatusControl
+                              key={task.followUpDealId ? task.revision : undefined}
                               task={task}
                               workspace={workspace}
                               busy={busy || movement.locked}
@@ -239,6 +240,7 @@ export function TaskBoard({
                             </span>
                           )}
                           {show("deadline") && <span className={`relative z-10 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className="inline-flex h-6 items-center rounded-full border px-2">{task.deadline ? <TargetDate deadline={task.deadline} /> : t("No target date")}</span>}</span>}
+                          {show("project") && task.followUpDealId && <span className="inline-flex h-6 items-center rounded-full border px-2">{t("Pipeline")}</span>}
                           {kind === "task" && show("project") && project && <ProjectLink draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={t("Open project {name}", { name: project.name })} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></ProjectLink>}
                           {kind === "task" && show("milestone") && milestone && project && <MilestonePill milestone={milestone} projectId={project.id} />}
                           {kind === "milestone" && (
@@ -266,7 +268,7 @@ export function TaskBoard({
                             </button>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>
+                        {task.createdAt && <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>}
                       </CardContent>
                     </BoardTransferCard>
                   );

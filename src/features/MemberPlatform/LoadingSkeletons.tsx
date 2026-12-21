@@ -1,3 +1,4 @@
+import { taskScopeForPath, taskScopes } from "../ProjectManagement/task-scopes";
 import { DirectoryHeader } from "./DirectoryHeader";
 import { useMemberLanguage } from "./MemberLanguage";
 import { Skeleton } from "@libs/components/ui/skeleton";
@@ -92,14 +93,14 @@ export function MemberRouteSkeleton() {
   const params = new URLSearchParams(search);
   const board = params.get("view") === "board";
   const timeline = params.get("view") === "timeline";
+  const scope = taskScopeForPath(pathname);
   const financePage = pathname.split("/")[2];
   const page: FinancePageId = financePage === "purchases" || financePage === "budgets" || financePage === "financing" ? financePage : "overview";
   let content = <section className="mx-auto flex w-full max-w-3xl flex-col justify-center gap-8 px-2 py-12 sm:px-6"><div className="space-y-4"><Skeleton className="h-4 w-28" /><Skeleton className="h-10 w-96 max-w-full" /><Skeleton className="h-4 w-56" /></div><div className="flex flex-wrap gap-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-9 w-44" />)}</div><div className="space-y-6 rounded-xl border p-4"><Skeleton className="h-4 w-2/3" /><div className="h-14" /><div className="flex justify-between"><Skeleton className="h-8 w-32" /><Skeleton className="size-9 rounded-full" /></div></div></section>;
   if (/^\/season-overview\/?$/.test(pathname)) content = <SeasonOverviewSkeleton />;
   else if (/^\/tasks\/[^/]+/.test(pathname)) content = <TaskDetailSkeleton />;
-  else if (pathname === "/tasks" || /\/tasks\/?$/.test(pathname)) {
-    const moduleTitle = pathname.startsWith("/production/") ? t("Production tasks")
-      : pathname.startsWith("/business/") ? t("Business & Marketing tasks") : undefined;
+  else if (scope || pathname === "/tasks" || /\/tasks\/?$/.test(pathname)) {
+    const moduleTitle = scope ? t(taskScopes[scope].title) : undefined;
     content = <TaskListSkeleton personal={pathname === "/tasks"} title={t(pathname === "/tasks" ? "My tasks" : "Tasks")} board={board}
       moduleTitle={moduleTitle} department={pathname.startsWith("/departments/")} />;
   }
