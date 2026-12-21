@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createVehicleCatalogServices } from "../../../api/_lib/vehicle-catalog-service.js";
 import { createBomServices } from "../../../api/_lib/bom-service.js";
 import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
 import { createProjectHandler } from "../../../api/_lib/project-management-handler.js";
@@ -161,4 +162,13 @@ it("rejects duplicate submissions, revoked access, a closed season and stale sea
   await db.exec(`update finance.settings set setting_value='"S28"' where setting_key='current_season'`);
   expect(await services.load("manager")).toMatchObject({ season: "S28", builds: [], version: 0 });
   expect((await call("manager", create(12,0))).status).toBe(409);
+});
+
+it("explains how to retain a subsystem referenced by the BOM", async () => {
+  await buildTree();
+  const catalog = createVehicleCatalogServices({ db, authenticate: async () => manager });
+  const target = (await catalog.load("manager")).components.find(item => item.id === dashboard)!;
+  await expect(catalog.save("manager", { action: "delete_component", id: dashboard, expectedRevision: target.revision }))
+    .rejects.toMatchObject({ status: 400, message: "This subsystem has BOM placements. Archive it to keep those placements." });
+  expect((await services.load("manager")).placements).toHaveLength(2);
 });

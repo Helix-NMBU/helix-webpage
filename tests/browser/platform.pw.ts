@@ -99,7 +99,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await button("Finance").press("Space");
   await button("Recruiting").press("Enter");
   await expect(content.locator('[data-sidebar="menu-sub-button"]')).toHaveText([
-    "Projects", "Tasks", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Deliverables", "Projects", "Tasks",
+    "Projects", "Tasks", "Bill of materials", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Deliverables", "Projects", "Tasks",
     "Income & Spend", "Budgets", "Purchases", "Tasks", "Applications", "Positions",
   ]);
   await button("Production").click();
@@ -119,6 +119,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await page.goto("/production/tasks");
   await expect(labels).toHaveText(["Arbeidsområde", "Moduler", "Organisasjon"]);
   await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "true");
+  await expect(content.getByRole("link", { name: "Stykkliste", exact: true })).toHaveAttribute("href", "/production/bom");
   await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "true");
   const active = content.locator('[aria-current="page"]');
   await expect(active).toHaveText("Oppgaver");

@@ -216,3 +216,5 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
   color: white;
 }
 .member-platform [data-sonner-toast][data-type="error"] [data-description] { color: inherit; }
+/* Radix disables outside pointer input while the draft stays open. */
+.member-platform:has([data-bom-dialog]) [data-sonner-toast][data-type="error"] button { pointer-events: auto; }

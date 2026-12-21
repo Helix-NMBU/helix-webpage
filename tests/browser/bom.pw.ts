@@ -97,6 +97,9 @@ test("Bokmål labels and revision entry fit a narrow viewport", async ({ page })
   await page.addInitScript(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
   await page.goto(path);
   await button(page, "Nytt bilbygg").click();
+  await page.getByLabel("Navn på bilbygg").fill("   ");
+  await button(page, "Opprett bilbygg").click();
+  await expect(page.getByText("Oppgi et gyldig navn på bilbygget på opptil 120 tegn.")).toBeVisible();
   await page.getByLabel("Navn på bilbygg").fill("Prototype");
   await button(page, "Opprett bilbygg").click();
   await button(page, "Ny revisjon").click();

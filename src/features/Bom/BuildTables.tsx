@@ -1,9 +1,12 @@
-import { IconChevronRight } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { IconChevronRight, IconPencil } from "@tabler/icons-react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { revisionLabel, type SaveBom } from "./BomForms";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { canEditSubsystem } from "./model";
+import type { SaveBom } from "./useBomSave";
+import { revisionLabel } from "./BomForms";
 import type { BuildSummary, PlacementNode } from "./build-summary";
 import { PlacementActions } from "./PlacementActions";
 import type { BomRevision, BomWorkspace } from "./types";
@@ -50,7 +53,10 @@ type PlacementProps = {
 };
 const columns = "grid grid-cols-[minmax(0,1fr)_5rem_5rem_2rem] @3xl:grid-cols-[minmax(0,1fr)_9rem_8rem_10rem_3rem] items-center gap-2 border-b p-2 [overflow-wrap:anywhere]";
 
-function PlacementRow({ node, depth, people, ...props }: PlacementProps & {
+type Editor = { id: string; trigger: HTMLButtonElement };
+
+function PlacementRow({ node, depth, people, data, edit }: {
+  data: BomWorkspace; edit: (editor: Editor) => void;
   node: PlacementNode; depth: number; people: Map<string, string>;
 }) {
   const { t } = useMemberLanguage();
@@ -64,13 +70,16 @@ function PlacementRow({ node, depth, people, ...props }: PlacementProps & {
     <div role="cell">{placement.quantity} {placement.unit}</div>
     <div role="cell" className="font-medium">{quantity} {placement.unit}</div>
     <div role="cell" className="hidden @3xl:block">{owner}</div>
-    <div role="cell"><PlacementActions {...props} placement={placement} revision={revision} /></div>
+    <div role="cell">{canEditSubsystem(data, placement.subsystemId) &&
+      <MemberIconButton icon={IconPencil} label="Edit placement · {name} · {id}"
+        values={{ name: revisionLabel(revision), id: placement.id.slice(0, 8) }}
+        onClick={event => edit({ id: placement.id, trigger: event.currentTarget })} />}</div>
   </div>;
   if (!children.length) return row;
   return <Collapsible role="presentation" defaultOpen>
     {row}
     <CollapsibleContent role="presentation">
-      {children.map(child => <PlacementRow key={child.placement.id} {...props} node={child} depth={depth + 1} people={people} />)}
+      {children.map(child => <PlacementRow key={child.placement.id} data={data} edit={edit} node={child} depth={depth + 1} people={people} />)}
     </CollapsibleContent>
   </Collapsible>;
 }
@@ -82,9 +91,16 @@ function EmptyBuild() {
 
 export function Placements({ summary, ...props }: PlacementProps & { summary: BuildSummary }) {
   const { t } = useMemberLanguage();
-  const people = new Map(props.data.members.map(item => [item.id, item.name]));
+  // Keep the form outside the branch. A refresh can move a still-open row.
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const { data } = props;
+  const active = editor && data.placements.find(item => item.id === editor.id);
+  const people = new Map(data.members.map(item => [item.id, item.name]));
   if (!summary.systems.size) return <EmptyBuild />;
   return <div className="@container">
+    {editor && active && canEditSubsystem(data, active.subsystemId) && <PlacementActions {...props}
+      placement={active} revision={data.revisions.find(item => item.id === active.revisionId)!}
+      trigger={editor.trigger} close={() => setEditor(null)} />}
     <div role="table" className="text-sm tabular-nums" aria-label={t("Placements")}>
       <div role="row" className={columns + " font-medium"}>
         {["Part or assembly", "Quantity per parent", "Build quantity"].map(title =>
@@ -96,7 +112,7 @@ export function Placements({ summary, ...props }: PlacementProps & { summary: Bu
         {[...system.branches.values()].map(({ subsystem, roots, count }) =>
           <Heading key={subsystem.id} title={subsystem.name} count={count}
             detail={t("Responsible") + " · " + (subsystem.owners.map(person => person.name).join(", ") || t("Unassigned"))}>
-            {roots.map(node => <PlacementRow key={node.placement.id} {...props} node={node} depth={1} people={people} />)}
+            {roots.map(node => <PlacementRow key={node.placement.id} data={data} edit={setEditor} node={node} depth={1} people={people} />)}
           </Heading>)}
       </Heading>)}
     </div>
