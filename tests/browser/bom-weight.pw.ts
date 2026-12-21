@@ -1,0 +1,122 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function openBuild(page: Page) {
+  await page.goto("/production/bom");
+  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await page.evaluate(() => {
+    const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
+    const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
+    const buildId = crypto.randomUUID();
+    const part = { id: crypto.randomUUID(), kind: "part", name: "Connector", partNumber: "PLUG", revision: "A", source: "buy", drawingUrl: null };
+    const assembly = { ...part, id: crypto.randomUUID(), kind: "assembly", name: "Dashboard", partNumber: "DASH" };
+    const panel = { id: crypto.randomUUID(), subsystemId, buildId, quantity: 2, ownerId: null, parentId: null, unit: "pcs", revisionId: assembly.id };
+    const plug = { ...panel, id: crypto.randomUUID(), quantity: 3, parentId: panel.id, revisionId: part.id };
+    localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
+      version: 5, builds: [{ id: buildId, name: "Car" }], revisions: [assembly, part, { ...part, id: crypto.randomUUID(), revision: "B" }],
+      placements: [panel, plug],
+    } }));
+  });
+  await page.reload();
+  await page.getByRole("tab", { name: "Weight" }).click();
+}
+
+test("weighs nested parts once, replaces them with measured assembly mass, and persists for readers", async ({ page }) => {
+  test.setTimeout(90000);
+  await openBuild(page);
+  const build = page.getByRole("region", { name: "Build weight" });
+  await expect(build).toContainText("1 unmeasured");
+  const plug = page.getByRole("button", { name: /^Edit weight · PLUG/ });
+  await plug.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Connector");
+  await page.mouse.move(0, 0);
+  await plug.focus();
+  await expect(page.getByRole("tooltip")).toContainText("Connector");
+  await plug.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(plug).toBeFocused();
+  const branch = page.getByRole("button", { name: /Dashboard \(2\)/ });
+  await branch.press("Space");
+  await expect(plug).toBeHidden();
+  await branch.press("Enter");
+  await plug.click();
+  await page.getByLabel("Target weight").fill("9");
+  await page.getByLabel("Measured weight").fill("10");
+  await page.getByRole("combobox", { name: "Mass unit" }).click();
+  await page.getByRole("option", { name: "kg" }).click();
+  await expect(page.getByLabel("Measured weight")).toHaveValue("0.01");
+  const submit = page.getByRole("button", { name: "Save changes" });
+  await submit.click();
+  await expect(build).toContainText("60 g");
+  await expect(build).toContainText("+6 g");
+  await page.getByRole("button", { name: /^Edit weight · DASH/ }).click();
+  await page.getByLabel("Measured weight").fill("35");
+  await submit.click();
+  await expect(build).toContainText("70 g");
+  await expect(build).toContainText("+16 g");
+  await expect(build).toContainText("0 unmeasured");
+  await build.getByRole("heading").click();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.screenshot({ path: "node_modules/.cache/weight-desktop.png" });
+  await page.goto("/production/bom?memberRole=project_member");
+  await page.getByRole("tab", { name: "Weight" }).click();
+  await expect(build).toContainText("70 g");
+  await expect(plug).toHaveCount(0);
+});
+
+test("retains a draft after stale writes and failed saves", async ({ page }) => {
+  test.setTimeout(60000);
+  await openBuild(page);
+  await page.getByRole("button", { name: /^Edit weight · PLUG/ }).click();
+  const field = page.getByLabel("Measured weight");
+  await field.fill("12");
+  await page.evaluate(() => {
+    const bom = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27;
+    const part = bom.placements[1];
+    localStorage.setItem("helix-local-bom-weights-v1:S27:" + part.buildId, JSON.stringify([
+      { revisionId: part.revisionId, unit: part.unit, version: 1, measuredMg: 11000, targetMg: null },
+    ]));
+  });
+  const save = page.getByRole("button", { name: "Save changes" });
+  await save.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Reload saved version" }).click();
+  await expect(dialog).toContainText("11 g");
+  await expect(field).toHaveValue("12");
+  async function interrupt() {
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith("helix-local-bom-weights-v1")) {
+          Storage.prototype.setItem = set;
+          throw new Error("Interrupted");
+        }
+        set.call(this, key, value);
+      };
+    });
+    await save.click();
+  }
+  await interrupt();
+  await field.fill("13");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(field).toHaveValue("13");
+  await field.fill("12");
+  await interrupt();
+  await expect(field).toHaveValue("12");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Build weight" })).toContainText("72 g");
+});
+
+test("keeps Bokmål controls reachable on a narrow screen", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 768, height: 812 });
+  await openBuild(page);
+  await page.evaluate(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.reload();
+  await page.getByRole("tab", { name: "Vekt" }).click();
+  await expect(page.getByRole("region", { name: "Bilens vekt" })).toContainText("1 uten måling");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+  await page.screenshot({ path: "node_modules/.cache/weight-narrow.png", fullPage: true });
+  await page.getByRole("button", { name: /^Rediger vekt · PLUG/ }).click();
+  await expect(page.getByLabel("Målt vekt")).toBeVisible();
+});
