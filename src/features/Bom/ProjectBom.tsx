@@ -12,6 +12,7 @@ import { Choice, revisionLabel } from "./BomForms";
 import { summarizeBuild } from "./build-summary";
 import type { BomProjectScope, ProjectLinkChange } from "./project-links";
 import { bomProjectRepository } from "./repository";
+import { SupplyDialog } from "./supply/SupplyDialog";
 import type { BomWorkspace } from "./types";
 
 export function projectPlacementRows(bom: BomWorkspace) {
@@ -134,6 +135,7 @@ export function ProjectBom({ projectId }: { projectId: string }) {
             <p className="mt-1 text-xs text-muted-foreground">{row.path}</p>
           </div>
           <span className="tabular-nums"><span className="sr-only">{t("Build quantity")} </span>{row.quantity} {row.placement.unit}</span>
+          <SupplyDialog projectId={projectId} placementId={row.placement.id} label={row.label} disabled={pending || stale} />
           {editable && <MemberIconButton icon={IconLinkOff} label="Unlink placement · {name} · {id}"
             values={{ name: row.label, id: row.placement.id.slice(0, 8) }} disabled={pending || stale}
             onClick={() => save("unlink", row.placement.id)} />}
