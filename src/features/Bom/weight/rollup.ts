@@ -49,20 +49,26 @@ function combine(parts: Total[]): Total {
 export function rollup(summary: BuildSummary, records: Weight[]) {
   const byReference = new Map(records.map(row => [weightKey(row), row]));
   const rows = new Map<string, Total>();
-  function visit(node: PlacementNode): Total {
+  function visit(node: PlacementNode): { total: Total; measuredMg: bigint } {
     const mass = byReference.get(weightKey(node.placement));
     // quantity already includes every ancestor multiplier. Use integer mg even for large builds.
-    const child = combine(node.children.map(visit));
+    const children = node.children.map(visit);
+    const child = combine(children.map(item => item.total));
     const target = mass?.targetMg == null ? child.target : BigInt(mass.targetMg) * BigInt(node.quantity);
     const measured = mass?.measuredMg == null ? null : BigInt(mass.measuredMg) * BigInt(node.quantity);
+    // Preserve the measured lower bound even when some descendants have no estimate.
+    const measuredMg = measured ?? children.reduce((sum, item) => sum + item.measuredMg, 0n);
+    const estimate = target !== null && target >= measuredMg ? target : null;
     const leaves = child.leaves || 1;
-    const total = { target, current: measured ?? child.current ?? target,
+    const total = { target, current: measured ?? child.current ?? estimate,
       measured: measured !== null ? leaves : child.measured, leaves };
     rows.set(node.placement.id, total);
-    return total;
+    return { total, measuredMg };
   }
 
   const branches = [...summary.systems.values()].flatMap(system =>
-    [...system.branches.values()].map(branch => ({ ...branch, total: combine(branch.roots.map(visit)) })));
+    [...system.branches.values()].map(branch => ({
+      ...branch, total: combine(branch.roots.map(root => visit(root).total)),
+    })));
   return { total: combine(branches.map(item => item.total)), branches, rows, byReference };
 }
