@@ -15,45 +15,40 @@ import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
 
 // Only project purchase authorities receive eligible references. For other
-// projects on this placement only the valid, committed quantity is relevant.
+// projects on this placement return aggregate quantities and validity only.
 async function readSupply(db: CvDatabase, actor: WorkspaceIdentity, key: string[]) {
   const { rows } = await db.query<SupplyData>(
     `
     with access as materialized (
       select project_management.can_manage_bom_supply($4,$5,$6,$2) as allowed
     ), eligible as (
-      select e.id,e.project_id,e.public_ref || ' · ' || e.description as label,e.approved_version_id as approval
-      from finance.effective_budget_entries e join finance.seasons s on s.id=e.season_id and s.code=$1
-      where (e.approved_version_id is not null or (e.source='legacy' and e.legacy_budget_status='approved'))
-        and e.status<>'cancelled' and not e.protected and e.project_id in (
-          select project_id from project_management.bom_project_links where season_code=$1 and placement_id=$3)
+      select id,label,approval from project_management.bom_approved_entries
+      where season_code=$1 and project_id=$2
     ), registered as (
-      select l.id,e.id as "entryId",e.project_id,l.public_ref || ' · ' || l.description as label,l.quantity
-      from eligible e join finance.purchase_lines l on l.budget_item_id=e.id and not l.unbudgeted
-      join finance.purchases p on l.purchase_id=p.id and p.status='registered'
-      join finance.seasons s on s.id=p.season_id and s.code=$1
-      where (l.project_id is null or l.project_id=e.project_id) and (p.project_id is null or p.project_id=e.project_id)
+      select id,budget_item_id as "entryId",label,quantity from project_management.bom_registered_lines
+      where season_code=$1 and project_id=$2
     ), committed as (
-      select a.id,a.project_id,a.line_id as "lineId",a.quantity,
-        (r.id is not null and d.revision_id=b.revision_id and d.unit=b.unit) as valid
-      from project_management.bom_supply a
-      join project_management.bom_demand d using(season_code,project_id,placement_id)
-      join project_management.bom_placements b on b.season_code=a.season_code and b.id=a.placement_id
-      left join registered r on r.id=a.line_id and r."entryId"=d.budget_item_id and r.project_id=a.project_id
+      select a.id,a.project_id,a.line_id as "lineId",a.quantity,a.valid,a.revision_id as "revisionId",a.unit,
+        coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'quantity',r.quantity,'receivedAt',r.received_at)
+          order by r.received_at,r.id) from project_management.bom_receipts r where r.allocation_id=a.id),'[]') as receipts
+      from project_management.bom_supply_status a
       where a.season_code=$1 and a.placement_id=$3
     )
     select allowed as "canManage",link.supply_version as version,
       (select jsonb_build_object('entryId',d.budget_item_id,'revisionId',d.revision_id,'unit',d.unit)
         from project_management.bom_demand d where allowed and d.season_code=$1 and d.project_id=$2 and d.placement_id=$3) as binding,
-      coalesce((select jsonb_agg(to_jsonb(e)-'project_id' order by e.label) from eligible e
-        where allowed and e.project_id=$2),'[]') as entries,
+      coalesce((select jsonb_agg(e order by e.label) from eligible e
+        where allowed),'[]') as entries,
       coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'entryId',r."entryId",'label',r.label,
         'available',greatest(0,least(9007199254740991, floor(r.quantity) -
           coalesce((select sum(quantity) from project_management.bom_supply where line_id=r.id),0)))) order by r.label)
-        from registered r where allowed and r.project_id=$2),'[]') as lines,
+        from registered r where allowed),'[]') as lines,
       coalesce((select jsonb_agg(to_jsonb(c)-'project_id' order by c.id) from committed c
         where c.project_id=$2),'[]') as allocations,
-      coalesce((select sum(quantity) from committed where project_id<>$2 and valid),0)::float8 as "otherCommitted"
+      coalesce((select sum(quantity) from committed where project_id<>$2 and valid),0)::float8 as "otherCommitted",
+      coalesce((select sum(r.quantity) from committed c join project_management.bom_receipts r on r.allocation_id=c.id
+        where c.project_id<>$2 and c.valid),0)::float8 as "otherReceived",
+      exists(select 1 from committed where not valid) as invalidated
     from project_management.bom_project_links link cross join access
     where season_code=$1 and project_id=$2 and placement_id=$3`,
     [...key, actor.userId, actor.googleSub, actor.email],
@@ -67,6 +62,7 @@ async function persist(
   key: string[],
   placement: { revisionId: string; unit: string },
   action: SupplyAction,
+  actorId: string,
 ) {
   switch (action.action) {
     case "bind":
@@ -83,10 +79,25 @@ async function persist(
       );
       break;
     case "allocate":
+    case "sponsor":
       await db.query(
-        `insert into project_management.bom_supply(season_code,project_id,placement_id,id,line_id,quantity)
-        values ($1,$2,$3,$4,$5,$6)`,
-        [...key, randomUUID(), action.lineId, action.quantity],
+        `insert into project_management.bom_supply(season_code,project_id,placement_id,id,line_id,quantity,budget_item_id,revision_id,unit)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [
+          ...key,
+          randomUUID(),
+          action.action === "allocate" ? action.lineId : null,
+          action.quantity,
+          action.action === "allocate" ? action.entryId : null,
+          placement.revisionId,
+          placement.unit,
+        ],
+      );
+      break;
+    case "receive":
+      await db.query(
+        "insert into project_management.bom_receipts(id,allocation_id,quantity,recorded_by) values ($1,$2,$3,$4)",
+        [action.receiptId, action.id, action.quantity, actorId],
       );
       break;
     case "release":
@@ -128,7 +139,8 @@ export function createSupplyService(deps: BomDependencies) {
         const view = await read();
         if (body === undefined) return view;
         const change = validateChange(view, body as SupplyChange);
-        await persist(db, key, row, change);
+        if (!change) return view;
+        await persist(db, key, row, change, actor.userId);
         return read();
       });
     } catch (error) {

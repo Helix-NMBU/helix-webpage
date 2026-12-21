@@ -48,7 +48,7 @@ export async function localBomProjectRequest(projectId: string, change?: Project
       if (!change) return scope;
       const { next, taskId } = changeProjectLinks(scope, change);
       if (change.action === "unlink" && localSupply(scope.bom.season).some(item =>
-          item.projectId === projectId && item.placementId === change.placementId && item.binding)) {
+          item.projectId === projectId && item.placementId === change.placementId && (item.binding || item.allocations.length))) {
         throw new BomError("This item has linked records. Check its references before saving.", 409);
       }
       const links = readLocalProjectLinks(scope.bom.season);

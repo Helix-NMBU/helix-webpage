@@ -62,7 +62,7 @@ export function bomProjectRepository() {
         return (await import("./supply/local")).localSupplyRequest(projectId, placementId, change);
       }
       const data = await send("bom-supply&" + new URLSearchParams({ projectId, placementId }), change);
-      if (!Number.isSafeInteger(data?.required) || !Number.isSafeInteger(data?.committed)) {
+      if (![data?.required, data?.committed, data?.received, data?.outstanding].every(Number.isSafeInteger)) {
         throw new ProjectRequestError("Please try again.", 503);
       }
       return data;

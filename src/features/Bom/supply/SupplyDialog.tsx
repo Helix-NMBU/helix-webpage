@@ -10,6 +10,7 @@ import { useNotify } from "../../MemberPlatform/MemberNotifications";
 import { ProjectRequestError } from "../../ProjectManagement/repository";
 import { allowToastAction, Choice } from "../BomForms";
 import { bomProjectRepository } from "../repository";
+import { Deliveries } from "./Deliveries";
 import type { SupplyAction, SupplyChange, SupplyView } from "./model";
 
 type Target = { projectId: string; placementId: string };
@@ -73,22 +74,29 @@ function SupplyDetails({ projectId, placementId }: Target) {
   if (!view) return pending ? <Skeleton className="h-24" /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
   const { editor, required, committed, unit } = view;
+  const invalidate = () => { if (!pending) generation.current++; };
+  const save = (action: SupplyAction) => {
+    if (editor && !pending && !stale) void run({ ...action, expected: editor.version });
+  };
   return <>
     <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-3 tabular-nums">
-      {[[t("Required"), required], [t("Committed"), committed]].map(([label, value]) =>
+      {[[t("Required"), required], [t("Committed"), committed],
+        [t("Received"), view.received], [t("Outstanding"), view.outstanding]].map(([label, value]) =>
         <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd>{value} {unit}</dd></div>)}
     </dl>
+    {view.invalidated && <p className="text-sm text-muted-foreground">
+      {t("The totals exclude invalid allocations and their receipts.")}
+    </p>}
     {stale && <Button variant="outline" disabled={pending} onClick={() => void run()}>{t("Reload saved version")}</Button>}
     {editor && <fieldset disabled={pending || stale} className="min-w-0 space-y-4" aria-busy={pending}>
-      <SupplyForm editor={editor} remaining={required - committed} unit={unit}
-        invalidate={() => { if (!pending) generation.current++; }}
-        save={action => { if (!pending && !stale) void run({ ...action, expected: editor.version }); }} />
+      <SupplyForm editor={editor} remaining={required - committed} invalidate={invalidate} save={save} />
+      <Deliveries editor={editor} remaining={required - committed} invalidate={invalidate} save={save} />
     </fieldset>}
   </>;
 }
 
-function SupplyForm({ editor, remaining, unit, save, invalidate }: {
-  editor: NonNullable<SupplyView["editor"]>; remaining: number; unit: string;
+function SupplyForm({ editor, remaining, save, invalidate }: {
+  editor: NonNullable<SupplyView["editor"]>; remaining: number;
   save: (action: SupplyAction) => void; invalidate: () => void;
 }) {
   const { t } = useMemberLanguage();
@@ -111,22 +119,10 @@ function SupplyForm({ editor, remaining, unit, save, invalidate }: {
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p>{usable ? entry?.label : t("This link no longer matches the placement or approved budget.")}</p>
-      {!allocations.length && <Button variant="outline" size="sm" onClick={() => save({ action: "unbind" })}>
+      {!allocations.some(a => a.valid && a.lineId) && <Button variant="outline" size="sm" onClick={() => save({ action: "unbind" })}>
         {t("Unlink budget entry")}
       </Button>}
     </div>
-    {!!allocations.length && <ul className="divide-y border-y">
-      {allocations.map(a => {
-        const line = lines.find(l => l.id === a.lineId);
-        const name = a.valid && line ? line.label : t("Invalid allocation") + " · " + a.id.slice(0, 8);
-        return <li key={a.id} className="flex flex-wrap items-center gap-3 py-2">
-          <span className="min-w-0 flex-1 basis-32">{name}</span>
-          <span className="tabular-nums">{a.quantity} {unit}</span>
-          <Button variant="outline" size="sm" aria-label={t("Release · {name}", { name })}
-            onClick={() => save({ action: "release", id: a.id })}>{t("Release")}</Button>
-        </li>;
-      })}
-    </ul>}
     {usable && entry && remaining > 0 && (available.length ? <form className="grid min-w-0 gap-4"
       onSubmit={event => {
         event.preventDefault();
