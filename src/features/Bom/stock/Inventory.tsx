@@ -136,7 +136,8 @@ export function Inventory(props: InventoryProps) {
           {[...view.movements].reverse().sort((a, b) => b.at.localeCompare(a.at)).map(m => <li key={m.id} className="space-y-1 py-3">
             <time dateTime={m.at} className="text-xs text-muted-foreground">{date.format(new Date(m.at))}</time>
             <p>{[t(movementLabels[m.action]), names.get(m.revisionId), m.serial ?? serials.get(m.componentId ?? ""),
-              m.quantity + " " + m.unit, m.location, place(m.placementId),
+              m.quantity + " " + m.unit, m.location,
+              m.subsystemName ?? t("Subsystem not recorded"), m.placementId.slice(0, 8),
               m.receiptId && t("Receipt {id}", { id: m.receiptId.slice(0, 8) }),
               !m.componentId && t("Batch {id}", { id: (m.batchId ?? m.id).slice(0, 8) })].filter(Boolean).join(" · ")}</p>
           </li>)}

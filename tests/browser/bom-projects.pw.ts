@@ -1,3 +1,4 @@
+import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
 async function seed(page: Page) {
@@ -377,4 +378,22 @@ test("a denied write preserves the project if the member can still read it", asy
   await expect(page.getByRole("button", { name: "Link placement", exact: true })).toHaveCount(0);
   await expect(page.getByText("No placements linked to this project.")).toBeVisible();
   await expect(page).toHaveURL(a + "?tab=bom");
+});
+
+test("Get started restores the task breadcrumb to the original build and placement", async ({ page }) => {
+  test.setTimeout(60000);
+  const { source, task } = await seedTask(page);
+  await page.goto(task);
+  await linkPlug(page);
+  await page.getByRole("link", { name: /PLUG · A/ }).click();
+  await expect(page).toHaveURL(source);
+  const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
+  await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
+  const back = page.locator('a[href="' + source + '"]').filter({ hasText: "Bill of materials" });
+  await expect(back).toBeVisible();
+  await finishTour(page);
+  await expect(page).toHaveURL(task);
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(source);
 });

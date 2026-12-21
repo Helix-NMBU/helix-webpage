@@ -10,11 +10,13 @@ export function useTaskBoardMove(
   workspace: ProjectWorkspace,
   busy: boolean,
   onSave: SaveTaskStatus,
+  scope?: Task[],
 ) {
   const [blocked, setBlockedTask] = useState<{ id: string; viewerId: string; season: string } | null>(null);
   const candidate = blocked && blocked.viewerId === workspace.viewerId && blocked.season === workspace.season
-    ? currentTasks.get(blocked.id) : null;
-  // Keep the reason only while the current board still allows the move.
+    ? currentTasks.get(blocked.id) ?? scope?.find(task =>
+        task.id === blocked.id && task.season === workspace.season && task.kind === "task") : null;
+  // An authorized task may leave the filter while its conflict dialog is open.
   // The dialog requires explicit review for every newly loaded revision.
   const blockedTask = candidate && canChangeTaskStatus(candidate, workspace) ? candidate : null;
   useEffect(() => {
@@ -34,7 +36,7 @@ export function useTaskBoardMove(
   }
   async function save(task: Task, status: TaskStatus, reason = "") {
     if (busy || saving.current) return;
-    if (!allowed(task)) {
+    if (!allowed(task) && !(task === blockedTask && status === "blocked")) {
       notify(
         t("Task unavailable"),
         t("Your access or the visible task list changed. Reload the board before trying again."),

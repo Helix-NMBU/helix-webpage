@@ -11,7 +11,7 @@ import { recordTourEvent } from "./get-started-storage";
 import { tourPosition, tourReturnPath, tourSteps } from "./get-started-steps";
 import type { TourEvent, TourId, TourProgress } from "./get-started-progress";
 
-type Go = (path: string, opener: HTMLElement, replace?: boolean) => void;
+type Go = (path: string, opener: HTMLElement, replace?: boolean, from?: string) => void;
 
 // Lazy pages can render their controls after the shell has changed route.
 function useHighlight(id: TourId | undefined) {
@@ -39,7 +39,7 @@ function useHighlight(id: TourId | undefined) {
   }, [id]);
 }
 
-export function useGetStarted(go: Go, disabled: boolean) {
+export function useGetStarted(go: Go, disabled: boolean, breadcrumb?: string) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const location = useLocation();
@@ -53,7 +53,7 @@ export function useGetStarted(go: Go, disabled: boolean) {
   const entry = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // This shell is keyed by the signed-in account. Never persist its deep links.
-  const origin = useRef<string | null>(null);
+  const origin = useRef<{ href: string; from?: string } | null>(null);
   const here = location.pathname + location.search + location.hash;
   const progress = { ...directory?.getStarted, ...saved };
   const steps = member && directory?.getStarted ? tourSteps(member.featureToggles, directory) : [];
@@ -104,7 +104,7 @@ export function useGetStarted(go: Go, disabled: boolean) {
 
   function visit(position: number, opener: HTMLElement) {
     const target = steps[position];
-    origin.current ??= here;
+    origin.current ??= { href: here, from: breadcrumb };
     setWelcome(false);
     setCurrent(target.id);
     if (target.path && !isOnPage(target)) {
@@ -132,8 +132,12 @@ export function useGetStarted(go: Go, disabled: boolean) {
     if (next !== null) visit(next, opener);
     else {
       setCurrent(undefined);
-      const destination = tourReturnPath(origin.current ?? "/", steps);
-      if (destination !== here) navigate.current(destination, opener, true);
+      const start = origin.current;
+      origin.current = null;
+      const destination = tourReturnPath(start?.href ?? "/", steps);
+      const from = destination === start?.href && start.from && tourReturnPath(start.from, steps) === start.from
+        ? start.from : undefined;
+      if (destination !== here || from) navigate.current(destination, opener, true, from);
       document.querySelector<HTMLAnchorElement>('.member-sidebar a[href="/user-guide"]')?.focus();
     }
   }

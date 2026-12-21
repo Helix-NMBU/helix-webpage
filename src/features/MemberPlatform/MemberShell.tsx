@@ -134,13 +134,14 @@ function Workspace({ children }: { children?: ReactNode }) {
     </MemberPageBoundary>
   );
 
-  const tour = useGetStarted(go, disabled);
-  function go(to: string, opener?: HTMLElement, replace = false) {
+  const tour = useGetStarted(go, disabled, breadcrumb?.href);
+  function go(to: string, opener?: HTMLElement, replace = false, from?: string) {
     if (disabled) return;
     if (isMobile) setOpenMobile(false);
     if (navigation?.editor) navigation.editor.navigate(to, opener);
     else {
-      navigate(to, { replace });
+      const source = from && sidebarDestination(to.split(/[?#]/, 1)[0], from, directory, finance.access === "allowed").breadcrumb?.href;
+      navigate(to, { replace, state: source && source === from ? { from } : undefined });
       window.scrollTo({ top: 0 });
     }
   }

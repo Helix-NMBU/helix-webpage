@@ -39,22 +39,19 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
     setParams(pinned, { replace: true });
   }, [build, params, setParams]);
   const summary = useMemo(() => build && summarizeBuild(data, build.id), [data, build]);
-  const [otherTab, setOtherTab] = useState("placements");
-  const tab = params.get("tab") === "testing" ? "testing" : otherTab;
+  const requestedTab = params.get("tab");
+  const tab = requestedTab && (["totals", "weight", "revisions", "inventory", "testing"].includes(requestedTab)
+    || (requestedTab === "costing" && data.canManage)) ? requestedTab : "placements";
   const setTab = (value: string) => {
-    if (value !== "testing") setOtherTab(value);
-    if (value === "testing" || tab === "testing") {
-      setParams(previous => {
-        if (value === "testing") previous.set("tab", value);
-        else previous.delete("tab");
-        return previous;
-      }, { replace: true });
-    }
+    setParams(previous => {
+      if (value === "placements") previous.delete("tab");
+      else previous.set("tab", value);
+      return previous;
+    }, { replace: true });
   };
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
     setParams(previous => { previous.set("build", build); previous.delete("placement"); previous.delete("tab"); return previous; });
-    setOtherTab("placements");
   };
   const props = {
     data, buildId: build?.id ?? "", reload: conflict ? refresh : undefined,

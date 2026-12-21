@@ -66,6 +66,11 @@ export function Deliveries({ editor, remaining, save, invalidate }: Actions & {
           <div className="flex flex-wrap items-center gap-3">
             <span className="min-w-0 flex-1 basis-32">{name}</span>
             <span className="tabular-nums">{a.quantity} {a.unit}</span>
+            {!!a.receipts.length && left > 0 && <Button variant="outline" size="sm"
+              aria-label={t("Release remaining {count} {unit} · {name}", { count: left, unit: a.unit, name })}
+              onClick={() => save({ action: "release_remaining", id: a.id })}>
+              {t("Release remaining {count} {unit}", { count: left, unit: a.unit })}
+            </Button>}
             {!a.receipts.length && <Button variant="outline" size="sm" aria-label={t("Release · {name}", { name })}
               onClick={() => save({ action: "release", id: a.id })}>{t("Release")}</Button>}
           </div>

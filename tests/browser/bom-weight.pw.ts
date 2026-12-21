@@ -1,3 +1,4 @@
+import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openBuild(page: Page) {
@@ -149,4 +150,14 @@ test("a background refresh cannot advance the weight draft version", async ({ pa
   const build = page.getByRole("region", { name: "Bilens vekt" });
   await expect(build).toContainText("72 g");
   await expect(build).toContainText("54 g");
+});
+
+test("Get started restores the selected build and Weight tab after pause and resume", async ({ page }) => {
+  test.setTimeout(60000);
+  await openBuild(page);
+  await expect(page.getByRole("region", { name: "Build weight" })).toBeVisible();
+  const here = page.url();
+  await finishTour(page);
+  await expect(page).toHaveURL(here);
+  await expect(page.getByRole("tab", { name: "Weight" })).toHaveAttribute("aria-selected", "true");
 });

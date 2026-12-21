@@ -11,7 +11,7 @@ import { ProjectRequestError } from "../../ProjectManagement/repository";
 import { allowToastAction, Choice } from "../BomForms";
 import { bomProjectRepository } from "../repository";
 import { Deliveries } from "./Deliveries";
-import type { SupplyAction, SupplyChange, SupplyView } from "./model";
+import { hasOpenPurchase, type SupplyAction, type SupplyChange, type SupplyView } from "./model";
 
 type Unconfirmed = {
   change: Extract<SupplyChange, { action: "allocate" | "sponsor" }>;
@@ -206,7 +206,7 @@ function SupplyForm({ editor, remaining, save, invalidate }: {
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p>{usable ? entry?.label : t("This link no longer matches the placement or approved budget.")}</p>
-      {!allocations.some(a => a.valid && a.lineId) && <Button variant="outline" size="sm" onClick={() => save({ action: "unbind" })}>
+      {!allocations.some(hasOpenPurchase) && <Button variant="outline" size="sm" onClick={() => save({ action: "unbind" })}>
         {t("Unlink budget entry")}
       </Button>}
     </div>

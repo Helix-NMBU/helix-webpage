@@ -1,4 +1,4 @@
-import { BomError } from "../model.js";
+import { bomId, isPastTimestamp, BomError } from "../model.js";
 import { stockState, type StockMovement } from "../stock/model.js";
 import type { BomWorkspace } from "../types.js";
 
@@ -33,10 +33,7 @@ export type TestRun = Extract<TestEvent, { action: "record" }>;
 export type TestIssue = Report & { id: string; resolved: boolean };
 
 export function testingId(value: unknown): string {
-  if (typeof value !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)) {
-    throw new BomError("Check the test details.");
-  }
-  return value;
+  return bomId(value, "Check the test details.");
 }
 
 function conflict(): never {
@@ -108,15 +105,14 @@ export function testEvent(bom: BomWorkspace, view: TestView, movements: StockMov
   if (bom.closed) throw new BomError("This season is closed.", 409);
   if (!input || typeof input !== "object") throw new BomError("Check the test details.");
   const change = input as TestChange;
-  const { action, id } = change;
-  testingId(id);
-  if (change.season !== bom.season || change.buildId !== view.buildId || change.expectedVersion !== bom.version ||
+  const { action } = change;
+  const id = testingId(change.id);
+  if (change.season !== bom.season || testingId(change.buildId) !== view.buildId || change.expectedVersion !== bom.version ||
     change.expectedStock !== movements.length || change.expectedCount !== view.eventIds.length || view.eventIds.includes(id)) conflict();
   switch (action) {
     case "record": {
       const { at } = change;
-      if (typeof at !== "string" || !/^\d{4}-/.test(at) || at < "0001-" || !Number.isFinite(Date.parse(at)) ||
-          new Date(at).toISOString() !== at || Date.parse(at) > Date.now()) throw new BomError("Enter a valid run time in the past.");
+      if (!isPastTimestamp(at)) throw new BomError("Enter a valid run time in the past.");
       const fitted = stockState(movements, at).components.filter(c => c.placementId).map(c => c.id);
       if (!fitted.length) throw new BomError("No components were installed at this time. Check inventory or the run time.");
       return { id, action, at, fitted, metres: distance(change.km), setup: field(change.setup),

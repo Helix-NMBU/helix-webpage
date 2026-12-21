@@ -96,6 +96,13 @@ async function persist(
         ],
       );
       break;
+    case "settle":
+      await db.query(
+        `update project_management.bom_supply set quantity=$5
+          where season_code=$1 and project_id=$2 and placement_id=$3 and id=$4`,
+        [...key, action.id, action.quantity],
+      );
+      break;
     case "increase":
       await db.query(
         `update project_management.bom_supply set quantity=quantity+$5
