@@ -11,7 +11,7 @@ import { ProjectRequestError } from "../../ProjectManagement/repository";
 import { Choice, revisionLabel } from "../BomForms";
 import type { BomWorkspace } from "../types";
 import { ReportEditor, type Editor } from "./Editor";
-import { ready, type Change, type CostView, type Operation, type Report } from "./model";
+import { ready, type Change, type CostRow, type CostView, type Operation, type Report } from "./model";
 import { costingRepository } from "./repository";
 
 function download(report: Report) {
@@ -25,6 +25,18 @@ function download(report: Report) {
 
 function Review({ report, editable, edit, busy }: { report: Report; editable: boolean; busy: boolean; edit: (state: Editor) => void }) {
   const { t } = useMemberLanguage();
+  // Frozen reports must use their own tree even if the live build has changed.
+  const byId = new Map(report.rows.map(row => [row.placement.id, row]));
+  function parentPath(row: CostRow) {
+    const path = [];
+    let parent = row.placement.parentId;
+    while (parent) {
+      const assembly = byId.get(parent)!;
+      path.push(revisionLabel(assembly.design) + " · " + parent.slice(0, 8));
+      parent = assembly.placement.parentId;
+    }
+    return [row.subsystem, ...path.reverse()].join(" / ");
+  }
   const missing = report.rows.filter(row => !row.mapping).length;
   return <>
     <div className="flex flex-wrap items-start justify-between gap-4 border-y py-4 [overflow-wrap:anywhere]">
@@ -45,10 +57,11 @@ function Review({ report, editable, edit, busy }: { report: Report; editable: bo
         <TableHead key={i}>{t(label)}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{report.rows.map(row => {
         const name = revisionLabel(row.design);
+        const path = parentPath(row);
         const mapping = row.mapping;
         return <TableRow key={row.placement.id}>
           <TableCell className="max-w-xs min-w-44 whitespace-normal [overflow-wrap:anywhere]">{name}
-            <p className="text-xs text-muted-foreground">{row.subsystem} · {t(row.design.source === "buy" ? "Buy" : "Make")} · {row.placement.id.slice(0, 8)}</p>
+            <p className="text-xs text-muted-foreground">{path} · {t(row.design.source === "buy" ? "Buy" : "Make")} · {row.placement.id.slice(0, 8)}</p>
           </TableCell>
           <TableCell>{row.quantity} {row.placement.unit}</TableCell>
           <TableCell className="max-w-xs min-w-44 whitespace-normal [overflow-wrap:anywhere]">
@@ -66,8 +79,8 @@ function Review({ report, editable, edit, busy }: { report: Report; editable: bo
           </TableCell>
           <TableCell className="tabular-nums">{mapping?.included ? row.cost : "–"}</TableCell>
           <TableCell className="tabular-nums">{mapping?.included ? row.kgCO2e : "–"}</TableCell>
-          <TableCell>{editable && <MemberIconButton label="Review costing · {name} · {id}" values={{ name, id: row.placement.id.slice(0, 8) }}
-            disabled={busy} icon={IconPencil} onClick={() => edit({ action: "map", row, report })} />}</TableCell>
+          <TableCell>{editable && <MemberIconButton label="Review costing · {name} · {id}" values={{ name: name + " · " + path, id: row.placement.id.slice(0, 8) }}
+            disabled={busy} icon={IconPencil} onClick={() => edit({ action: "map", row, report, path })} />}</TableCell>
         </TableRow>;
       })}</TableBody>
     </Table>
@@ -82,20 +95,27 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
   const [editor, setEditor] = useState<Editor>();
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const selected = useRef<string | undefined>(undefined);
   const generation = useRef(0);
+  const draftGeneration = useRef(0);
   const refreshBom = useRef(refresh);
   useEffect(() => { refreshBom.current = refresh; }, [refresh]);
   const report = view?.report;
-  const run = useCallback(async (id?: string, change?: Change, exporting = false) => {
+  const run = useCallback(async (id?: string, change?: Change, action?: "export" | "discard") => {
     const current = ++generation.current;
+    const submitted = draftGeneration.current;
     setBusy(true);
     try {
       const next = await request(buildId, id, change);
       if (generation.current !== current) return;
+      selected.current = next.report?.id;
       setView(next);
-      setConflict(false);
-      setEditor(undefined);
-      if (exporting && next.report?.frozenAt) download(next.report);
+      if (change || action === "discard") {
+        setConflict(false);
+        setEditor(undefined);
+      }
+      if (action === "discard") refreshBom.current();
+      if (action === "export" && next.report?.frozenAt) download(next.report);
     } catch (error) {
       if (generation.current !== current) return;
       const status = error instanceof ProjectRequestError ? error.status : 0;
@@ -107,21 +127,37 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
       if (status === 409) setConflict(true);
       notify(t("Could not update costing"), error instanceof ProjectRequestError ? t(error.message) : t("Please try again."), {
         variant: "error", href: null,
+        ...(!status || status >= 500 ? { action: {
+          label: t("Try again"),
+          onClick: () => {
+            if (generation.current === current && draftGeneration.current === submitted) void run(id, change, action);
+          },
+        } } : {}),
       });
     } finally {
       if (generation.current === current) setBusy(false);
     }
   }, [buildId, request, t, notify]);
   useEffect(() => {
-    void run();
+    void run(selected.current);
     return () => { generation.current++; };
   }, [run, data]);
+  // Opening, dismissing or changing a draft also retires any previous toast action.
+  function invalidate() { draftGeneration.current++; }
+  function edit(next?: Editor) {
+    invalidate();
+    setConflict(false);
+    setEditor(next);
+  }
+  const stale = conflict || data.closed || !!editor && (editor.action === "create" ? editor.bomVersion !== data.version :
+    report?.id !== editor.report.id || report.version !== editor.report.version || report.bomVersion !== editor.report.bomVersion ||
+    data.version !== editor.report.bomVersion || !!report.frozenAt);
   function save(operation: Operation) {
-    if (!editor) return;
+    if (!editor || stale || busy) return;
     const draft = editor.action === "create" ? null : editor.report;
     void run(editor.action === "create" ? editor.id : editor.report.id, {
       ...operation, season: data.season, expectedVersion: draft?.version ?? 0,
-      bomVersion: draft?.bomVersion ?? data.version,
+      bomVersion: editor.action === "create" ? editor.bomVersion : editor.report.bomVersion,
     });
   }
   if (!view) return busy ? <Skeleton className="h-36" /> : <Button onClick={() => void run()}>{t("Try again")}</Button>;
@@ -130,13 +166,13 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
       {report && <div className="min-w-0 flex-auto sm:max-w-sm"><Choice label="Internal report" value={report.id} onChange={id => void run(id)}
         options={view.reports.map(item => ({ value: item.id, label: item.event + " · " + item.rules + " · " + item.id.slice(0, 8),
           detail: t(item.frozenAt ? "Frozen" : "Draft") }))} /></div>}
-      {!data.closed && <Button variant={report ? "outline" : "default"} onClick={() => setEditor({ action: "create", id: crypto.randomUUID() })}>{t("New report")}</Button>}
-      {report?.frozenAt ? <Button data-export-costing="" onClick={() => void run(report.id, undefined, true)}>{t("Export internal JSON")}</Button> :
-        report && !data.closed && <Button disabled={!ready(report)} onClick={() => setEditor({ action: "freeze", report })}>{t("Freeze report")}</Button>}
+      {!data.closed && <Button variant={report ? "outline" : "default"} onClick={() => edit({ action: "create", id: crypto.randomUUID(), bomVersion: data.version })}>{t("New report")}</Button>}
+      {report?.frozenAt ? <Button data-export-costing="" onClick={() => void run(report.id, undefined, "export")}>{t("Export internal JSON")}</Button> :
+        report && !data.closed && <Button disabled={!ready(report)} onClick={() => edit({ action: "freeze", report })}>{t("Freeze report")}</Button>}
     </fieldset>
-    {report ? <Review report={report} editable={!data.closed && !report.frozenAt} busy={busy} edit={setEditor} /> :
+    {report ? <Review report={report} editable={!data.closed && !report.frozenAt} busy={busy} edit={edit} /> :
       <p className="text-sm text-muted-foreground">{t("No event reports for this build.")}</p>}
-    {editor && <ReportEditor editor={editor} busy={busy} save={save} conflict={conflict} close={() => setEditor(undefined)}
-      reload={() => { if (editor.action === "create") refresh(); void run(report?.id); }} />}
+    {editor && <ReportEditor editor={editor} busy={busy} save={save} invalidate={invalidate} conflict={stale} close={() => edit()}
+      reload={() => void run(selected.current, undefined, "discard")} />}
   </section>;
 }

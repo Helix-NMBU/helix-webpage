@@ -21,8 +21,10 @@ export function WeightEditor({ editor, saved, close, save, reload, pending }: {
   const t = useWeightText();
   const notify = useNotify();
   const [unit, setUnit] = useState<MassUnit>("g");
-  const [target, setTarget] = useState(decimal(saved?.targetMg ?? null));
-  const [measurement, setMeasurement] = useState(decimal(saved?.measuredMg ?? null));
+  const [targetEdit, setTarget] = useState<string>();
+  const [measurementEdit, setMeasurement] = useState<string>();
+  const target = targetEdit ?? decimal(saved?.targetMg ?? null, unit);
+  const measurement = measurementEdit ?? decimal(saved?.measuredMg ?? null, unit);
   const form = useRef<HTMLFormElement>(null);
   const draft = useRef(0);
   function parse(action: (mass: Mass) => void) {
@@ -63,8 +65,8 @@ export function WeightEditor({ editor, saved, close, save, reload, pending }: {
             <Label htmlFor="mass-unit">{t("Mass unit")}</Label>
             <Select value={unit} disabled={pending} onValueChange={(next: MassUnit) => parse(mass => {
               draft.current++;
-              setTarget(decimal(mass.targetMg, next));
-              setMeasurement(decimal(mass.measuredMg, next));
+              if (targetEdit !== undefined) setTarget(decimal(mass.targetMg, next));
+              if (measurementEdit !== undefined) setMeasurement(decimal(mass.measuredMg, next));
               setUnit(next);
             })}>
               <SelectTrigger id="mass-unit" className="w-full"><SelectValue /></SelectTrigger>

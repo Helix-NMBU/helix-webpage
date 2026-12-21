@@ -82,7 +82,7 @@ function BuildView({ data, save, refresh, loading, conflict }: {
             <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="py-3"><RevisionName item={item} /></li>)}</ul>}
         </TabsContent>
         {data.canManage && <TabsContent value="costing">
-          <Costing key={build.id + ":" + data.version} data={data} buildId={build.id} refresh={refresh} />
+          <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
         </TabsContent>}
       </Tabs>}
   </section>;

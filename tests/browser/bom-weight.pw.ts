@@ -121,3 +121,32 @@ test("keeps Bokmål controls reachable on a narrow screen", async ({ page }) => 
   await page.getByRole("button", { name: /^Rediger vekt · PLUG/ }).click();
   await expect(page.getByLabel("Målt vekt")).toBeVisible();
 });
+
+test("a background refresh cannot advance the weight draft version", async ({ page }) => {
+  test.setTimeout(60000);
+  await openBuild(page);
+  await page.getByRole("button", { name: /^Edit weight · PLUG/ }).click();
+  await page.getByLabel("Measured weight").fill("12");
+  await page.evaluate(() => {
+    const part = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.placements[1];
+    localStorage.setItem("helix-local-bom-weights-v1:S27:" + part.buildId, JSON.stringify([
+      { revisionId: part.revisionId, unit: part.unit, version: 1, measuredMg: 11000, targetMg: 9000 },
+    ]));
+    const key = "helix-member-language-v1:alex@example.invalid";
+    localStorage.setItem(key, "nb");
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("11 g");
+  const field = dialog.getByLabel("Målt vekt");
+  await expect(field).toHaveValue("12");
+  await field.press("Enter");
+  await dialog.getByRole("button", { name: "Last inn lagret versjon" }).click();
+  await expect(field).toHaveValue("12");
+  await expect(dialog.getByLabel("Målvekt")).toHaveValue("9");
+  await dialog.locator("button[type=submit]").click();
+  await expect(dialog).toHaveCount(0);
+  const build = page.getByRole("region", { name: "Bilens vekt" });
+  await expect(build).toContainText("72 g");
+  await expect(build).toContainText("54 g");
+});
