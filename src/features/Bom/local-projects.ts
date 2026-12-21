@@ -1,3 +1,4 @@
+import { hasProjectMembership } from "./access";
 import { canManageProject, canManageTask } from "../ProjectManagement/permissions";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
@@ -8,9 +9,8 @@ import { changeProjectLinks, projectLinkId, type BomProjectScope, type ProjectLi
 async function loadProjects() {
   const { workspace: bom, directory } = await loadLocalBom();
   const departments = directory.departments.filter(item => item.season === bom.season);
-  const projects = directory.projects.filter(project => project.season === bom.season &&
-    (directory.canManage || departments.some(team =>
-      team.memberIds.includes(directory.viewerId) && project.departments.includes(team.name))));
+  const membership = { ...directory, canManageProjects: directory.canManage };
+  const projects = directory.projects.filter(project => hasProjectMembership(membership, project));
   const access = { ...directory, departments, projects };
   const links = readLocalProjectLinks(bom.season);
   function tasks(projectId: string) {
