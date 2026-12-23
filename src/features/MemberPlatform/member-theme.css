@@ -18,6 +18,10 @@ html[data-member-theme="light"] { color-scheme: light; background: oklch(1 0 0);
 html[data-member-theme="dark"] { color-scheme: dark; background: oklch(0.145 0 0); }
 html[data-member-theme] body,
 html[data-member-theme] .portal-root { font-family: var(--font-sans); }
+html[data-member-theme] body:has(.member-platform.portal-root) {
+  --font-weight-semibold: 520;
+  --font-weight-bold: 560;
+}
 html[data-member-theme] .portal-root,
 html[data-member-theme] body:has(.member-platform) {
   --background: oklch(1 0 0);
@@ -31,7 +35,7 @@ html[data-member-theme] body:has(.member-platform) {
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);

@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canManageTask, canManageArea, canManageProject } from "./permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCube, IconDiamonds } from "@tabler/icons-react";
@@ -85,7 +86,9 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const { section = "overview" } = useParams();
   const valid = personal || PROJECT_SECTIONS.some(item => item.id === section);
   const category = TASK_CATEGORIES.includes(section as TaskCategory) ? section as TaskCategory : null;
-  const directory = useWorkspace()?.data;
+  const context = useWorkspace();
+  const { t } = useMemberLanguage();
+  const directory = context?.data;
   const viewerId = !supplied && directory?.projectAccess ? directory.viewerId : undefined;
   const [workspace, setWorkspace] = useState(() => cachedProjectWorkspace(viewerId));
   const [loading, setLoading] = useState(!workspace);
@@ -111,7 +114,12 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const active = useRef(false);
   const generation = useRef(0);
   const saving = useRef(false);
-  const financialUserId = useMemberFeatureAccess().authUserId;
+  const { authUserId: financialUserId, member, status: accessStatus } = useMemberFeatureAccess();
+  const waitingForAccess = personal && !supplied && (
+    (!directory && context?.loading) || (directory?.projectAccess === false && accessStatus === "loading")
+  );
+  const pipelineOnly = personal && !supplied && member?.sponsorPages?.pipeline && directory?.projectAccess === false
+    ? directory : null;
   const notify = useNotify();
   const navigate = useNavigate();
   const location = useLocation();
@@ -125,7 +133,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
       return nextParams;
     });
   }
-  const openTask = (task: Task) => task.kind === "task" ? navigate(`/tasks/${task.id}`, { state: { from: `${location.pathname}${location.search}` } }) : setTaskEditor({ task });
+  const openTask = (task: Task) => task.kind === "task" ? navigate(`/tasks/${task.id}`, { state: { from: location.pathname + location.search + location.hash } }) : setTaskEditor({ task });
   const getRepository = useCallback(() => repository.current ??= supplied ? Promise.resolve(supplied) : projectRepository(), [supplied]);
   const report = useCallback((error: unknown, retry: () => void) => {
     const denied = error instanceof ProjectRequestError && (error.status === 401 || error.status === 403);
@@ -135,6 +143,16 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const load = useCallback(async () => {
     if (saving.current) return;
     const request = ++generation.current;
+    if (waitingForAccess) return;
+    // A Pipeline assignment does not require a project management grant.
+    if (pipelineOnly) {
+      setWorkspace({
+        viewerId: pipelineOnly.viewerId, season: pipelineOnly.season ?? "", members: pipelineOnly.members,
+        canManage: false, taskLeadCategories: [], departments: [], projects: [], tasks: [], progressEvents: [],
+      });
+      setLoading(false);
+      return;
+    }
     const cached = cachedProjectWorkspace(viewerId);
     if (cached) {
       setWorkspace(cached);
@@ -145,7 +163,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
     try { const next = await (await getRepository()).load(); if (active.current && request === generation.current) setWorkspace(next); }
     catch (error) { if (active.current && request === generation.current) report(error, () => void load()); }
     finally { if (active.current && request === generation.current) setLoading(false); }
-  }, [getRepository, report, viewerId]);
+  }, [getRepository, report, viewerId, pipelineOnly, waitingForAccess]);
   useEffect(() => { active.current = true; void load(); return () => { active.current = false; generation.current++; }; }, [load, section, personal]);
   useEffect(() => { setSearch(""); setStatus(personal || section === "partnership-deliverables" ? "all" : "open"); setProjectId("all"); setMilestoneId("all"); setView("tasks"); setTaskEditor(null); setProjectEditor(null); setComposerOpen(false); setOrganizationOpen(false); }, [section, personal]);
   useEffect(() => {
@@ -174,18 +192,13 @@ export default function ProjectManagement({ personal = false, repository: suppli
       const next = await (await getRepository()).mutate(mutation);
       if (!active.current) return false;
       setWorkspace(next); window.dispatchEvent(new Event("helix-workspace-updated")); setTaskEditor(null); setProjectEditor(null);
-      if (mutation.action === "save_season_schedule") {
-        notify("Season schedule saved", "The shared timeline has been updated.", { variant: "success", href: null });
-        return true;
-      }
-      notify(mutation.action === "save_project" ? "Project saved" : "Task saved", mutation.action === "save_project" ? "The project is ready to manage." : "Progress and assignments have been updated.", { variant: "success", href: null });
       return true;
     } catch (error) {
       if (!active.current) return false;
       const denied = error instanceof ProjectRequestError && [401, 403].includes(error.status);
       const expired = error instanceof ProjectRequestError && error.status === 401;
       if (denied) { setWorkspace(null); setTaskEditor(null); setProjectEditor(null); setComposerOpen(false); }
-      notify(expired ? "Sign-in required" : "Could not save changes", `${error instanceof Error ? error.message : "Please try again."}${denied ? "" : " Your input has been kept."}`, { id: "project-management-save", variant: "error", href: null, action: expired ? { label: "Sign in", onClick: () => navigate("/login") } : { label: "Reload tasks", onClick: () => void load() } });
+      notify(t(expired ? "Sign-in required" : "Could not save changes"), [t(error instanceof Error ? error.message : "Please try again."), !denied && t("Your input has been kept.")].filter(Boolean).join(" "), { id: "project-management-save", variant: "error", href: null, action: expired ? { label: t("Sign in"), onClick: () => navigate("/login") } : { label: t("Reload tasks"), onClick: () => void load() } });
       return false;
     } finally { saving.current = false; if (active.current) setBusy(false); }
   }
@@ -203,15 +216,25 @@ export default function ProjectManagement({ personal = false, repository: suppli
   const today = osloDate();
   const upcomingMilestones = scope.filter(task => task.kind === "milestone" && isOpen(task) && task.deadline && task.deadline >= today && task.deadline <= addDays(today, 30)).sort((a, b) => a.deadline!.localeCompare(b.deadline!) || a.title.localeCompare(b.title));
   const title = personal ? "My tasks" : category ? CATEGORY_LABELS[category] : "Season Overview";
-  const descriptions: Record<string, string> = { overview: "A shared view of the season, its progress, and the work ahead.", production: "From design to assembly. Track production work and upcoming milestones.", "partnership-deliverables": "Track recorded commitments to this season's sponsors and partners.", marketing: "Plan campaigns, content, and the Helix story.", operations: "Competition deadlines and the work that keeps the team running." };
   const filtered = scope.filter(task => (status === "all" || (status === "open" ? isOpen(task) : task.status === status)) && (projectId === "all" || task.projectId === projectId) && (milestoneId === "all" || (milestoneId === "unorganized" ? !isOrganized(task, workspace) : task.kind === "task" && task.milestoneId === milestoneId)) && (!search || [task.title, task.description, task.partnerName, workspace.members.filter(member => task.assigneeIds.includes(member.id)).map(member => member.name).join(" ")].join(" ").toLowerCase().includes(search.toLowerCase()))).sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") || a.title.localeCompare(b.title));
   if (personal) return <>
     <PersonalTasks onCreate={save} workspace={workspace} busy={busy} loading={loading} onRefresh={() => { clearProjectWorkspaceCache(); void load(); }} onOpen={openTask} onStatusChange={changeStatus} onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))} onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))} />
     {taskEditor?.task && <TaskEditor key={taskEditor.task.id} task={taskEditor.task} workspace={workspace} category={taskEditor.task.category} statusOnly busy={busy} onSave={save} onClose={() => setTaskEditor(null)} />}
   </>;
-  return <section className="mx-auto w-full max-w-7xl space-y-10 py-6" aria-labelledby="project-page-title" aria-busy={loading || busy}>
-    <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-2">{category && <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{workspace.season} · Project management</p>}<h1 id="project-page-title" className="text-3xl font-medium tracking-tight">{title}</h1><p className="max-w-2xl text-sm text-muted-foreground">{descriptions[section]}</p></div><div className="flex flex-wrap gap-2">{category && <Button variant="outline" disabled={loading || busy} onClick={() => { clearProjectWorkspaceCache(); void load(); }}>Refresh</Button>}{category && workspace.canManage && <Button variant="outline" disabled={busy} onClick={() => setProjectEditor({ project: null })}>New project</Button>}{category && canManageArea(category, workspace) && <Button disabled={busy || loading} onClick={() => { setComposerKind("task"); setComposerOpen(true); }}>New task</Button>}{category && canManageArea(category, workspace) && <Button variant="outline" disabled={busy || loading} onClick={() => { setComposerKind("milestone"); setComposerOpen(true); }}>New milestone</Button>}</div></div>
-    {!category && <OverviewProgress workspace={directory ? { ...workspace, members: directory.members } : workspace} busy={busy || loading} projectColumns={projectColumns} onToggleProjectColumn={key => toggleOverviewColumn("overviewProjectColumns", key, OVERVIEW_PROJECT_COLUMNS)} onSelectProject={id => navigate(`/projects/${id}`)} onSaveSchedule={save}>{financialUserId && <SeasonFinancialWidgets key={financialUserId} userId={financialUserId} season={workspace.season} />}</OverviewProgress>}
+  return <section className={category ? "mx-auto w-full max-w-7xl space-y-10 py-6" : "-m-4 min-w-0 space-y-6 p-3"} aria-labelledby="project-page-title" aria-busy={loading || busy}>
+    {category ? <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="space-y-2">
+        <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{workspace.season} · Project management</p>
+        <h1 id="project-page-title" className="text-3xl font-medium tracking-tight">{title}</h1>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={loading || busy} onClick={() => { clearProjectWorkspaceCache(); void load(); }}>Refresh</Button>
+        {workspace.canManage && <Button variant="outline" disabled={busy} onClick={() => setProjectEditor({ project: null })}>New project</Button>}
+        {canManageArea(category, workspace) && <Button disabled={busy || loading} onClick={() => { setComposerKind("task"); setComposerOpen(true); }}>New task</Button>}
+        {canManageArea(category, workspace) && <Button variant="outline" disabled={busy || loading} onClick={() => { setComposerKind("milestone"); setComposerOpen(true); }}>New milestone</Button>}
+      </div>
+    </div> : <h1 id="project-page-title" className="sr-only">{title}</h1>}
+    {!category && <OverviewProgress workspace={directory ? { ...workspace, members: directory.members } : workspace} busy={busy || loading} projectColumns={projectColumns} onToggleProjectColumn={key => toggleOverviewColumn("overviewProjectColumns", key, OVERVIEW_PROJECT_COLUMNS)} onSelectProject={id => navigate(`/projects/${id}`, { state: { from: location.pathname + location.search + location.hash } })} onSaveSchedule={save}>{financialUserId && <SeasonFinancialWidgets key={financialUserId} userId={financialUserId} season={workspace.season} />}</OverviewProgress>}
     {category && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{ label: "Task completion", value: `${stats.percent}%`, detail: `${stats.done} of ${stats.total} tasks complete` }, { label: "Overdue", value: stats.overdue, detail: "Open tasks and milestones past deadline" }, { label: "Due within 7 days", value: stats.upcoming, detail: "Including today's deadlines" }, { label: "Blocked", value: stats.blocked, detail: "Work that needs a next step" }].map(item => <Card key={item.label} className="gap-3 py-5"><CardHeader className="px-5"><CardDescription>{item.label}</CardDescription><CardTitle className="text-3xl font-medium tabular-nums">{item.value}</CardTitle></CardHeader><CardContent className="px-5 text-xs text-muted-foreground">{item.detail}</CardContent></Card>)}</div>}
     {category && <p className="text-sm text-muted-foreground">{scope.some(isOpen) ? <>Latest open task or milestone deadline: {formatDate(stats.lastDeadline)}. {stats.unscheduled > 0 ? `${stats.unscheduled} open item${stats.unscheduled === 1 ? " has" : "s have"} no deadline.` : "All open work has a deadline."}</> : "No open tasks or milestones."}</p>}
     {category === "partnership-deliverables" && <PartnerDeliverables tasks={scope} onSelect={partner => { setSearch(partner); setStatus("all"); setProjectId("all"); }} />}

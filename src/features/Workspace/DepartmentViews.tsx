@@ -1,9 +1,10 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TaskListSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { Button } from "@libs/components/ui/button";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { projectRepository, ProjectRequestError } from "../ProjectManagement/repository";
+import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "../ProjectManagement/repository";
 import type { ProjectMutation, ProjectWorkspace, Task } from "../ProjectManagement/types";
 import type { SaveTaskStatus } from "../ProjectManagement/TaskStatus";
 import { ProjectTaskList } from "./ProjectTaskList";
@@ -11,12 +12,13 @@ import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManage
 import { ProjectsPage } from "./ProjectsPage";
 import { useWorkspace } from "./WorkspaceContext";
 import { LoadDirectory } from "./DirectoryComponents";
-import { departmentPath } from "./types";
+import { departmentPath, type WorkspaceDirectory } from "./types";
 
 function useDepartmentAccess() {
   const directory = useWorkspace()?.data;
   const { departmentId } = useParams();
   const navigate = useNavigate();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const department = directory?.departments.find(
     (item) => departmentPath(item.name) === `/departments/${departmentId}`,
@@ -26,19 +28,20 @@ function useDepartmentAccess() {
   );
   useEffect(() => {
     if (denied) {
-      notify("Department access required", "You can open department pages only for departments you belong to.", {
+      notify(t("Department access required"), t("You can open departments you belong to."), {
         variant: "error",
         href: null,
       });
       navigate("/departments", { replace: true });
     }
-  }, [denied, navigate, notify]);
+  }, [denied, navigate, notify, t]);
   return { directory, department, denied };
 }
 
 export function DepartmentProjectsPage() {
   const { department, denied } = useDepartmentAccess();
-  if (!department) return denied ? null : <LoadDirectory title="Projects" columns={5} />;
+  if (denied) return null;
+  if (!department) return <LoadDirectory title="Projects" columns={5} />;
   return <ProjectsPage departmentIdScope={department.id} />;
 }
 
@@ -46,6 +49,17 @@ export function DepartmentTasksPage() {
   const { directory, department, denied } = useDepartmentAccess();
   const directorySession = useWorkspace();
   const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  if (!directory) return directorySession?.loading
+    ? <TaskListSkeleton department label={t("Loading department tasks")} board={params.get("view") === "board"} />
+    : <Button variant="outline" onClick={() => void directorySession?.refresh()}>{t("Try again")}</Button>;
+  if (denied || !department) return null;
+  return <TeamTasks key={JSON.stringify([directory.viewerId, directory.season, department.id])} directory={directory} department={department} />;
+}
+
+function TeamTasks({ directory, department }: { directory: WorkspaceDirectory; department: WorkspaceDirectory["departments"][number] }) {
+  const [params] = useSearchParams();
+  const location = useLocation();
   const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -54,32 +68,49 @@ export function DepartmentTasksPage() {
   const generation = useRef(0);
   const saving = useRef(false);
   const navigate = useNavigate();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
+  const refresh = useWorkspace()?.refresh;
+  const denied = useCallback((error: unknown) => {
+    if (!(error instanceof ProjectRequestError) || ![401, 403, 404].includes(error.status)) return false;
+    generation.current++;
+    clearProjectWorkspaceCache();
+    setWorkspace(null);
+    setLoading(false);
+    if (error.status !== 401) void refresh?.();
+    navigate(error.status === 401 ? "/login" : "/departments", { replace: true });
+    return true;
+  }, [navigate, refresh]);
+  const checkScope = useCallback((work: ProjectWorkspace) => {
+    if (work.viewerId !== directory.viewerId || (directory.season && work.season !== directory.season)) {
+      throw new ProjectRequestError("Please reopen the workspace.", 403);
+    }
+    return work;
+  }, [directory.viewerId, directory.season]);
 
   const getRepository = useCallback(
     () => (repository.current ??= projectRepository()),
     [],
   );
   const load = useCallback(async () => {
+    if (!alive.current || saving.current) return;
     const current = ++generation.current;
     setLoading(true);
     try {
       const next = await (await getRepository()).load();
-      if (alive.current && generation.current === current) setWorkspace(next);
+      if (alive.current && generation.current === current) setWorkspace(checkScope(next));
     } catch (error) {
       if (!alive.current || generation.current !== current) return;
-      notify("Could not load department tasks", error instanceof Error ? error.message : "Try again.", {
+      const revoked = denied(error);
+      notify(t("Could not load department tasks"), error instanceof Error ? t(error.message) : t("Try again."), {
         variant: "error",
         href: null,
-        action: { label: "Try again", onClick: () => void load() },
+        action: revoked ? undefined : { label: t("Try again"), onClick: () => void load() },
       });
-      if (error instanceof ProjectRequestError && [401, 403].includes(error.status)) {
-        navigate(error.status === 401 ? "/login" : "/departments", { replace: true });
-      }
     } finally {
       if (alive.current && generation.current === current) setLoading(false);
     }
-  }, [getRepository, navigate, notify]);
+  }, [getRepository, checkScope, denied, notify, t]);
 
   useEffect(() => {
     alive.current = true;
@@ -91,18 +122,21 @@ export function DepartmentTasksPage() {
   }, [load]);
 
   const save = async (mutation: ProjectMutation) => {
-    if (saving.current || !workspace) return false;
+    if (!alive.current || saving.current || loading || !workspace) return false;
     saving.current = true;
     setBusy(true);
     try {
       const next = await (await getRepository()).mutate(mutation);
-      if (alive.current) setWorkspace(next);
-      if (mutation.action !== "set_status") notify("Assignments saved", "The task assignments have been updated.", { variant: "success", href: null });
+      if (!alive.current) return false;
+      setWorkspace(checkScope(next));
       return true;
     } catch (error) {
-      notify("Could not update task", error instanceof Error ? error.message : "Try again.", {
+      if (!alive.current) return false;
+      const revoked = denied(error);
+      notify(t("Could not update task"), error instanceof Error ? t(error.message) : t("Try again."), {
         variant: "error",
         href: null,
+        action: revoked ? undefined : { label: t("Reload"), onClick: () => void load() },
       });
       return false;
     } finally {
@@ -112,16 +146,14 @@ export function DepartmentTasksPage() {
   };
   const saveStatus: SaveTaskStatus = (task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason });
 
-  if (!directory) return directorySession?.loading ? <TaskListSkeleton label="Loading department tasks" board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void directorySession?.refresh()}>Try again</Button>;
-  if (denied || !department) return null;
-  if (!workspace) return loading ? <TaskListSkeleton label="Loading department tasks" board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>Try again</Button>;
+  if (!workspace) return loading ? <TaskListSkeleton department label={t("Loading department tasks")} board={params.get("view") === "board"} /> : <Button variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
 
   const projectIds = new Set(
     directory.projects
-      .filter((project) => project.departments.includes(department.name))
+      .filter((project) => project.season === workspace.season && project.departments.includes(department.name))
       .map((project) => project.id),
   );
-  const tasks = workspace.tasks.filter((task) => task.projectId && projectIds.has(task.projectId));
+  const tasks = workspace.tasks.filter((task) => task.season === workspace.season && task.projectId && projectIds.has(task.projectId));
   const taskOnly = tasks.filter((task) => task.kind === "task");
   const milestones = tasks.filter((task) => task.kind === "milestone");
   const departmentWorkspace: ProjectWorkspace = {
@@ -132,23 +164,20 @@ export function DepartmentTasksPage() {
   return (
     <ProjectTaskList
       tasks={taskOnly}
-      allTasks={tasks}
+      allTasks={taskOnly}
       milestones={milestones}
       selectedMilestone={null}
-      onOpenMilestone={() => undefined}
-      onCreateMilestone={() => undefined}
       workspace={departmentWorkspace}
       busy={busy || loading}
       canCreate={false}
       filterLabel={null}
       onClear={() => undefined}
-      onOpen={(task: Task) => navigate(`/tasks/${task.id}`)}
+      onOpen={(task: Task) => navigate(`/tasks/${task.id}`, { state: { from: location.pathname + location.search + location.hash } })}
       onStatusChange={saveStatus}
       onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
       onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
       onCreate={() => undefined}
-      boardKind="task"
-      heading="Tasks"
+      heading={t("Tasks")}
     />
   );
 }

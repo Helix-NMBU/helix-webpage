@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { BudgetRing } from "../Finance/BudgetRing";
+import { watchBudgetStorage } from "../Finance/finance-events";
 import { createProjectBudgetRepository, type ProjectBudgetRepository, type ProjectBudgetWorkspaceView } from "../Finance/project-budget-repository";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -83,7 +84,7 @@ export function ProjectBudgetWidget({ projectId, viewerId, repository: supplied 
     const stop = repository.watchSession?.(end);
     window.addEventListener("focus", visible);
     window.addEventListener("helix-workspace-updated", visible);
-    window.addEventListener("storage", visible);
+    const stopStorage = watchBudgetStorage(visible);
     window.addEventListener(MEMBER_ACCESS_CHANGED, access);
     window.addEventListener("helix-member-local-session-changed", access);
     document.addEventListener("visibilitychange", visible);
@@ -94,7 +95,7 @@ export function ProjectBudgetWidget({ projectId, viewerId, repository: supplied 
       window.clearInterval(interval); stop?.();
       window.removeEventListener("focus", visible);
       window.removeEventListener("helix-workspace-updated", visible);
-      window.removeEventListener("storage", visible);
+      stopStorage();
       window.removeEventListener(MEMBER_ACCESS_CHANGED, access);
       window.removeEventListener("helix-member-local-session-changed", access);
       document.removeEventListener("visibilitychange", visible);

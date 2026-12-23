@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +31,7 @@ describe("email signature settings", () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
   async function open() {
-    await act(async () => root.render(<MemberAccountProvider account={member}><EmailSignatureSettings /></MemberAccountProvider>));
+    await act(async () => root.render(<MemberAccountProvider account={member}><TooltipProvider><EmailSignatureSettings /></TooltipProvider></MemberAccountProvider>));
     if (mocks.admin) {
       const textSettings = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.startsWith("Signature text"))!;
       expect(textSettings.getAttribute("aria-expanded")).toBe("false");
@@ -47,6 +48,16 @@ describe("email signature settings", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
+  it("removes the named line from the draft without submitting the form", async () => {
+    await open();
+    await toggleLine();
+    const remove = container.querySelector<HTMLButtonElement>('button[aria-label="Remove line 1"]')!;
+    expect(remove.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    await act(async () => remove.click());
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Signature line 1"]')?.value)
+      .toBe(defaultSignatureSettings.lines[1].text);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
   it("lets administrators save a dynamic template and previews current member values", async () => {
     await open();
     expect(container.querySelector<HTMLInputElement>('[aria-label="Signature line 1"]')).toBeNull();
@@ -60,7 +71,7 @@ describe("email signature settings", () => {
     expect(container.querySelector<HTMLInputElement>('[aria-label="Signature line 1"]')!.value).toBe("Best regards, {member.name}");
     await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(mocks.request.mock.calls[1][1]).toMatchObject({ revision: 1, settings: { lines: [expect.objectContaining({ text: "Best regards, {member.name}" }), ...defaultSignatureSettings.lines.slice(1)] } });
-    expect(mocks.notify).toHaveBeenCalledWith("Email signature saved", expect.any(String), expect.any(Object));
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
   it("shows members a preview without administrative inputs or save actions", async () => {
     mocks.admin = false;

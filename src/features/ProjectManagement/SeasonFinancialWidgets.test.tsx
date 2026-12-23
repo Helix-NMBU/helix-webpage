@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemberNotificationsProvider, useMemberNotifications } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, MemberErrors } from "../MemberPlatform/MemberNotifications";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import { SeasonFinancialWidgets } from "./SeasonFinancialWidgets";
 import { OverviewProgress } from "./OverviewProgress";
@@ -17,15 +17,12 @@ const summary: SeasonFinancialSummary = {
   bank: { status: "available", snapshot: { amountNok: "9876.54", asOfDate: "2026-10-28", updatedAt: "2026-10-29T10:00:00Z" } },
   departments: [{ departmentKey: "mechanical", name: "Mechanical", plannedNok: "1000.00", actualNok: "1250.50", unbudgetedNok: "100.00", systems: [{ id: "1", code: "SYS", name: "Frame", active: true, plannedNok: "1000.00", actualNok: "1250.50", unbudgetedNok: "100.00" }] }],
 };
-function Notifications() {
-  const notes = useMemberNotifications();
-  return <output>{notes?.items.map(note => `${note.title} ${note.action?.label ?? ""}`).join(" ")}</output>;
-}
+
 let root: Root, container: HTMLDivElement;
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); container = document.createElement("div"); document.body.append(container); root = createRoot(container); });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 async function render(load: (owner: { current: string | null }) => Promise<SeasonFinancialSummary>, season = "S27", userId = "one") {
-  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><SeasonFinancialWidgets season={season} userId={userId} load={load} /><Notifications /></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberErrors><SeasonFinancialWidgets season={season} userId={userId} load={load} /><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
 }
 
 it("shows exact amounts, a dated manual balance, and accessible department spending bars", async () => {
@@ -101,7 +98,9 @@ it("reports failed refreshes through notifications and removes revoked amounts",
   await render(load);
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("Last loaded value");
-  expect(container.textContent).toContain("Could not load financial overview Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load financial overview");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).not.toContain("NOK 9 876,54");
   expect(container.textContent).not.toContain("NOK 1 250,50");
@@ -122,7 +121,9 @@ it("does not show a hidden draft or fabricate an unavailable bank balance", asyn
   await render(async () => ({ ...summary, budgetStatus: "draft-hidden", plannedNok: null, actualNok: null, departments: [], moneyFlow: { status: "unavailable" }, bank: { status: "unavailable" } }));
   expect(container.textContent).toContain("Draft budget is restricted");
   expect(container.textContent).toContain("Balance unavailable");
-  expect(container.textContent).toContain("Could not load bank balance Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load bank balance");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
   expect(container.textContent).not.toContain("NOK 1 000,00");
   expect(container.textContent).not.toContain("NOK 0,00");
 });
@@ -159,7 +160,9 @@ it("labels retained department values and a previously absent balance after refr
   expect(container.textContent).toContain("Last checked: no balance entered.");
   expect(container.textContent).not.toContain("No balance entered yet.");
   expect(container.textContent).toContain("Last loaded values.");
-  expect(container.textContent).toContain("Could not load financial overview Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load financial overview");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
 });
 
 it("marks a previously absent budget as a past observation after refresh fails", async () => {
@@ -196,7 +199,9 @@ it("times out a stuck refresh, permits recovery, and ignores its delayed result"
   await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
   expect(signal.aborted).toBe(true);
   expect(container.textContent).toContain("Last loaded value");
-  expect(container.textContent).toContain("Could not load financial overview Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load financial overview");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("NOK 42,00");
   expect(container.textContent).not.toContain("Last loaded values.");
@@ -216,7 +221,7 @@ it("reports zero-budget cases without dividing by zero or hiding an overrun", as
 });
 
 it("places the finance slot between Progress and Projects", async () => {
-  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberNotificationsProvider renderToaster={false}><OverviewProgress workspace={initialLocalWorkspace()} busy={false} projectColumns={[]} onToggleProjectColumn={() => {}} onSelectProject={() => {}}><div id="finance-slot">Season finances</div></OverviewProgress></MemberNotificationsProvider></MemberThemeProvider></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter><MemberThemeProvider><MemberErrors><OverviewProgress workspace={initialLocalWorkspace()} busy={false} projectColumns={[]} onToggleProjectColumn={() => {}} onSelectProject={() => {}}><div id="finance-slot">Season finances</div></OverviewProgress><FeedbackToaster /></MemberErrors></MemberThemeProvider></MemoryRouter>));
   const headings = container.querySelector("[data-project-progress]")!;
   const children = Array.from(headings.children);
   expect(children.map(element => element.id || element.getAttribute("aria-labelledby"))).toEqual(["progress-title", "finance-slot", "overview-projects-title"]);
@@ -248,7 +253,9 @@ it("suppresses mismatched seasons and reports unavailable flows with retry", asy
   await render(async () => ({ ...summary, moneyFlow: { status: "unavailable" } }));
   expect(flowCard().textContent).toContain("Income and Spend unavailable");
   expect(flowCard().textContent).not.toContain("NOK 0,00");
-  expect(container.textContent).toContain("Could not load income and spend Try again");
+  await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load income and spend");
+  expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
 });
 
 it("marks retained money flow and previously absent finance season as stale", async () => {

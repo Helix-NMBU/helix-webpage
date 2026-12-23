@@ -20,7 +20,7 @@ import type { FundingApplicationQueue, FundingApplicationDetail, FundingApplicat
 import { isProjectBudgetMutation, loadProjectBudgetWorkspace, loadProjectBudgetDetail, mutateProjectBudget } from "./finance-project-budgets.js";
 import type { ProjectBudgetWorkspace, ProjectBudgetDetail } from "../../src/features/Finance/project-budget-types.js";
 import { loadBankSnapshot, setBankSnapshot } from "./finance-bank.js";
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import { isFinanceAction, isFinanceProfile, mutationAllowed, mutationRequiresRevision, presentPurchases } from "./finance-access.js";
 import { applyRequestMutation } from "./finance-requests.js";
 import { loadDecisionQueue, loadFinanceRequestContext, loadOwnRequestDetail, loadRequestChoices, summarizeOwnRequests } from "./finance-requests-read.js";
@@ -458,11 +458,11 @@ export function createFinanceServices(deps: {
   };
 }
 
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonFinanceServices(): FinanceServices {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new FinanceError(503, UNAVAILABLE);
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   const db: CvDatabase = {
     async query<T>(sql: string, params?: unknown[]) {
       const result = await pool!.query(sql, params);

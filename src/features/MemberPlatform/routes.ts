@@ -4,7 +4,11 @@ export function isMemberPlatformHost(hostname: string): boolean {
   return resolveAppHost(hostname).application === "member";
 }
 
-export function isMemberPlatform(origin = typeof window === "undefined" ? "https://helixnmbu.no" : window.location.origin): boolean {
+export function memberOrigin(): string {
+  return typeof window === "undefined" ? "https://helixnmbu.no" : window.location.origin;
+}
+
+export function isMemberPlatform(origin = memberOrigin()): boolean {
   try {
     return resolveAppHost(new URL(origin).hostname, {
       development: import.meta.env.DEV,

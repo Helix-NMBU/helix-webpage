@@ -1,8 +1,6 @@
 import { validateCvData, validateSharing } from "./model";
 import type { CvEnvelope, CvMutation } from "./types";
-import { financeReturnPath } from "../Finance/routes";
-import { isMemberPlatform, memberPaths } from "../MemberPlatform/routes";
-import { isProjectTaskPath, isWorkspacePath } from "../ProjectManagement/routes";
+import { memberReturnPath } from "../MemberPlatform/return-path";
 
 export class CvRequestError extends Error {
   constructor(
@@ -136,28 +134,8 @@ export function createCvRepository(
   };
 }
 
-// Treat location state as untrusted. Only established member/admin routes are valid.
 export function memberLoginDestination(state: unknown): string {
-  const paths = memberPaths();
-  if (!state || typeof state !== "object" || !("from" in state))
-    return paths.home;
-  const from = state.from;
-  const pathname =
-    typeof from === "string"
-      ? from
-      : from && typeof from === "object" && "pathname" in from
-        ? from.pathname
-        : null;
-  if (isMemberPlatform()) {
-    if (typeof from === "string") {
-      const financePath = financeReturnPath(from);
-      if (financePath) return financePath;
-    }
-    if (pathname === "/recruiting") return pathname;
-    if (typeof pathname === "string" && (isProjectTaskPath(pathname) || isWorkspacePath(pathname))) return pathname;
-    return pathname === paths.profile || pathname === "/member/profile" ? paths.profile : paths.home;
-  }
-  return pathname === paths.profile ? pathname : paths.home;
+  return memberReturnPath(state, "router");
 }
 
 export function validateMutation(mutation: CvMutation): CvMutation {

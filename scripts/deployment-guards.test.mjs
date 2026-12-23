@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,4 +62,15 @@ test('docs skip compares with deployed SHA and builds when code is still pending
     assert.equal(ignore(deployed), 1);
     assert.equal(ignore(git('rev-parse', 'HEAD^')), 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the app shell handles deep links but never a missing Vite asset', () => {
+  const { rewrites } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const fallback = rewrites.find(route => route.destination === '/index.html');
+  const matches = new RegExp('^' + fallback.source + '$');
+  assert.match('/', matches);
+  assert.match('/projects/example', matches);
+  assert.match('/members/example/profile', matches);
+  assert.doesNotMatch('/assets/ProjectDetailPage-old.js', matches);
+  assert.doesNotMatch('/assets/index-old.css', matches);
 });

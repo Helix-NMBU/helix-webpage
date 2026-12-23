@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { MailWorkspace } from "./MailWorkspace";
 import { MemberAccountProvider } from "./MemberAccountContext";
-import { clearGmailSessionCache, getCachedGmailMessage } from "./gmail-session-cache";
+import { clearGmailSessionCache, getCachedGmailMessage, loadCachedGmailMessage } from "./gmail-session-cache";
 import { defaultSignatureSettings, renderSignature } from "./email-signature";
 
 const { notify } = vi.hoisted(() => ({ notify: vi.fn() }));
@@ -30,7 +30,8 @@ function mailServer(options: { failRead?: boolean; emptyFirstPage?: boolean; mul
       case "messages": {
         if (options.emptyFirstPage && url.searchParams.get("unreadOnly") && !url.searchParams.has("pageToken")) return Response.json({ messages: [], nextPageToken: "next-unread" });
         const messages = source.map((message) => ({ ...message, unread: unreadIds.has(message.id) }));
-        return Response.json({ messages: url.searchParams.has("unreadOnly") ? messages.filter((m) => m.unread) : messages, nextPageToken: null });
+        const unreadOnly = url.searchParams.has("unreadOnly") || url.searchParams.get("q") === "is:unread";
+        return Response.json({ messages: unreadOnly ? messages.filter((m) => m.unread) : messages, nextPageToken: null });
       }
       case "message": {
         const message = source.find((message) => message.id === url.searchParams.get("id"))!;
@@ -62,6 +63,7 @@ describe("mail workspace", () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     clearGmailSessionCache();
     notify.mockClear();
     mailServer();
@@ -81,6 +83,149 @@ describe("mail workspace", () => {
     await act(async () => root.render(<TooltipProvider><MemberAccountProvider account={member}><MailWorkspace /></MemberAccountProvider></TooltipProvider>));
     await until(() => Boolean(container.querySelector('button[aria-label="Jordan <jordan@example.test>, Team update"]')));
   }
+
+  it("opens read, unread and cached mail without reloading the inbox", async () => {
+    const { requests, actions } = mailServer();
+    await openLive();
+    const count = (action: string) => requests.filter((url) => url.searchParams.get("action") === action).length;
+    const listCounts = [count("messages")];
+    for (const subject of ["Already read", "Team update", "Already read"]) {
+      const row = container.querySelector<HTMLButtonElement>(`[aria-label="Jordan <jordan@example.test>, ${subject}"]`)!;
+      await act(async () => row.click());
+      await until(() => container.querySelector("h1")?.textContent === subject &&
+        container.querySelector<HTMLButtonElement>('[aria-label="Mark as unread"]')?.disabled === false);
+      listCounts.push(count("messages"));
+    }
+    expect(actions).toEqual([{ action: "markRead", id: original.id }]);
+    expect(count("message")).toBe(2);
+    expect(listCounts).toEqual([1, 1, 1, 1]);
+  });
+
+  it("does not load message bodies when the pointer passes quickly across rows", async () => {
+    const { requests } = mailServer({ multipleUnread: true });
+    await openLive();
+    const rows = container.querySelectorAll('button[aria-label^="Jordan <jordan@example.test>"]');
+    expect(rows).toHaveLength(3);
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        for (const row of rows) {
+          row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+          row.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+        }
+        await vi.advanceTimersByTimeAsync(500);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(requests.filter((url) => url.searchParams.get("action") === "message")).toHaveLength(0);
+  });
+
+  it("limits speculative requests to one and opens a different selection without waiting", async () => {
+    const { actions } = mailServer({ multipleUnread: true });
+    await openLive();
+    const request = fetch;
+    const detailIds: string[] = [];
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input, init) => {
+      const params = new URL(String(input), window.location.origin).searchParams;
+      if (params.get("action") === "message") {
+        detailIds.push(params.get("id")!);
+        if (params.get("id") === original.id) await delayed;
+      }
+      return request(input, init);
+    }));
+    const rows = [...container.querySelectorAll<HTMLButtonElement>('button[aria-label^="Jordan <jordan@example.test>"]')];
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        for (const row of rows.slice(0, 2)) {
+          row.focus();
+          await vi.advanceTimersByTimeAsync(300);
+        }
+      });
+      await act(async () => rows[2].click());
+      expect(container.querySelector("h1")?.textContent).toBe("Already read");
+      expect(detailIds).toEqual([original.id, "read-1"]);
+      expect(actions).toEqual([]);
+    } finally {
+      await act(async () => release());
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a confirmed read label when an older focus refresh returns late", async () => {
+    const { requests } = mailServer();
+    await openLive();
+    const request = fetch;
+    let confirmRead!: () => void;
+    let releaseList!: () => void;
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input, init) => {
+      const action = new URL(String(input), window.location.origin).searchParams.get("action");
+      if (action === "messageAction") await new Promise<void>((resolve) => { confirmRead = resolve; });
+      const response = await request(input, init);
+      if (action === "messages" && !releaseList) await new Promise<void>((resolve) => { releaseList = resolve; });
+      return response;
+    }));
+    const row = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Team update"]')!;
+    await act(async () => row().click());
+    await until(() => Boolean(confirmRead));
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await until(() => Boolean(releaseList));
+    await act(async () => confirmRead());
+    await until(() => !row().querySelector('[aria-label="Unread"]'));
+    await act(async () => releaseList());
+    await until(() => !row().disabled);
+    expect(row().querySelector('[aria-label="Unread"]')).toBeNull();
+    expect(getCachedGmailMessage(member.email, original.id)?.unread).toBe(false);
+    expect(requests.filter((url) => url.searchParams.get("action") === "messages")).toHaveLength(2);
+  });
+
+  it("revalidates Gmail searches whose membership can change with read state", async () => {
+    await openLive();
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search mail"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "is:unread");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const row = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Team update"]');
+    await until(() => row()?.disabled === false && !container.querySelector('[aria-label="Jordan <jordan@example.test>, Already read"]'));
+    await act(async () => row()!.click());
+    await until(() => !row());
+    expect(container.querySelector('[aria-label="Mark as unread"]')).not.toBeNull();
+  });
+
+  it.each([undefined, member.email])("does not reuse a pending prefetch across a cache clear for %s", async (account) => {
+    let finishOld!: (message: typeof original) => void;
+    let finishNew!: (message: typeof original) => void;
+    const old = loadCachedGmailMessage(member.email, original.id, () => new Promise((resolve) => { finishOld = resolve; }));
+    clearGmailSessionCache(account);
+    const current = loadCachedGmailMessage(member.email, original.id, () => new Promise((resolve) => { finishNew = resolve; }));
+    finishOld(original);
+    await old;
+    expect(current).not.toBe(old);
+    expect(getCachedGmailMessage(member.email, original.id)).toBeNull();
+    expect(loadCachedGmailMessage(member.email, original.id, async () => original)).toBe(current);
+    finishNew({ ...original, subject: "New session" });
+    await current;
+    expect(getCachedGmailMessage(member.email, original.id)?.subject).toBe("New session");
+  });
+
+  it("does not reopen an earlier read row after archiving the last unread selection", async () => {
+    mailServer({ multipleUnread: true });
+    await openLive();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Show unread only"]')!.click());
+    for (const subject of ["Team update", "Design review"]) {
+      const row = () => container.querySelector<HTMLButtonElement>(`[aria-label="Jordan <jordan@example.test>, ${subject}"]`);
+      await until(() => row()?.disabled === false);
+      await act(async () => row()!.click());
+      await until(() => row()?.disabled === false && !row()?.querySelector('[aria-label="Unread"]'));
+    }
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Archive message"]')!.click());
+    await until(() => container.querySelector("h1")?.textContent === "No unread messages in your inbox.");
+    expect(container.querySelector('[aria-label="Archive message"]')).toBeNull();
+  });
 
   it("filters unread messages, keeps prefetch read-only, and marks an opened message read in Gmail and cache", async () => {
     const server = mailServer();

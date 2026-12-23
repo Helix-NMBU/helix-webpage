@@ -23,8 +23,8 @@ Existing values outside the catalogue remain available, and merely opening or sa
 
 ## Phone country
 
-Country names and calling codes come from `libphonenumber-js/min` and English `Intl.DisplayNames`, including countries that share a calling code. Norway is the default for a number with no international prefix. Existing international numbers identify their country when possible. Pasting a complete international number can switch the country automatically.
+The shared `PhoneInput` shows a flag and calling code beside the national number. Its dropdown uses `libphonenumber-js/min` and `Intl.DisplayNames` for country codes and localized names. Search by country name or calling code, including countries that share a code. Norway is the default for a number with no international prefix. Existing international numbers identify their country when possible. Pasting a complete international number can switch the country automatically.
 
-Unchanged stored phone strings remain unchanged when another field is edited. Edited numbers use the chosen country, accept national trunk prefixes and are saved in international format. Empty is allowed. Incomplete numbers show an error. The standard library checks possible length; it does not claim to verify phone ownership.
+Unchanged stored phone strings remain unchanged when another field is edited. Edited numbers use the chosen country, accept national trunk prefixes and are saved in international format. Eight-digit national numbers use the form `123-45-678` while typing and on save. Other lengths retain all digits. Empty is allowed. Incomplete numbers show an error. The standard library checks possible length; it does not claim to verify phone ownership.
 
 Both selectors compose the official shadcn Command component and the existing Popover/Button components. Search, scrolling, keyboard selection and focus restoration use those primitives. No external lookup runs while a member types.

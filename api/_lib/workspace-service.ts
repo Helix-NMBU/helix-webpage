@@ -1,4 +1,5 @@
-import pg from "pg";
+import { isTourEvent, type TourProgress } from "../../src/features/MemberPlatform/get-started-progress.js";
+import { TimedPool } from "./timed-pool.js";
 import { submitFeedback } from "./member-feedback.js";
 import {
   neonCvServices,
@@ -19,8 +20,9 @@ const eligible = `from identity.members m join neon_auth."user" u on u.id=m.auth
  and exists(select 1 from neon_auth.account a where a."userId"=u.id and a."providerId"='google' and a."accountId"=m.google_sub)`;
 const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid and m.google_sub=$2 and m.email=$3),
  seen as (update identity.members set last_seen_at=now() where id=(select id from actor) and (last_seen_at is null or last_seen_at<now()-interval '5 minutes') returning id,last_seen_at)
- select $1::uuid as "viewerId",
+ select $1::uuid as "viewerId", project_management.current_season() as season,
  coalesce((select space_order from identity.member_preferences where member_id=$1::uuid), '[]'::jsonb) as "spaceOrder",
+ coalesce((select to_jsonb(pref)->'get_started' from identity.member_preferences pref where member_id=$1::uuid), '{}'::jsonb) as "getStarted",
  ((select active from project_management.access where member_id=$1::uuid) is true or project_management.is_department_manager($1::uuid) or exists(select 1 from project_management.department_members where member_id=$1::uuid)) as "projectAccess",
  coalesce((select to_jsonb(task_lead_categories) from project_management.access where member_id=$1::uuid and active),'[]'::jsonb) as "taskLeadCategories",
  project_management.is_department_manager($1::uuid) as "canManageProjects",
@@ -31,6 +33,7 @@ const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid an
  'viewerIds',coalesce((select jsonb_agg(member_id) from project_management.department_members where department_id=d.id and access_level='viewer'),'[]'::jsonb),
  'leadIds',coalesce((select jsonb_agg(member_id order by member_id) from project_management.department_members where department_id=d.id and is_lead),'[]'::jsonb),'leadId',(select member_id from project_management.department_members where department_id=d.id and is_lead order by member_id limit 1))) from project_management.departments d where d.season=project_management.current_season()),'[]'::jsonb) as departments,
  coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'season',p.season,'name',p.name,'description',p.description,'category',p.category,'departments',p.departments,
+    'moduleKeys',project_management.project_module_keys(p.id,p.category),
  'startDate',p.start_date,'deadline',p.deadline,'revision',p.revision,'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,
  'total',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status<>'cancelled'),
  'done',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status='done'),
@@ -95,6 +98,7 @@ export function parseMemberChange(body: unknown): MemberChange {
   };
 }
 export interface WorkspaceServices {
+  saveGetStarted(token: string, event: unknown): Promise<{ getStarted: TourProgress }>;
   submitFeedback(token: string, body: unknown): Promise<{ submissionId: string }>;
   load(token: string): Promise<WorkspaceDirectory>;
   mutate(token: string, body: unknown): Promise<WorkspaceDirectory>;
@@ -121,6 +125,22 @@ export function createWorkspaceServices(deps: {
     return { ...directory, canAdmin: memberAccount(identity).role === "Admin" };
   }
   return {
+    async saveGetStarted(token, event) {
+      const identity = await deps.authenticate(token);
+      if (!isTourEvent(event)) throw new MemberCvError(400, "Choose a valid tour step.");
+      // A late save from another tab must never erase a step or undo Finish.
+      const { rows } = await deps.db.query<{ getStarted: TourProgress }>(`
+        insert into identity.member_preferences as pref (member_id, get_started)
+        select m.id, $4::jsonb ${eligible}
+          and m.id=$1::uuid and m.google_sub=$2 and m.email=$3
+        on conflict (member_id) do update
+          set get_started = pref.get_started || excluded.get_started
+        returning get_started as "getStarted"`, [
+        identity.userId, identity.googleSub, identity.email, JSON.stringify({ offered: true, [event]: true }),
+      ]);
+      if (!rows[0]) throw new MemberCvError(403, "Workspace access required.");
+      return rows[0];
+    },
     async submitFeedback(token, body) {
       return submitFeedback(deps.db, await deps.authenticate(token), body);
     },
@@ -217,11 +237,11 @@ export function createWorkspaceServices(deps: {
     },
   };
 }
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonWorkspaceServices() {
   if (!process.env.DATABASE_URL)
     throw new MemberCvError(503, "Workspace is not configured.");
-  pool ??= new pg.Pool({
+  pool ??= new TimedPool({
     connectionString: withVerifyFullSsl(process.env.DATABASE_URL),
     max: 1,
   });

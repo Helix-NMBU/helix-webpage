@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCvRepository, CvRequestError } from "./repository";
 import {
   MEMBER_AUTH_UNAVAILABLE,
+  cachedPerformanceToken,
   claimNeonAuthSession,
   confirmMemberSession,
   ensureMemberLanding,
@@ -34,6 +35,14 @@ describe("member auth URL", () => {
 });
 
 describe("Google sign-in callback", () => {
+  it("keeps a nested team's filters and anchor from each sign-in source", () => {
+    const memberOrigin = "https://internal.helixnmbu.no";
+    const path = "/departments/electronics/tasks?status=in%20progress&owner=me#assigned";
+    for (const source of [path, { redirect: path }, { next: path }, { from: path }]) {
+      expect(googleSignInRequest(source, memberOrigin).callbackURL).toBe(memberOrigin + path);
+    }
+  });
+
   const origin = "https://helix.example";
 
   it("sends an absolute callback on the current origin pointing at the profile by default", () => {
@@ -336,12 +345,17 @@ describe("member session claim", () => {
         token,
       };
       const bound = { current: null };
+      expect(cachedPerformanceToken()).toBeNull();
       const first = await sessionTokenFromAuth(client, bound, fetchImpl);
       expect(first).toBe(firstToken);
+      expect(cachedPerformanceToken()).toBe(firstToken);
       expect(loginAction(await ensureMemberLanding(client, fetchImpl))).toBe("profile");
       vi.setSystemTime(Date.now() + MEMBER_TOKEN_REFRESH_MARGIN_MS + 30_000);
+      expect(cachedPerformanceToken()).toBeNull();
+      expect(token).toHaveBeenCalledOnce();
       const second = await sessionTokenFromAuth(client, bound, fetchImpl);
       expect(second).toBe(freshToken);
+      expect(cachedPerformanceToken()).toBe(freshToken);
       expect(token).toHaveBeenCalledTimes(2);
       expect(memberLoginCount(fetchImpl)).toBe(1);
       expect(loginAction(await ensureMemberLanding(client, fetchImpl))).toBe("profile");
@@ -524,11 +538,27 @@ describe("member session claim", () => {
       // Even a delayed token for A cannot revive the rejected form session.
       release({ data: { token: memberJwt(expires + 3600, "member-a") } });
       await rejected;
+      expect(cachedPerformanceToken()).toBeNull();
       expect(request).not.toHaveBeenCalled();
     } finally {
       stop();
       vi.useRealTimers();
     }
+  });
+
+  it("rechecks a restored page before reusing its previous member session", async () => {
+    const listeners = stubFocusWindow();
+    const onEnd = vi.fn();
+    const getSession = vi.fn(async () => ({ data: { user: { id: "member-b" } } }));
+    const stop = watchMemberSession(onEnd, { getSession }, { current: "member-a" });
+    try {
+      listeners.get("pageshow")?.(new Event("pageshow"));
+      expect(getSession).not.toHaveBeenCalled();
+      listeners.get("pageshow")?.(Object.assign(new Event("pageshow"), { persisted: true }));
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+      expect(getSession).toHaveBeenCalledWith({ fetchOptions: { headers: { "X-Force-Fetch": "true" } } });
+    } finally { stop(); }
+    expect(listeners.has("pageshow")).toBe(false);
   });
 
   it("ignores a focus response after its watcher has been disposed", async () => {

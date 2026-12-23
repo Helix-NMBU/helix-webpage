@@ -160,9 +160,9 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
   const flow = summary?.moneyFlow;
   const flowVisible = summary?.seasonCode === season && flow?.status === "available";
   const flowNote = mismatch ? `${stale ? "Last checked: finance was" : "Finance is"} set to ${summary.seasonCode}, not ${season}.` : flow?.status === "no-season" || (summary && !summary.seasonCode) ? (stale ? "Last checked: no finance season configured." : "No finance season configured.") : flow?.status === "unavailable" || !summary ? "Income and Spend unavailable." : stale ? "Last loaded values." : `Recorded for ${season}.`;
-  return <section className="space-y-4" aria-labelledby="season-financial-title">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="season-financial-title" className="text-lg font-medium">Finances</h2><p className="text-sm text-muted-foreground">Planned costs, recorded spending and money in the bank.</p></div>{summary?.canOpenFinancials && <Button asChild variant="outline" size="sm"><Link to={financeRoutes.overview}>Open Financials</Link></Button>}</div>
-    <div className="grid gap-3 md:grid-cols-2">
+  return <section className="@container space-y-4" aria-labelledby="season-financial-title">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="season-financial-title" className="text-lg font-medium">Finances</h2>{summary?.canOpenFinancials && <Button asChild variant="outline" size="sm"><Link to={financeRoutes.overview}>Open Financials</Link></Button>}</div>
+    <div className="grid gap-3 @3xl:grid-cols-2">
       <Card role="group" aria-label="Income and Spend" className="gap-2 py-5"><div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5"><CardHeader className="min-w-40 flex-1 px-0"><CardTitle className="text-base font-medium">Income and Spend</CardTitle><CardDescription>{flowNote}</CardDescription></CardHeader>
         <dl className="ml-auto grid justify-end gap-1 tabular-nums">
           <div className="flex flex-wrap items-baseline justify-end gap-x-3"><dt className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-primary" />In</dt><dd className="text-2xl font-medium sm:text-3xl">{loading && !summary ? <Skeleton className="h-9 w-32" /> : flowVisible ? money(flow.moneyInNok) : "—"}</dd></div>
@@ -177,8 +177,8 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
       <Card className="min-h-56 gap-2 py-5"><CardHeader className="px-5"><CardTitle className="text-base font-medium">Bank balance</CardTitle><CardDescription>{snapshot ? <span>Manually entered · As of <time dateTime={snapshot.asOfDate}>{snapshotDate(snapshot.asOfDate)}</time>{stale ? " · Last loaded value" : ""}</span> : bank?.status === "available" ? stale ? "Last checked: no balance entered." : "No balance entered yet." : "Balance unavailable."}</CardDescription></CardHeader><CardContent className="flex flex-1 flex-col justify-end px-5">
         <CardTitle className="self-end break-words text-right text-[clamp(1.5rem,3vw,3rem)] font-medium tabular-nums">{loading && !summary ? <Skeleton className="h-12 w-48" /> : snapshot ? money(snapshot.amountNok) : "—"}</CardTitle>
       </CardContent></Card>
-      <Card className="gap-4 py-5 md:col-span-2"><CardContent className="space-y-4 px-5">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] md:gap-8">
+      <Card className="gap-4 py-5 @3xl:col-span-2"><CardContent className="space-y-4 px-5">
+        <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] @3xl:gap-8">
           <div className="flex flex-col gap-4">
             <CardHeader className="px-0"><CardTitle className="text-base font-medium">Budget and spending</CardTitle><CardDescription>Season and department spending against allocated budgets.</CardDescription></CardHeader>
             {(!summary || !hasApprovedPlan || summary.approvedPresence?.projectBudgets || mismatch || stale) && <p className="text-sm text-muted-foreground">{summary ? (stale && visible ? "Last loaded values." : budgetDisplay) : "Unavailable"}{stale && summary && !visible && (summary.budgetStatus !== "absent" || mismatch) ? " · Last loaded value" : ""}</p>}
@@ -191,7 +191,7 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
               <p className="text-xs text-muted-foreground">Includes unpaid invoices.</p>
             </div>
           </div>
-          {visible && <><div aria-hidden="true" className="h-px bg-border md:my-3 md:h-auto md:w-px" /><div className="space-y-3">{stale && <p className="text-xs text-muted-foreground">Last loaded values.</p>}{summary.departments.length ? <ul>{summary.departments.map(department => <DepartmentRow key={department.departmentKey} department={department} />)}</ul> : <p className="text-sm text-muted-foreground">No departments to show.</p>}</div></>}
+          {visible && <><div aria-hidden="true" className="h-px bg-border @3xl:my-3 @3xl:h-auto @3xl:w-px" /><div className="space-y-3">{stale && <p className="text-xs text-muted-foreground">Last loaded values.</p>}{summary.departments.length ? <ul>{summary.departments.map(department => <DepartmentRow key={department.departmentKey} department={department} />)}</ul> : <p className="text-sm text-muted-foreground">No departments to show.</p>}</div></>}
         </div>
       </CardContent></Card>
     </div>

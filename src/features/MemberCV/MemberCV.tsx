@@ -1012,7 +1012,6 @@ export default function MemberCV() {
         </div>}
         <div className="mcv-profile-heading">
           <h1>Profile</h1>
-          <p>Manage your profile, CV and sponsor visibility.</p>
         </div>
         {busy === "load" && !draft ? <ProfileContentSkeleton /> : (account || envelope) && <Card className="mcv-profile-identity shadow-none" id="mcv-contact" aria-labelledby="mcv-contact-title">
           <CardContent className="space-y-6 p-6">

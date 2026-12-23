@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -73,7 +74,7 @@ async function page() {
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <FundingApplications repository={fixture.repository} />
+        <TooltipProvider><FundingApplications repository={fixture.repository} /></TooltipProvider>
       </MemoryRouter>,
     ),
   );

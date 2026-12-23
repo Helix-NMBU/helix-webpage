@@ -13,7 +13,6 @@ import CVBankLogin from "../CVBank/Login";
 import Garage from "../Garage/Garage";
 import HomePage from "../Home/Homepage";
 import { ProfileContentSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { MemberNotificationsProvider } from "../MemberPlatform/MemberNotifications";
 import NotFound from "../NotFound/NotFound";
 import RecruitmentEntry from "../Recruitment/RecruitmentEntry";
 import SponsorsPage from "../Sponsors/SponsorPage";
@@ -68,10 +67,8 @@ function PublicAppContent() {
 export default function PublicApp() {
   return (
     <MemberNavProvider>
-      <MemberNotificationsProvider renderToaster={false}>
-        <PublicAppContent />
-        <Toaster theme="system" position="top-right" closeButton />
-      </MemberNotificationsProvider>
+      <PublicAppContent />
+      <Toaster theme="system" position="top-right" closeButton />
     </MemberNavProvider>
   );
 }

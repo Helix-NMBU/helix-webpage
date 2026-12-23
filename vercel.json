@@ -4,6 +4,28 @@
   "devCommand": "npm run dev",
   "installCommand": "npm ci",
   "framework": "vite",
+  "images": {
+    "sizes": [128],
+    "qualities": [75],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 604800,
+    "localPatterns": [],
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "icon.horse",
+        "port": "",
+        "pathname": "^/icon/[a-z0-9.-]+/128$",
+        "search": "?fallback=404"
+      },
+      {
+        "protocol": "https",
+        "hostname": "www.google.com",
+        "port": "",
+        "pathname": "^/s2/favicons$"
+      }
+    ]
+  },
   "functions": {
     "api/gmail.ts": {
       "includeFiles": "api/_lib/generated/email-sanitizer.mjs"
@@ -54,7 +76,7 @@
       "destination": "/api/website?action=confirmation"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],
@@ -123,7 +145,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "codex/project-budget-approvals": false
+      "codex/project-budget-approvals": false,
+      "codex/get-started": false
     }
   }
 }

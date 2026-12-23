@@ -1,39 +1,283 @@
-import { useState } from "react";
-import { IconUser } from "@tabler/icons-react";
+import { useId, useState } from "react";
+import { Button } from "@libs/components/ui/button";
+import { Checkbox } from "@libs/components/ui/checkbox";
+import { DatePicker } from "@libs/components/ui/date-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@libs/components/ui/select";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
+import { TextProperty } from "../MemberPlatform/TextProperty";
 import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssignees";
-import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
-import { TaskStatusIcon, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
+import {
+  priorities,
+  PriorityIndicator,
+  TargetDate,
+  TaskStatusIcon,
+  TaskStatusIndicator,
+} from "../ProjectManagement/ProjectIndicators";
 import { validateProject } from "../ProjectManagement/model";
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_WORKFLOW_STATUSES, type ProjectInput } from "../ProjectManagement/types";
+import {
+  ORGANIZATION_DEPARTMENTS,
+  STATUS_LABELS,
+  TASK_WORKFLOW_STATUSES,
+  type ProjectInput,
+} from "../ProjectManagement/types";
 import { useWorkspace } from "./WorkspaceContext";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
+import type { ProjectColumn } from "./project-view";
+import { canEditProject } from "./access";
 
-export function ProjectTimelineProperties({ project, directory }: {
-  project: WorkspaceProject; directory: WorkspaceDirectory;
-}) {
+export function useProjectEdit(directory: WorkspaceDirectory) {
   const session = useWorkspace();
+  const { t } = useMemberLanguage();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
-  const [leads, setLeads] = useState(project.leadIds ?? []);
-  const canEdit = directory.canAdmin || directory.canManageProjects || directory.departments.some(department => project.departments.includes(department.name) && (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(directory.viewerId));
-  async function saveProject(changes: Partial<ProjectInput>) {
-    if (!session || busy) return false;
+  async function save(project: WorkspaceProject, changes: Partial<ProjectInput>) {
+    if (!session || busy || !canEditProject(project, directory)) return false;
     setBusy(true);
     try {
-      await session.saveProject({ action: "save_project", id: project.id, expectedRevision: project.revision, project: validateProject({ ...project, ...changes }) });
-      notify("Project saved", "Project properties have been updated.", { variant: "success", href: null });
+      await session.saveProject({
+        action: "save_project",
+        id: project.id,
+        expectedRevision: project.revision,
+        project: validateProject({ ...project, ...changes }),
+      });
       return true;
     } catch (error) {
-      notify("Could not save project", error instanceof Error ? error.message : "Try again.", { variant: "error", href: null });
+      notify(t("Could not save project"), error instanceof Error ? error.message : t("Try again."), {
+        variant: "error",
+        action: { label: t("Reload projects"), onClick: () => void session.refresh() },
+      });
       return false;
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
+  return { directory, busy, save };
+}
+export type ProjectEdit = ReturnType<typeof useProjectEdit>;
+
+export function ProjectProperty({
+  project,
+  edit,
+  field,
+  compact = false,
+}: {
+  project: WorkspaceProject;
+  edit: ProjectEdit;
+  field: ProjectColumn | "name";
+  compact?: boolean;
+}) {
+  const id = useId();
+  const { directory, busy } = edit;
+  const { t } = useMemberLanguage();
+  const [leads, setLeads] = useState<string[]>();
+  const [departments, setDepartments] = useState<string[]>();
+  const canEdit = canEditProject(project, directory);
+  const save = (changes: Partial<ProjectInput>) => edit.save(project, changes);
   const status = project.status ?? "todo";
-  return <>
-    {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void saveProject({ status: value as ProjectInput["status"] })}><SelectTrigger aria-label={`Change status for ${project.name}`} className="size-6 shrink-0 justify-center rounded-full border-0 bg-transparent p-0 shadow-none data-[size=default]:h-6 dark:bg-transparent dark:hover:bg-accent [&_svg]:size-5 [&>svg:last-child]:hidden"><TaskStatusIcon status={status} /></SelectTrigger><SelectContent position="popper" align="start" sideOffset={4} className="min-w-40 p-1">{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value} className="py-1.5 text-sm"><span className="flex items-center gap-2"><TaskStatusIcon status={value} />{STATUS_LABELS[value]}</span></SelectItem>)}</SelectContent></Select> : <span className="flex size-6 shrink-0 items-center justify-center [&_svg]:size-5"><TaskStatusIndicator status={status} showLabel={false} /></span>}
-    {canEdit ? <Select value={project.priority ?? "normal"} disabled={busy} onValueChange={value => void saveProject({ priority: value as ProjectInput["priority"] })}><SelectTrigger aria-label={`Change priority for ${project.name}`} className="size-6 shrink-0 justify-center rounded-full border border-muted-foreground/30 bg-transparent p-0 shadow-none data-[size=default]:h-6 dark:bg-transparent dark:hover:bg-accent [&_svg]:size-3.5 [&>svg:last-child]:hidden"><PriorityGlyph priority={project.priority ?? "normal"} /></SelectTrigger><SelectContent position="popper" align="start" sideOffset={4} className="min-w-40 p-1">{TASK_PRIORITIES.map(value => <SelectItem key={value} value={value} className="py-1.5 text-sm"><span className="flex items-center gap-2"><PriorityGlyph priority={value} />{value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)}</span></SelectItem>)}</SelectContent></Select> : <span role="img" className="flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 [&_svg]:size-3.5" aria-label={`Priority: ${!project.priority || project.priority === "normal" ? "Medium" : project.priority}`}><PriorityGlyph priority={project.priority ?? "normal"} /></span>}
-    <span className="flex w-6 shrink-0 items-center [&_[data-slot=avatar]]:size-5">{canEdit ? <AssigneePicker id={`timeline-leads-${project.id}`} inline inlineShowNames={false} inlineMaxVisible={1} inlineShowOverflowCount={false} emptyIcon circular compact assignmentRole="lead" members={directory.members} value={leads} disabled={busy} onChange={setLeads} onOpenChange={() => setLeads(project.leadIds ?? [])} triggerLabel={`Change leads for ${project.name}`} groupLabel="Project leads" onCommit={leadIds => saveProject({ leadIds })} /> : project.leadIds?.length ? <AssigneeAvatars assigneeIds={project.leadIds} members={directory.members} assignmentRole="lead" maxVisible={1} showOverflowCount={false} /> : <span role="img" className="flex size-6 items-center justify-center rounded-full border border-dashed border-muted-foreground/30" aria-label="No leads"><IconUser aria-hidden="true" className="size-3.5 text-muted-foreground" /></span>}</span>
-  </>;
+  const priority = project.priority ?? "normal";
+  const trigger =
+    "h-7! gap-1.5 rounded-md border-0 bg-transparent px-1 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:hidden";
+  switch (field) {
+    case "name":
+      return (
+        canEdit && (
+          <TextProperty
+            field="Project name"
+            name={project.name}
+            value={project.name}
+            required
+            maxLength={200}
+            onSave={(name) => save({ name })}
+          />
+        )
+      );
+    case "status": {
+      const display = <TaskStatusIndicator status={status} showLabel={!compact} />;
+      return canEdit ? (
+        <Select
+          value={status}
+          disabled={busy}
+          onValueChange={(value) => void save({ status: value as ProjectInput["status"] })}
+        >
+          <SelectTrigger aria-label={t("Change status for {title}", { title: project.name })} className={trigger}>
+            {display}
+          </SelectTrigger>
+          <SelectContent position="popper" align="start" sideOffset={4} className="min-w-40">
+            {[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(
+              (value) => (
+                <SelectItem key={value} value={value}>
+                  <span className="flex items-center gap-2">
+                    <TaskStatusIcon status={value} />
+                    {t(STATUS_LABELS[value])}
+                  </span>
+                </SelectItem>
+              ),
+            )}
+          </SelectContent>
+        </Select>
+      ) : (
+        display
+      );
+    }
+    case "priority": {
+      const display = <PriorityIndicator priority={priority} />;
+      return canEdit ? (
+        <Select
+          value={priority}
+          disabled={busy}
+          onValueChange={(value) => void save({ priority: value as ProjectInput["priority"] })}
+        >
+          <SelectTrigger aria-label={t("Change priority for {title}", { title: project.name })} className={trigger}>
+            {display}
+          </SelectTrigger>
+          <SelectContent position="popper" align="start" sideOffset={4} className="min-w-40">
+            {priorities.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                <span className="flex items-center gap-2">
+                  <PriorityIndicator priority={value} />
+                  {t(label)}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        display
+      );
+    }
+    case "leads":
+      return canEdit ? (
+        <AssigneePicker
+          id={id}
+          inline
+          inlineShowNames={!compact}
+          inlineMaxVisible={compact ? 1 : 3}
+          inlineShowOverflowCount={!compact}
+          emptyIcon
+          circular={compact}
+          compact={compact}
+          assignmentRole="lead"
+          members={directory.members}
+          value={leads ?? project.leadIds ?? []}
+          disabled={busy}
+          onChange={setLeads}
+          onOpenChange={() => setLeads(undefined)}
+          triggerLabel={t("Change leads for {project}", { project: project.name })}
+          groupLabel={t("Project leads")}
+          onCommit={(leadIds) => save({ leadIds })}
+        />
+      ) : (
+        <AssigneeAvatars
+          assigneeIds={project.leadIds ?? []}
+          members={directory.members}
+          assignmentRole="lead"
+          maxVisible={compact ? 1 : 3}
+          showNames={!compact}
+        />
+      );
+    case "start":
+    case "deadline": {
+      const key = field === "start" ? "startDate" : "deadline";
+      const value = project[key] ?? null;
+      return canEdit ? (
+        <DatePicker
+          label={t(field === "start" ? "Change start date for {title}" : "Change target date for {title}", { title: project.name })}
+          value={value}
+          disabled={busy}
+          placeholder={t("Not set")}
+          onChange={(date) => save({ [key]: date })}
+        />
+      ) : value ? (
+        <TargetDate deadline={value} />
+      ) : (
+        t("Not set")
+      );
+    }
+    case "department": {
+      const display = project.departments.join(", ") || t("No department");
+      return canEdit ? (
+        <Popover
+          open={!!departments}
+          onOpenChange={(open) => {
+            if (!busy) setDepartments(open ? project.departments : undefined);
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              disabled={busy}
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
+              aria-label={t("Change departments for {name}, {departments}", { name: project.name, departments: display })}
+            >
+              {display}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 p-2">
+            {ORGANIZATION_DEPARTMENTS.map((name) => (
+              <label
+                key={name}
+                className="flex cursor-pointer items-center gap-2 rounded-md p-2 text-sm hover:bg-accent"
+              >
+                <Checkbox
+                  checked={departments?.includes(name)}
+                  disabled={busy}
+                  onCheckedChange={(checked) =>
+                    setDepartments((current) =>
+                      checked ? [...(current ?? []), name] : current?.filter((item) => item !== name),
+                    )
+                  }
+                />
+                {name}
+              </label>
+            ))}
+            <div className="mt-2 flex justify-end gap-2 border-t pt-2">
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDepartments(undefined)}>
+                {t("Cancel")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={async () => {
+                  if (await save({ departments })) setDepartments(undefined);
+                }}
+              >
+                {t("Save")}
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+      ) : (
+        display
+      );
+    }
+    case "tasks":
+      return <span className="tabular-nums">{project.total}</span>;
+    case "milestones":
+      return project.milestones[0]?.title;
+  }
+}
+
+export function ProjectTimelineProperties({
+  project,
+  directory,
+}: {
+  project: WorkspaceProject;
+  directory: WorkspaceDirectory;
+}) {
+  const edit = useProjectEdit(directory);
+  return (
+    <>
+      {(["status", "priority", "leads"] as const).map((field) => (
+        <span
+          key={field}
+          className="flex w-6 shrink-0 items-center justify-center [&_[data-slot=avatar]]:size-5"
+        >
+          <ProjectProperty project={project} edit={edit} field={field} compact />
+        </span>
+      ))}
+    </>
+  );
 }

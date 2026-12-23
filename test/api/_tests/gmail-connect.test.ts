@@ -1,6 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { describe, expect, it, vi } from "vitest";
 import { createGmailConnectHandler, GMAIL_MODIFY_SCOPE, GMAIL_OAUTH_STATE_COOKIE } from "../../../api/_lib/gmail-connect-handler.js";
+import { requireFeatureEnabled } from "../../../api/_lib/feature-toggles.js";
+import { MemberCvError } from "../../../api/_lib/member-cv-error.js";
+
+vi.mock("../../../api/_lib/feature-toggles.js", () => ({ requireFeatureEnabled: vi.fn() }));
 
 function response() {
   let status = 200;
@@ -21,6 +25,16 @@ const env = {
 };
 
 describe("POST /api/gmail-connect", () => {
+  it.each([["connect", "inbox"], ["calendarConnect", "calendar"]])("rejects %s before starting consent for a disabled feature", async (action, feature) => {
+    const { res, result } = response();
+    const handler = createGmailConnectHandler(vi.fn(), env);
+    vi.mocked(requireFeatureEnabled).mockRejectedValueOnce(new MemberCvError(403, "Disabled"));
+    await handler({ method: "POST", headers: { authorization: "Bearer token" }, query: { action } } as unknown as VercelRequest, res);
+    expect(requireFeatureEnabled).toHaveBeenLastCalledWith(feature);
+    expect(result().status).toBe(403);
+    expect(result().headers["Set-Cookie"]).toBeUndefined();
+  });
+
   it("creates a signed OAuth handoff for the verified member", async () => {
     const { res, result } = response();
     const handler = createGmailConnectHandler(

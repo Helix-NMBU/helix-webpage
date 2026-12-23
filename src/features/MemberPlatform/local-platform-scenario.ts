@@ -1,6 +1,7 @@
 import { isLocalPlatformTester } from "./local-platform-profile";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
-import { prepareLocalSeasonScenario, prepareLocalPipelineForecastScenario } from "../Finance/local-season-scenario";
+import { MANAGEMENT_PURCHASES_KEY, seedPlatformPurchases } from "../Finance/management-purchase-local";
+import { prepareLocalSeasonScenario, prepareLocalPipelineForecastScenario, seasonScenarioProjectIds } from "../Finance/local-season-scenario";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { addDays, osloDate } from "../ProjectManagement/model";
 import { progressEvent } from "../ProjectManagement/progress";
@@ -20,7 +21,11 @@ function guard() {
 }
 export function prepareLocalPlatformScenario(): Promise<void> {
   guard();
-  if (localStorage.getItem(PLATFORM_SCENARIO_KEY)) return Promise.resolve();
+  if (localStorage.getItem(PLATFORM_SCENARIO_KEY)) {
+    // Backfill older full workspaces without replaying the other fixtures.
+    seedPlatformPurchases(seasonScenarioProjectIds);
+    return Promise.resolve();
+  }
   pending ??= seed().finally(() => { pending = null; });
   return pending;
 }
@@ -30,7 +35,7 @@ async function seed() {
   await prepareLocalSeasonScenario();
   await prepareLocalPipelineForecastScenario();
   guard();
-  const keys = [PROJECTS, "helix-member-local-directory-v1", "helix-member-local-partner-deals-v1", "helix-recruiting-local-v1", PLATFORM_MAIL_KEY];
+  const keys = [MANAGEMENT_PURCHASES_KEY, PROJECTS, "helix-member-local-directory-v1", "helix-member-local-partner-deals-v1", "helix-recruiting-local-v1", PLATFORM_MAIL_KEY];
   const backup = Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)]));
   localStorage.setItem("helix-platform-testing-backup-v1", JSON.stringify({createdAt: new Date().toISOString(), values: backup}));
   try {
@@ -85,6 +90,7 @@ async function seed() {
     }
     writeLocalPartnerState(pipeline);
     prepareLocalRecruitmentFixtures();
+    seedPlatformPurchases(seasonScenarioProjectIds);
     if (!localStorage.getItem(PLATFORM_MAIL_KEY)) {
       const subjects = ["S27 integration review agenda", "Chassis quote and lead time", "Electronics validation results", "Student innovation grant follow-up", "Competition freight estimate", "Recruitment interview schedule", "Partner logo files", "Budget review questions", "Workshop booking confirmed", "Telemetry data review", "Department planning notes", "Updated purchase documentation"];
       localStorage.setItem(PLATFORM_MAIL_KEY, JSON.stringify(subjects.map((subject,index)=>({id:`platform-mail-${index+1}`,threadId:`platform-mail-${index+1}`,from:`${firstNames[index]} Example <team${index+1}@example.invalid>`,replyTo:`team${index+1}@example.invalid`,subject,date:`${addDays(today,-index)}T10:00:00Z`,snippet:`Please review the ${subject.toLowerCase()} before our next meeting.`,body:`Hi Alex,\n\nPlease review the ${subject.toLowerCase()} before our next meeting.\n\nThe project team has recorded the current status and next steps. Let us know which items need follow-up.\n\n${firstNames[index]}`,htmlBody:`<p>Hi Alex,</p><p>Please review the <strong>${subject.toLowerCase()}</strong> before our next meeting.</p><ul><li>Review the current scope</li><li>Confirm the owner and due date</li><li>Record decisions in the project</li></ul><p>${firstNames[index]}</p>`,unread:index<5,starred:index%4===0,folder:index===9?"sent":index===10?"archive":index===11?"trash":"inbox"}))));

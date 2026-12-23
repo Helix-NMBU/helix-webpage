@@ -1,3 +1,4 @@
+import { localModuleKeys } from "../ProjectManagement/project-modules";
 import type { InvoiceProgress, InvoiceProgressInput } from "./invoice-progress-types";
 import { localMemberHasFinancials } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode, localMemberSignedIn } from '../MemberPlatform/local-mode';
@@ -5,12 +6,12 @@ import { formatOre, osloToday } from '../Finance/money';
 import { dealConfidence } from "./confidence";
 import type { WonIncomeRecord, PipelineIncomeRecord, FundingRecord } from '../Finance/types';
 import type { Project, Task } from '../ProjectManagement/types';
-import type { Deal, DealContact, Organization, PipelineData, Season } from './types';
+import type { Deal, DealComment, DealContact, Organization, PipelineData, Season } from './types';
 
 const KEY='helix-member-local-partner-deals-v1';
 const PROJECT_KEY='helix-member-local-projects-v1';
 type LocalTaskLink = { taskId:string; dealId:string; kind:'marketing'|'invoice'; deliverableId:string|null; seasonId:string|null; contributionId?:string|null; invoiceProgress?: Pick<InvoiceProgress, 'sentDate' | 'receivedDate' | 'revision' | 'fundingRevision'> };
-type LocalState = { contacts?:DealContact[]; organizations:Organization[]; deals:Deal[]; projects:Project[]; tasks:Task[]; taskLinks:LocalTaskLink[]; version:number };
+type LocalState = { comments?:Record<string, DealComment[]>; contacts?:DealContact[]; organizations:Organization[]; deals:Deal[]; projects:Project[]; tasks:Task[]; taskLinks:LocalTaskLink[]; version:number };
 export const localSeasons:Season[]=[{id:'s27',code:'S27',name:'Season 2027',startDate:'2026-08-01',endDate:'2027-07-31',status:'active'},{id:'s28',code:'S28',name:'Season 2028',startDate:'2027-08-01',endDate:'2028-07-31',status:'planning'}];
 function assertLocal() {
  if (!isLocalMemberMode() || !localMemberSignedIn()) throw new Error('Local data requires a signed-in member on the loopback development server.');
@@ -20,7 +21,11 @@ export function readLocalPartnerState():LocalState {
  const saved=localStorage.getItem(KEY);
  const state:LocalState = saved ? JSON.parse(saved) : {organizations:[],deals:[],projects:[],tasks:[],taskLinks:[],version:0};
  // Older loopback records only contain snapshots. Derive stable ids until the next write.
- for(const deal of state.deals) if(deal.contactId===undefined) linkLocalContact(state,deal);
+ let lastNumber=state.deals.reduce((max,deal)=>Math.max(max,deal.dealNumber??0),0);
+ for(const deal of state.deals) {
+   deal.dealNumber ??= ++lastNumber;
+   if(deal.contactId===undefined) linkLocalContact(state,deal);
+ }
  return state;
 }
 export function linkLocalContact(state:LocalState, deal:Deal, previous?:Deal) {
@@ -47,15 +52,28 @@ export function writeLocalPartnerState(state:LocalState) {
  localStorage.setItem(KEY,JSON.stringify(state));
  window.dispatchEvent(new Event('helix-workspace-updated'));
 }
+function localDealTasks(state:LocalState,deal:Deal,workspace:{tasks:Task[]}|null) {
+ return state.taskLinks.filter(link=>link.dealId===deal.id).map(link=>{const task=workspace?.tasks.find(t=>t.id===link.taskId)??state.tasks.find(t=>t.id===link.taskId)!;return {id:task.id,title:task.title,status:task.status,deadline:task.deadline,kind:link.kind,deliverableId:link.deliverableId,seasonId:link.seasonId,contributionId:link.contributionId??(link.kind==='invoice'?deal.contributions.find(c=>c.kind==='cash'&&c.seasonId===link.seasonId)?.id??null:null),canOpen:true};});
+}
+function withInvoiceDates(state:LocalState,deal:Deal) {
+ return deal.contributions.map(c=>{
+   const link=c.kind==="cash" && deal.stage==="won" ? state.taskLinks.find(t=>
+     t.kind==="invoice" && t.dealId===deal.id && (t.contributionId ? t.contributionId===c.id : t.seasonId===c.seasonId)) : undefined;
+   return {...c,invoiceDate:link?.invoiceProgress?.sentDate??null};
+ });
+}
 export function localPipelineData():PipelineData {
  const state=readLocalPartnerState();
- return structuredClone({canManage:true,canReviewFunding:false,contacts:state.contacts??[],deals:state.deals,organizations:state.organizations,seasons:localSeasons});
+ const saved=localStorage.getItem(PROJECT_KEY);
+ const workspace=saved?JSON.parse(saved) as {tasks:Task[]}:null;
+ const deals=state.deals.map(deal=>({...deal,contributions:withInvoiceDates(state,deal),commentCount:state.comments?.[deal.id]?.length ?? 0,tasks:localDealTasks(state,deal,workspace)}));
+ return structuredClone({canManage:true,canReviewFunding:false,contacts:state.contacts??[],deals,organizations:state.organizations,seasons:localSeasons});
 }
 export function addLocalWonEffects(state:LocalState,deal:Deal) {
  const season=localSeasons.find(s=>s.status==='active')!;
  const now=new Date().toISOString();
  const addProject=(name:string,category:'operations'|'partnership-deliverables',department:string)=>{
-  const project:Project={id:crypto.randomUUID(),season:season.code,name,description:'',category,departments:[department],deadline:season.endDate,revision:1};
+  const project:Project={id:crypto.randomUUID(),season:season.code,name,description:'',category,moduleKeys:localModuleKeys(category),departments:[department],deadline:season.endDate,revision:1};
   state.projects.push(project);
   const milestone:Task={id:crypto.randomUUID(),season:season.code,title:category==='operations'?'Sponsor invoicing':'Sponsor deliverables',description:'',category,projectId:project.id,milestoneId:null,assigneeIds:[],deadline:season.endDate,startDate:null,status:'todo',priority:'normal',kind:'milestone',partnerName:deal.organizationName,blockedReason:'',revision:1,createdAt:now,updatedAt:now,completedAt:null};
   state.tasks.push(milestone);
@@ -70,7 +88,7 @@ export function addLocalWonEffects(state:LocalState,deal:Deal) {
   for(const item of deal.deliverables) addTask(group,item.title,item.description,item.dueDate,item.ownerMemberId,'marketing',item.id??null,null);
  }
  const cash=deal.contributions.find(c=>c.kind==='cash'&&c.seasonId===season.id);
- if(cash&&deal.opportunityKind!=="grant"){const group=addProject(`${deal.organizationName} invoicing`,'operations','Finance');addTask(group,`Invoice ${deal.organizationName}`,'Review the agreement and invoice the partner.',cash.invoiceDate,null,'invoice',null,season.id);}
+ if(cash&&deal.opportunityKind!=="grant"){const group=addProject(`${deal.organizationName} invoicing`,'operations','Finance');addTask(group,`Invoice ${deal.organizationName}`,'Review the agreement and invoice the partner.',null,null,'invoice',null,season.id);}
 }
 /** Merge once by identity; retain any task status edited through the workspace. */
 export function localPartnerWorkspace(existing:{projects:Project[];tasks:Task[]}) {
@@ -109,9 +127,9 @@ export function localWonDeals() {
  const saved=localStorage.getItem(PROJECT_KEY);const workspace=saved?JSON.parse(saved) as {tasks:Task[]}:null;
  return {deals:state.deals.filter(deal=>deal.stage==='won').map(deal=>({
   ...deal, contactId:undefined, seasonCode:localSeasons.find(season=>season.id===deal.seasonId)?.code??null, negotiationNotes:undefined, partnerNotes:undefined,
-  contributions:deal.contributions.map(c=>{const season=localSeasons.find(s=>s.id===c.seasonId);return {...c,id:c.id!,seasonCode:season?.code??'',seasonName:season?.name??''};}),
+  contributions:withInvoiceDates(state,deal).map(c=>{const season=localSeasons.find(s=>s.id===c.seasonId);return {...c,id:c.id!,seasonCode:season?.code??'',seasonName:season?.name??''};}),
   deliverables:deal.deliverables.map(d=>({...d,id:d.id!})),
-  tasks:state.taskLinks.filter(link=>link.dealId===deal.id).map(link=>{const task=workspace?.tasks.find(t=>t.id===link.taskId)??state.tasks.find(t=>t.id===link.taskId)!;return {id:task.id,title:task.title,status:task.status,kind:link.kind,deliverableId:link.deliverableId,seasonId:link.seasonId,contributionId:link.contributionId??(link.kind==='invoice'?deal.contributions.find(c=>c.kind==='cash'&&c.seasonId===link.seasonId)?.id??null:null),canOpen:true};}),
+  tasks:localDealTasks(state,deal,workspace),
  }))};
 }
 export function localSponsorFunding():FundingRecord[] {

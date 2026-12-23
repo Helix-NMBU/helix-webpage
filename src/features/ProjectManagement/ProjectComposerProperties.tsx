@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
@@ -75,6 +76,7 @@ export function ProjectComposerProperties({
   members: ProjectMember[];
   busy: boolean;
 }) {
+  const { t } = useMemberLanguage();
   const [departmentsOpen, setDepartmentsOpen] = useState(false);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 pb-5 pt-1">
@@ -126,19 +128,19 @@ export function ProjectComposerProperties({
             variant="outline"
             disabled={busy}
             className="h-8 max-w-64 rounded-full bg-muted/40 px-3 font-normal shadow-none"
-            aria-label="Departments"
+            aria-label={t("Departments")}
           >
             <span className="truncate">
               {draft.departments.length === 1
                 ? draft.departments[0]
                 : draft.departments.length
-                  ? `${draft.departments.length} departments`
-                  : "Departments"}
+                  ? t("{count} departments", { count: draft.departments.length })
+                  : t("Departments")}
             </span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-2">
-          <div id="project-departments" role="group" aria-label="Project departments">
+          <div id="project-departments" role="group" aria-label={t("Project departments")}>
             {ORGANIZATION_DEPARTMENTS.map((name) => (
               <label
                 key={name}

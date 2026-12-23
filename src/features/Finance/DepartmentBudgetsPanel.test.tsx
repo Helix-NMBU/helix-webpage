@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -223,18 +224,20 @@ afterEach(() => {
 async function show(departmentId = "dep") {
   await act(async () =>
     root.render(
-      <DepartmentBudgetsPanel
-        departmentId={departmentId}
-        repository={repo}
-        systems={[
-          {
-            id: "sys",
-            name: "Electronics system",
-            code: "SYS",
-            departmentName: "Electronics",
-          },
-        ]}
-      />,
+      <TooltipProvider>
+        <DepartmentBudgetsPanel
+          departmentId={departmentId}
+          repository={repo}
+          systems={[
+            {
+              id: "sys",
+              name: "Electronics system",
+              code: "SYS",
+              departmentName: "Electronics",
+            },
+          ]}
+        />
+      </TooltipProvider>,
     ),
   );
 }
@@ -317,7 +320,7 @@ describe("department package interface", () => {
       ],
     });
     await act(async () =>
-      root.render(<DepartmentBudgetsPanel repository={repo} />),
+      root.render(<TooltipProvider><DepartmentBudgetsPanel repository={repo} /></TooltipProvider>),
     );
     expect(
       [...container.querySelectorAll("button")].filter(
@@ -545,7 +548,7 @@ describe("department page decision dialog", () => {
     const onDecided = await showDecision();
     expect(repo.detail).toHaveBeenCalledWith("packet");
     expect(container.textContent).toContain("Approve budget"); expect(container.textContent).toContain("Decline budget");
-    expect(container.textContent).not.toContain("Refresh submissions"); expect(container.textContent).not.toContain("All associated projects");
+    expect(container.querySelector('[aria-label="Refresh submissions"]')).toBeNull(); expect(container.textContent).not.toContain("All associated projects");
     expect(container.textContent).not.toContain("Review package");
     await click("Approve budget");
     expect(repo.mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "approveDepartmentBudgetPackage", packageId: "packet", expectedRevision: 4 }));

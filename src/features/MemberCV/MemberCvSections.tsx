@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconArrowLeft, IconChevronRight, IconDots, IconPlus, IconX } from "@tabler/icons-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import type { CountryCode } from "libphonenumber-js/min";
 import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
-import { ButtonGroup } from "@libs/components/ui/button-group";
+import { PhoneInput } from "@libs/components/ui/phone-input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@libs/components/ui/card";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
@@ -29,7 +28,7 @@ import { localizeCvError } from "./errors";
 import { sharedCvData, validateCvData } from "./model";
 import { nmbuStudyFieldLabel, nmbuStudyFields } from "./nmbu-study-fields";
 import { formatProfileDateInput, profileDateInputValue, profileDateValidation } from "./profile-dates";
-import { editProfilePhone, profilePhoneCountries, saveProfilePhone, splitProfilePhone } from "./profile-phone";
+import { savePhone, splitPhone } from "@libs/lib/phone";
 import { cvExperienceGroups, experienceSection, experienceSections } from "./experience";
 import { managedHelixRoleId, withManagedHelixRole } from "./helix-role";
 import { createCvRepository, CvRequestError } from "./repository";
@@ -350,7 +349,7 @@ function SectionEditor({ section, initial, onSave, onCancel, saving, onDirty }: 
   });
   const [activeEntry, setActiveEntry] = useState<string | null>(null);
   const [invalidDate, setInvalidDate] = useState<DateField | null>(null);
-  const [phone, setPhone] = useState(() => splitProfilePhone(initial.cv.phone));
+  const [phone, setPhone] = useState(() => splitPhone(initial.cv.phone));
   const [invalidPhone, setInvalidPhone] = useState(false);
   const [skill, setSkill] = useState("");
   const phoneId = useId();
@@ -358,8 +357,6 @@ function SectionEditor({ section, initial, onSave, onCancel, saving, onDirty }: 
   const skillId = useId();
   const skillInput = useRef<HTMLInputElement>(null);
   const notify = useNotify();
-  const phoneCountries = profilePhoneCountries(language);
-  const country = phoneCountries.find(option => option.value === phone.country)!;
   const skills = cv.skills;
   const pendingSkill = skill.trim();
   const canAddSkill = pendingSkill && skills.length < 50 && !skills.some(value => value.toLowerCase() === pendingSkill.toLowerCase());
@@ -426,7 +423,7 @@ function SectionEditor({ section, initial, onSave, onCancel, saving, onDirty }: 
     }
     let savedPhone: string;
     try {
-      savedPhone = saveProfilePhone(phone, initial.cv.phone);
+      savedPhone = savePhone(phone, initial.cv.phone);
     } catch (error) {
       setInvalidPhone(true);
       phoneInput.current?.focus();
@@ -453,22 +450,12 @@ function SectionEditor({ section, initial, onSave, onCancel, saving, onDirty }: 
         <Field label="Personal email (optional)" type="email" value={cv.contactEmail} onChange={value => setField("contactEmail", value)} />
         <div className="space-y-2">
           <Label htmlFor={phoneId}>{uiText("Phone number (optional)")}</Label>
-          <ButtonGroup className="w-full min-w-0" aria-label={uiText("Phone number")}>
-            <SearchableSelect label={uiText("Phone country")} value={phone.country} options={phoneCountries}
-              triggerText={`${country.value} ${country.detail}`} className="h-9 min-h-9 w-24 shrink-0 gap-1 px-2 [&>span]:whitespace-nowrap"
-              emptyLabel={uiText("No results found.")} placeholder={uiText("Country")} searchPlaceholder={uiText("Search countries...")}
-              onChange={value => {
-                onDirty();
-                setPhone(previous => ({ ...previous, country: value as CountryCode, changed: true }));
-                setInvalidPhone(false);
-              }} />
-            <Input ref={phoneInput} id={phoneId} type="tel" autoComplete="tel-national" maxLength={100} className="h-9 min-w-0"
-              value={phone.national} aria-invalid={invalidPhone || undefined} onChange={event => {
-                onDirty();
-                setPhone(previous => editProfilePhone(event.target.value, previous));
-                setInvalidPhone(false);
-              }} />
-          </ButtonGroup>
+          <PhoneInput ref={phoneInput} id={phoneId} value={phone} language={language} uiText={uiText}
+            disabled={saving} aria-invalid={invalidPhone || undefined} onChange={next => {
+              onDirty();
+              setPhone(next);
+              setInvalidPhone(false);
+            }} />
         </div>
       </>}
       {section === "about" && <>
@@ -673,7 +660,7 @@ export default function MemberCvSections() {
   }, [language, login, navigate, notify, saving, setEditor, uiText]);
 
   if (!saved) return <div className="mx-auto max-w-6xl space-y-3 p-6">
-    <h1 className="text-3xl font-medium">{uiText("Profile")}</h1>
+    <h1 className="sr-only">{uiText("Profile")}</h1>
     {loading ? <p>{uiText("Loading profile")}</p> : <Button onClick={() => void reload(true)}>{uiText("Try again")}</Button>}
   </div>;
   const { sharing, published, lastSection } = saved;
@@ -772,7 +759,7 @@ export default function MemberCvSections() {
   const section = view in sections ? view as Section : null;
   return <div className="mx-auto w-full max-w-6xl space-y-6 px-2 py-6 sm:px-4 lg:py-8" lang={language}>
     {view === "profile" && <>
-      {title("Profile", "Manage your profile, CV and sponsor visibility.")}
+      <h1 ref={heading} tabIndex={-1} className="sr-only">{uiText("Profile")}</h1>
       <Card className="max-w-3xl shadow-none"><CardContent className="flex items-center gap-4">
         <Avatar className="size-12"><AvatarFallback>{accountInitials(cv.fullName)}</AvatarFallback></Avatar>
         <div className="min-w-0 space-y-1"><p className="font-medium">{cv.fullName}</p><p className="text-sm text-muted-foreground">{cv.experience.find(entry => entry.id === managedHelixRoleId)?.title || cv.headline}</p></div>

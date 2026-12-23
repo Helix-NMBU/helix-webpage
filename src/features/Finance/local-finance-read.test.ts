@@ -202,6 +202,7 @@ describe("canonical local Finance repository", () => {
     expect(summary).toMatchObject({
       budgetStatus: "draft",
       actualNok: "85.25",
+      moneyFlow: { status: "available", moneyOutNok: "85.25" },
       plannedNok: "0.00",
       canOpenFinancials: false,
     });
@@ -522,4 +523,20 @@ it('counts Management costs before allocation and after linking each line to a p
   budgetState.budgets.find((item:{id:string})=>item.id===budget.id).approvedVersion.entries[0].actualNok='12.34';
   localStorage.setItem('helix-project-budgets-local-v1',JSON.stringify(budgetState));
   expect(loadLocalProjectBudgetFinancials(budget.projectId)).toEqual({actualNok:'12.34',unbudgetedNok:'0.00'});
+});
+
+it("keeps a dated zero across clients and rejects stale and unauthorized local updates", async () => {
+  const first = createFinanceApi({ current: null });
+  const second = createFinanceApi({ current: null });
+  expect(await first.bankSnapshot()).toBeNull();
+  const change = { action: "setBankSnapshot", requestId: crypto.randomUUID(), expectedRevision: 0, amountNok: "0.00", asOfDate: "2026-10-05" };
+  await first.mutate(change);
+  expect(await second.bankSnapshot()).toMatchObject({ amountNok: "0.00", revision: 1 });
+  await expect(second.mutate({ ...change, requestId: crypto.randomUUID() })).rejects.toMatchObject({ status: 409 });
+  gates.finance = false;
+  await expect(first.bankSnapshot()).rejects.toMatchObject({ status: 403 });
+  await expect(second.mutate({ ...change, expectedRevision: 1, amountNok: "10.00" })).rejects.toMatchObject({ status: 403 });
+  expect(loadLocalSeasonFinancialSummary().bank).toMatchObject({
+    status: "available", snapshot: { amountNok: "0.00", asOfDate: change.asOfDate },
+  });
 });

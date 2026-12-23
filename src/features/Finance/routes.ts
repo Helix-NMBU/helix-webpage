@@ -2,7 +2,7 @@ import { departmentPath } from "../Workspace/types.js";
 
 export const financeRoutes = {
   overview: "/finance",
-  purchases: "/departments/management/purchases",
+  purchases: "/finance/purchases",
   budgets: "/finance/budgets",
   financing: "/finance/financing",
 } as const;
@@ -14,7 +14,7 @@ export function departmentBudgetPath(name: string): string {
 export type FinancePageId = keyof typeof financeRoutes;
 
 const legacyDestinations: Record<string, string> = {
-  "/finance/purchases": financeRoutes.purchases,
+  "/departments/management/purchases": financeRoutes.purchases,
   "/finance/financing": financeRoutes.overview,
   "/finance/funding": financeRoutes.overview,
   "/teams/finance": financeRoutes.overview,

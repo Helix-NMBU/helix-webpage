@@ -8,11 +8,56 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
+import { taskScopeForPath } from "../ProjectManagement/task-scopes";
 import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagement/repository";
 import { workspaceRepository, WorkspaceRequestError } from "./repository";
 import { clearDepartmentHomeCache } from "./department-home-repository";
 import type { WorkspaceDirectory, WorkspaceRepository } from "./types";
+
+function clearWorkCaches() {
+  clearProjectWorkspaceCache();
+  clearDepartmentHomeCache();
+}
+
+// These pages also hold independent task or team responses. Discard those
+// responses when visibility changes, while retaining editors on normal refreshes.
+function accessScope(path: string, data?: WorkspaceDirectory | null) {
+  if (!taskScopeForPath(path) && !/^\/(?:tasks|production\/bom|season-overview|finance\/purchases|members\/[^/]+|projects\/[^/]+|departments\/[^/]+)(?:\/|$)/.test(path)) return;
+  if (!data) return "pending";
+  return JSON.stringify([
+    data.viewerId, data.season, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
+    data.departments.map(team => [
+      team.id, team.season, team.memberIds.includes(data.viewerId),
+      team.viewerIds?.includes(data.viewerId), team.leadIds?.includes(data.viewerId) || team.leadId === data.viewerId,
+    ]).sort(),
+  ]);
+}
+
+// A new visible project does not invalidate an existing draft. Forget the
+// mounted snapshot only when the old set loses a project or leadership right.
+export function useWorkAccessKey(path: string, data?: WorkspaceDirectory | null) {
+  const scope = accessScope(path, data);
+  const projects = scope && data ? data.projects : undefined;
+  const [previous, setPrevious] = useState({ scope, projects, revision: 0 });
+  let revision = previous.revision;
+  if (previous.scope !== scope || previous.projects !== projects) {
+    if (previous.scope !== scope) revision++;
+    else if (previous.projects && projects && data) {
+      const visible = new Map(projects.map(project => [project.id, project]));
+      const lost = previous.projects.some(project => {
+        const current = visible.get(project.id);
+        return !current || current.season !== project.season ||
+          (project.leadIds?.includes(data.viewerId) && !current.leadIds?.includes(data.viewerId));
+      });
+      if (lost) revision++;
+    }
+    setPrevious({ scope, projects, revision });
+  }
+  return scope ? revision : undefined;
+}
+
 const Context = createContext<{
   data: WorkspaceDirectory | null;
   loading: boolean;
@@ -58,7 +103,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (alive.current && current === generation.current) setData(next);
     } catch (error) {
       if (alive.current && current === generation.current) {
-        if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) { clearDepartmentHomeCache(); setData(null); }
+        if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
+          clearWorkCaches();
+          setData(null);
+        }
         failure(error);
       }
     } finally {
@@ -73,45 +121,66 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       alive.current = false;
       generation.current++;
-      clearProjectWorkspaceCache();
-      clearDepartmentHomeCache();
+      clearWorkCaches();
     };
   }, [refresh]);
   useEffect(() => {
-    const updated = () => { clearProjectWorkspaceCache(); clearDepartmentHomeCache(); void refresh(); };
+    const updated = () => {
+      clearWorkCaches();
+      void refresh();
+    };
+    const accessChanged = () => {
+      // An explicit grant change invalidates the open directory while we recheck it.
+      setData(null);
+      updated();
+    };
     window.addEventListener("helix-workspace-updated", updated);
-    return () => window.removeEventListener("helix-workspace-updated", updated);
+    window.addEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
+    window.addEventListener("focus", updated);
+    return () => {
+      window.removeEventListener("helix-workspace-updated", updated);
+      window.removeEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
+      window.removeEventListener("focus", updated);
+    };
   }, [refresh]);
   useEffect(() => {
-    if (data?.projectAccess) void projectRepository().then(repo => repo.load()).catch(() => {});
-  }, [data?.viewerId, data?.projectAccess]);
-  const saveMember: WorkspaceRepository["saveMember"] = async (change) => {
+    if (!data?.projectAccess) return;
+    let active = true;
+    void projectRepository().then(repo => active ? repo.load() : undefined).catch(() => {});
+    return () => { active = false; };
+  }, [data?.viewerId, data?.season, data?.projectAccess]);
+  async function save(change: Parameters<WorkspaceRepository["saveProject"]>[0] | Parameters<WorkspaceRepository["saveMember"]>[0]) {
     const current = ++generation.current;
-    clearDepartmentHomeCache();
-    const next = await (await getRepository()).saveMember(change);
-    if (alive.current && generation.current === current) {
-      setData(next);
-      setLoading(false);
+    try {
+      const repo = await getRepository();
+      const next = await (change.action === "save_member" ? repo.saveMember(change) : repo.saveProject(change));
+      if (alive.current) {
+        clearWorkCaches();
+        if (generation.current === current) setData(next);
+        else void refresh();
+      }
+      return next;
+    } catch (error) {
+      if (alive.current && current === generation.current &&
+        error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
+        clearWorkCaches();
+        setData(null);
+        void refresh();
+      }
+      throw error;
+    } finally {
+      if (alive.current && generation.current === current) setLoading(false);
     }
-    return next;
-  };
-  const saveProject: WorkspaceRepository["saveProject"] = async (change) => {
-    const current = ++generation.current;
-    const next = await (await getRepository()).saveProject(change);
-    if (alive.current && generation.current === current) {
-      setData(next);
-      setLoading(false);
-    }
-    return next;
-  };
+  }
   const saveSpaceOrder: WorkspaceRepository["saveSpaceOrder"] = async (order) => {
+    const current = generation.current;
     const next = await (await getRepository()).saveSpaceOrder(order);
-    if (alive.current) setData(current => current ? { ...current, spaceOrder: next.spaceOrder } : next);
+    if (alive.current && current === generation.current) setData(value => value && { ...value, spaceOrder: next.spaceOrder });
     return next;
   };
   return (
     <Context.Provider
-      value={{ data, loading, refresh, saveMember, saveProject, saveSpaceOrder }}
+      value={{ data, loading, refresh, saveMember: save, saveProject: save, saveSpaceOrder }}
     >
       {children}
     </Context.Provider>

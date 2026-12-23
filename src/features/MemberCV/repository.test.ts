@@ -254,6 +254,16 @@ describe("fictional demo lifecycle", () => {
 });
 
 describe("member login destination", () => {
+  it("retains a member Location's search and hash when a session already exists", () => {
+    vi.stubGlobal("window", { location: { origin: "https://internal.helixnmbu.no" } });
+    try {
+      const from = { pathname: "/finance/sponsor-reviews", search: "?status=pending", hash: "#request" };
+      expect(memberLoginDestination({ from })).toBe("/finance/sponsor-reviews?status=pending#request");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("accepts existing router string and Location state", () => {
     expect(memberLoginDestination({ from: "/member/profile" })).toBe(
       "/member/profile",

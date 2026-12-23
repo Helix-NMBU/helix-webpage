@@ -1,3 +1,5 @@
+import { IconRefresh } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
@@ -181,22 +183,17 @@ export function FundingApplications({
   }
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-2 py-8 sm:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Funding applications</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Review application purchase conditions, record awards and manage
-            mandatory purchases.
-          </p>
-        </div>
-        <Button
+      <div className="flex justify-end">
+        <h1 className="sr-only">Funding applications</h1>
+        <MemberIconButton
+          icon={IconRefresh}
+          label="Refresh applications"
+          size="icon"
           ref={refreshButton}
           variant="outline"
           disabled={busy}
           onClick={() => void load(true)}
-        >
-          Refresh applications
-        </Button>
+        />
       </div>
       {loading && !queue ? (
         <p>Loading funding applications…</p>

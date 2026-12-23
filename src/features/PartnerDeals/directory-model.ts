@@ -84,7 +84,7 @@ export function sponsorship(row: Entry, season?: string) {
     const ids = dealSeasons({ ...deal, contributions });
     if (season && !ids.has(season)) continue;
     count++;
-    for (const id of ids) seasons.add(id);
+    for (const id of ids) if (!season || id === season) seasons.add(id);
     if (deal.sponsorLevel) levels.add(sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel);
     for (const c of contributions) {
       if (season && c.seasonId !== season) continue;
@@ -146,33 +146,9 @@ export const companyColumns: Column[] = [
   "description",
 ];
 export const contactColumns: Column[] = ["company", "jobTitle", "email", "phone", "deals", "upcoming"];
-export function compareRows(a: Row, b: Row, sort: string) {
-  switch (sort) {
-    case "value":
-      return a.sponsor.total === b.sponsor.total ? 0 : a.sponsor.total > b.sponsor.total ? -1 : 1;
-    case "company":
-      return a.company.name.localeCompare(b.company.name);
-    case "deals":
-      return b.deals.length - a.deals.length;
-    case "next":
-      return (a.upcoming ?? "9999").localeCompare(b.upcoming ?? "9999");
-    case "reverse":
-      return displayName(b).localeCompare(displayName(a));
-    default:
-      return displayName(a).localeCompare(displayName(b));
-  }
-}
-export function matches(row: Row, term: string, filter: string) {
-  if (
-    (filter === "linked" && !row.deals.length) ||
-    (filter === "unlinked" && row.deals.length) ||
-    (filter === "open" && !row.deals.some(openDeal)) ||
-    (filter === "follow" && !row.upcoming) ||
-    (filter === "no-phone" && row.contact?.phone) ||
-    (filter === "no-title" && row.contact?.jobTitle) ||
-    (filter === "no-team" && row.people.length)
-  )
-    return false;
+export function matches(row: Row, term: string, view: string) {
+  if (view === "open" && !row.deals.some(openDeal)) return false;
+  if (view === "follow" && !row.upcoming) return false;
   return (
     !term ||
     [

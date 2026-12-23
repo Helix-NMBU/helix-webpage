@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { escapeEmailHtml } from "../../src/features/MemberPlatform/email-signature.js";
 import { neonEmailSignatureServices, type EmailSignatureServices } from "./email-signature-service.js";
 import { sanitizeQuotedEmail } from "./email-html.js";
+import { measureStage } from "./performance.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
 type GmailApiMessage = {
   id?: string;
@@ -64,31 +66,36 @@ function folderQuery(folder: string): { labelIds?: string[]; q?: string; include
   }
 }
 
-async function accessToken(refreshToken: string, env: GmailEnv, fetchImpl: Fetch): Promise<string> {
+function googleJson<T>(fetchImpl: Fetch, url: string, init: RequestInit) {
+  return measureStage("upstream", async () => {
+    const response = await fetchImpl(url, init);
+    return { response, body: await response.json().catch(() => null) as T | null };
+  });
+}
+
+export async function accessToken(refreshToken: string, env: GmailEnv, fetchImpl: Fetch, calendar = false): Promise<string> {
   const clientId = env.GMAIL_GOOGLE_CLIENT_ID?.trim();
   const clientSecret = env.GMAIL_GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) throw new MemberCvError(503, "Gmail connection is not configured yet.");
-  const response = await fetchImpl("https://oauth2.googleapis.com/token", {
+  const { response, body } = await googleJson<{ access_token?: unknown; error?: unknown }>(fetchImpl, "https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }),
   });
-  const body = await response.json().catch(() => null) as { access_token?: unknown; error?: unknown } | null;
   if (response.status === 400 && body?.error === "invalid_grant") {
-    throw new MemberCvError(401, "Your Gmail access has expired. Reconnect Gmail in Settings.");
+    throw new MemberCvError(401, calendar ? "Reconnect Google Calendar." : "Your Gmail access has expired. Reconnect Gmail in Settings.");
   }
   if (!response.ok || typeof body?.access_token !== "string") {
-    throw new MemberCvError(502, "Google could not authorize access to your Gmail messages.");
+    throw new MemberCvError(502, calendar ? "Google could not authorize Calendar access." : "Google could not authorize access to your Gmail messages.");
   }
   return body.access_token;
 }
 
 async function gmailRequest<T>(path: string, token: string, fetchImpl: Fetch, init: RequestInit = {}): Promise<T> {
-  const response = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
+  const { response, body } = await googleJson<T>(fetchImpl, `https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
   });
-  const body = await response.json().catch(() => null) as (T & { error?: { message?: string } }) | null;
   if (response.status === 401 || response.status === 403) {
     throw new MemberCvError(401, "Google denied access to Gmail. Reconnect Gmail in Settings and approve mail access.");
   }
@@ -214,6 +221,7 @@ async function withGmail<T>(
   run: (token: string, identity: WorkspaceIdentity) => Promise<T>,
 ): Promise<T> {
   const identity = await authenticate(bearer(req.headers.authorization));
+  await requireFeatureEnabled("inbox");
   const connection = await getStore().readCredentials(identity.userId);
   if (!connection) throw new MemberCvError(409, "Connect Gmail in Settings to view your messages.");
   const token = await accessToken(connection.refreshToken, env, fetchImpl);

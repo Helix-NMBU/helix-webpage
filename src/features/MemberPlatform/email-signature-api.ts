@@ -1,4 +1,4 @@
-import { memberSessionToken } from "../MemberCV/session";
+import { memberFeatureRequest } from "./member-access-api";
 import { defaultSignatureSettings, parseSignatureSettings, renderSignature, type SignatureSettings, type SignatureSnapshot } from "./email-signature";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 
@@ -13,10 +13,9 @@ export async function emailSignatureRequest(owner: { current: string | null }, c
     const member = { ...localMemberAccount, role: localMemberAccount.helixRole ?? "", phone: "+47 12345678" };
     return { ...structuredClone(localSnapshot), signature: renderSignature(localSnapshot.settings, member), member };
   }
-  const token = await memberSessionToken(owner);
-  const response = await fetch("/api/gmail?action=signature", {
-    method: change ? "POST" : "GET", cache: "no-store", credentials: "include",
-    headers: { Authorization: `Bearer ${token}`, ...(change ? { "Content-Type": "application/json" } : {}) },
+  const response = await memberFeatureRequest("/api/gmail?action=signature", owner, {
+    method: change ? "POST" : "GET",
+    headers: change ? { "Content-Type": "application/json" } : undefined,
     ...(change ? { body: JSON.stringify(change) } : {}),
   });
   const body = await response.json().catch(() => null) as (SignatureSnapshot & { error?: string }) | null;
