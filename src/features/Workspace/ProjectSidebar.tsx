@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ProjectBudgetWidget } from "./ProjectBudgetWidget";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -9,9 +10,10 @@ import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssign
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
 import { ProgressChart } from "../ProjectManagement/OverviewProgress";
 import {
+  priorities,
   PriorityIndicator,
   TargetDate,
-} from "../ProjectManagement/MilestoneTableControls";
+} from "../ProjectManagement/ProjectIndicators";
 import {
   CATEGORY_LABELS,
   ORGANIZATION_DEPARTMENTS,
@@ -42,10 +44,11 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 function DepartmentIcons({ names }: { names: string[] }) {
+  const { t } = useMemberLanguage();
   return names.length ? <span className="inline-flex flex-wrap items-center gap-2">{names.map(name => {
     const Icon = getDepartmentIcon(name);
     return <span key={name} title={name} role="img" aria-label={name}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></span>;
-  })}</span> : <span className="text-muted-foreground">No department</span>;
+  })}</span> : <span className="text-muted-foreground">{t("No department")}</span>;
 }
 export function ProjectSidebar({
   project,
@@ -76,6 +79,7 @@ export function ProjectSidebar({
   busy: boolean;
   onCreateMilestone: () => void;
 }) {
+  const { t } = useMemberLanguage();
   const [leadDraft, setLeadDraft] = useState(project.leadIds ?? []);
   const [departmentDraft, setDepartmentDraft] = useState(project.departments);
   const [departmentsOpen, setDepartmentsOpen] = useState(false);
@@ -89,6 +93,7 @@ export function ProjectSidebar({
           : 0,
       };
   const status = project.status ?? "todo";
+  const priorityLabel = (value = "normal") => t(priorities.find(item => item.value === value)?.label ?? "Medium");
   const assignees = [...new Set(tasks.flatMap((task) => task.assigneeIds))];
   const ids = new Set(tasks.map((task) => task.id));
   const chart = workspace
@@ -105,53 +110,53 @@ export function ProjectSidebar({
   return (
     <aside
       tabIndex={0}
-      aria-label="Project details"
+      aria-label={t("Project details")}
       className={`min-w-0 space-y-3 md:pb-2 md:pr-2 ${stackOnNarrow ? "xl:min-h-0 xl:overflow-y-auto xl:overscroll-y-contain" : "md:min-h-0 md:overflow-y-auto md:overscroll-y-contain"}`}
     >
       <Widget
-        title="Properties"
+        title={t("Properties")}
       >
         <dl className="space-y-5">
-          <Property label="Vehicle system"><ProjectVehicleField key={project.id} projectId={project.id} busy={busy} /></Property>
-          <Property label="Status">
-            {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void onSaveProject({ status: value as ProjectInput["status"] })}><SelectTrigger aria-label="Project status" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><TaskStatusIcon status={status} /><SelectValue /></SelectTrigger><SelectContent>{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value}>{STATUS_LABELS[value]}</SelectItem>)}</SelectContent></Select> : <TaskStatusIndicator status={status} />}
+          <Property label={t("Vehicle system")}><ProjectVehicleField key={project.id} projectId={project.id} busy={busy} /></Property>
+          <Property label={t("Status")}>
+            {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void onSaveProject({ status: value as ProjectInput["status"] })}><SelectTrigger aria-label={t("Project status")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><TaskStatusIcon status={status} /><SelectValue /></SelectTrigger><SelectContent>{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value}>{t(STATUS_LABELS[value])}</SelectItem>)}</SelectContent></Select> : <TaskStatusIndicator status={status} />}
           </Property>
-          <Property label="Priority">
+          <Property label={t("Priority")}>
             {canEdit ? <Select value={project.priority ?? "normal"} disabled={busy} onValueChange={value => void onSaveProject({ priority: value as ProjectInput["priority"] })}>
-              <SelectTrigger aria-label="Project priority" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={project.priority ?? "normal"} /><SelectValue>{project.priority === "normal" || !project.priority ? "Medium" : project.priority[0].toUpperCase() + project.priority.slice(1)}</SelectValue></SelectTrigger>
-              <SelectContent>{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priority === "normal" ? "Medium" : priority[0].toUpperCase() + priority.slice(1)}</span></SelectItem>)}</SelectContent>
-            </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{project.priority === "normal" || !project.priority ? "Medium" : project.priority[0].toUpperCase() + project.priority.slice(1)}</span>}
+              <SelectTrigger aria-label={t("Project priority")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={project.priority ?? "normal"} /><SelectValue>{priorityLabel(project.priority)}</SelectValue></SelectTrigger>
+              <SelectContent>{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priorityLabel(priority)}</span></SelectItem>)}</SelectContent>
+            </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{priorityLabel(project.priority)}</span>}
           </Property>
-          <Property label="Leads">
-            {canEdit ? <AssigneePicker id={`project-leads-${project.id}`} assignmentRole="lead" members={directory.members} value={leadDraft} onChange={setLeadDraft} disabled={busy} inline inlineShowNames={false} triggerLabel="Edit project leads" onOpenChange={() => setLeadDraft(project.leadIds ?? [])} onCommit={leadIds => onSaveProject({ leadIds })} /> : <AssigneeAvatars assigneeIds={project.leadIds ?? []} members={directory.members} assignmentRole="lead" />}
+          <Property label={t("Leads")}>
+            {canEdit ? <AssigneePicker id={`project-leads-${project.id}`} assignmentRole="lead" members={directory.members} value={leadDraft} onChange={setLeadDraft} disabled={busy} inline inlineShowNames={false} triggerLabel={t("Edit project leads")} onOpenChange={() => setLeadDraft(project.leadIds ?? [])} onCommit={leadIds => onSaveProject({ leadIds })} /> : <AssigneeAvatars assigneeIds={project.leadIds ?? []} members={directory.members} assignmentRole="lead" />}
           </Property>
-          <Property label="Assignees">
+          <Property label={t("Assignees")}>
             <AssigneeAvatars
               assigneeIds={assignees}
               members={workspace?.members ?? directory.members}
               showNames
             />
           </Property>
-          <Property label="Start date">
-            {canEdit ? <ProjectDatePicker id={`project-start-${project.id}`} label="Set start date" value={project.startDate ?? null} minimum="2000-01-01" maximum={project.deadline ?? "2100-12-31"} disabled={busy} inline onChange={startDate => void onSaveProject({ startDate })} /> : project.startDate ? <TargetDate deadline={project.startDate} /> : <span className="text-muted-foreground">Not set</span>}
+          <Property label={t("Start date")}>
+            {canEdit ? <ProjectDatePicker id={`project-start-${project.id}`} label={t("Set start date")} value={project.startDate ?? null} minimum="2000-01-01" maximum={project.deadline ?? "2100-12-31"} disabled={busy} inline onChange={startDate => void onSaveProject({ startDate })} /> : project.startDate ? <TargetDate deadline={project.startDate} /> : <span className="text-muted-foreground">{t("Not set")}</span>}
           </Property>
-          <Property label="Target date">
-            {canEdit ? <ProjectDatePicker id={`project-deadline-${project.id}`} label="Set target date" value={project.deadline} minimum={project.startDate ?? "2000-01-01"} disabled={busy} inline onChange={deadline => void onSaveProject({ deadline })} /> : <TargetDate deadline={project.deadline} />}
+          <Property label={t("Target date")}>
+            {canEdit ? <ProjectDatePicker id={`project-deadline-${project.id}`} label={t("Set target date")} value={project.deadline} minimum={project.startDate ?? "2000-01-01"} disabled={busy} inline onChange={deadline => void onSaveProject({ deadline })} /> : <TargetDate deadline={project.deadline} />}
           </Property>
-          <Property label="Department">
+          <Property label={t("Department")}>
             {canEdit ? <Popover open={departmentsOpen} onOpenChange={open => { setDepartmentsOpen(open); setDepartmentDraft(project.departments); }}>
-              <PopoverTrigger asChild><Button type="button" variant="ghost" className="-mx-2 h-auto justify-start px-2 py-1 font-normal" disabled={busy} aria-label={`Edit project departments${project.departments.length ? `: ${project.departments.join(", ")}` : ""}`}><DepartmentIcons names={project.departments} /></Button></PopoverTrigger>
-              <PopoverContent align="start" className="w-72 p-2"><div role="group" aria-label="Project departments">{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"><Checkbox checked={departmentDraft.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDepartmentDraft(values => checked === true ? [...values, name] : values.filter(value => value !== name))} />{name}</label>)}</div><div className="mt-2 flex justify-end gap-2 border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setDepartmentDraft(project.departments); setDepartmentsOpen(false); }}>Cancel</Button><Button type="button" size="sm" disabled={busy} onClick={() => void onSaveProject({ departments: departmentDraft }).then(saved => { if (saved) setDepartmentsOpen(false); })}>Save</Button></div></PopoverContent>
+              <PopoverTrigger asChild><Button type="button" variant="ghost" className="-mx-2 h-auto justify-start px-2 py-1 font-normal" disabled={busy} aria-label={t("Edit project departments for {name}", { name: project.name })}><DepartmentIcons names={project.departments} /></Button></PopoverTrigger>
+              <PopoverContent align="start" className="w-72 p-2"><div role="group" aria-label={t("Project departments")}>{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"><Checkbox checked={departmentDraft.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDepartmentDraft(values => checked === true ? [...values, name] : values.filter(value => value !== name))} />{name}</label>)}</div><div className="mt-2 flex justify-end gap-2 border-t pt-2"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setDepartmentDraft(project.departments); setDepartmentsOpen(false); }}>{t("Cancel")}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void onSaveProject({ departments: departmentDraft }).then(saved => { if (saved) setDepartmentsOpen(false); })}>{t("Save")}</Button></div></PopoverContent>
             </Popover> : <DepartmentIcons names={project.departments} />}
           </Property>
-          <Property label="Area">
-            {canEdit ? <Select value={project.category} disabled={busy} onValueChange={value => void onSaveProject({ category: value as ProjectInput["category"] })}><SelectTrigger aria-label="Project area" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><SelectValue /></SelectTrigger><SelectContent>{TASK_CATEGORIES.map(category => <SelectItem key={category} value={category}>{CATEGORY_LABELS[category]}</SelectItem>)}</SelectContent></Select> : CATEGORY_LABELS[project.category]}
+          <Property label={t("Area")}>
+            {canEdit ? <Select value={project.category} disabled={busy} onValueChange={value => void onSaveProject({ category: value as ProjectInput["category"] })}><SelectTrigger aria-label={t("Project area")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><SelectValue /></SelectTrigger><SelectContent>{TASK_CATEGORIES.map(category => <SelectItem key={category} value={category}>{t(CATEGORY_LABELS[category])}</SelectItem>)}</SelectContent></Select> : t(CATEGORY_LABELS[project.category])}
           </Property>
-          <Property label="Season">{project.season}</Property>
+          <Property label={t("Season")}>{project.season}</Property>
         </dl>
       </Widget>
       <Widget
-        title="Milestones"
+        title={t("Milestones")}
         action={
           canCreate ? (
             <Button
@@ -159,7 +164,7 @@ export function ProjectSidebar({
               variant="ghost"
               size="icon-sm"
               className="size-6"
-              aria-label="New project milestone"
+              aria-label={t("New project milestone")}
               disabled={busy}
               onClick={onCreateMilestone}
             >
@@ -190,10 +195,10 @@ export function ProjectSidebar({
                 {result && (
                   <span
                     className="text-xs tabular-nums text-muted-foreground"
-                    title={`${result.done} of ${result.total} tasks complete`}
+                    title={t("{done} of {total} tasks complete", { done: result.done, total: result.total })}
                   >
                     {result.percent}%
-                    <span className="ml-1 text-[10px]">of {result.total}</span>
+                    <span className="ml-1 text-[10px]">{t("of {total}", { total: result.total })}</span>
                   </span>
                 )}
               </>
@@ -203,7 +208,7 @@ export function ProjectSidebar({
                 key={milestone.id}
                 type="button"
                 aria-pressed={active}
-                aria-label={`Filter tasks by milestone ${milestone.title}`}
+                aria-label={t("Filter tasks by milestone {name}", { name: milestone.title })}
                 className={`flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm transition-colors hover:bg-muted ${active ? "bg-muted ring-1 ring-border" : ""}`}
                 onClick={() => onSelect(milestone.id)}
               >
@@ -225,24 +230,24 @@ export function ProjectSidebar({
               className={`flex w-full items-center justify-between rounded-lg px-2 py-2.5 text-left text-sm text-muted-foreground hover:bg-muted ${selectedMilestone === "none" ? "bg-muted ring-1 ring-border" : ""}`}
               onClick={() => onSelect("none")}
             >
-              <span>No milestone</span>
+              <span>{t("No milestone")}</span>
               <span className="text-xs tabular-nums">{loose}</span>
             </button>
           )}
           {!milestoneRows.length && (
             <p className="px-2 py-2 text-sm text-muted-foreground">
-              No milestones yet.
+              {t("No milestones yet.")}
             </p>
           )}
         </div>
       </Widget>
-      <Widget title="Progress">
+      <Widget title={t("Progress")}>
         <div className="mb-4 flex items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>
-            {progress.done} of {progress.total} tasks complete
+            {t("{done} of {total} tasks complete", { done: progress.done, total: progress.total })}
           </span>
           <ProgressRing
-            label={`${project.name} progress`}
+            label={t("{name} progress", { name: project.name })}
             {...progress}
             showTotal={false}
           />
@@ -251,7 +256,7 @@ export function ProjectSidebar({
           <ProgressChart workspace={chart} compact={false} deadline={project.deadline} startDate={project.startDate} />
         ) : (
           <p className="text-xs text-muted-foreground">
-            Recorded history requires project task access.
+            {t("Recorded history requires project task access.")}
           </p>
         )}
       </Widget>

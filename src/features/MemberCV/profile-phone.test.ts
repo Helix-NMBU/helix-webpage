@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editProfilePhone, phoneCountries, saveProfilePhone, splitProfilePhone } from "./profile-phone";
+import { editPhone, formatNational, phoneCountries, savePhone, splitPhone } from "@libs/lib/phone";
 import { nmbuStudyFieldLabel, nmbuStudyFields } from "./nmbu-study-fields";
 
 describe("profile phone country handling", () => {
@@ -10,23 +10,32 @@ describe("profile phone country handling", () => {
     }
   });
   it.each(["46318917", "+47 463 18 917", "0047 46318917", "office 123 ext 4", ""])("keeps an untouched stored number unchanged: %s", (original) => {
-    expect(saveProfilePhone(splitProfilePhone(original), original)).toBe(original);
+    expect(savePhone(splitPhone(original), original)).toBe(original);
+  });
+  it("formats progressively and preserves numbers longer than eight digits", () => {
+    expect(phoneCountries.find(option => option.value === "NO")?.prefix).toBe("🇳🇴");
+    expect(["", "1", "123", "1234", "12345", "123456", "12345678", "1234567890"].map(formatNational))
+      .toEqual(["", "1", "123", "123-4", "123-45", "123-45-6", "123-45-678", "1234567890"]);
+    const phone = editPhone("123-45-678", splitPhone(""));
+    expect(phone.national).toBe("12345678");
+    expect(savePhone(phone)).toBe("+47 123-45-678");
+    expect(savePhone({ ...phone, country: "DK" })).toBe("+45 123-45-678");
   });
   it("detects the country of existing and pasted international numbers", () => {
-    expect(splitProfilePhone("+47 12345678")).toMatchObject({ country: "NO", national: "12345678" });
-    expect(splitProfilePhone("+44 20 7946 0018")).toMatchObject({ country: "GB", national: "2079460018" });
-    const pasted = editProfilePhone("0044 20 7946 0018", splitProfilePhone(""));
+    expect(splitPhone("+47 12345678")).toMatchObject({ country: "NO", national: "12345678" });
+    expect(splitPhone("+44 20 7946 0018")).toMatchObject({ country: "GB", national: "2079460018" });
+    const pasted = editPhone("0044 20 7946 0018", splitPhone(""));
     expect(pasted).toMatchObject({ country: "GB", national: "2079460018", changed: true });
-    expect(saveProfilePhone(pasted, "")).toBe("+44 20 7946 0018");
-    expect(splitProfilePhone("+1 416 555 0123").country).toBe("CA");
+    expect(savePhone(pasted, "")).toBe("+44 20 7946 0018");
+    expect(splitPhone("+1 416 555 0123").country).toBe("CA");
   });
   it("uses the selected country and handles national trunk prefixes", () => {
-    expect(saveProfilePhone({ country: "GB", national: "020 7946 0018", changed: true }, "")).toBe("+44 20 7946 0018");
-    expect(saveProfilePhone({ country: "NO", national: "46318917", changed: true }, "").replace(/ /g, "")).toBe("+4746318917");
+    expect(savePhone({ country: "GB", national: "020 7946 0018", changed: true }, "")).toBe("+44 20 7946 0018");
+    expect(savePhone({ country: "NO", national: "46318917", changed: true }, "")).toBe("+47 463-18-917");
   });
   it("rejects incomplete numbers and allows clearing the optional phone field", () => {
-    expect(() => saveProfilePhone({ country: "NO", national: "123", changed: true }, "old")).toThrow("valid phone number");
-    expect(saveProfilePhone({ country: "NO", national: "", changed: true }, "old")).toBe("");
+    expect(() => savePhone({ country: "NO", national: "123", changed: true }, "old")).toThrow("valid phone number");
+    expect(savePhone({ country: "NO", national: "", changed: true }, "old")).toBe("");
   });
 });
 

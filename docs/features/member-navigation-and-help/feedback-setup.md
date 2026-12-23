@@ -2,6 +2,8 @@
 
 The member workspace uses its existing authenticated workspace endpoint. Only approved maintenance work may change a shared database or its server variables. Apply migration 091 after the existing migrations in the target environment before enabling intake. It creates an empty receipt table and one server operation. It creates no projects, milestones or roles.
 
+Apply [migration 100](../../neon-setup.md#member-feature-toggles) before releasing the toggle controls. Platform administrators can pause bug reports and feature requests together under **Feature toggles → Report a bug**. The switch defaults to on. Turning it off preserves existing tasks and receipts.
+
 ## Select a destination
 
 Use the following read-only query in the intended environment. Verify the current season and the approved project and milestone with Software & Autonomous. The S27 choice is "Roll Out the Team's Internal Tools" and "Member pilot reviewed". Recheck that both remain open. If the pair is missing or ambiguous, leave intake unconfigured until the team confirms a replacement.

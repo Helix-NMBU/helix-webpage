@@ -1,3 +1,4 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { TaskStatusIcon, TaskStatusIndicator } from "./ProjectIndicators";
@@ -25,6 +26,9 @@ import {
 } from "@libs/components/ui/select";
 import { Textarea } from "@libs/components/ui/textarea";
 import { canChangeTaskStatus } from "./task-status-permissions";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
+import { useInlineTaskDraft } from "./InlineTaskDrafts";
+import { taskControlKey } from "./useTaskRevisionReview";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
   STATUS_LABELS,
@@ -77,40 +81,50 @@ export type SaveTaskStatus = (
   blockedReason: string,
 ) => Promise<boolean>;
 
-export function TaskStatusControl({
-  task,
-  workspace,
-  busy,
-  onSave,
-  showLabel = false,
-}: {
+type StatusProps = {
   task: Task;
   workspace: ProjectWorkspace;
   busy: boolean;
   onSave: SaveTaskStatus;
   showLabel?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [blocking, setBlocking] = useState(false);
-  const [reason, setReason] = useState(task.blockedReason);
+};
+
+export function TaskStatusControl(props: StatusProps) {
+  const { task, workspace } = props;
+  const allowed = task.season === workspace.season && (task.followUpDealId
+    ? task.assigneeIds.includes(workspace.viewerId)
+    : canChangeTaskStatus(task, workspace));
+  return <StatusPopover key={taskControlKey(task, workspace) + ":" + allowed} {...props} allowed={allowed} />;
+}
+
+function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: StatusProps & { allowed: boolean }) {
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const id = useId();
   const notify = useNotify();
-  const allowed = canChangeTaskStatus(task, workspace);
+  const { t } = useMemberLanguage();
   const disabled = busy || pending || !allowed;
+  const { value, change, clear, review, revealTrigger } = useInlineTaskDraft(task, "reason", disabled);
+  const [open, setOpen] = useState(false);
+  const [blocking, setBlocking] = useState(value !== undefined);
+  const reason = typeof value === "string" ? value : task.blockedReason;
+  const cannotSave = disabled || review.required;
+  function close() {
+    setOpen(false);
+    clear();
+  }
   async function save(status: TaskStatus, blockedReason = "") {
-    if (disabled || saving.current) return;
+    if (cannotSave || saving.current) return;
     saving.current = true;
     setPending(true);
     try {
-      if (await onSave(task, status, blockedReason)) setOpen(false);
+      if (await onSave(task, status, blockedReason)) close();
     } catch (error) {
       notify(
-        "Could not change status",
+        t("Could not change status"),
         error instanceof Error
-          ? error.message
-          : "Try again. Your input has been kept.",
+          ? t(error.message)
+          : t("Try again. Your input has been kept."),
         { variant: "error", href: null },
       );
     } finally {
@@ -119,23 +133,24 @@ export function TaskStatusControl({
     }
   }
   function choose(status: TaskStatus) {
-    if (disabled) return;
+    if (cannotSave) return;
     if (status === "blocked") {
       setBlocking(true);
       return;
     }
     if (status === task.status) {
-      setOpen(false);
+      close();
       return;
     }
     void save(status);
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (cannotSave) return;
     if (!reason.trim() || reason.trim().length > 500) {
       notify(
-        "Add a blocking reason",
-        "Describe what is blocking this task in up to 500 characters.",
+        t("Add a blocking reason"),
+        t("Describe what is blocking this task in up to 500 characters."),
         { variant: "warning", href: null },
       );
       return;
@@ -144,26 +159,25 @@ export function TaskStatusControl({
   }
   return (
     <Popover
-      open={open}
+      open={open || value !== undefined}
       onOpenChange={(next) => {
-        if (!disabled && !saving.current) {
-          setOpen(next);
-          if (next) {
-            setBlocking(false);
-            setReason(task.blockedReason);
-          }
-        }
+        if (next && (disabled || saving.current)) return;
+        if (!next) return close();
+        setOpen(true);
+        review.begin();
+        setBlocking(false);
       }}
     >
       <PopoverTrigger asChild>
         <Button
+          ref={revealTrigger}
           type="button"
           variant="ghost"
           size={showLabel ? "sm" : "icon-sm"}
           disabled={disabled}
-          aria-label={`Change status for ${task.title}`}
+          aria-label={t("Change status for {title}", { title: task.title })}
           aria-describedby={`${id}-current`}
-          title={STATUS_LABELS[task.status]}
+          title={t(STATUS_LABELS[task.status])}
           className={
             showLabel
               ? "-mx-2 h-8 justify-start px-2 font-normal"
@@ -171,34 +185,48 @@ export function TaskStatusControl({
           }
         >
           <TaskStatusIcon status={task.status} />
-          {showLabel && STATUS_LABELS[task.status]}
+          {showLabel && t(STATUS_LABELS[task.status])}
         </Button>
       </PopoverTrigger>
       <span id={`${id}-current`} className="sr-only">
-        Current status: {STATUS_LABELS[task.status]}
+        {t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}
       </span>
       <PopoverContent
         align="start"
-        className="w-56 p-0"
-        aria-label={`Status for ${task.title}`}
+        className="max-h-[var(--radix-popover-content-available-height)] w-56 gap-0 overflow-y-auto p-0"
+        onInteractOutside={allowToastAction}
+        aria-label={t("Status for {title}", { title: task.title })}
       >
-        {blocking ? (
+        {review.control && <div className="space-y-2 border-b p-3 text-sm [overflow-wrap:anywhere]">
+          <p className="font-medium">{task.title}</p>
+          <p>{t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}</p>
+          {task.blockedReason && <p className="whitespace-pre-wrap">{task.blockedReason}</p>}
+          {review.control}
+        </div>}
+        {task.followUpDealId ? (
+          <div className="space-y-3 p-3">
+            <p className="text-sm">{t("Completing this follow-up clears its date in Pipeline.")}</p>
+            <Button type="button" size="sm" disabled={cannotSave} onClick={() => choose("done")}>
+              {t("Complete follow-up")}
+            </Button>
+          </div>
+        ) : blocking ? (
           <form onSubmit={submit} className="space-y-2 p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               <TaskStatusIcon status="blocked" />
-              Blocked
+              {t("Blocked")}
             </div>
-            <Label htmlFor={`${id}-reason`}>Blocked reason</Label>
+            <Label htmlFor={`${id}-reason`}>{t("Blocked reason")}</Label>
             <Textarea
               id={`${id}-reason`}
-              aria-label="Blocked reason"
-              autoFocus
+              aria-label={t("Blocked reason")}
+              autoFocus={!review.required}
               required
               maxLength={500}
               disabled={disabled}
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="What needs to be resolved?"
+              onChange={(event) => change({ field: "reason", value: event.target.value })}
+              placeholder={t("What needs to be resolved?")}
             />
             <div className="flex justify-end gap-2">
               <Button
@@ -208,35 +236,35 @@ export function TaskStatusControl({
                 disabled={disabled}
                 onClick={() => setBlocking(false)}
               >
-                Back
+                {t("Back")}
               </Button>
-              <Button type="submit" size="sm" disabled={disabled}>
-                {pending ? "Saving…" : "Save status"}
+              <Button type="submit" size="sm" disabled={cannotSave}>
+                {pending ? t("Saving…") : t("Save status")}
               </Button>
             </div>
           </form>
         ) : (
-          <Command defaultValue={STATUS_LABELS[task.status]}>
+          <Command defaultValue={t(STATUS_LABELS[task.status])}>
             <CommandInput
               autoFocus
-              placeholder="Change status…"
-              aria-label="Find task status"
+              placeholder={t("Change status…")}
+              aria-label={t("Find task status")}
               className="h-8"
             />
-            <CommandList aria-label="Task status">
-              <CommandEmpty>No matching status.</CommandEmpty>
+            <CommandList aria-label={t("Task status")}>
+              <CommandEmpty>{t("No matching status.")}</CommandEmpty>
               <CommandGroup>
                 {TASK_WORKFLOW_STATUSES.map((status) => (
                   <CommandItem
                     key={status}
-                    value={STATUS_LABELS[status]}
-                    aria-label={STATUS_LABELS[status]}
-                    disabled={disabled}
+                    value={t(STATUS_LABELS[status])}
+                    aria-label={t(STATUS_LABELS[status])}
+                    disabled={cannotSave}
                     onSelect={() => choose(status)}
                     className="gap-2 px-2 py-1"
                   >
                     <TaskStatusIcon status={status} />
-                    <span className="flex-1">{STATUS_LABELS[status]}</span>
+                    <span className="flex-1">{t(STATUS_LABELS[status])}</span>
                     {task.status === status && (
                       <IconCheck className="size-4" aria-hidden="true" />
                     )}

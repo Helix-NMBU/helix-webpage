@@ -1,0 +1,30 @@
+# Step 7 · Vehicle engineering
+
+Approved revision 1, 21 December 2026. Henrik requested six features in this order after #209. Henrik confirmed the three decisions below and authorized publication and delivery. The [engineering research](../member-navigation-and-help/formula-student-engineering-research.md) provides examples. The requested order takes precedence over its four suggested phases.
+
+## Delivery sequence
+
+| Feature | First ticket | Second ticket | PR base while stacked |
+| --- | --- | --- | --- |
+| 1. [HELIX-112 · Build a bill of materials under Production](https://linear.app/helixnmbu/issue/HELIX-112/build-a-bill-of-materials-under-production) | [BOM-01](https://linear.app/helixnmbu/issue/HELIX-113/bom-01-create-builds-and-maintain-revision-pinned-assemblies) Create builds and maintain revision-pinned assemblies (independent) | [BOM-02](https://linear.app/helixnmbu/issue/HELIX-114/bom-02-navigate-the-tree-and-total-demand-by-revision) Navigate the tree and total demand by revision after BOM-01 | main |
+| 2. [HELIX-115 · Link BOM placements to projects and tasks](https://linear.app/helixnmbu/issue/HELIX-115/link-bom-placements-to-projects-and-tasks) | [BWL-01](https://linear.app/helixnmbu/issue/HELIX-116/bwl-01-show-shared-placements-in-project-detail) Show shared placements in project detail after BOM-02 | [BWL-02](https://linear.app/helixnmbu/issue/HELIX-117/bwl-02-connect-existing-tasks-to-project-placements) Connect existing tasks to project placements after BWL-01 | codex/vehicle-bom |
+| 3. [HELIX-118 · Track BOM demand against budgets and purchase lines](https://linear.app/helixnmbu/issue/HELIX-118/track-bom-demand-against-budgets-and-purchase-lines) | [BFS-01](https://linear.app/helixnmbu/issue/HELIX-119/bfs-01-allocate-demand-to-existing-budget-entries-and-purchase-lines) Allocate demand to existing budget entries and purchase lines after BWL-01 | [BFS-02](https://linear.app/helixnmbu/issue/HELIX-120/bfs-02-record-split-receipts-and-sponsored-supply) Record split receipts and sponsored supply after BFS-01 | codex/bom-work-links |
+| 4. [HELIX-121 · Add task types and a manufacturing view](https://linear.app/helixnmbu/issue/HELIX-121/add-task-types-and-a-manufacturing-view) | [MFG-01](https://linear.app/helixnmbu/issue/HELIX-122/mfg-01-classify-ordinary-tasks-without-changing-workflow) Classify ordinary tasks without changing workflow (independent) | [MFG-02](https://linear.app/helixnmbu/issue/HELIX-123/mfg-02-filter-shared-work-and-inspect-linked-drawings) Filter shared work and inspect linked drawings after MFG-01 and BWL-02 | codex/bom-finance-supply |
+| 5. [HELIX-124 · Manage build weight and competition costing](https://linear.app/helixnmbu/issue/HELIX-124/manage-build-weight-and-competition-costing) | [WCC-01](https://linear.app/helixnmbu/issue/HELIX-125/wcc-01-compare-target-and-measured-build-mass) Compare target and measured build mass after BOM-02 | [WCC-02](https://linear.app/helixnmbu/issue/HELIX-126/wcc-02-map-and-freeze-event-costing-with-evidence) Map and freeze event costing with evidence after BOM-02 | codex/manufacturing-tasks |
+| 6. [HELIX-127 · Trace stock, fitted components and test runs](https://linear.app/helixnmbu/issue/HELIX-127/trace-stock-fitted-components-and-test-runs) | [CTL-01](https://linear.app/helixnmbu/issue/HELIX-128/ctl-01-receive-stock-and-trace-installation-history) Receive stock and trace installation history after BFS-02 | [CTL-02](https://linear.app/helixnmbu/issue/HELIX-129/ctl-02-record-runs-and-link-component-issues-to-shared-tasks) Record runs and link component issues to shared tasks after CTL-01 and BWL-02 | codex/bom-weight-costing |
+
+Each row is one feature PR. The stack keeps each diff reviewable while earlier PRs remain open. Technical dependencies apply to implementation tickets, even when a parent remains open. A ticket can start only when its prerequisites are integrated and verified on the worker base. Recheck the actual merge base and applicable CI before marking a PR ready.
+
+## Scope decisions
+
+1. Members browse the shared BOM. Existing Vehicle systems editors create builds and manage the tree. Assigned subsystem owners can edit their own branches. A recorded name alone never grants access. Project and Finance permissions continue to govern links.
+2. Start with manual entry. Use one tree per build, display the same placements in projects, track partial receipts and sponsored supply independently of payment, and reuse tasks for manufacturing. Defer spreadsheet and CAD imports.
+3. Record the event and rule version, costs, emissions and evidence in frozen internal exports. Track stock, installations, run usage and issues. Keep official portal submission and inspection sign-off outside this delivery.
+
+## Verification and publication
+
+- Verified the default branch and origin/main at a5f42620da8ba045285f4ed5a65ff9f0d1e52ff5. The detached planning checkout includes #209.
+- Checked [Helix member Platform](https://linear.app/helixnmbu/project/helix-member-platform-d4f6b360b4c0) (P-HELIX-4, Helix NMBU). Use Feature for parents and ready-for-agent for children. No matching parent, active PR or existing engineering worktree was found. Recheck for duplicates on resume.
+- The published graph has 12 tickets covering 24 unique acceptance IDs. Every dependency points to an earlier ticket. Shared handlers, migrations and route registration need coordinated integration even across independent tickets.
+- On the unchanged baseline, 25 tests passed across vehicle-catalog-database, project-modules-database, project-budget-purchase-read and project-management-handler. All 10 module-tasks Chromium scenarios passed on loopback. The baseline build passed at 7.89 MB of 10 MB. The source already uses 11 of 11 budgeted functions. These results cover existing behavior only.
+- Verified all six parents and 12 children including native relationships and labels in Linear. Keep #209 closed and leave new PRs unmerged. No hosted migrations or deployments.

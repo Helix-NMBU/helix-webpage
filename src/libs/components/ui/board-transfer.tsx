@@ -1,17 +1,20 @@
-import { createTransfer, definePrimitive, transferMessage, type TransferDraft, type TransferLists } from "@ui-sdk/core";
+import { createTransfer, definePrimitive, transferMessage, type TransferDraft, type TransferLists, type TransferMessage } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/react/primitive";
+
+const controlSelector = "button, a, input, select, textarea, label, [contenteditable]";
 
 type BoardTransferOptions = {
   lists: TransferLists;
   canMove: (id: string) => boolean;
   accepts?: (column: string) => boolean;
   columnLabel: (column: string) => string;
+  announcement?: (message: TransferMessage) => string;
   onMove: (id: string, column: string) => void;
 };
 
 const boardTransfer = definePrimitive({
   name: "board-transfer",
-  options: { lists: "value", canMove: "callback", accepts: "callback", columnLabel: "callback", onMove: "callback" },
+  options: { lists: "value", canMove: "callback", accepts: "callback", columnLabel: "callback", announcement: "callback", onMove: "callback" },
   state: ({ lists }: BoardTransferOptions) => ({ lists, move: null as TransferDraft | null }),
   sync: ({ lists }) => ({ lists }),
   api: (context) => {
@@ -30,9 +33,9 @@ const boardTransfer = definePrimitive({
       accepts: (_id, column) => context.options().accepts?.(column) ?? true,
       label: (id) => context.element("card", id)?.getAttribute("aria-label") ?? undefined,
       listLabel: (column) => context.options().columnLabel(column),
-      message: (message) => message.type === "drop"
+      message: (message) => context.options().announcement?.(message) ?? (message.type === "drop"
         ? `Move requested for ${message.label} to ${message.list}.`
-        : transferMessage(message),
+        : transferMessage(message)),
       createAutoScroll: { edge: 48, speed: 12 },
       set: (_lists, { key, from, to }) => {
         const { lists, canMove, accepts, onMove } = context.options();
@@ -44,6 +47,7 @@ const boardTransfer = definePrimitive({
     });
     return {
       transfer,
+      beginInteraction: () => { suppressClickUntil = 0; },
       suppressClick: () => pointerWasDragging || Date.now() < suppressClickUntil,
     };
   },
@@ -56,8 +60,20 @@ const boardTransfer = definePrimitive({
             event.stopPropagation();
           }
         }
+        // A new press on a control is independent of the drag's synthetic click.
+        function beginPress(event: PointerEvent) {
+          if (event.target instanceof Element && event.target.closest(controlSelector)) {
+            api.beginInteraction();
+          }
+        }
+        element.addEventListener("pointerdown", beginPress, true);
+        element.addEventListener("keydown", api.beginInteraction, true);
         element.addEventListener("click", suppressDragClick, true);
-        return () => element.removeEventListener("click", suppressDragClick, true);
+        return () => {
+          element.removeEventListener("pointerdown", beginPress, true);
+          element.removeEventListener("keydown", api.beginInteraction, true);
+          element.removeEventListener("click", suppressDragClick, true);
+        };
       },
     }),
     column: slot<{ value: string }>({
@@ -74,6 +90,7 @@ const boardTransfer = definePrimitive({
         tabindex: props.movable ? "0" : undefined,
         "aria-keyshortcuts": props.movable ? "Space ArrowLeft ArrowRight Escape" : undefined,
         "data-movable": props.movable ? "" : undefined,
+        "data-keyboard-moving": state.move?.pointer === false && api.transfer.moving(state, key) ? "" : undefined,
         "data-dragging": api.transfer.dragging(state, key) ? "" : undefined,
       }),
       on: {
@@ -87,7 +104,7 @@ const boardTransfer = definePrimitive({
         },
         pointerdown: (event, { api, key }) => {
           if (event.target instanceof Element) {
-            const control = event.target.closest("button, a, input, select, textarea, label, [contenteditable]");
+            const control = event.target.closest(controlSelector);
             if (control && !control.hasAttribute("data-board-drag-handle")) return;
           }
           api.transfer.pointerdown(event, key);

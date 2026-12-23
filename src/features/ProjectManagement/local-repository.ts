@@ -1,3 +1,5 @@
+import { readLocalProjectLinks } from "../Bom/local-storage";
+import { localModuleKeys, type ModuleOverrides } from "./project-modules";
 import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
 import type { MemberFeedback } from "../MemberPlatform/feedback-model";
 import s27Schedule from "./s27-schedule.json";
@@ -9,6 +11,7 @@ import { addDays, osloDate, validateProjectMilestones, validateProject, validate
 import { canonicalDepartment, fixedDepartmentRecords, fixedProjectDepartments } from "./departments";
 import { progressEvent } from "./progress";
 import { localInvoiceProgress, localPartnerWorkspace } from "../PartnerDeals/local-fixture";
+import { statusIncludesTaskType } from "./task-status-request";
 import { ProjectRequestError } from "./repository";
 import { TASK_CATEGORIES, type ProjectRepository, type ProjectWorkspace, type Task, type TaskCategory } from "./types";
 
@@ -34,8 +37,8 @@ export function initialLocalWorkspace(): ProjectWorkspace {
   return { season: "S27", seasonSchedule: { phases: s27Schedule as SeasonPhase[], revision: 1 }, viewerId: id(1), canManage: true, taskLeadCategories: [...TASK_CATEGORIES],
     departments: fixedDepartmentRecords([{ id: id(300), season: "S27", revision: 1, name: "Mechanical & Production", memberIds: [id(1), id(2)], leadId: id(1) }, { id: id(301), season: "S27", revision: 1, name: "Electronics", memberIds: [id(2)], leadId: id(2) }]),
     members: [{ id: id(1), name: "Alex Example" }, { id: id(2), name: "Sam Example" }],
-    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 },
-      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 })),
+    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", moduleKeys: localModuleKeys("production"), departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 },
+      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, moduleKeys: localModuleKeys(category), departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 })),
     ],
     tasks,
     progressEvents: [
@@ -51,7 +54,7 @@ interface LocalProjectRepository extends ProjectRepository {
     Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
 }
 
-export function createLocalProjectRepository(): LocalProjectRepository {
+export function createLocalProjectRepository(overrides: Record<string, ModuleOverrides> = {}): LocalProjectRepository {
   if (!isLocalMemberMode()) throw new Error("Local project data requires member-local development mode on loopback.");
   function read(): ProjectWorkspace {
     const saved = localStorage.getItem(KEY);
@@ -76,9 +79,11 @@ export function createLocalProjectRepository(): LocalProjectRepository {
     const progressEvents = workspace.progressEvents ?? tasks.map(item => progressEvent(item));
     const known = new Set(progressEvents.map(event => event.taskId));
     const missing = merged.tasks.filter(item => !known.has(item.id)).map(item => progressEvent(item));
-    return { ...workspace, tasks:merged.tasks, projects:merged.projects.map(project => ({ ...project, departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
+    return { ...workspace, tasks:merged.tasks.map(item =>
+      item.kind === "task" && !item.followUpDealId && item.taskType === undefined ? { ...item, taskType: "general" } : item),
+      projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
-  return {
+  const repository: LocalProjectRepository = {
     saveFixtureChanges(changes) {
       // A projected read omits private receipt data. Persist only the edited collections.
       localStorage.setItem(KEY, JSON.stringify({ ...read(), ...changes }));
@@ -116,7 +121,14 @@ export function createLocalProjectRepository(): LocalProjectRepository {
         const task = workspace.tasks.find(item => item.id === mutation.id);
         if (!current) throw new ProjectRequestError("This item is no longer available.", 404);
         if (mutation.action === "delete_project" ? !project || !canManageProject(project, workspace) : !task || !canManageTask(task, workspace)) throw new ProjectRequestError("Department Lead access is required.", 403);
+        if (mutation.action === "delete_project" && readLocalProjectLinks(workspace.season)[mutation.id]?.placementIds.length) {
+          throw new ProjectRequestError("Unlink this project's BOM placements first.", 409);
+        }
         const deleted = workspace.tasks.filter(item => mutation.action === "delete_project" ? item.projectId === mutation.id : item.id === mutation.id || item.milestoneId === mutation.id);
+        const links = readLocalProjectLinks(workspace.season);
+        if (deleted.some(item => item.projectId && links[item.projectId]?.byTask?.[item.id]?.length)) {
+          throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+        }
         workspace.tasks = workspace.tasks.filter(item => !deleted.includes(item));
         workspace.progressEvents.push(...deleted.map(item => progressEvent({ ...item, status: "cancelled" }, now)));
         if (mutation.action === "delete_project") workspace.projects = workspace.projects.filter(item => item.id !== mutation.id);
@@ -146,7 +158,7 @@ export function createLocalProjectRepository(): LocalProjectRepository {
           workspace.tasks.push(...tasks);
           workspace.progressEvents.push(...tasks.map(task => progressEvent(task, now)));
         }
-        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1 }];
+        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, moduleKeys: localModuleKeys(project.category, overrides[mutation.id]), id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1 }];
       } else if (mutation.action === "estimate_history") {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
         if (!previous || previous.kind !== "task") throw new Error("Choose a task.");
@@ -165,15 +177,22 @@ export function createLocalProjectRepository(): LocalProjectRepository {
         workspace.tasks = workspace.tasks.map(item => item.id === previous.id ? { ...previous, ...changes, revision: previous.revision + 1, updatedAt: now } : item);
       } else {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
+        if (previous && previous.season !== workspace.season) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "save_task" && (!canManageTask(mutation.task, workspace) || (previous && !canManageTask(previous, workspace)))) throw new ProjectRequestError("A Department Lead grant for this area is required to create, edit or assign tasks.", 403);
+        if (mutation.action === "set_status" && statusIncludesTaskType(mutation)) throw new ProjectRequestError("Status changes cannot edit the task type.", 400);
         if (mutation.action === "set_status" && !previous) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "set_status" && previous && !canUpdateTaskStatus(previous, workspace)) throw new ProjectRequestError("You can update only your assigned tasks.", 403);
         const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason }, { allowUnorganized: mutation.action === "set_status" });
         if (mutation.action === "save_task") {
+          if (task.kind === "task") task.taskType ??= previous?.taskType ?? "general";
+          if (previous?.projectId && (previous.projectId !== task.projectId || task.kind !== "task") &&
+              readLocalProjectLinks(workspace.season)[previous.projectId]?.byTask?.[previous.id]?.length) {
+            throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+          }
           if (task.assigneeIds.some(id => !workspace.members.some(member => member.id === id))) throw new Error("Choose active members for all assignments.");
-          if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.category === task.category)) throw new Error("Choose a project in the same area.");
+          if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.season === workspace.season && project.category === task.category)) throw new Error("Choose a project in the same area.");
           const milestone = workspace.tasks.find(item => item.id === task.milestoneId);
-          if (task.milestoneId && (task.kind !== "task" || task.milestoneId === mutation.id || !milestone || milestone.kind !== "milestone" || milestone.category !== task.category || (!milestone.projectId || milestone.projectId !== task.projectId) || (milestone.status === "cancelled" && previous?.milestoneId !== milestone.id))) throw new Error("Choose an available milestone in the same area and project.");
+          if (task.milestoneId && (task.kind !== "task" || task.milestoneId === mutation.id || !milestone || milestone.season !== workspace.season || milestone.kind !== "milestone" || milestone.category !== task.category || (!milestone.projectId || milestone.projectId !== task.projectId) || (milestone.status === "cancelled" && previous?.milestoneId !== milestone.id))) throw new Error("Choose an available milestone in the same area and project.");
           if (workspace.tasks.some(item => item.milestoneId === mutation.id && (task.kind !== "milestone" || item.category !== task.category || (task.projectId && task.projectId !== item.projectId)))) throw new Error("Unlink this milestone's tasks before changing its type, area or project.");
         }
         workspace.tasks = [...workspace.tasks.filter(item => item.id !== mutation.id), { ...task, creatorId: previous ? previous.creatorId : workspace.viewerId, id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1, createdAt: previous?.createdAt ?? now, updatedAt: now, completedAt: task.status === "done" ? previous?.completedAt ?? now : null }];
@@ -190,6 +209,15 @@ export function createLocalProjectRepository(): LocalProjectRepository {
       };
       localStorage.setItem(KEY, JSON.stringify(stored));
       return visibleLocalWorkspace(projectMemberWorkspace(stored));
+    },
+  };
+  // Link and work mutations share a Web Lock, including changes in a second tab.
+  return {
+    ...repository,
+    async mutate(change) {
+      return typeof navigator !== "undefined" && navigator.locks?.request
+        ? navigator.locks.request("helix-local-bom", () => repository.mutate(change))
+        : repository.mutate(change);
     },
   };
 }

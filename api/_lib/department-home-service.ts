@@ -1,4 +1,4 @@
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import {
   neonCvServices,
   type CvDatabase,
@@ -135,11 +135,11 @@ export function createDepartmentHomeServices(deps: {
     },
   };
 }
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonDepartmentHomeServices(): DepartmentHomeServices {
   if (!process.env.DATABASE_URL)
     throw new MemberCvError(503, "Workspace is not configured.");
-  pool ??= new pg.Pool({
+  pool ??= new TimedPool({
     connectionString: withVerifyFullSsl(process.env.DATABASE_URL),
     max: 1,
   });

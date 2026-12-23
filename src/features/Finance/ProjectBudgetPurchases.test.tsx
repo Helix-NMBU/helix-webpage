@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,15 +68,17 @@ async function render(
 ) {
   await act(async () =>
     root.render(
-      <ProjectBudgetPurchases
-        budget={detail ?? undefined}
-        projectId={projectId}
-        responsibleDepartmentId={context.scope.responsibleDepartmentId!}
-        repository={repository}
-        onChanged={onChanged}
-        onAccessLost={onAccessLost}
-        onDirtyChange={onDirtyChange}
-      />,
+      <TooltipProvider>
+        <ProjectBudgetPurchases
+          budget={detail ?? undefined}
+          projectId={projectId}
+          responsibleDepartmentId={context.scope.responsibleDepartmentId!}
+          repository={repository}
+          onChanged={onChanged}
+          onAccessLost={onAccessLost}
+          onDirtyChange={onDirtyChange}
+        />
+      </TooltipProvider>,
     ),
   );
 }

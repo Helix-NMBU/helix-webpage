@@ -1,3 +1,4 @@
+import { dealLabel } from "./deal-presentation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCheck, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -170,7 +171,7 @@ export function InlineDealValue({
         ref={trigger}
         type="button"
         disabled={busy}
-        aria-label={triggerLabel ?? `Edit ${label} for ${deal.title}`}
+        aria-label={triggerLabel ?? `Edit ${label} for ${dealLabel(deal)}`}
         className={cn(
           "block min-h-6 min-w-0 max-w-full rounded px-1 py-0.5 text-left break-words whitespace-pre-wrap outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
           !value && "text-muted-foreground",

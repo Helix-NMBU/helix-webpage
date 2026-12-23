@@ -17,7 +17,8 @@ it("shows agreed contributions and work, but only links authorized tasks",async(
  expect(el.textContent).toContain('Acme');
  expect([...el.querySelectorAll('th')].map(th=>th.textContent)).not.toContain('Agreement status');
  expect(el.querySelector('a[aria-label="View agreement for Acme: Partnership"]')?.getAttribute('href')).toBe('/?deal=1');
- const button=[...el.querySelectorAll('a')].find(x=>x.textContent==='View agreement')!;
+ expect(el.querySelector(".people-directory-heading")?.textContent).toBe("Agreements1");
+ const button=el.querySelector<HTMLAnchorElement>('a[aria-label="View agreement for Acme: Partnership"]')!;
  await act(async()=>button.click());
  expect(el.textContent).toContain('1 250,00 NOK');
 
@@ -49,7 +50,7 @@ it("shows a planned invoice for a later season only when no task exists",async()
  await act(async()=>{root.render(<MemoryRouter initialEntries={["/partner-deals?deal=deal"]}><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>)});
  await section(el, "tasks");
  expect(el.textContent).toContain("Invoice Partner · S28");
- expect(el.textContent).toContain("Planned · 200,00 NOK · Invoice date: 2027-11-01");
+ expect(el.textContent).toContain("Planned · 200,00 NOK");
  expect(el.textContent).not.toContain("Invoice Partner · S27");
  await act(async()=>root.unmount());el.remove();
 });
@@ -108,7 +109,7 @@ it("derives deliverable progress from linked marketing tasks, excluding retired 
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
  await act(async()=>root.render(<MemoryRouter><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>));
  const row=el.querySelector("tbody tr")!;expect(row.textContent).toContain("1 / 2");expect(row.textContent).toContain("Blocked");expect(row.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
- await act(async()=>[...el.querySelectorAll("a")].find(b=>b.textContent==="View agreement")!.click());
+ await act(async()=>el.querySelector<HTMLAnchorElement>('a[aria-label="View agreement for Partner: Partnership"]')!.click());
  expect(el.textContent).toContain("1 of 2 complete");expect(el.textContent).toContain("Second task · Blocked");expect(el.querySelector('a[href="/tasks/t2"]')).toBeNull();
  await act(async()=>root.unmount());el.remove();
 });

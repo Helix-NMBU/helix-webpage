@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overviewColumns, OVERVIEW_PROJECT_COLUMNS } from "./OverviewColumnMenu";
-import { MemberNotificationsProvider, useMemberNotifications } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, MemberErrors } from "../MemberPlatform/MemberNotifications";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import ProjectManagement from "./ProjectManagement";
 import TaskDetailPage from "./TaskDetail";
@@ -19,10 +20,7 @@ function departmentWorkspace(leadDepartments: string[] = []) {
   return { ...workspace, canManage: false, taskLeadCategories: [], departments: workspace.departments.map(department => ({ ...department, leadId: leadDepartments.includes(department.name) ? workspace.viewerId : null, memberIds: leadDepartments.includes(department.name) ? [...new Set([...department.memberIds, workspace.viewerId])] : department.memberIds })) };
 }
 
-function NotificationProbe() {
-  const notifications = useMemberNotifications();
-  return <output data-testid="notifications">{notifications?.items.map(item => `${item.title} ${item.description} ${item.action?.label ?? ""}`).join(" ")}</output>;
-}
+
 
 describe("project management interface", () => {
   it("preserves progress for older column selections and allows it to be hidden independently", () => {
@@ -44,7 +42,7 @@ describe("project management interface", () => {
     await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option=>option.getAttribute('aria-label')===label)!.click());
   }
   async function open(section = "overview", personal = false, query = "") {
-    const router = createMemoryRouter([{ path: personal ? "/tasks" : "/season-overview", element: <MemberThemeProvider><MemberNotificationsProvider><ProjectManagement personal={personal} repository={{ load, mutate }} /><NotificationProbe /></MemberNotificationsProvider></MemberThemeProvider> }, { path: "/project-management/:section", element: <MemberThemeProvider><MemberNotificationsProvider><ProjectManagement repository={{ load, mutate }} /><NotificationProbe /></MemberNotificationsProvider></MemberThemeProvider> }, { path: "/tasks/:taskId", element: <MemberThemeProvider><MemberNotificationsProvider><TaskDetailPage repository={{ load, mutate }} /><NotificationProbe /></MemberNotificationsProvider></MemberThemeProvider> }], { initialEntries: [personal ? `/tasks${query}` : section === "overview" ? `/season-overview${query}` : `/project-management/${section}${query}`] });
+    const router = createMemoryRouter([{ path: personal ? "/tasks" : "/season-overview", element: <MemberThemeProvider><MemberErrors><TooltipProvider><ProjectManagement personal={personal} repository={{ load, mutate }} /><FeedbackToaster /></TooltipProvider></MemberErrors></MemberThemeProvider> }, { path: "/project-management/:section", element: <MemberThemeProvider><MemberErrors><ProjectManagement repository={{ load, mutate }} /><FeedbackToaster /></MemberErrors></MemberThemeProvider> }, { path: "/tasks/:taskId", element: <MemberThemeProvider><MemberErrors><TaskDetailPage repository={{ load, mutate }} /><FeedbackToaster /></MemberErrors></MemberThemeProvider> }], { initialEntries: [personal ? `/tasks${query}` : section === "overview" ? `/season-overview${query}` : `/project-management/${section}${query}`] });
     await act(async () => root.render(<RouterProvider key={`${section}-${personal}`} router={router} />));
     return router;
   }
@@ -228,6 +226,43 @@ describe("project management interface", () => {
     expect(document.body.textContent).toContain("Could not save task");
     expect(document.body.textContent).toContain("Reload task");
   });
+  it("keeps edited fields, refreshes untouched fields and waits for review of the new task revision", async () => {
+    await open("production"); await click("Confirm material delivery"); await editTask();
+    await fill("task-title", "Keep my draft");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Changed", 409));
+    await click("Save task");
+    const latest = initialLocalWorkspace();
+    const task = latest.tasks.find(item => item.title === "Confirm material delivery")!;
+    Object.assign(task, { revision: 3, title: "Supplier changed", taskType: "manufacturing", description: "Updated instructions" });
+    load.mockResolvedValueOnce(latest);
+    await click("Reload saved version");
+    expect((document.getElementById("task-title") as HTMLInputElement).value).toBe("Keep my draft");
+    expect((document.getElementById("task-description") as HTMLTextAreaElement).value).toBe("Updated instructions");
+    expect(document.getElementById("task-type")?.textContent).toContain("Manufacturing");
+    expect(document.querySelector('[role="dialog"] dl')?.textContent).toContain("Supplier changed");
+    expect(button("Save task").disabled).toBe(true);
+    expect(mutate).toHaveBeenCalledOnce();
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [role="checkbox"]')!.click());
+    await click("Save task");
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenLastCalledWith(expect.objectContaining({
+      expectedRevision: 3, task: expect.objectContaining({
+        title: "Keep my draft", taskType: "manufacturing", description: "Updated instructions",
+      }),
+    }));
+  });
+  it("discards editor input when the conflict reload removes access", async () => {
+    await open("production"); await click("Confirm material delivery"); await editTask();
+    await fill("task-title", "Restricted draft");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Changed", 409));
+    await click("Save task");
+    load.mockRejectedValueOnce(new ProjectRequestError("Denied", 403));
+    await click("Reload saved version");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain("Task access required");
+    expect(container.textContent).not.toContain("Confirm material delivery");
+    expect(mutate).toHaveBeenCalledOnce();
+  });
   it("ignores a pending list refresh after navigating to a task", async () => {
     await open("production");
     let finish!: (data: ReturnType<typeof initialLocalWorkspace>) => void;
@@ -249,14 +284,17 @@ describe("project management interface", () => {
     else await click("Refresh");
     expect(container.querySelector("h1")).toBeNull();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector('[data-testid="notifications"]')?.textContent).toContain("Sign in");
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector('[data-sonner-toaster]')?.textContent).toContain("Sign in");
     expect(request).toHaveBeenCalledTimes(action === "save" ? 2 : 1);
   });
   it("uses shared notifications and recovery when access cannot load", async () => {
     load.mockRejectedValue(new ProjectRequestError("Project access is required.", 403));
     await open();
     expect(container.querySelector("h1")).toBeNull();
-    expect(document.body.textContent).toContain("Project access unavailable");
+    // The shared toaster publishes on the next turn after the denied response.
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Project access unavailable");
     expect(button("Try again")).toBeDefined();
   });
   it("limits an assignee's editor to status updates", async () => {
@@ -583,7 +621,8 @@ describe("project management interface", () => {
     const deadline = addDays(osloDate(), 10);
     await fill(`milestone-date-${goal.id}`, deadline); await click("Save date");
     expect((document.getElementById(`milestone-date-${goal.id}`) as HTMLInputElement).value).toBe(deadline);
-    expect(container.querySelector('[data-testid="notifications"]')?.textContent).toContain("Reload tasks");
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector('[data-sonner-toaster]')?.textContent).toContain("Reload tasks");
   });
   it("validates inline dates before sending and retains invalid drafts", async () => {
     const workspace = inlineWorkspace(); load.mockResolvedValue(workspace); await open();
@@ -591,7 +630,8 @@ describe("project management interface", () => {
     await act(async () => inlineButton("target date").click());
     await fill(`milestone-date-${goal.id}`, ""); await click("Save date");
     expect(mutate).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="notifications"]')?.textContent).toContain("Set a deadline");
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(container.querySelector('[data-sonner-toaster]')?.textContent).toContain("Set a deadline");
     expect(document.getElementById(`milestone-date-${goal.id}`)).not.toBeNull();
   });
   it("requires department management access and lets role overrides edit legacy placement", async () => {
@@ -688,7 +728,8 @@ describe("project management interface", () => {
     await act(async () => option.click()); await click("Save task");
     expect(mutate).not.toHaveBeenCalled();
     expect(document.getElementById("task-title")).not.toBeNull();
-    expect(document.querySelector('[data-testid="notifications"]')?.textContent).toContain("Choose a milestone");
+    await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(document.querySelector('[data-sonner-toaster]')?.textContent).toContain("Choose a milestone");
   });
   it("renders an empty Overview without inventing task completion or history", async () => {
     load.mockResolvedValue({ ...initialLocalWorkspace(), tasks: [], projects: [], progressEvents: [], departments: [], taskLeadCategories: [] });

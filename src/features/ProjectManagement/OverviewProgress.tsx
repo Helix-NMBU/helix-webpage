@@ -1,3 +1,4 @@
+import { useRecordOpener } from "../Workspace/ProjectLink";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { IconCube, IconDiamonds, IconFilter2 } from "@tabler/icons-react";
@@ -283,6 +284,7 @@ export function OverviewProgress({ workspace, busy, projectColumns, onToggleProj
   children?: ReactNode; workspace: ProjectWorkspace; busy: boolean; projectColumns: string[]; onToggleProjectColumn: (key: string) => void; onSelectProject: (id: string) => void; onSaveSchedule?: (change: Extract<ProjectMutation, { action: "save_season_schedule" }>) => Promise<boolean>;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { region, onOpen } = useRecordOpener<{ id: string }, HTMLDivElement>(workspace, project => onSelectProject(project.id));
   const projects = [...workspace.projects].sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") || a.name.localeCompare(b.name));
   const events = seasonChartEvents(workspace, seasonChartRange(workspace.season));
   const first = events.find(event => event.value === "season-start")!;
@@ -305,13 +307,10 @@ export function OverviewProgress({ workspace, busy, projectColumns, onToggleProj
     if (updated.length === events.length) next.delete("events"); else next.set("events", updated.join(","));
     return next;
   }, { replace: true });
-  return <div data-project-progress className="grid w-full grid-cols-1 gap-8">
+  return <div ref={region} tabIndex={-1} data-project-progress className="grid w-full grid-cols-1 gap-8">
     <section aria-labelledby="progress-title" className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 id="progress-title" className="text-base font-medium">Progress</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Scoped, started and completed tasks over time.</p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="progress-title" className="text-base font-medium">Progress</h2>
         <div className="flex shrink-0 items-center gap-2">
           {workspace.canManage && onSaveSchedule && <SeasonScheduleActions workspace={workspace} busy={busy} save={onSaveSchedule} />}
           <OverviewEventFilter startEvent={startEvent.value} endEvent={endEvent.value} events={events} visibleEventIds={visibleEventIds} onStartChange={value => setEventParam("startEvent", value, "season-start")} onEndChange={value => setEventParam("endEvent", value, "season-end")} onToggleEvent={toggleEvent} />
@@ -329,7 +328,7 @@ export function OverviewProgress({ workspace, busy, projectColumns, onToggleProj
       style={{ contentVisibility: "auto", containIntrinsicBlockSize: `auto ${120 + projects.length * 48}px` }}
       className="space-y-3"><div className="flex items-start justify-between"><div><h2 id="overview-projects-title" className="text-base font-medium">{"Projects"} <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">{projects.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">Open projects due in the next 30 days, nearest deadline first.</p></div><OverviewColumnMenu label="Projects" columns={OVERVIEW_PROJECT_COLUMNS} visible={projectColumns} onToggle={onToggleProjectColumn} /></div><Card className="gap-0 py-0"><CardContent className="overflow-x-auto px-0"><Table aria-label="Season projects"><TableHeader><TableRow><TableHead className="min-w-56 pl-4">Name</TableHead>{projectColumns.includes("department") && <TableHead>Department</TableHead>}{projectColumns.includes("priority") && <TableHead className="text-center">Priority</TableHead>}{projectColumns.includes("leads") && <TableHead>Leads</TableHead>}{projectColumns.includes("start") && <TableHead>Start date</TableHead>}{projectColumns.includes("deadline") && <TableHead>Target date</TableHead>}{projectColumns.includes("milestones") && <TableHead className="text-center">Milestones</TableHead>}{projectColumns.includes("tasks") && <TableHead className="text-center">Tasks</TableHead>}{projectColumns.includes("status") && <TableHead className="text-center">Status</TableHead>}{projectColumns.includes("progress") && <TableHead className="text-center">Progress</TableHead>}</TableRow></TableHeader><TableBody>
       {projects.map(project => { const progress = summarize(workspace.tasks.filter(task => task.projectId === project.id && isOrganized(task, workspace))); const milestones = workspace.tasks.filter(task => task.kind === "milestone" && task.projectId === project.id && isOrganized(task, workspace)); return <TableRow key={project.id}>
-        <TableCell className="py-3 pl-4"><div className="flex items-center gap-2"><IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><button className="text-left font-medium hover:underline" onClick={() => onSelectProject(project.id)}>{project.name}</button></div></TableCell>
+        <TableCell className="py-3 pl-4"><div className="flex items-center gap-2"><IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><button className="text-left font-medium hover:underline" data-record-open={project.id} onClick={() => onOpen(project)}>{project.name}</button></div></TableCell>
         {projectColumns.includes("department") && <TableCell className="max-w-52 text-muted-foreground"><span className="block truncate" title={project.departments.join(", ")}>{project.departments.join(", ") || "—"}</span></TableCell>}
         {projectColumns.includes("priority") && <TableCell className="text-center"><PriorityIndicator priority={project.priority ?? "normal"} /></TableCell>}
         {projectColumns.includes("leads") && <TableCell><AssigneeAvatars assigneeIds={project.leadIds ?? []} members={workspace.members} assignmentRole="lead" /></TableCell>}

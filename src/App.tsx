@@ -1,13 +1,28 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
 import { DeferredPage } from "@libs/components/DeferredPage";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { getApplicationUrl, resolveAppHost } from "@libs/lib/app-hosts";
-import { claimNeonAuthSession } from "./features/MemberCV/session";
+import { claimNeonAuthSession, NEON_AUTH_SESSION_VERIFIER_PARAM, preloadMemberLanding } from "./features/MemberCV/session";
+import { MemberPageBoundary } from "./features/MemberPlatform/MemberPageBoundary";
 import { WorkspaceShellSkeleton } from "./features/MemberPlatform/LoadingSkeletons";
+import { isPhoneDevice, MIN_MEMBER_VIEWPORT_WIDTH } from "./features/MemberPlatform/MemberViewportGate";
 import { isMemberPlatform } from "./features/MemberPlatform/routes";
+import { trackMemberPath } from "./features/MemberPlatform/performance";
 
-const loadMemberPlatform = () => import("./features/MemberPlatform/MemberPlatform");
+function loadMemberPlatform() {
+  const page = import("./features/MemberPlatform/MemberPlatform");
+  const { pathname, search } = window.location;
+  const params = new URLSearchParams(search);
+  // Login and OAuth callbacks own their session exchange. Ordinary member
+  // routes can start verifying the account while the platform code downloads.
+  if (document.visibilityState === "visible" && window.innerWidth >= MIN_MEMBER_VIEWPORT_WIDTH && !isPhoneDevice()
+    && !/^\/login\/*$/i.test(pathname) && !params.has("error") && !params.has(NEON_AUTH_SESSION_VERIFIER_PARAM)) {
+    preloadMemberLanding();
+  }
+  return page;
+}
+
 const loadPartnerPortal = () => import("./features/PartnerPortal/PartnerPortal");
 const loadPublicApp = () => import("./features/PublicApp/PublicApp");
 
@@ -32,6 +47,7 @@ function PartnerEntry() {
 
 function AppContent() {
   const { pathname } = useLocation();
+  useLayoutEffect(() => trackMemberPath(pathname), [pathname]);
   useEffect(() => { void claimNeonAuthSession(); }, []);
   const host = resolveAppHost(window.location.hostname);
 
@@ -40,7 +56,11 @@ function AppContent() {
   }
   if (partnerEntryPaths.has(pathname)) return <PartnerEntry />;
   if (isMemberPlatform()) {
-    return <DeferredPage renderToaster key="member" load={loadMemberPlatform} fallback={<WorkspaceShellSkeleton />} />;
+    return (
+      <MemberPageBoundary path={pathname}>
+        <DeferredPage throwOnError load={loadMemberPlatform} fallback={<WorkspaceShellSkeleton />} />
+      </MemberPageBoundary>
+    );
   }
   return <DeferredPage renderToaster key="public" load={loadPublicApp} fallback={<PageSkeleton />} />;
 }

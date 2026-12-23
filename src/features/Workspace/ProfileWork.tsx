@@ -218,11 +218,9 @@ export function ProfileIssues({
   };
   const show = (column: string) => columns.includes(column);
   if (params.get("view") === "board") {
-    if (!tasks.length) return <EmptyWork />;
     return (
       <TaskBoard
         {...actions}
-        populatedFirst
         tasks={tasks}
         columns={PERSONAL_TASK_COLUMNS.filter(([, label]) => show(label)).map(([key]) => key)}
       />

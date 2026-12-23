@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createFinanceServices } from "../../../api/_lib/finance-service.js";
 import { createFinanceHandler } from "../../../api/_lib/finance-handler.js";
@@ -26,6 +26,32 @@ async function api(action: string, fields: Record<string, string>) {
   await createFinanceHandler(() => services)({ method: "GET", headers: { authorization: "Bearer member" }, query: { action, ...fields } } as unknown as VercelRequest, response as unknown as VercelResponse);
   return { status, body };
 }
+describe("private project budget workspace", () => {
+  it("keeps a private project read bounded when the lead has 25 projects", async () => {
+    const budget = await initialMemberFixtureBudget(services);
+    await db.query(`insert into project_management.projects(id,season,name,lead_ids,departments)
+      select gen_random_uuid(),'S27','Synthetic '||i,array[$1::uuid],array['Mechanical & Production']
+      from generate_series(3,25) i`, [f.lead]);
+    const query = vi.spyOn(db, "query");
+    try {
+      const workspace = await services.projectBudgets("lead", f.project);
+      expect(workspace.scopes).toMatchObject([{ projectId: f.project, capabilities: { canDraft: true } }]);
+      expect(workspace.budgets).toMatchObject([{ id: budget.id, approvedTotalNok: "1000.00" }]);
+      expect(query.mock.calls.length).toBeLessThanOrEqual(5);
+    } finally {
+      query.mockRestore();
+    }
+  });
+  it("prefers the reviewer's department before a budget exists and honors the stored owner thereafter", async () => {
+    await db.query("update project_management.projects set departments=array['Mechanical & Production','Electronics'] where id=$1::uuid", [f.project]);
+    const before = await services.projectBudgets("otherDepartmentLead", f.project);
+    expect(before.scopes).toMatchObject([{ responsibleDepartmentId: f.electronicDepartment, capabilities: { canReviewDepartment: true } }]);
+    await initialMemberFixtureBudget(services, false);
+    await expect(services.projectBudgets("otherDepartmentLead", f.project)).rejects.toMatchObject({ status: 403 });
+    const filtered = await services.projectBudgets("lead", f.project, f.electronicDepartment);
+    expect(filtered).toMatchObject({ scopes: [], budgets: [], systems: [] });
+  });
+});
 describe("approved-only allocations for assigned current project members", () => {
   it("denies through a raw explicit transaction without aborting it or granting private authority", async () => {
     const budget = await initialMemberFixtureBudget(services, false);

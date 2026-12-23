@@ -4,6 +4,10 @@ import { createGmailMessageActionHandler, createGmailMessageHandler, createGmail
 import type { GmailConnectionStore } from "../api/_lib/gmail-connection.js";
 import type { EmailSignatureServices } from "../api/_lib/email-signature-service.js";
 import { defaultSignatureSettings, renderSignature } from "../src/features/MemberPlatform/email-signature.js";
+import { requireFeatureEnabled } from "../api/_lib/feature-toggles.js";
+import { MemberCvError } from "../api/_lib/member-cv-error.js";
+
+vi.mock("../api/_lib/feature-toggles.js", () => ({ requireFeatureEnabled: vi.fn() }));
 
 function signatures(): EmailSignatureServices {
   const settings = { ...defaultSignatureSettings, enabled: true, logoUrl: "https://example.test/logo.png" };
@@ -86,6 +90,28 @@ function gmailFetch() {
 }
 
 describe("Gmail message endpoints", () => {
+  it.each([
+    ["list", createGmailMessagesHandler],
+    ["read", createGmailMessageHandler],
+    ["send", createGmailMessageActionHandler],
+  ] as const)("blocks %s when Inbox is disabled even with an existing connection", async (action, createHandler) => {
+    const { res, result } = response();
+    const store = connectionStore();
+    const google = vi.fn();
+    const handler = createHandler(() => store, authenticate, env, google);
+    vi.mocked(requireFeatureEnabled).mockRejectedValueOnce(new MemberCvError(403, "Disabled"));
+    await handler({
+      method: action === "send" ? "POST" : "GET",
+      headers: { authorization: "Bearer token" },
+      query: { id: "message-1" },
+      body: { action },
+    } as unknown as VercelRequest, res);
+    expect(requireFeatureEnabled).toHaveBeenLastCalledWith("inbox");
+    expect(result().status).toBe(403);
+    expect(store.readCredentials).not.toHaveBeenCalled();
+    expect(google).not.toHaveBeenCalled();
+  });
+
   it("refreshes the saved token and lists folder messages with Gmail search", async () => {
     const { res, result } = response();
     const { fetchImpl, calls } = gmailFetch();

@@ -40,6 +40,8 @@ beforeAll(async () => {
     await db.exec("create schema finance; create table finance.settings(setting_key text,setting_value jsonb); create table finance.seasons(code text primary key,start_date date,end_date date,status text);");
     await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/083_season_schedules.sql", import.meta.url), "utf8"));
+    await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../db/migrations/113_get_started.sql", import.meta.url), "utf8"));
   await db.exec("drop index if exists project_management.project_department_lead_idx");
   await db.exec(readFileSync(new URL("../db/migrations/057_optional_manager_department_membership.sql", import.meta.url), "utf8"));
   await db.exec("create schema partner_deals; create table partner_deals.member_grants(member_id uuid not null,capability text not null,active boolean not null default true,primary key(member_id,capability));");
@@ -49,6 +51,18 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => { await db?.close(); });
 describe("department access authorization", () => {
+  it("keeps progress private, validates step IDs and preserves completion across late writes", async () => {
+    expect((await directory.load("lead")).getStarted).toEqual({});
+    await directory.saveGetStarted("lead", "home");
+    await directory.saveGetStarted("lead", "finished");
+    await directory.saveGetStarted("lead", "tasks");
+    expect((await directory.load("lead")).getStarted).toEqual({ offered: true, home: true, finished: true, tasks: true });
+    expect((await directory.load("member")).getStarted).toEqual({});
+    await expect(directory.saveGetStarted("lead", "bogus")).rejects.toMatchObject({ status: 400 });
+    await expect(directory.saveGetStarted("member", { memberId: id(1) })).rejects.toMatchObject({ status: 400 });
+    await expect(createWorkspaceServices({ ...deps, authenticate: async () => ({ ...people[0], googleSub: "other" }) })
+      .saveGetStarted("lead", "guide")).rejects.toMatchObject({ status: 403 });
+  });
   it("stores space order separately for each verified member and rejects invalid orders", async () => {
     expect((await directory.mutate("lead", { action: "save_space_order", order: ["/season-overview", "/departments/electronics"] })).spaceOrder).toEqual(["/season-overview", "/departments/electronics"]);
     expect((await directory.load("member")).spaceOrder).toEqual([]);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createDealServices } from "../../../api/_lib/partner-deals-service.js";
 import { applyFundingMutation } from "../../../api/_lib/finance-funding.js";
@@ -33,6 +33,7 @@ beforeAll(async()=>{
  await db.query("insert into project_management.department_members(department_id,member_id,access_level) select id,$1,'lead' from project_management.departments where name='Finance'",[id(2)]);
  await db.query("insert into project_management.department_members(department_id,member_id,access_level) select id,$1,'member' from project_management.departments where name='Business & Marketing'",[id(3)]);
  for(const n of ['011_finance_core','012_finance_season_budgets','013_finance_funding','024_financials_member_role','035_partner_deals','037_partner_deal_funding','038_partner_won_handoff','039_partner_deal_funding_recovery','041_project_current_season','083_season_schedules','042_partner_funding_hardening','043_partner_finance_review','044_partner_due_invoices','045_partner_finance_review_unlink','046_partner_agreement_changes','047_partner_invoice_history','048_partner_review_notifications','049_partner_added_items','050_partner_change_reconciliation','051_won_finance_recovery','052_partner_manual_history','053_partner_manual_review','054_partner_manual_finance_review','055_partner_manual_review_gate','056_partner_deal_sponsor_level','059_imported_partner_deals','060_imported_partner_finance_review','075_partner_grants']) await db.exec(read(n));
+ await db.exec(read('101_project_module_overrides'));
  await db.exec("alter table partner_deals.deals add column if not exists primary_season_id uuid");
  await db.exec(`insert into partner_deals.member_grants values('${id(2)}','finance',true),('${id(3)}','marketing',true);
  insert into finance.seasons(id,code,name,start_date,end_date,status,created_by_member_id,updated_by_member_id) values('${id(20)}','S27','S27','2026-08-01','2027-07-31','active','${id(1)}','${id(1)}'),('${id(21)}','S28','S28','2027-08-01','2028-07-31','planning','${id(1)}','${id(1)}');
@@ -213,4 +214,72 @@ it('adds current-season grant funding through a reviewed amendment without mater
  expect((await db.query("select * from partner_deals.task_links where deal_id=$1 and kind='invoice'",[grantId])).rows).toHaveLength(0);
  await db.query("select partner_deals.materialize_invoices_on('2026-11-22')");
  expect((await db.query("select * from partner_deals.task_links where deal_id=$1 and kind='invoice'",[grantId])).rows).toHaveLength(0);
+});
+
+describe("current partner project handoff", () => {
+beforeAll(async () => {
+ // This fixture omits the project budget module. Mirror 082's delegation around the real handoff.
+ await db.exec(read("078_partner_invoice_progress"));
+ await db.exec(`
+   alter function partner_deals.confirm_won(uuid,text,text,uuid,integer) rename to confirm_won_before_budget_links;
+   create function partner_deals.confirm_won(uuid,text,text,uuid,integer) returns uuid language sql as $$
+     select partner_deals.confirm_won_before_budget_links($1,$2,$3,$4,$5)
+   $$;
+   alter table project_management.projects add column if not exists lead_ids uuid[];
+ `);
+ await db.exec(read("088_partner_project_leads"));
+ await db.exec(read("097_invoice_on_send"));
+ await db.exec(read("029_pending_members_multiple_leads"));
+ await db.exec(read("098_pending_marketing_project_leads"));
+});
+
+it("hands an undated invoice to Finance once and shows only the recorded sent date", async () => {
+ const service=dealService(0);
+ const {id:organizationId}=await service.createOrganization("test","Undated sponsor");
+ const {id:dealId}=await service.save("test",{opportunityKind:"deal",organizationId,title:"Undated sponsor",stage:"proposal",seasonId:id(20),ownerMemberId:id(1),contactName:"",contactEmail:"",startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"",contributions:[{seasonId:id(20),kind:"cash",amountOre:"120000",invoiceDate:null}],deliverables:[]});
+ await service.confirmWon("test",dealId,0,true);
+ await service.confirmWon("test",dealId,0,true);
+ const tasks=(await db.query<{id:string;deadline:string|null;contribution_id:string}>(`select t.id,t.deadline,l.contribution_id from project_management.tasks t
+   join partner_deals.task_links l on l.task_id=t.id where l.deal_id=$1 and l.kind='invoice'`,[dealId])).rows;
+ expect(tasks).toHaveLength(1);
+ expect(tasks[0].deadline).toBeNull();
+ const agreement=async()=>(await service.load("test","shared")).deals.find(item=>(item as {id:string}).id===dealId);
+ expect(await agreement()).toMatchObject({stage:"won",contributions:[{invoiceDate:null}]});
+ const finance=dealService(1);
+ const taskId=tasks[0].id;
+ const initial=await finance.invoiceProgress("test",taskId);
+ expect(initial).toMatchObject({sentDate:null,canRecordSent:true});
+ await finance.saveInvoiceProgress("test",{taskId,expectedRevision:initial!.revision,fundingRevision:initial!.fundingRevision,sentDate:"2025-09-16",receivedDate:null});
+ expect(await agreement()).toMatchObject({contributions:[{invoiceDate:"2025-09-16"}]});
+ const terms = {
+   title:"Undated sponsor",contactName:"",contactEmail:"",startsOn:null,endsOn:null,
+   agreementLink:"https://example.com/agreement",
+   cashChanges:[{id:tasks[0].contribution_id,amountOre:"120000"}],
+   inKindChanges:[],deliverableChanges:[],newCash:[],newInKind:[],newDeliverables:[],
+ };
+ const change = await service.recordAgreementChange("test",dealId,1,"amendment","Add agreement link",terms,true);
+ await service.resolveAgreementChange("test",change.id,"Checked the updated link",true,false);
+ expect(await agreement()).toMatchObject({agreementLink:terms.agreementLink,contributions:[{invoiceDate:"2025-09-16"}]});
+});
+
+it("shows unassigned deliverables to Marketing before its lead signs in", async () => {
+ const pending = id(902);
+ await db.query("insert into identity.members(id,email,full_name,verified_at) values($1,'pending@helixnmbu.no','Pending lead',null)",[pending]);
+ await db.query(`insert into project_management.department_members(department_id,member_id,access_level)
+   select id,$1,'lead' from project_management.departments where name='Business & Marketing' and season='S27'`,[pending]);
+ await setupDeal(910,'Pending lead sponsor',[20]);
+ await db.query('update partner_deals.deliverables set owner_member_id=null where deal_id=$1',[id(911)]);
+ await confirm(0,911);
+ await confirm(0,911);
+ const tasks = (await db.query<{task_id:string;lead_ids:string[];departments:string[];assignee:string|null}>(`
+   select l.task_id,p.lead_ids,p.departments,a.member_id assignee from partner_deals.task_links l
+   join project_management.tasks t on t.id=l.task_id and t.kind='task'
+   join project_management.projects p on p.id=t.project_id
+   left join project_management.task_assignees a on a.task_id=t.id
+   where l.deal_id=$1 and l.kind='marketing'`,[id(911)])).rows;
+ expect(tasks).toEqual([{task_id:expect.any(String),lead_ids:[pending],departments:['Business & Marketing'],assignee:null}]);
+ expect((await projectService(2).load('test')).tasks.some(t=>t.id===tasks[0].task_id)).toBe(true);
+ expect((await projectService(1).load('test')).tasks.some(t=>t.id===tasks[0].task_id)).toBe(false);
+ await expect(db.query("select partner_deals.confirm_won($1,null,'pending@helixnmbu.no',$2,0)",[pending,id(911)])).rejects.toThrow("deal_forbidden");
+});
 });

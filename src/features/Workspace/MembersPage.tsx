@@ -1,3 +1,8 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useProfileFavorites } from "./profile-preferences";
+import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { useRef, useState } from "react";
 import { IconAdjustmentsHorizontal, IconArrowDown, IconArrowUp, IconFilter2, IconPencil, IconX } from "@tabler/icons-react";
@@ -66,6 +71,7 @@ function MemberEditor({
   onSave: (change: MemberChange) => Promise<void>;
   onClose: () => void;
 }) {
+  const { t } = useMemberLanguage();
   const [name, setName] = useState(member.name);
   const [helixRole, setHelixRole] = useState(member.helixRole ?? "");
   async function submit(event: FormEvent) {
@@ -93,21 +99,21 @@ function MemberEditor({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
-          <DialogTitle>{"Edit member"}</DialogTitle>
+          <DialogTitle>{t("Edit member")}</DialogTitle>
           <DialogDescription>
-            {"Manage member details, department access, and space access."}
+            {t("Manage member details, department access, and feature access.")}
           </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue={canManageAccess ? "access" : "details"}>
-          <TabsList aria-label={"Member settings"}>
-            {data.canAdmin && <TabsTrigger value="details" disabled={busy}>{"Details"}</TabsTrigger>}
-            {canManageAccess && <TabsTrigger value="access" disabled={busy}>{"Access"}</TabsTrigger>}
+          <TabsList aria-label={t("Member settings")}>
+            {data.canAdmin && <TabsTrigger value="details" disabled={busy}>{t("Details")}</TabsTrigger>}
+            {canManageAccess && <TabsTrigger value="access" disabled={busy}>{t("Access")}</TabsTrigger>}
           </TabsList>
           {data.canAdmin && <TabsContent value="details">
             <form className="space-y-4" onSubmit={(event) => void submit(event)}>
               <fieldset disabled={busy} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="member-name">{"Name"}</Label>
+                  <Label htmlFor="member-name">{t("Name")}</Label>
                   <Input
                     autoFocus
                     id="member-name"
@@ -118,7 +124,7 @@ function MemberEditor({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="member-title">{"Assigned Helix Position"}</Label>
+                  <Label htmlFor="member-title">{t("Assigned Helix Position")}</Label>
                   <Input
                     id="member-title"
                     maxLength={150}
@@ -135,10 +141,10 @@ function MemberEditor({
                   disabled={busy}
                   onClick={onClose}
                 >
-                  {"Cancel"}
+                  {t("Cancel")}
                 </Button>
                 <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save member"}
+                  {t(busy ? "Saving…" : "Save member")}
                 </Button>
               </DialogFooter>
             </form>
@@ -153,10 +159,23 @@ function MemberEditor({
 }
 
 export function MembersPage() {
-  const workspace = useWorkspace();
+  const data = useWorkspace()?.data;
   const access = useMemberFeatureAccess();
   const canManageAccess = access.canAccess("member_access.manage");
-  const data = workspace?.data;
+  if (!data) return <LoadDirectory title="Members" columns={4} />;
+  // Keep drafts during ordinary refreshes. A different viewer, season or set
+  // of teams must never submit the previous editor's assignments.
+  const scope = JSON.stringify([
+    access.authUserId, data.viewerId, data.season, data.canAdmin, canManageAccess,
+    data.departments.map(team => [team.id, team.season]).sort(),
+  ]);
+  return <MemberDirectory key={scope} data={data} canManageAccess={canManageAccess} />;
+}
+
+function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; canManageAccess: boolean }) {
+  const { t } = useMemberLanguage();
+  const disclosure = useListGroups();
+  const workspace = useWorkspace();
   const notify = useNotify();
 
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -166,9 +185,10 @@ export function MembersPage() {
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
   const options = memberView(params);
-  if (!data) return <LoadDirectory title={"Members"} columns={4} />;
+  const favorites = useProfileFavorites(data);
+  const favoritesOnly = params.get("favorites") === "1";
   const canEdit = data.canAdmin || canManageAccess;
-  const groups = memberGroups(data, options, search);
+  const groups = memberGroups(favoritesOnly ? { ...data, members: favorites } : data, options, search);
   const columnCount = 1 + options.columns.length + (canEdit ? 1 : 0);
   const changeView = (key: string, value: string) => setParams(previous => {
     const next = new URLSearchParams(previous);
@@ -182,7 +202,7 @@ export function MembersPage() {
     next.set("direction", options.sort === key && options.direction === "asc" ? "desc" : "asc");
     return next;
   }, { replace: true });
-  const sortHeading = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring" aria-label={`Order by ${label}`} onClick={() => sortBy(key)}>{label}{options.sort === key && (options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-3.5" /> : <IconArrowUp aria-hidden="true" className="size-3.5" />)}</button>;
+  const sortHeading = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring" aria-label={t("Order by {label}", { label: t(label) })} onClick={() => sortBy(key)}>{t(label)}{options.sort === key && (options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-3.5" /> : <IconArrowUp aria-hidden="true" className="size-3.5" />)}</button>;
   const visibleCount = new Set(groups.flatMap(group => group.members.map(member => member.id))).size;
   const sortAria = (key: string) => options.sort === key ? (options.direction === "asc" ? "ascending" as const : "descending" as const) : undefined;
   async function save(change: MemberChange) {
@@ -191,15 +211,10 @@ export function MembersPage() {
     try {
       await workspace.saveMember(change);
       setEditing(null);
-      notify(
-        "Member saved",
-        "Their directory details and department membership have been updated.",
-        { variant: "success", href: null },
-      );
     } catch (error) {
       notify(
-        "Could not save member",
-        error instanceof Error ? error.message : "Try again.",
+        t("Could not save member"),
+        error instanceof Error ? t(error.message) : t("Try again."),
         { variant: "error", href: null },
       );
     } finally {
@@ -208,28 +223,51 @@ export function MembersPage() {
   }
   return (
     <>
-      <section aria-label={"Members"} className="people-directory">
-        <header className="people-directory-heading"><h1 className="text-sm font-medium">{"Members"}</h1><span className="ml-2 text-xs text-muted-foreground" aria-label={`${visibleCount} ${visibleCount === 1 ? "member" : "members"} in current view`}>{visibleCount}</span></header>
-        <div className="people-directory-toolbar">
-          <div className="min-w-0 flex-1"><Search label={"Find members"} value={search} onChange={value => changeView("search", value)} /></div>
+      <section aria-label={t("Members")} className="people-directory">
+        <DirectoryHeader title={t("Members")} count={visibleCount}
+          countLabel={t(visibleCount === 1 ? "{count} member in current view" : "{count} members in current view", { count: visibleCount })} />
+        <div data-tour-target="members" className="people-directory-toolbar">
+          <div className="min-w-0 flex-1"><Search label={t("Find members")} value={search} onChange={value => changeView("search", value)} /></div>
           <div className="flex items-center gap-1.5">
-          <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon-sm" className="relative rounded-full" aria-label="Add filter" title="Add filter"><IconFilter2 aria-hidden="true" className="size-4" />{options.roles.length > 0 && <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" />}</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>Role</DropdownMenuLabel>{(["Admin", "Member"] as const).map(role => <DropdownMenuCheckboxItem key={role} checked={options.roles.includes(role)} onSelect={event => event.preventDefault()} onCheckedChange={checked => changeView("roles", (["Admin", "Member"] as const).filter(item => item === role ? checked : options.roles.includes(item)).join(","))}>{role}<span className="ml-auto text-xs text-muted-foreground">{data.members.filter(member => member.role === role).length}</span></DropdownMenuCheckboxItem>)}{options.roles.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => changeView("roles", "")}>Clear filters</DropdownMenuItem></>}</DropdownMenuContent>
+            <Button
+              variant={favoritesOnly ? "secondary" : "outline"}
+              size="sm"
+              className="rounded-full"
+              aria-pressed={favoritesOnly}
+              onClick={() => changeView("favorites", favoritesOnly ? "" : "1")}
+            >
+              {t("Favorites")}
+              {favoritesOnly && <IconX aria-hidden="true" className="size-3" />}
+            </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <MemberIconButton
+                icon={IconFilter2}
+                label="Add filter"
+                variant="outline"
+                data-active={options.roles.length > 0}
+                className="relative rounded-full data-[active=true]:after:absolute data-[active=true]:after:right-0.5 data-[active=true]:after:top-0.5 data-[active=true]:after:size-1.5 data-[active=true]:after:rounded-full data-[active=true]:after:bg-primary"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>{t("Role")}</DropdownMenuLabel>{(["Admin", "Member"] as const).map(role => <DropdownMenuCheckboxItem key={role} checked={options.roles.includes(role)} onSelect={event => event.preventDefault()} onCheckedChange={checked => changeView("roles", (["Admin", "Member"] as const).filter(item => item === role ? checked : options.roles.includes(item)).join(","))}>{role}<span className="ml-auto text-xs text-muted-foreground">{data.members.filter(member => member.role === role).length}</span></DropdownMenuCheckboxItem>)}{options.roles.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => changeView("roles", "")}>{t("Clear role filter")}</DropdownMenuItem></>}</DropdownMenuContent>
           </DropdownMenu>
-        <Popover><PopoverTrigger asChild><Button type="button" variant="outline" size="icon-sm" className="rounded-full" aria-label={"Display options"} title={"Display options"}><IconAdjustmentsHorizontal aria-hidden="true" className="size-4" /></Button></PopoverTrigger>
+        <Popover>
+          <PopoverTrigger asChild>
+            <MemberIconButton icon={IconAdjustmentsHorizontal} label="Display options" variant="outline" className="rounded-full" />
+          </PopoverTrigger>
           <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-5">
             <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
-              <Field id="members-group" label={"Grouping"}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: "No grouping" }, { value: "department", label: "Department" }, { value: "role", label: "Role" }]} /></Field>
-              <Field id="members-sort" label={"Ordering"}><Choice id="members-sort" value={options.sort} onChange={value => changeView("sort", value)} options={[{ value: "name", label: "Name" }, ...MEMBER_COLUMNS.map(([value, label]) => ({ value, label }))]} /></Field>
-              <div><Label className="text-xs text-muted-foreground">Direction</Label><Button variant="ghost" size="sm" aria-label="Direction" title={options.direction === "asc" ? "Ascending" : "Descending"} onClick={() => changeView("direction", options.direction === "asc" ? "desc" : "asc")}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{options.direction === "asc" ? "Ascending" : "Descending"}</Button></div>
+              <Field id="members-group" label={t("Grouping")}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: t("No grouping") }, { value: "department", label: t("Department") }, { value: "role", label: t("Role") }]} /></Field>
+              <Field id="members-sort" label={t("Ordering")}><Choice id="members-sort" value={options.sort} onChange={value => changeView("sort", value)} options={[{ value: "name", label: t("Name") }, ...MEMBER_COLUMNS.map(([value, label]) => ({ value, label: t(label) }))]} /></Field>
+              <div><Label className="text-xs text-muted-foreground">{t("Direction")}</Label><Button variant="ghost" size="sm" aria-label={t("Direction")} title={t(options.direction === "asc" ? "Ascending" : "Descending")} onClick={() => changeView("direction", options.direction === "asc" ? "desc" : "asc")}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{t(options.direction === "asc" ? "Ascending" : "Descending")}</Button></div>
             </div>
-            <div className="space-y-3 border-t pt-4"><p className="text-sm font-medium">{"Display properties"}</p><div role="group" aria-label={"Member display columns"} className="flex flex-wrap gap-2">{MEMBER_COLUMNS.map(([key, label]) => <Button key={key} type="button" size="sm" className="rounded-full" variant={options.columns.includes(key) ? "secondary" : "outline"} aria-pressed={options.columns.includes(key)} onClick={() => changeView("columns", MEMBER_COLUMNS.map(([item]) => item).filter(item => item === key ? !options.columns.includes(item) : options.columns.includes(item)).join(","))}>{label}</Button>)}</div></div>
-            <Button variant="ghost" className="w-full border-t" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); for (const key of ["group", "sort", "direction", "columns"]) next.delete(key); return next; }, { replace: true })}>{"Reset view"}</Button>
+            <div className="space-y-3 border-t pt-4"><p className="text-sm font-medium">{t("Display properties")}</p><div role="group" aria-label={t("Member display columns")} className="flex flex-wrap gap-2">{MEMBER_COLUMNS.map(([key, label]) => <Button key={key} type="button" size="sm" className="rounded-full" variant={options.columns.includes(key) ? "secondary" : "outline"} aria-pressed={options.columns.includes(key)} onClick={() => changeView("columns", MEMBER_COLUMNS.map(([item]) => item).filter(item => item === key ? !options.columns.includes(item) : options.columns.includes(item)).join(","))}>{t(label)}</Button>)}</div></div>
+            <Button variant="ghost" className="w-full border-t" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); for (const key of ["group", "sort", "direction", "columns", "collapsed"]) next.delete(key); return next; }, { replace: true })}>{t("Reset view")}</Button>
           </PopoverContent>
         </Popover></div>
         </div>
-        {options.roles.length > 0 && <div className="flex items-center gap-2 px-5 pb-2"><Button variant="secondary" size="sm" className="h-6 rounded-full text-xs" onClick={() => changeView("roles", "")} aria-label="Clear role filter">Role: {options.roles.join(", ")}<IconX aria-hidden="true" className="size-3" /></Button></div>}
-        <Table aria-label={"Members list"}>
+        {options.roles.length > 0 && <div className="flex items-center gap-2 px-5 pb-2"><Button variant="secondary" size="sm" className="h-6 rounded-full text-xs" onClick={() => changeView("roles", "")} aria-label={t("Clear role filter")}>{t("Role")}: {options.roles.join(", ")}<IconX aria-hidden="true" className="size-3" /></Button></div>}
+        <Table aria-label={t("Members list")}>
           <TableHeader>
             <TableRow>
               <TableHead className="pl-4" aria-sort={sortAria("name")}>
@@ -241,15 +279,15 @@ export function MembersPage() {
               {options.columns.includes("seen") && <TableHead aria-sort={sortAria("seen")}>{sortHeading("seen", "Last seen")}</TableHead>}
               {canEdit && (
                 <TableHead className="w-20">
-                  <span className="sr-only">{"Actions"}</span>
+                  <span className="sr-only">{t("Actions")}</span>
                 </TableHead>
               )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {groups.flatMap(group => [
-              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="bg-muted/40 px-4 py-2 text-sm font-medium">{group.name} <span className="ml-1 text-xs text-muted-foreground">{group.members.length}</span></TableCell></TableRow>] : []),
-              ...group.members.map((m) => (
+              ...(group.name ? [<TableRow key={`group-${group.name}`}><TableCell colSpan={columnCount} className="py-0!"><ListGroup groups={disclosure} id={group.name} count={group.members.length}>{group.name === "No department" ? t("No department") : group.name}</ListGroup></TableCell></TableRow>] : []),
+              ...(group.name && !disclosure.isOpen(group.name) ? [] : group.members).map((m) => (
               <TableRow className="relative focus-within:bg-muted/50" key={`${group.name}-${m.id}`}>
                 <TableCell className="py-4 pl-4">
                   <div className="flex items-center gap-3">
@@ -288,29 +326,27 @@ export function MembersPage() {
                 </TableCell>}
                 {canEdit && (
                   <TableCell>
-                    <Button
-                      variant="ghost"
+                    <MemberIconButton
+                      icon={IconPencil}
+                      label="Edit {name}"
+                      values={{ name: m.name }}
                       size="icon"
                       className="relative z-10"
-                      title={`Edit ${m.name}`}
-                      aria-label={`Edit ${m.name}`}
                       onClick={event => { opener.current = event.currentTarget; setEditing(m); }}
-                    >
-                      <IconPencil className="size-4" aria-hidden="true" />
-                    </Button>
+                    />
                   </TableCell>
                 )}
               </TableRow>
             ))])}
             {!groups.some(group => group.members.length) && (
               <NoResults columns={columnCount}>
-                {"No members match your search or filters."}
+                {t("No members match your search or filters.")}
               </NoResults>
             )}
           </TableBody>
         </Table>
       </section>
-      {editing && canEdit && (
+      {editing && canEdit && data.members.some(member => member.id === editing.id) && (
         <MemberEditor
           key={editing.id}
           onCloseAutoFocus={restoreFocus}

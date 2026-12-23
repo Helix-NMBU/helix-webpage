@@ -2,11 +2,19 @@ import { formatOreNb } from "../Finance/money";
 import { confidenceLabels, dealConfidence } from "./confidence";
 import type { Deal, PipelineData } from "./types";
 
+export function cashValue(deal: Deal): bigint | null {
+  return deal.contributions.reduce<bigint | null>((total, item) =>
+    item.kind === "cash" && !item.retiredAt && item.amountOre != null
+      ? (total ?? 0n) + BigInt(item.amountOre)
+      : total, null);
+}
+
 export function dealCashOre(deal: Deal): bigint {
-  return deal.contributions.reduce((total, item) =>
-    item.kind === "cash" && !(item as { retiredAt?: string | null }).retiredAt
-      ? total + BigInt(item.amountOre ?? "0")
-      : total, 0n);
+  return cashValue(deal) ?? 0n;
+}
+
+export function pipelineSeasonId(deal: Deal) {
+  return deal.seasonId || deal.contributions.find(c => !c.retiredAt)?.seasonId;
 }
 
 export function dealPresentation(deal: Deal, data: PipelineData, members: { id: string; name: string }[]) {
@@ -25,4 +33,14 @@ export function dealPresentation(deal: Deal, data: PipelineData, members: { id: 
     seasons: seasons.join(", "),
     confidence: confidence ? confidenceLabels[confidence] : null,
   };
+}
+
+// Repeated companies and grant titles need distinct control names on the board.
+export function dealLabel(deal: Pick<Deal, "opportunityKind" | "title" | "organizationName" | "dealNumber">) {
+  const name = deal.opportunityKind === "grant" ? deal.title : deal.organizationName;
+  return deal.dealNumber ? `${name} #${deal.dealNumber}` : deal.title;
+}
+
+export function agreementUrl(value: string) {
+  try { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) ? url.href : null; } catch { return null; }
 }

@@ -26,7 +26,7 @@ export function recordLocalFeedback(workspace: Fixture, input: MemberFeedback): 
   // Provision the fictional pair once for both existing and fresh loopback fixtures.
   if (!workspace.feedbackReceipts) {
     if (workspace.projects.some(p => p.id === projectId) || workspace.tasks.some(t => t.id === milestoneId)) return 503;
-    workspace.projects.push({ id: projectId, season: workspace.season, category: "operations",
+    workspace.projects.push({ id: projectId, moduleKeys: [], season: workspace.season, category: "operations",
       name: "Roll Out the Team's Internal Tools", description: "", departments: [department],
       leadIds: [workspace.viewerId], status: "in_progress", deadline: null, revision: 1 });
     const milestone: Task = { ...task, id: milestoneId, title: "Member pilot reviewed",
@@ -49,12 +49,16 @@ export function recordLocalFeedback(workspace: Fixture, input: MemberFeedback): 
 }
 
 export function visibleLocalWorkspace(workspace: Fixture): ProjectWorkspace {
-  const visible = { ...workspace };
+  const visible = {
+    ...workspace,
+    projects: workspace.projects.filter(project => project.season === workspace.season),
+    tasks: workspace.tasks.filter(task => task.season === workspace.season),
+  };
   delete visible.feedbackReceipts;
   if (workspace.canManage || workspace.departments.some(d => d.name === department && d.memberIds.includes(workspace.viewerId))) return visible;
   const hidden = new Set(workspace.tasks.filter(t => t.projectId === projectId).map(t => t.id));
-  visible.projects = workspace.projects.filter(p => p.id !== projectId);
-  visible.tasks = workspace.tasks.filter(t => !hidden.has(t.id));
+  visible.projects = visible.projects.filter(p => p.id !== projectId);
+  visible.tasks = visible.tasks.filter(t => !hidden.has(t.id));
   visible.progressEvents = workspace.progressEvents.filter(event => !hidden.has(event.taskId));
   return visible;
 }

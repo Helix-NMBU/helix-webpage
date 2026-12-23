@@ -1,4 +1,4 @@
-import { DealContactFields } from "./DealContactFields";
+import { DealContactFields, emptyContact } from "./DealContactFields";
 import {
   useEffect,
   useId,
@@ -24,7 +24,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@libs/components/ui/dialog";
-import { DatePicker } from "@libs/components/ui/date-picker";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import {
@@ -32,7 +31,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@libs/components/ui/popover";
-import { SearchableSelect } from "@libs/components/ui/searchable-select";
+import { DealAssignee, type PipelineMember } from "./DealAssignee";
 import {
   Select,
   SelectContent,
@@ -42,7 +41,7 @@ import {
 } from "@libs/components/ui/select";
 import { Switch } from "@libs/components/ui/switch";
 import { Textarea } from "@libs/components/ui/textarea";
-import { formatOreNb, parseNokToOre } from "../Finance/money";
+import { parseNokToOre } from "../Finance/money";
 import {
   confidenceLabels,
   confidenceValues,
@@ -122,23 +121,13 @@ function PropertyChoice({
   );
 }
 
-function valueChipLabel(value: string) {
-  try {
-    const parsed = parseNokToOre(value);
-    return parsed !== null && parsed > 0n
-      ? `NOK ${formatOreNb(parsed)}`
-      : "Value";
-  } catch {
-    return "Value";
-  }
-}
-
 type Props = {
   kind: OpportunityKind;
   defaultStage: DealStage;
-  defaults?: Pick<DealInput, "organizationId" | "contactName" | "contactEmail">;
+  defaultSeasonId?: string;
+  defaults?: Pick<DealInput, "organizationId" | "contactId" | "contactName" | "contactEmail">;
   data: PipelineData;
-  members: { id: string; name: string }[];
+  members: PipelineMember[];
   busy: boolean;
   submitRef?: Ref<HTMLButtonElement>;
   onClose: () => void;
@@ -156,6 +145,7 @@ type Props = {
 export function DealComposer({
   kind,
   defaultStage,
+  defaultSeasonId,
   defaults,
   data,
   members,
@@ -168,6 +158,7 @@ export function DealComposer({
   onInvalid,
 }: Props) {
   const id = useId();
+  const companyTrigger = useRef<HTMLButtonElement>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
   const pendingFocus = useRef(false);
   const saving = useRef(false);
@@ -176,7 +167,8 @@ export function DealComposer({
   const [notes, setNotes] = useState("");
   const [stage, setStage] = useState(defaultStage);
   const [companyId, setCompanyId] = useState(defaults?.organizationId ?? "");
-  const [contact, setContact] = useState({
+  const [contact, setContact] = useState<typeof emptyContact>({
+    contactId: defaults?.contactId ?? null,
     contactName: defaults?.contactName ?? "",
     contactEmail: defaults?.contactEmail ?? "",
   });
@@ -186,11 +178,9 @@ export function DealComposer({
   const [search, setSearch] = useState("");
   const [ownerId, setOwnerId] = useState("");
   const [seasonId, setSeasonId] = useState(
-    data.seasons.find((season) => season.status === "active")?.id ?? "",
+    defaultSeasonId ?? data.seasons.find((season) => season.status === "active")?.id ?? "",
   );
   const [amount, setAmount] = useState("");
-  const [amountOpen, setAmountOpen] = useState(false);
-  const [invoiceDate, setInvoiceDate] = useState("");
   const [confidence, setConfidence] = useState<DealConfidence | "">("");
   const [sponsorLevel, setSponsorLevel] = useState("");
   const [createMore, setCreateMore] = useState(false);
@@ -211,12 +201,12 @@ export function DealComposer({
     );
   const labelForStage = (value: DealStage) =>
     grant && value === "won" ? "Approved" : stageLabels[value];
-  const amountLabel = grant && valueChipLabel(amount) === "Value" ? "Grant value" : valueChipLabel(amount);
+  const amountLabel = grant ? "Grant value" : "Deal value";
 
   useEffect(() => {
     if (pendingFocus.current && !disabled) {
       pendingFocus.current = false;
-      titleInput.current?.focus();
+      (titleInput.current ?? companyTrigger.current)?.focus();
     }
   }, [disabled]);
 
@@ -224,7 +214,7 @@ export function DealComposer({
     event.preventDefault();
     if (saving.current || disabled) return;
     try {
-      if (!title.trim()) throw new Error(`Enter a ${kindLabel} name.`);
+      if (grant && !title.trim()) throw new Error(`Enter a ${kindLabel} name.`);
       if (!companyId && !newCompany)
         throw new Error("Choose or add a company.");
       if (contact.contactEmail.trim() && !/^[^\s@]+@[^\s@]+$/.test(contact.contactEmail.trim()))
@@ -234,10 +224,6 @@ export function DealComposer({
         throw new Error("Enter a positive value, or leave it empty.");
       if (parsed !== null && !seasonId)
         throw new Error("Choose a season for the contribution.");
-      if (!grant && stage === "won" && parsed !== null && !invoiceDate)
-        throw new Error(
-          "Set the invoice date before confirming this deal as won.",
-        );
       saving.current = true;
       setSubmitting(true);
       let organizationId = companyId;
@@ -255,12 +241,13 @@ export function DealComposer({
           {
             opportunityKind: kind,
             organizationId,
-            title: title.trim(),
+            title: grant ? title.trim() : company,
             stage: stage === "won" ? "proposal" : stage,
             seasonId: seasonId || null,
             ownerMemberId: ownerId || null,
             sponsorLevel: grant ? null : sponsorLevel || null,
             probability: confidence ? confidenceValues[confidence] : null,
+            contactId: contact.contactId,
             contactName: contact.contactName.trim(),
             contactEmail: contact.contactEmail.trim(),
             startsOn: null,
@@ -276,7 +263,7 @@ export function DealComposer({
                       kind: "cash",
                       description: "",
                       amountOre: parsed.toString(),
-                      invoiceDate: grant ? null : invoiceDate || null,
+                      invoiceDate: null,
                     },
                   ],
             deliverables: [],
@@ -293,7 +280,6 @@ export function DealComposer({
         setTitle("");
         setNotes("");
         setAmount("");
-        setInvoiceDate("");
       }
     } catch (error) {
       onInvalid(
@@ -319,7 +305,7 @@ export function DealComposer({
         showCloseButton={!disabled}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          titleInput.current?.focus();
+          (titleInput.current ?? companyTrigger.current)?.focus();
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -339,15 +325,14 @@ export function DealComposer({
             </DialogTitle>
           </div>
           <DialogDescription className="sr-only">
-            Add a {kindLabel} to {labelForStage(stage)}. Enter a name and
-            company. Other properties are optional.
+            Add a {kindLabel} to {labelForStage(stage)}. Choose a company. Other properties are optional.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void submit(event)} noValidate>
           <fieldset disabled={disabled}>
             <div className="space-y-2 px-6 pb-2 pt-4">
-              <Label htmlFor="new-opportunity-title" className="sr-only">
-                {grant ? "Grant name" : "Deal name"}
+              {grant && <><Label htmlFor="new-opportunity-title" className="sr-only">
+                Grant name
               </Label>
               <Textarea
                 ref={titleInput}
@@ -355,11 +340,11 @@ export function DealComposer({
                 required
                 maxLength={200}
                 rows={1}
-                placeholder={grant ? "Grant name" : "Deal name"}
+                placeholder="Grant name"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 className="min-h-9 resize-none border-0 bg-transparent p-0 text-xl font-medium shadow-none focus-visible:ring-0 md:text-xl dark:bg-transparent"
-              />
+              /></>}
               {!grant && <><Label htmlFor="new-opportunity-notes" className="sr-only">
                 Negotiation notes
               </Label>
@@ -394,6 +379,7 @@ export function DealComposer({
                   <Button
                     type="button"
                     variant="outline"
+                    ref={companyTrigger}
                     aria-label="Company"
                     className={chipClass}
                     title={company || "Company (required)"}
@@ -423,7 +409,7 @@ export function DealComposer({
                             value={organization.id}
                             keywords={[organization.name]}
                             onSelect={() => {
-                              if (companyId !== organization.id) setContact({ contactName: "", contactEmail: "" });
+                              if (companyId !== organization.id) setContact(emptyContact);
                               setCompanyId(organization.id);
                               setCompanyName(organization.name);
                               setNewCompany("");
@@ -438,7 +424,7 @@ export function DealComposer({
                             value="__new_company__"
                             keywords={[searchName]}
                             onSelect={() => {
-                              setContact({ contactName: "", contactEmail: "" });
+                              setContact(emptyContact);
                               setNewCompany(searchName);
                               setCompanyId("");
                               setCompanyOpen(false);
@@ -452,20 +438,11 @@ export function DealComposer({
                   </Command>
                 </PopoverContent>
               </Popover>
-              <SearchableSelect
+              <DealAssignee
                 label="Helix owner"
+                members={members}
                 value={ownerId}
-                options={[
-                  { value: "", label: "Unassigned" },
-                  ...members.map((member) => ({
-                    value: member.id,
-                    label: member.name,
-                  })),
-                ]}
                 onChange={setOwnerId}
-                placeholder="Assignee"
-                triggerText={ownerId ? undefined : "Assignee"}
-                searchPlaceholder="Find someone…"
                 className={`${chipClass} [&_svg]:hidden`}
               />
               <PropertyChoice
@@ -482,52 +459,18 @@ export function DealComposer({
                   setSeasonId(value === "__none__" ? "" : value)
                 }
               />
-              <Popover open={amountOpen} onOpenChange={setAmountOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={grant ? "Grant value" : "Deal value"}
-                    className={chipClass}
-                  >
-                    {amountLabel}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-64 space-y-3">
-                  <Label htmlFor={`${id}-amount`}>
-                    {grant ? "Grant value (NOK)" : "Deal value (NOK)"}
-                  </Label>
-                  <Input
-                    id={`${id}-amount`}
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    placeholder="0.00"
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        setAmountOpen(false);
-                      }
-                    }}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Optional cash contribution
-                    {seasonId
-                      ? ` for ${data.seasons.find((season) => season.id === seasonId)?.code}`
-                      : ""}
-                    .
-                  </p>
-                </PopoverContent>
-              </Popover>
-              {!grant && stage === "won" && amount.trim() && (
-                <DatePicker
-                  label="Invoice date"
-                  value={invoiceDate || null}
-                  onChange={(date) => setInvoiceDate(date ?? "")}
-                  placeholder="Invoice date"
-                  className={chipClass}
+              <label className={`${chipClass} flex items-center focus-within:ring-1 focus-within:ring-ring`}>
+                NOK
+                <Input
+                  id={`${id}-amount`}
+                  aria-label={amountLabel}
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder={amountLabel}
+                  className="h-6 w-24 border-0 p-0 text-xs tabular-nums shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent"
                 />
-              )}
+              </label>
               <PropertyChoice
                 label="Confidence"
                 value={confidence || "__none__"}
@@ -565,7 +508,7 @@ export function DealComposer({
                 />
               )}
             </div>
-            {(companyId || newCompany) && (
+            {companyId && (
               <div className="grid gap-3 px-6 pb-3 sm:grid-cols-2">
                 <DealContactFields data={data} value={{ organizationId: companyId, ...contact }} onChange={setContact} />
               </div>
@@ -591,7 +534,7 @@ export function DealComposer({
                 type="submit"
                 className="rounded-full"
                 disabled={
-                  disabled || !title.trim() || (!companyId && !newCompany)
+                  disabled || (grant && !title.trim()) || (!companyId && !newCompany)
                 }
               >
                 {stage === "won"

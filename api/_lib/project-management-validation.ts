@@ -1,5 +1,6 @@
 import { seasonPhaseIds, seasonPhaseStatuses, type SeasonPhase } from "../../src/features/ProjectManagement/season-schedule.js";
-import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, type MilestoneChanges, type ProjectInput, type ProjectMutation, type TaskInput } from "../../src/features/ProjectManagement/types.js";
+import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES, type MilestoneChanges, type ProjectInput, type ProjectMutation, type TaskInput } from "../../src/features/ProjectManagement/types.js";
+import { statusIncludesTaskType } from "../../src/features/ProjectManagement/task-status-request.js";
 import { MemberCvError } from "./member-cv-error.js";
 
 function invalid(message = "Invalid project management request."): never { throw new MemberCvError(400, message); }
@@ -37,6 +38,11 @@ function task(value: unknown): TaskInput {
     status: oneOf(body.status, TASK_STATUSES), priority: oneOf(body.priority, TASK_PRIORITIES), kind: oneOf(body.kind, ["task", "milestone"]),
     partnerName: text(body.partnerName, "partner name", 200), blockedReason: text(body.blockedReason, "blocked reason", 500),
   };
+  if (body.followUpDealId !== undefined) return invalid("Edit this follow-up in Pipeline.");
+  if (body.taskType !== undefined) {
+    if (input.kind !== "task") return invalid("Only tasks can have a task type.");
+    input.taskType = oneOf(body.taskType, TASK_TYPES);
+  }
   if (input.startDate && input.deadline && input.startDate > input.deadline) return invalid("The start date must be on or before the deadline.");
   if (!input.projectId) return invalid("Choose a project before saving this item.");
   if (input.kind === "task" && !input.milestoneId) return invalid("Choose a milestone before saving this task.");
@@ -136,6 +142,7 @@ export function parseProjectMutation(value: unknown): ProjectMutation {
     return { action: body.action, id, expectedRevision, project: input, milestones };
   }
   if (body.action === "set_status") {
+    if (statusIncludesTaskType(body)) return invalid("Status changes cannot edit the task type.");
     const status = oneOf(body.status, TASK_STATUSES);
     const blockedReason = text(body.blockedReason, "blocked reason", 500);
     if (status === "blocked" && !blockedReason) return invalid("Explain what is blocking this task.");

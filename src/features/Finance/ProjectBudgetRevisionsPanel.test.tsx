@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { approveLocalDepartmentCandidates, sendLocalDepartmentCandidates, approvePendingLocalDepartmentPackage } from "./department-budget.test-support";
 // @vitest-environment happy-dom
 import { act } from "react";
@@ -39,11 +40,13 @@ async function click(label: string) {
 async function render() {
   await act(async () =>
     root.render(
-      <ProjectBudgetsPanel
-        key={window.location.search}
-        repository={repo}
-        projectId={projectId}
-      />,
+      <TooltipProvider>
+        <ProjectBudgetsPanel
+          key={window.location.search}
+          repository={repo}
+          projectId={projectId}
+        />
+      </TooltipProvider>,
     ),
   );
 }

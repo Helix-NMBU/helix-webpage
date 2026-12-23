@@ -1,0 +1,176 @@
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { useState, type ReactNode, type Ref } from "react";
+import { IconX } from "@tabler/icons-react";
+import { Button } from "@libs/components/ui/button";
+import { Table, TableBody, TableCell, TableRow } from "@libs/components/ui/table";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { ListGroup } from "../ProjectManagement/ListGroup";
+import { Choice, Field } from "../ProjectManagement/TaskFields";
+import { Search } from "../Workspace/DirectoryComponents";
+import {
+  DirectoryDisplayMenu,
+  DirectoryFilterMenu,
+  type DirectoryFilter,
+} from "../Workspace/DirectoryViewControls";
+import "../Workspace/people-directory.css";
+
+type Filter<Row> = DirectoryFilter & { value: (row: Row) => string };
+
+type Props<Row> = {
+  title: "Applications" | "Positions";
+  headingRef: Ref<HTMLHeadingElement>;
+  action?: ReactNode;
+  rows: Row[];
+  filters: Filter<Row>[];
+  initialFilters?: Record<string, string>;
+  matches: (row: Row, query: string) => boolean;
+  columns: ReactNode;
+  renderRow: (row: Row) => ReactNode;
+  empty: ReactNode;
+  children: ReactNode;
+};
+
+export function RecruitmentDirectory<Row>({
+  title,
+  headingRef,
+  action,
+  rows,
+  filters,
+  initialFilters = {},
+  matches,
+  columns,
+  renderRow,
+  empty,
+  children,
+}: Props<Row>) {
+  const { t } = useMemberLanguage();
+  const applications = title === "Applications";
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState(initialFilters);
+  const [group, setGroup] = useState("none");
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const options = Object.fromEntries(filters.map(({ key }) => [key, selected[key] ?? "all"]));
+  const active = filters.filter(({ key }) => options[key] !== "all");
+  const query = search.trim().toLowerCase();
+  const filtered = rows.filter(
+    (row) =>
+      active.every((filter) => filter.value(row) === options[filter.key]) && (!query || matches(row, query)),
+  );
+  const grouping = filters.find((filter) => filter.key === group);
+  const groups = new Map<string, Row[]>();
+  for (const row of filtered) {
+    const key = grouping?.value(row) ?? "all";
+    const entries = groups.get(key);
+    if (entries) entries.push(row);
+    else groups.set(key, [row]);
+  }
+  const disclosure = {
+    isOpen: (id: string) => !collapsed.includes(id),
+    toggle: (id: string) =>
+      setCollapsed((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])),
+  };
+  function changeGrouping(value: string) {
+    setGroup(value);
+    setCollapsed([]);
+  }
+  function changeFilter(key: string, value: string) {
+    setSelected((previous) => ({ ...previous, [key]: value }));
+  }
+
+  return (
+    <section aria-label={t(title)} className="people-directory project-directory @container">
+      <DirectoryHeader title={t(title)} count={filtered.length} headingRef={headingRef}>
+        {action}
+      </DirectoryHeader>
+      <div className="people-directory-toolbar project-toolbar shrink-0 flex-wrap gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={!active.length}
+          className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
+          onClick={() => setSelected({})}
+        >
+          {t(applications ? "All applications" : "All positions")}
+        </Button>
+        {active.map(({ key, choices, label }) => {
+          const value = choices.find((choice) => choice.value === options[key])?.label ?? label;
+          return (
+            <Button
+              key={key}
+              variant="secondary"
+              size="sm"
+              className="h-7 max-w-48 rounded-full"
+              aria-label={t("Remove filter for {value}", { value })}
+              onClick={() => changeFilter(key, "all")}
+            >
+              <span className="truncate">{value}</span>
+              <IconX aria-hidden="true" />
+            </Button>
+          );
+        })}
+        <div className="project-actions ml-auto flex items-center gap-1.5">
+          <div className="w-44">
+            <Search
+              outside
+              label={t(applications ? "Search applications" : "Search positions")}
+              value={search}
+              onChange={setSearch}
+            />
+          </div>
+          <DirectoryFilterMenu
+            label={applications ? "Filter applications" : "Filter positions"}
+            filters={filters}
+            options={options}
+            onChange={changeFilter}
+            onReset={() => setSelected({})}
+            alignOffset={-34}
+          />
+          <DirectoryDisplayMenu
+            label={applications ? "Application display settings" : "Position display settings"}
+            customized={!!grouping}
+            onReset={() => changeGrouping("none")}
+          >
+            <div className="project-settings grid gap-2 px-4 py-3">
+              <Field id="recruitment-group" label={t("Grouping")}>
+                <Choice
+                  id="recruitment-group"
+                  value={group}
+                  onChange={changeGrouping}
+                  options={[
+                    { value: "none", label: t("No grouping") },
+                    ...filters.map(({ key, label }) => ({ value: key, label })),
+                  ]}
+                />
+              </Field>
+            </div>
+          </DirectoryDisplayMenu>
+        </div>
+      </div>
+      <Table aria-label={t(title)} className="projects-table min-w-0!" data-grouped={!!grouping}>
+        {columns}
+        {!filtered.length && <TableBody>{empty}</TableBody>}
+        {!grouping
+          ? filtered.length > 0 && <TableBody>{filtered.map(renderRow)}</TableBody>
+          : grouping.choices.map(({ value, label }) => {
+              const entries = groups.get(value);
+              if (!entries) return null;
+              return (
+                <TableBody key={value}>
+                  <TableRow className="project-group-row">
+                    <TableCell colSpan={5}>
+                      <div className="flex items-center rounded-lg bg-sidebar pr-1 transition-colors hover:bg-muted dark:bg-card">
+                        <ListGroup variant="bar" id={value} groups={disclosure} count={entries.length}>
+                          <span className="truncate">{label}</span>
+                        </ListGroup>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  {disclosure.isOpen(value) && entries.map(renderRow)}
+                </TableBody>
+              );
+            })}
+      </Table>
+      {children}
+    </section>
+  );
+}

@@ -60,17 +60,18 @@ it("proposes added cash and deliverables with a season",async()=>{
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
  await act(async()=>root.render(<AgreementChanges deal={deal} canManage seasons={[{id:"season",code:"S28",status:"planning"}]} onReload={()=>{}}/>));
  await act(async()=>button("Propose amendment").click());await act(async()=>button("Add cash").click());await act(async()=>button("Add deliverable").click());
+ expect(document.body.textContent).not.toContain("Invoice date");
  const labels=[...document.querySelectorAll("label")];const set=(label:string,val:string)=>{const input=labels.find(x=>x.textContent?.startsWith(label))!.querySelector("input,textarea,select")!;const proto=input instanceof HTMLSelectElement?HTMLSelectElement.prototype:input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value")!.set!.call(input,val);input.dispatchEvent(new Event(input instanceof HTMLSelectElement?"change":"input",{bubbles:true}));};
  await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="Season"]')!.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(x=>x.textContent==="S28")!.click());
- await act(async()=>{set("Amount (NOK)","250.00");set("Invoice date","2027-11-01");set("Deliverable","Attend event");set("Reason","Add commitments");});
+ await act(async()=>{set("Amount (NOK)","250.00");set("Deliverable","Attend event");set("Reason","Add commitments");});
  await act(async()=>button("Save proposed amendment").click());
- expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({terms:{newCash:[{seasonId:"season",amountOre:"25000",invoiceDate:"2027-11-01"}],newDeliverables:[{title:"Attend event"}]}});
+ expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({terms:{newCash:[{seasonId:"season",amountOre:"25000"}],newDeliverables:[{title:"Attend event"}]}});
  await act(async()=>root.unmount());el.remove();
 });
 
 it("offers a Finance review action when added funding has a possible duplicate",async()=>{
  const request=vi.fn().mockResolvedValueOnce({ok:false,json:async()=>({code:"funding_possible_duplicate",error:"Matching funding"})}).mockResolvedValueOnce({ok:true,json:async()=>({count:1})});vi.stubGlobal("fetch",request);
- const pending={...deal,changes:[{id:"change",kind:"amendment" as const,reason:"Added cash",beforeTerms:{...deal,cashChanges:[],inKindChanges:[],deliverableChanges:[]},proposedTerms:{newCash:[{id:"new",seasonId:"s",amountOre:"25000",invoiceDate:"2027-11-01"}]},status:"pending" as const,createdAt:"now",resolvedAt:null,resolutionNote:null}]};
+ const pending={...deal,changes:[{id:"change",kind:"amendment" as const,reason:"Added cash",beforeTerms:{...deal,cashChanges:[],inKindChanges:[],deliverableChanges:[]},proposedTerms:{newCash:[{id:"new",seasonId:"s",amountOre:"25000"}]},status:"pending" as const,createdAt:"now",resolvedAt:null,resolutionNote:null}]};
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);await act(async()=>root.render(<AgreementChanges deal={pending} canManage onReload={()=>{}}/>));
  await act(async()=>button("Review and reconcile").click());const textarea=document.querySelector("textarea")!;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(textarea,"Reviewed");textarea.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector<HTMLInputElement>('[role="checkbox"]')!.click();});
  await act(async()=>button("Confirm reconciliation").click());

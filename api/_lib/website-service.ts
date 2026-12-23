@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import { createCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { createCvStorage } from "./member-cv-storage.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -231,11 +231,11 @@ export function createWebsiteServices(deps: {
     async confirmation(token, id) { await authorize(token); return { emailStatus: await deps.mail(await readRow(id), "confirmation") }; },
   };
 }
-let pool: pg.Pool | undefined;
+let pool: TimedPool | undefined;
 export function neonWebsiteServices(): WebsiteServices {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "The application service is unavailable. Please try again later.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   const db: CvDatabase = { async query<T>(sql: string, params?: unknown[]) {
     const result = await pool!.query(sql, params); return { rows: result.rows as T[] };
   } };

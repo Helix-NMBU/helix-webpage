@@ -1,5 +1,7 @@
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
+import type { ProjectWorkspace } from "../ProjectManagement/types";
+import { localBomUsesSubsystem } from "../Bom/local-storage";
 import { canManageProject, departmentAccess } from "../ProjectManagement/permissions";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { componentArchived, parseCatalogMutation, parseProjectVehicleChange } from "./model";
@@ -62,11 +64,11 @@ function applyS27Bom(catalog: StoredCatalog, s27ProjectIds: string[]) {
   catalog.s27Bom = 2;
 }
 
-export async function localCatalogRequest(projectId: string | null, input?: CatalogMutation | ProjectVehicleChange): Promise<VehicleCatalog | ProjectVehicleScope> {
+export function readLocalCatalog(workspace: ProjectWorkspace) {
   if (!isLocalMemberMode()) return invalid("Local access is unavailable.", 403);
-  const workspace = await createLocalProjectRepository().load();
   const stored = localStorage.getItem(key);
   const catalog: StoredCatalog = stored ? JSON.parse(stored) : initialCatalog();
+  const needsSeed = catalog.s27Bom !== 2;
   if (!catalog.s27Bom) applyS27Bom(catalog, workspace.projects.filter(project => project.season === "S27").map(project => project.id));
   if (catalog.s27Bom === true) {
     const chassis = catalog.components.find(item => item.parentId === null && item.code === "CB" && item.name === "Frame");
@@ -76,10 +78,17 @@ export async function localCatalogRequest(projectId: string | null, input?: Cata
     }
     catalog.s27Bom = 2;
   }
+  if (needsSeed) localStorage.setItem(key, JSON.stringify(catalog));
+  return catalog;
+}
+
+export async function localCatalogRequest(projectId: string | null, input?: CatalogMutation | ProjectVehicleChange): Promise<VehicleCatalog | ProjectVehicleScope> {
+  if (!isLocalMemberMode()) return invalid("Local access is unavailable.", 403);
+  const workspace = await createLocalProjectRepository().load();
+  const catalog = readLocalCatalog(workspace);
   const visibleProjects = workspace.projects.filter(project => project.season === workspace.season &&
     (workspace.canManage || workspace.departments.some(department => department.season === workspace.season &&
       project.departments.includes(department.name) && departmentAccess(department, workspace.viewerId))));
-
   if (workspace.season === "S27") {
     for (const project of visibleProjects) {
       if (catalog.assignments[project.id]) continue;
@@ -125,6 +134,7 @@ export async function localCatalogRequest(projectId: string | null, input?: Cata
     const component = catalog.components.find(item => item.id === change.id);
     if (!component || component.revision !== change.expectedRevision) return invalid("This record changed. Reload the saved version.", 409);
     if (catalog.components.some(item => item.parentId === change.id)) return invalid("Move or delete the subsystems first, or archive this system.");
+    if (localBomUsesSubsystem(change.id)) return invalid("This subsystem has BOM placements. Archive it to keep those placements.");
     if (workspace.projects.some(project => catalog.assignments[project.id]?.componentId === change.id)) {
       return invalid("This item has project links. Archive it to preserve those links.");
     }

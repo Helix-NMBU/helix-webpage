@@ -1,3 +1,4 @@
+import { isLocalPlatformTester } from '../MemberPlatform/local-platform-profile';
 import { isLocalMemberMode, localMemberSignedIn } from '../MemberPlatform/local-mode';
 import { workspaceRepository } from '../Workspace/repository';
 import { createLocalProjectBudgetRepository } from './project-budget-local';
@@ -10,15 +11,19 @@ import type { ManagementPurchaseRepository } from './management-purchase-reposit
 import type { ManagementPurchaseLine } from './management-purchase-types';
 import type { FinanceMutationResult } from './types';
 
-const KEY='helix-member-local-management-purchases-v1';
-type State={lines:ManagementPurchaseLine[];requests:Record<string,{payload:string;result:FinanceMutationResult}>};
+export const MANAGEMENT_PURCHASES_KEY='helix-member-local-management-purchases-v1';
+type State = {
+  platformPurchaseIds?: string[];
+  lines: ManagementPurchaseLine[];
+  requests: Record<string, { payload: string; result: FinanceMutationResult }>;
+};
 async function context() {
   if(!isLocalMemberMode()||!localMemberSignedIn())throw new Error('Purchase fixtures require a signed-in member in loopback development mode.');
   const workspace=await (await workspaceRepository()).load();
   if(!isManagementMember(workspace))throw new Error('Management membership is required.');
   return workspace;
 }
-function state():State{return JSON.parse(localStorage.getItem(KEY)??'{"lines":[],"requests":{}}') as State;}
+function state():State{return JSON.parse(localStorage.getItem(MANAGEMENT_PURCHASES_KEY)??'{"lines":[],"requests":{}}') as State;}
 async function evidenceStore<T>(operation:(store:IDBObjectStore)=>IDBRequest<T>,mode:IDBTransactionMode):Promise<T> {
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('helix-member-local-purchase-evidence',1);request.onupgradeneeded=()=>request.result.createObjectStore('files');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   try{return await new Promise<T>((resolve,reject)=>{const transaction=db.transaction('files',mode);const request=operation(transaction.objectStore('files'));transaction.oncomplete=()=>resolve(request.result);transaction.onerror=()=>reject(transaction.error);});}finally{db.close();}
@@ -37,6 +42,31 @@ async function choices() {
   return {workspace,details,projects:projects.map(({id,name})=>({id,name})),items};
 }
 function ledger(){return JSON.parse(localStorage.getItem('helix-project-purchases-local-v1')??'{}') as LocalPurchaseState;}
+// Reuse the season fixture's registered purchases, evidence and budget actuals.
+export function seedPlatformPurchases(projectIds: ReadonlySet<string>) {
+  if (!isLocalPlatformTester()) throw new Error('Purchase fixtures require a signed-in platform tester on loopback.');
+  const current = state();
+  if (current.platformPurchaseIds) return;
+  const existing = new Set(current.lines.map(line => line.purchaseId));
+  current.platformPurchaseIds = [];
+  for (const record of Object.values(ledger().records ?? {})) {
+    if (!projectIds.has(record.projectId) || existing.has(record.id)) continue;
+    const { id: purchaseId, publicRef, projectId, purchase } = record;
+    current.platformPurchaseIds.push(purchaseId);
+    purchase.lines.forEach((line, index) => current.lines.push({
+      id: purchaseId + '-line-' + (index + 1), purchaseId, publicRef, projectId,
+      supplierName: purchase.supplierName, purchaseDate: purchase.purchaseDate,
+      description: line.description, amountNok: line.amountNok,
+      budgetItemId: line.budgetItemId ?? null, revision: record.revision ?? 0,
+    }));
+  }
+  localStorage.setItem(MANAGEMENT_PURCHASES_KEY, JSON.stringify(current));
+}
+function visibleLines({ lines, platformPurchaseIds }: State) {
+  if (!platformPurchaseIds || isLocalPlatformTester()) return lines;
+  const hidden = new Set(platformPurchaseIds);
+  return lines.filter(line => !hidden.has(line.purchaseId));
+}
 function saveLedger(value:LocalPurchaseState){localStorage.setItem('helix-project-purchases-local-v1',JSON.stringify(value));}
 function updateBudgetActuals(details:ProjectBudgetDetail[],lines:ManagementPurchaseLine[]) {
   const value=JSON.parse(localStorage.getItem('helix-project-budgets-local-v1')??'{"version":0,"budgets":[],"requests":{}}') as {version:number;budgets:ProjectBudgetDetail[]};
@@ -47,7 +77,12 @@ function updateBudgetActuals(details:ProjectBudgetDetail[],lines:ManagementPurch
 }
 export function localManagementPurchases():ManagementPurchaseRepository {
   return {
-    async load(){const data=await choices();return {seasonCode:'S27',projects:data.projects,items:data.items,purchases:state().lines.filter(line=>line.projectId===null||data.projects.some(project=>project.id===line.projectId))};},
+    async load() {
+      const { projects, items } = await choices();
+      const purchases = visibleLines(state()).filter(line =>
+        line.projectId === null || projects.some(project => project.id === line.projectId));
+      return { seasonCode: 'S27', projects, items, purchases };
+    },
     async upload(file,signal){await context();if(signal?.aborted)throw new DOMException('Upload cancelled','AbortError');const bytes=new Uint8Array(await file.arrayBuffer());if(!verifyFileSignature(bytes,file.name,file.type))throw new Error('The file contents do not match a supported PDF or image.');const id=crypto.randomUUID();await evidenceStore(store=>store.put(file,id),'readwrite');return id;},
     async register(purchase,requestId){
       const data=await choices();const previous=state();const payload=JSON.stringify(purchase);const replay=previous.requests[requestId];
@@ -70,15 +105,18 @@ export function localManagementPurchases():ManagementPurchaseRepository {
       canonical.records[purchaseId]={id:purchaseId,publicRef,projectId,responsibleDepartmentId:detail?.responsibleDepartmentId??'',requesterMemberId:data.workspace.viewerId,purchase:{...purchase,lines:purchase.lines.map(line=>({...line,systemId:data.items.find(item=>item.id===line.budgetItemId)?.systemId??''}))},approval:lines.flatMap(line=>{const detail=data.details.find(detail=>detail.projectId===line.projectId);const entry=detail?.approvedVersion?.entries.find(entry=>entry.budgetItemId===line.budgetItemId);return entry?[{entryId:entry.entryId,approvedVersionId:detail!.approvedVersionId,earmarkId:entry.earmarkId??null}]:[];})};
       purchase.uploadIds.forEach((id,index)=>{const file=files[index] as File;canonical.evidence![id]={documentId:id,purchaseId,purchaseRef:publicRef,originalName:file.name,projectId,backend:'google_drive',transferStatus:'needs_attention',transferRevision:0,canRetry:true,viewerUrl:null,attempts:0,updatedAt:new Date().toISOString(),safeError:'configuration_missing'};});
       saveLedger(canonical);updateBudgetActuals(data.details,lines);
-      previous.lines.push(...lines);previous.requests[requestId]={payload,result};localStorage.setItem(KEY,JSON.stringify(previous));return result;
+      previous.lines.push(...lines);previous.requests[requestId]={payload,result};localStorage.setItem(MANAGEMENT_PURCHASES_KEY,JSON.stringify(previous));return result;
     },
     async link(lineId,projectId,budgetItemId,expectedRevision){
       const data=await choices();if(!data.projects.some(project=>project.id===projectId))throw new Error('Choose a project you currently lead.');
       const entry=budgetItemId?data.items.find(item=>item.id===budgetItemId&&item.projectId===projectId):null;if(budgetItemId&&!entry)throw new Error('Choose an approved entry in this project.');
-      const current=state();const line=current.lines.find(line=>line.id===lineId);if(!line||line.revision!==expectedRevision||line.budgetItemId||line.projectId&&line.projectId!==projectId)throw new Error('This purchase changed. Reload before linking it.');
+      const current = state();
+      const line = visibleLines(current).find(line => line.id === lineId);
+      if (!line || line.revision !== expectedRevision || line.budgetItemId || line.projectId && line.projectId !== projectId)
+        throw new Error('This purchase changed. Reload before linking it.');
       line.projectId=projectId;line.budgetItemId=budgetItemId;for(const item of current.lines)if(item.purchaseId===line.purchaseId)item.revision++;
       const canonical=ledger();const record=canonical.records?.[line.purchaseId];if(record){const index=current.lines.filter(item=>item.purchaseId===line.purchaseId).findIndex(item=>item.id===line.id);record.purchase.lines[index]={...record.purchase.lines[index],projectId,budgetItemId,systemId:entry?.systemId??'',unbudgeted:!entry};const ids=new Set(record.purchase.lines.map(item=>item.projectId));record.projectId=ids.size===1?projectId:'';record.responsibleDepartmentId=data.details.find(detail=>detail.projectId===record.projectId)?.responsibleDepartmentId??'';record.revision=line.revision;saveLedger(canonical);}
-      if(entry)updateBudgetActuals(data.details,[line]);localStorage.setItem(KEY,JSON.stringify(current));return {ok:true,viewVersion:Date.now(),id:line.purchaseId,warnings:[],errors:[]};
+      if(entry)updateBudgetActuals(data.details,[line]);localStorage.setItem(MANAGEMENT_PURCHASES_KEY,JSON.stringify(current));return {ok:true,viewVersion:Date.now(),id:line.purchaseId,warnings:[],errors:[]};
     },
   };
 }

@@ -1,10 +1,16 @@
+import { dealLabel } from "./deal-presentation";
+import { Link } from "react-router-dom";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { recordUrl } from "./directory-model";
+import { companyDomain as websiteHost } from "./directory-fields";
+import { RecordIcon } from "./RecordIcon";
 import { CardContent } from "@libs/components/ui/card";
 import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { confidencePillColor, sponsorPillColor } from "./deal-pill-styles";
 import { stages, stageLabels, type DealStage } from "./types";
 import {
-  IconBuilding,
+  IconWorld,
   IconUser,
   IconCoin,
   IconTag,
@@ -14,7 +20,6 @@ import {
   IconFileDescription,
   IconCheckbox,
   IconMessage,
-  IconHash,
   IconUserPlus,
 } from "@tabler/icons-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
@@ -22,23 +27,38 @@ import type { ReactNode, Ref } from "react";
 import type { Deal } from "./types";
 import type { Field } from "./InlineDealFields";
 import { Badge } from "@libs/components/ui/badge";
+export type DealView = "agreement" | "tasks" | "comments";
+export const cardFields = [
+  "Website",
+  "Season",
+  "Value",
+  "In-kind value",
+  "Contact",
+  "Categories",
+  "Follow-up",
+] as const;
+export type CardField = (typeof cardFields)[number];
 export type CardActions = {
-  onOpen: () => void;
+  fields?: readonly CardField[];
+  onOpen: (view: DealView, trigger: HTMLButtonElement) => void;
   onMove: (stage: DealStage) => void;
   triggerRef: Ref<HTMLButtonElement>;
 };
 export function DealCard({
   deal,
+  companyDomain,
   members,
   busy,
   edit,
   values,
   codes,
+  fields = cardFields,
   triggerRef,
   onOpen,
   onMove,
 }: CardActions & {
   deal: Deal;
+  companyDomain?: string;
   members: { id: string; name: string }[];
   busy: boolean;
   edit: (name: Field, children?: ReactNode) => ReactNode;
@@ -46,6 +66,7 @@ export function DealCard({
   codes: string[];
 }) {
   const grant = deal.opportunityKind === "grant";
+  const website = websiteHost(companyDomain ?? "");
   const contact = deal.contactName?.trim() || deal.contactEmail?.trim();
   const contactChip = contact ? (
     <span className="inline-flex min-w-0 items-center gap-1 rounded-full border py-0.5 pr-1.5 pl-0.5">
@@ -63,7 +84,10 @@ export function DealCard({
   );
   const createdAt = Date.parse(deal.createdAt ?? "");
   const days = Math.max(0, Math.floor((Date.now() - createdAt) / 86400000));
-  const deliverables = deal.deliverables.filter((item) => !item.retiredAt).length;
+  const taskCount =
+    deal.stage === "won"
+      ? (deal.tasks?.length ?? 0)
+      : deal.deliverables.filter((item) => !item.retiredAt).length;
   const review = deal.financeReviews?.length
     ? deal.financeReviews.some((r) => r.status === "stale")
       ? "Needs review"
@@ -91,40 +115,40 @@ export function DealCard({
       </span>
     );
   };
-  const row = (label: string, Icon: typeof IconUser, value: ReactNode) => (
-    <div className="grid min-h-7 grid-cols-[6.6rem_minmax(0,1fr)] items-center gap-1.5">
-      <dt className="flex items-center gap-1.5 text-muted-foreground">
-        <Icon aria-hidden size={14} stroke={1.6} />
-        {label}
-      </dt>
-      <dd className="flex min-w-0 items-center gap-1">{value}</dd>
-    </div>
-  );
+  const row = (label: CardField, Icon: typeof IconUser, value: ReactNode) =>
+    fields.includes(label) && (
+      <div className="grid min-h-7 grid-cols-[6.6rem_minmax(0,1fr)] items-center gap-1.5">
+        <dt className="flex items-center gap-1.5 text-muted-foreground">
+          <Icon aria-hidden size={14} stroke={1.6} />
+          {label === "Value" ? (grant ? "Grant value" : "Deal value") : label}
+        </dt>
+        <dd className="flex min-w-0 items-center gap-1">{value}</dd>
+      </div>
+    );
   return (
     <>
       <header className="flex h-12 min-w-0 items-center gap-2 px-3.5">
-        <span
-          aria-hidden
-          className="grid size-6 shrink-0 place-items-center rounded-[7px] text-xs font-semibold ring-1 ring-foreground/10"
-          style={avatarFallbackStyle(deal.organizationId)}
+        <Link
+          to={recordUrl("company", deal.organizationId)}
+          draggable={false}
+          data-board-drag-handle
+          className="flex min-w-0 flex-1 items-center gap-2 rounded hover:underline focus-visible:outline-2 focus-visible:outline-ring"
         >
-          {deal.organizationName.trim().charAt(0).toUpperCase()}
-        </span>
+          <RecordIcon size="card" id={deal.organizationId} name={values.Company} domain={companyDomain} />
+          <span className="line-clamp-2 break-words text-[13px] leading-4 font-semibold">
+            {values.Company}
+          </span>
+        </Link>
         <button
           type="button"
           ref={triggerRef}
-          aria-label={`Open ${grant ? "grant" : "deal"} ${deal.title}`}
+          aria-label={`Open ${grant ? "grant" : "deal"} ${dealLabel(deal)}`}
           data-board-drag-handle
-          className="min-w-0 flex-1 line-clamp-2 break-words rounded text-left text-[13px] leading-4 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-          title={deal.title}
-          onClick={onOpen}
+          className="shrink-0 rounded px-1 py-1 text-xs tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={(event) => onOpen("agreement", event.currentTarget)}
         >
-          {deal.title}
+          #{deal.dealNumber ?? deal.id.slice(0, 8)}
         </button>
-        <div className="flex min-w-0 max-w-[34%] items-center gap-1 text-xs text-muted-foreground">
-          <IconHash size={13} aria-hidden className="shrink-0" />
-          {edit("Season", <span className="truncate">{codes.length ? values.Season : "Season"}</span>)}
-        </div>
         <span className="flex shrink-0 border-l pl-2">
           {edit(
             "Assignee",
@@ -142,109 +166,113 @@ export function DealCard({
           )}
         </span>
       </header>
-      <CardContent className="min-w-0 rounded-2xl bg-card px-3.5 py-2.5 text-xs ring-1 ring-border">
-        <dl>
-          {row("Company", IconBuilding, edit("Company", <span className={pill}>{values.Company}</span>))}
-          {row(grant ? "Grant value" : "Deal value", IconCoin, edit("Deal value", amount("Deal value")))}
-          {!grant && row("In-kind value", IconPackage, edit("In-kind value", amount("In-kind value")))}
-          {row(
-            "Contact",
-            IconUser,
-            deal.stage !== "won" ? (
-              edit("Contact", contactChip)
-            ) : (
-              <button
-                type="button"
-                aria-label={`Open contact for ${deal.title}`}
-                title={contact || "View agreement"}
-                onClick={onOpen}
-                className="flex min-w-0 max-w-full items-center rounded-full hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {contactChip}
-              </button>
-            ),
-          )}
-          {row(
-            "Categories",
-            IconTag,
-            <>
-              {deal.opportunityKind === "grant" ? (
-                <span className={pill + " bg-muted"}>Grant</span>
+      {(fields.length > 0 || grant || deal.cancelledAt || review) && (
+        <CardContent className="min-w-0 rounded-2xl bg-card px-3.5 py-2.5 text-xs ring-1 ring-border">
+          {grant && <p className="mb-1.5 break-words font-medium">{deal.title}</p>}
+          <dl>
+            {row(
+              "Website",
+              IconWorld,
+              website ? (
+                <a
+                  className="truncate hover:underline"
+                  href={`https://${website}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {website}
+                </a>
               ) : (
-                edit(
-                  "Sponsor level",
-                  <Badge variant="outline" className={pill + " " + sponsorPillColor(deal.sponsorLevel)}>
-                    {deal.sponsorLevel ? values["Sponsor level"] : "Level"}
-                  </Badge>,
+                <span className="text-muted-foreground">—</span>
+              ),
+            )}
+            {row("Season", IconCalendar, edit("Season"))}
+            {row("Value", IconCoin, edit("Deal value", amount("Deal value")))}
+            {!grant && row("In-kind value", IconPackage, edit("In-kind value", amount("In-kind value")))}
+            {row(
+              "Contact",
+              IconUser,
+              deal.stage === "won" ? (
+                deal.contactId ? (
+                  <Link className="flex min-w-0 hover:underline" to={recordUrl("contact", deal.contactId)}>
+                    {contactChip}
+                  </Link>
+                ) : (
+                  contactChip
                 )
-              )}
-              {edit(
-                "Confidence",
-                <Badge variant="outline" className={pill + " " + confidencePillColor(deal.probability)}>
-                  {deal.probability == null ? "Confidence" : values.Confidence}
-                </Badge>,
-              )}
-            </>,
+              ) : (
+                edit("Contact", contactChip)
+              ),
+            )}
+            {row(
+              "Categories",
+              IconTag,
+              <>
+                {deal.opportunityKind === "grant" ? (
+                  <span className={pill + " bg-muted"}>Grant</span>
+                ) : (
+                  edit(
+                    "Sponsor level",
+                    <Badge variant="outline" className={pill + " " + sponsorPillColor(deal.sponsorLevel)}>
+                      {deal.sponsorLevel ? values["Sponsor level"] : "Level"}
+                    </Badge>,
+                  )
+                )}
+                {edit(
+                  "Confidence",
+                  <Badge variant="outline" className={pill + " " + confidencePillColor(deal.probability)}>
+                    {deal.probability == null ? "Confidence" : values.Confidence}
+                  </Badge>,
+                )}
+              </>,
+            )}
+            {row("Follow-up", IconCalendar, edit("Follow-up date"))}
+          </dl>
+          {fields.includes("Value") && codes.length > 1 && (
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {deal.stage === "won" ? "Values total across seasons" : `Values shown for ${values.Season}`}
+            </p>
           )}
-          {row("Follow-up", IconCalendar, edit("Follow-up date"))}
-        </dl>
-        {codes.length > 1 && (
-          <p className="mt-1.5 text-[11px] text-muted-foreground">{"Values total across seasons"}</p>
-        )}
-        {deal.cancelledAt && <p className="mt-1 font-medium text-destructive">{"Cancelled"}</p>}
-        {review && (
-          <p className="mt-1.5 text-muted-foreground">
-            {"Finance review:"} {review}
-          </p>
-        )}
-      </CardContent>
+          {deal.cancelledAt && <p className="mt-1 font-medium text-destructive">{"Cancelled"}</p>}
+          {review && (
+            <p className="mt-1.5 text-muted-foreground">
+              {"Finance review:"} {review}
+            </p>
+          )}
+        </CardContent>
+      )}
       <footer className="flex h-10 items-center gap-1 px-2.5 text-xs text-muted-foreground">
-        {deal.agreementLink && /^https?:\/\//i.test(deal.agreementLink) ? (
-          <a
-            href={deal.agreementLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Open agreement for ${deal.title}`}
-            title="Open agreement"
-            className={action}
-          >
-            <IconFileDescription size={15} />
-          </a>
-        ) : (
-          <button
-            type="button"
-            aria-label={`Edit agreement for ${deal.title}`}
-            title="Agreement"
-            onClick={onOpen}
-            className={action}
-          >
-            <IconFileDescription size={15} />
-          </button>
-        )}
+        <MemberIconButton
+          label="Open agreement for {name}"
+          values={{ name: dealLabel(deal) }}
+          icon={IconFileDescription}
+          size="icon-xs"
+          onClick={(event) => onOpen("agreement", event.currentTarget)}
+        />
         <button
           type="button"
-          aria-label={`Open deliverables for ${deal.title}`}
-          title="Deliverables"
-          onClick={onOpen}
+          aria-label={`Open tasks for ${dealLabel(deal)}`}
+          title="Tasks"
+          onClick={(event) => onOpen("tasks", event.currentTarget)}
           className={action}
         >
           <IconCheckbox size={15} />
-          {deliverables}
+          {taskCount}
         </button>
         <button
           type="button"
-          aria-label={`Open deal notes for ${deal.title}`}
-          title="Notes"
-          onClick={onOpen}
+          aria-label={`Open comments for ${dealLabel(deal)}`}
+          title="Comments"
+          onClick={(event) => onOpen("comments", event.currentTarget)}
           className={action}
         >
           <IconMessage size={15} />
-          {[deal.negotiationNotes, deal.partnerNotes].filter((note) => note?.trim()).length}
+          {deal.commentCount ?? 0}
         </button>
         {deal.stage !== "won" && (
           <Select value={deal.stage} disabled={busy} onValueChange={(value) => onMove(value as DealStage)}>
             <SelectTrigger
-              aria-label={`Move card for ${deal.title}`}
+              aria-label={`Move card for ${dealLabel(deal)}`}
               className="ml-0.5 min-w-0 gap-1 truncate rounded-md border-transparent bg-transparent px-1.5 text-[11px] font-normal shadow-none hover:bg-foreground/5 data-[size=sm]:h-6 dark:bg-transparent [&_svg]:size-3"
               size="sm"
             >

@@ -43,14 +43,14 @@ export function DealReviewSummary({
     ["Start date", input.startsOn],
     ["End date", input.endsOn],
     ["Agreement link", input.agreementLink],
-    ["Notes", input.negotiationNotes],
+    [input.opportunityKind === "grant" ? "Comments" : "Notes", input.negotiationNotes],
     ["Partner contributions", input.partnerNotes],
   ];
   return (
     <section className="space-y-3 rounded-lg border p-3 text-sm">
       <h3 className="font-semibold">{title}</h3>
       <dl className="space-y-2">
-        {fields.filter(([name]) => input.opportunityKind !== "grant" || !["Sponsor level", "Notes", "Partner contributions"].includes(name!)).map(([name, value]) => (
+        {fields.filter(([name]) => input.opportunityKind !== "grant" || !["Sponsor level", "Partner contributions"].includes(name!)).map(([name, value]) => (
           <div key={name}>
             <dt className="text-xs text-muted-foreground">{name}</dt>
             <dd className="whitespace-pre-wrap break-words">
@@ -69,7 +69,6 @@ export function DealReviewSummary({
               ? `NOK ${formatOreNb(BigInt(item.amountOre))}`
               : "Not estimated"}{" "}
             · {item.description}
-            {item.invoiceDate ? ` · ${item.invoiceDate}` : ""}
           </p>
         ))
       ) : (

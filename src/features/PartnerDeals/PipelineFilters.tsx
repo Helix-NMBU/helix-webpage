@@ -1,7 +1,8 @@
 import { useId } from "react";
-import { IconFilter2 } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
-import { Badge } from "@libs/components/ui/badge";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { dashed } from "./DirectoryControls";
 import { Label } from "@libs/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
@@ -18,8 +19,11 @@ export function PipelineFilters({kind,filters,onChange,canFilterMine}: {
   const id = useId();
   const count = activePipelineFilterCount(filters,kind);
   return <Popover>
-    <PopoverTrigger asChild><Button type="button" variant="outline" size="icon-sm" aria-label="Pipeline filters" className="relative shrink-0"><IconFilter2 aria-hidden="true" className="size-4"/>{count > 0 && <Badge variant="secondary" className="pointer-events-none absolute -right-1.5 -top-1.5 size-4 justify-center p-0 text-[10px]" aria-label={`${count} active filters`}>{count}</Badge>}</Button></PopoverTrigger>
-    <PopoverContent align="end" className="max-h-[min(80svh,var(--radix-popover-content-available-height))] w-72 overflow-y-auto overscroll-contain">
+    <span className="relative inline-flex">
+      <PopoverTrigger asChild><MemberIconButton label="Pipeline filters" icon={IconPlus} size="icon-xs" variant="outline" className={dashed+" size-7 p-0 [&_svg]:size-4"} /></PopoverTrigger>
+      {count > 0 && <span className="pointer-events-none absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground" aria-label={`${count} active filters`}>{count}</span>}
+    </span>
+    <PopoverContent align="start" className="max-h-[min(80svh,var(--radix-popover-content-available-height))] w-72 overflow-y-auto overscroll-contain">
       <h2 className="font-medium">Filter pipeline</h2>
       <div className="space-y-2"><Label htmlFor={`${id}-confidence`}>Confidence</Label>
         <Select value={filters.confidence} onValueChange={value=>onChange({...filters,confidence:value as PipelineFilterState["confidence"]})}>

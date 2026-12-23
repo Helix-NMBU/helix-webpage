@@ -1,14 +1,14 @@
-import pg from "pg";
-import { createCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
+import { createCvServices, memberDatabase, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
-import { withVerifyFullSsl } from "./pg-ssl.js";
 
+import { isFeatureToggleKey, resolveFeatureToggles, type FeatureToggles } from "../../src/features/MemberPlatform/feature-toggles.js";
 import { WORKSPACE_SPACES, type SponsorPageAccess, type WorkspaceSpace } from "../../src/features/Workspace/access.js";
 import { parseMemberChange } from "./workspace-service.js";
 
 export type AccessRole = { key: string; label: string };
 export interface MemberAccessServices {
-  self(token: string): Promise<{ memberId: string; email: string; name: string; departmentId: string | null; roles: AccessRole[]; features: string[]; sponsorPages: SponsorPageAccess }>;
+  self(token: string): Promise<{ memberId: string; email: string; name: string; departmentId: string | null; roles: AccessRole[]; features: string[]; featureToggles: FeatureToggles; sponsorPages: SponsorPageAccess; appConnections: { gmail: boolean; calendar: boolean } }>;
+  setFeatureToggle(token: string, key: unknown, enabled: unknown): Promise<{ saved: true }>;
   members(token: string): Promise<{ departments: { id: string; name: string }[]; roles: AccessRole[]; members: { id: string; email: string; name: string; departmentId: string | null; roleKeys: string[]; spaceKeys: WorkspaceSpace[] }[] }>;
   saveWorkspace(token: string, body: unknown): Promise<{ saved: true }>;
   save(token: string, memberId: string, departmentId: string | null, roleKeys: string[]): Promise<{ saved: true }>;
@@ -29,7 +29,11 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
   return {
     async self(token) {
       const { identity, memberId } = await identityAndId(token);
-      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; sponsor_pages: SponsorPageAccess }>(`select md.department_key as department_id,
+      // Home badges need only these two flags. Each integration still checks its own credentials.
+      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; feature_toggles: unknown; sponsor_pages: SponsorPageAccess; gmail_connected: boolean; calendar_connected: boolean }>(`select md.department_key as department_id,
+        exists(select 1 from identity.gmail_connections g where g.member_id = m.id) as gmail_connected,
+        exists(select 1 from identity.calendar_connections c where c.member_id = m.id and c.gmail_email = $3) as calendar_connected,
+        (select jsonb_object_agg(feature_key, enabled) from identity.feature_toggles) as feature_toggles,
         coalesce((select jsonb_agg(jsonb_build_object('key', r.role_key, 'label', r.label) order by r.sort_order) from identity.member_roles mr join identity.platform_roles r using (role_key) where mr.member_id = m.id), '[]'::jsonb) as roles,
         coalesce((select array_agg(f.feature_key order by pf.sort_order) from identity.member_features(m.id) f join identity.platform_features pf on pf.feature_key = f.feature_key), array[]::text[]) as features,
         jsonb_build_object(
@@ -44,7 +48,26 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
         where m.id = $1::uuid`, [memberId, identity.googleSub, identity.email]);
       const row = rows[0];
       if (!row) throw new MemberCvError(404, "Member not found.");
-      return { memberId, email: identity.email, name: identity.name, departmentId: row.department_id, roles: row.roles, features: row.features, sponsorPages: row.sponsor_pages };
+      return {
+        memberId, email: identity.email, name: identity.name, departmentId: row.department_id,
+        roles: row.roles, features: row.features, sponsorPages: row.sponsor_pages,
+        featureToggles: resolveFeatureToggles(row.feature_toggles),
+        appConnections: { gmail: row.gmail_connected, calendar: row.calendar_connected },
+      };
+    },
+    async setFeatureToggle(token, key, enabled) {
+      const { memberId } = await identityAndId(token);
+      if (!isFeatureToggleKey(key) || typeof enabled !== "boolean") throw new MemberCvError(400, "Choose a valid feature and setting.");
+      // Check the actual platform role in the write itself, independently of access grants.
+      const { rows } = await db.query(`
+        insert into identity.feature_toggles (feature_key, enabled, updated_by_member_id)
+        select $2, $3, member_id from identity.member_roles
+        where member_id = $1::uuid and role_key = 'platform_administrator'
+        on conflict (feature_key) do update set enabled = excluded.enabled,
+          updated_by_member_id = excluded.updated_by_member_id, updated_at = now()
+        returning feature_key`, [memberId, key, enabled]);
+      if (!rows.length) throw new MemberCvError(403, "Platform administrator access is required.");
+      return { saved: true };
     },
     async members(token) {
       const { memberId } = await identityAndId(token);
@@ -104,12 +127,8 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
   };
 }
 
-let pool: pg.Pool | undefined;
 export function neonMemberAccessServices(): MemberAccessServices {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new MemberCvError(503, "The member service is unavailable. Please try again later.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
-  const db: CvDatabase = { async query<T>(sql: string, params?: unknown[]) { const result = await pool!.query(sql, params); return { rows: result.rows as T[] }; } };
+  const db = memberDatabase();
   const cv = createCvServices({ db, storage: { putPdf: async () => { throw new Error("Not used"); }, remove: async () => {}, presign: async () => { throw new Error("Not used"); } } });
   return createMemberAccessServices({ db, authenticate: token => cv.authenticate(token) });
 }

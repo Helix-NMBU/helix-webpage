@@ -1,5 +1,8 @@
+import { IconPencil } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { BudgetDisclosure } from "./BudgetDisclosure";
+import { watchBudgetStorage } from "./finance-events";
 import { canReadProjectBudgetDraft } from "./project-budget-visibility";
 import { Link, useInRouterContext } from "react-router-dom";
 import type {MouseEvent,ReactNode} from "react";
@@ -605,6 +608,7 @@ export function ProjectBudgetsPanel({
   const [purchaseScopeId, setPurchaseScopeId] = useState("");
   const notify = useNotify();
   const sessionEnded = useRef(false);
+  const summaryRead = useRef<AbortController | null>(null);
   const alive = useRef(false),
     generation = useRef(0),
     saving = useRef(false),
@@ -644,6 +648,7 @@ export function ProjectBudgetsPanel({
   const clearPrivate = useCallback(() => {
     authorizationEpoch.current++;
     generation.current++;
+    summaryRead.current?.abort();
     mutationGeneration.current++;
     saving.current = false;
     setBusy(false);
@@ -669,8 +674,11 @@ export function ProjectBudgetsPanel({
       if (sessionEnded.current || saving.current || currentScope.current !== scopeIdentity) return;
       const noticeEpoch = authorizationEpoch.current;
       const request = ++generation.current;
+      summaryRead.current?.abort();
+      const controller = new AbortController();
+      summaryRead.current = controller;
       try {
-        const next = await repository.load({ projectId, departmentId });
+        const next = await repository.load({ projectId, departmentId }, controller.signal);
         if (!alive.current || request !== generation.current) return;
         const changed =
           version.current !== null && version.current !== next.viewVersion;
@@ -753,6 +761,7 @@ export function ProjectBudgetsPanel({
           },
         });
       } finally {
+        if (summaryRead.current === controller) summaryRead.current = null;
         if (alive.current && request === generation.current) setLoading(false);
       }
     },
@@ -784,7 +793,7 @@ export function ProjectBudgetsPanel({
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("helix-workspace-updated",refresh);
-    window.addEventListener("storage", refresh);
+    const stopStorage = watchBudgetStorage(refresh);
     const accessChanged = () => { clearPrivate(); void load(); };
     window.addEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
     window.addEventListener("helix-member-local-session-changed", accessChanged);
@@ -802,10 +811,11 @@ export function ProjectBudgetsPanel({
     return () => {
       alive.current = false;
       generation.current++;
+      summaryRead.current?.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("helix-workspace-updated",refresh);
-      window.removeEventListener("storage", refresh);
+      stopStorage();
       window.removeEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
       window.removeEventListener("helix-member-local-session-changed", accessChanged);
       document.removeEventListener("visibilitychange", refresh);
@@ -827,6 +837,7 @@ export function ProjectBudgetsPanel({
     saving.current = true;
     setBusy(true);
     const operation = ++generation.current;
+    summaryRead.current?.abort();
     const mutation = ++mutationGeneration.current;
     try {
       const result = await repository.mutate({ ...change, requestId });
@@ -1313,18 +1324,16 @@ export function ProjectBudgetsPanel({
                   {canEdit && (
                     <TableCell>
                       <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        <MemberIconButton
+                          icon={IconPencil}
+                          label="Edit {entry}"
+                          values={{ entry: item.description }}
                           disabled={busy}
-                          aria-label={`Edit ${item.description}`}
                           onClick={(event) => {
                             dialogOpener.current = event.currentTarget;
                             setEntry(item);
                           }}
-                        >
-                          Edit
-                        </Button>
+                        />
                         <Button
                           variant="ghost"
                           size="sm"
