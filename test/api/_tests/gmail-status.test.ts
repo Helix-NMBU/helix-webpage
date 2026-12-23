@@ -2,6 +2,9 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { describe, expect, it, vi } from "vitest";
 import { createGmailStatusHandler } from "../../../api/_lib/gmail-status-handler.js";
 import type { GmailConnectionStore } from "../../../api/_lib/gmail-connection.js";
+import { requireFeatureEnabled } from "../../../api/_lib/feature-toggles.js";
+
+vi.mock("../../../api/_lib/feature-toggles.js", () => ({ requireFeatureEnabled: vi.fn() }));
 
 function response() {
   let status = 200;
@@ -25,6 +28,17 @@ function store(connection: Awaited<ReturnType<GmailConnectionStore["read"]>>): G
 }
 
 describe("GET /api/gmail-status", () => {
+  it("fails closed when feature access cannot be checked", async () => {
+    const { res, result } = response();
+    const getStore = vi.fn();
+    const handler = createGmailStatusHandler(getStore, vi.fn());
+    vi.mocked(requireFeatureEnabled).mockRejectedValueOnce(new Error("Private database error"));
+    await handler({ method: "GET", headers: { authorization: "Bearer token" } } as VercelRequest, res);
+    expect(requireFeatureEnabled).toHaveBeenLastCalledWith("inbox");
+    expect(result()).toEqual({ status: 503, body: { error: "Could not load Gmail connection status." } });
+    expect(getStore).not.toHaveBeenCalled();
+  });
+
   it("returns the connected Gmail account for the authenticated member", async () => {
     const { res, result } = response();
     const handler = createGmailStatusHandler(

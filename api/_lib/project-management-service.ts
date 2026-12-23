@@ -1,4 +1,4 @@
-import pg from "pg";
+import { TimedPool } from "./timed-pool.js";
 import type { ProjectWorkspace } from "../../src/features/ProjectManagement/types.js";
 import { neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -21,13 +21,15 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     'leadIds',coalesce((select jsonb_agg(dm.member_id order by dm.member_id) from project_management.department_members dm where dm.department_id=d.id and dm.is_lead),'[]'::jsonb),'leadId',(select dm.member_id from project_management.department_members dm where dm.department_id=d.id and dm.is_lead order by dm.member_id limit 1)) order by lower(d.name),d.id)
     from project_management.departments d where d.season=project_management.current_season()),'[]'::jsonb) as departments,
   coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'season',p.season,'name',p.name,'description',p.description,
-    'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,'category',p.category,'departments',p.departments,'startDate',p.start_date,'deadline',p.deadline,'revision',p.revision) order by p.name,p.id)
+    'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,'category',p.category,'departments',p.departments,
+    'moduleKeys',project_management.project_module_keys(p.id,p.category),'startDate',p.start_date,'deadline',p.deadline,'revision',p.revision) order by p.name,p.id)
     from project_management.projects p where p.season = project_management.current_season() and project_management.can_access_project(viewer.id,p.departments)),'[]'::jsonb) as projects,
   coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'season',t.season,'title',t.title,'description',t.description,
     'category',t.category,'projectId',t.project_id,'milestoneId',t.milestone_id,'assigneeIds',coalesce((select jsonb_agg(ta.member_id order by ta.member_id) from project_management.task_assignees ta where ta.task_id=t.id),'[]'::jsonb),'deadline',t.deadline,'startDate',t.start_date,
     'status',t.status,'priority',t.priority,'kind',t.kind,'partnerName',t.partner_name,'blockedReason',t.blocked_reason,
     'revision',t.revision,'creatorId',to_jsonb(t)->>'creator_id','createdAt',t.created_at,'updatedAt',t.updated_at,'completedAt',t.completed_at,
     'historicalEstimate',(select jsonb_build_object('createdDate',h.created_date,'completedDate',h.completed_date,'recordedAt',h.recorded_at,'basis',h.basis) from project_management.task_history_estimates h where h.task_id=t.id order by h.id desc limit 1))
+    || case when t.kind='task' then jsonb_build_object('taskType',coalesce(to_jsonb(t)->>'task_type','general')) else '{}'::jsonb end
     order by t.deadline nulls last,t.created_at,t.id) from project_management.tasks t where t.season = project_management.current_season() and project_management.can_access_task(viewer.id,t.id)),'[]'::jsonb) as tasks,
   coalesce((select jsonb_agg(jsonb_build_object('taskId',e.task_id,'recordedAt',e.recorded_at,
     'category',e.category,'kind',e.kind,'status',e.status) order by e.recorded_at,e.event_id)
@@ -48,6 +50,12 @@ function projectError(error: unknown): never {
   const message = error instanceof Error ? error.message : "";
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Open the invoice task and record both the invoice sent date and payment received date before marking it done.");
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_task") {
+    throw new MemberCvError(409, "Unlink the task's BOM placements before moving or deleting it.");
+  }
+  if (code === "23503" && error && typeof error === "object" && "constraint" in error && error.constraint === "bom_link_project") {
+    throw new MemberCvError(409, "Unlink this project's BOM placements first.");
+  }
   if (message.includes("project_p0_obligation_history")) throw new MemberCvError(409, "This project has active P0 purchase obligations and retained financial history. Keep it for reference.");
   if (message.includes("project_financial_history_assignment")) throw new MemberCvError(409, "This project has financial history. Keep its season, responsible department and the departments used by its budget. Create a new project if the work belongs to another season or department.");
   if (message.includes("project_department_exists")) throw new MemberCvError(400, "A department with this name already exists.");
@@ -88,13 +96,36 @@ export function createProjectServices(deps: { db: CvDatabase; authenticate(token
   };
 }
 
-let pool: pg.Pool | undefined;
-export function neonProjectDependencies(): Parameters<typeof createProjectServices>[0] {
+let pool: TimedPool | undefined;
+function projectPool() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Project management is not configured.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  return pool;
+}
+
+export async function inProjectTransaction<T>(run: (db: CvDatabase) => Promise<T>): Promise<T> {
+  const client = await projectPool().connect();
+  let discard = false;
+  try {
+    await client.query("begin");
+    const result = await run({
+      async query<R>(sql: string, params?: unknown[]) { return { rows: (await client.query(sql, params)).rows as R[] }; },
+    });
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    try { await client.query("rollback"); } catch { discard = true; }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+export function neonProjectDependencies(): Parameters<typeof createProjectServices>[0] {
+  const dbPool = projectPool();
   return {
-    db: { async query<T>(sql: string, params?: unknown[]) { return { rows: (await pool!.query(sql, params)).rows as T[] }; } },
+    db: { async query<T>(sql: string, params?: unknown[]) { return { rows: (await dbPool.query(sql, params)).rows as T[] }; } },
     authenticate: token => neonCvServices().authenticate(token),
   };
 }

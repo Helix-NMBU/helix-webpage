@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
@@ -19,10 +20,15 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
   setBusy: (busy: boolean) => void;
   onSaved: () => void;
 }) {
+  const { t } = useMemberLanguage();
   const access = useMemberFeatureAccess();
   const notify = useNotify();
   const owner = useRef(access.authUserId);
-  owner.current = access.authUserId;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [originalSpaces, setOriginalSpaces] = useState<WorkspaceSpace[] | null>(null);
   const [spaceKeys, setSpaceKeys] = useState<WorkspaceSpace[]>([]);
@@ -30,6 +36,12 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
   const [roleOverride, setRoleOverride] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
+  const loadError = useEffectEvent((error: unknown) => {
+    notify(t("Could not load member access"), error instanceof Error ? t(error.message) : t("Try again."), {
+      id: "member-access-editor", variant: "error", href: null,
+      action: { label: t("Try again"), onClick: retry },
+    });
+  });
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -42,17 +54,14 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
       setSpaceKeys(assignment.spaceKeys);
     }).catch(error => {
       if (!active) return;
-      notify("Could not load member access", error instanceof Error ? error.message : "Please try again.", {
-        id: "member-access-editor", variant: "error", href: null,
-        action: { label: "Try again", onClick: retry },
-      });
+      loadError(error);
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [attempt, member.id, notify, retry]);
+  }, [attempt, member.id]);
 
   const changed = originalSpaces && (spaceKeys.length !== originalSpaces.length || spaceKeys.some(key => !originalSpaces.includes(key)) || departments.some(choice => {
-    const d = data.departments.find(d => d.id === choice.id)!;
-    return choice.access !== departmentAccess(d, member.id);
+    const d = data.departments.find(d => d.id === choice.id);
+    return d && choice.access !== departmentAccess(d, member.id);
   }));
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -60,44 +69,44 @@ export function MemberAccessEditor({ member, data, busy, setBusy, onSaved }: {
     setBusy(true);
     try {
       await saveWorkspaceAccess(owner, { memberId: member.id, expectedRevision: member.revision, departments, spaceKeys });
-      notify("Member access saved", "Their department access and space access have been updated.", { variant: "success", href: null });
-      onSaved();
+      if (mounted.current) onSaved();
     } catch (error) {
-      notify("Could not save member access", error instanceof Error ? error.message : "Please try again.", { variant: "error", href: null });
-    } finally { setBusy(false); }
+      if (mounted.current) notify(t("Could not save member access"), error instanceof Error ? t(error.message) : t("Try again."), { variant: "error", href: null });
+    } finally { if (mounted.current) setBusy(false); }
   }
 
-  if (loading) return <div role="status" aria-label="Loading member access" className="space-y-5"><div className="space-y-3"><h3 className="font-medium">Department access</h3><Skeleton className="h-4 w-4/5" />{data.departments.map(department => <div key={department.id} className="flex items-center justify-between rounded-md border p-2"><span className="text-sm">{department.name}</span><Skeleton className="h-9 w-36" /></div>)}</div><div className="space-y-3"><h3 className="font-medium">Space access</h3>{WORKSPACE_SPACES.map(space => <div key={space.key} className="flex items-center gap-2"><Skeleton className="size-4" /><span className="text-sm">{space.label}</span></div>)}</div><div className="flex justify-end"><Skeleton className="h-9 w-24" /></div></div>;
-  if (!originalSpaces) return <Button variant="outline" onClick={retry}>Try again</Button>;
+  if (loading) return <div role="status" aria-label={t("Loading member access")} className="space-y-5"><div className="space-y-3"><h3 className="font-medium">{t("Department access")}</h3><Skeleton className="h-4 w-4/5" />{data.departments.map(department => <div key={department.id} className="flex items-center justify-between rounded-md border p-2"><span className="text-sm">{department.name}</span><Skeleton className="h-9 w-36" /></div>)}</div><div className="space-y-3"><h3 className="font-medium">{t("Feature access")}</h3>{WORKSPACE_SPACES.map(space => <div key={space.key} className="flex items-center gap-2"><Skeleton className="size-4" /><span className="text-sm">{t(space.label)}</span></div>)}</div><div className="flex justify-end"><Skeleton className="h-9 w-24" /></div></div>;
+  if (!originalSpaces) return <Button variant="outline" onClick={retry}>{t("Try again")}</Button>;
   return <form className="space-y-5" onSubmit={event => void save(event)}>
     <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-2 font-medium">Department access</legend>
-      <p className="text-sm text-muted-foreground">Leads manage department content and work. Members can update their assigned task statuses. Viewers have read-only access.</p>
-      {roleOverride && <p className="text-sm text-muted-foreground">Their platform role grants full management access to every department. Department membership can be chosen independently.</p>}
+      <legend className="mb-2 font-medium">{t("Department access")}</legend>
+      <p className="text-sm text-muted-foreground">{t("Leads manage department content and work. Members can update their assigned task statuses. Viewers have read-only access.")}</p>
+      {roleOverride && <p className="text-sm text-muted-foreground">{t("Their platform role grants full management access to every department. Department membership can be chosen independently.")}</p>}
       {data.departments.map(department => {
-        const choice = departments.find(d => d.id === department.id)!;
+        const choice = departments.find(d => d.id === department.id);
+        if (!choice) return null;
         return <div key={department.id} className="flex items-center justify-between gap-3 rounded-md border p-2 text-sm">
           <Label htmlFor={`department-access-${department.id}`} className="font-normal">{department.name}</Label>
           <Select value={choice.access ?? "none"} disabled={busy} onValueChange={value => {
             const level = value === "none" ? null : value as DepartmentAccess;
             setDepartments(values => values.map(item => item.id === department.id ? { ...item, access: level, member: level !== null, lead: level === "lead" } : item));
           }}>
-            <SelectTrigger id={`department-access-${department.id}`} aria-label={`Access to ${department.name}`} className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="none">No access</SelectItem><SelectItem value="member">Member</SelectItem><SelectItem value="viewer">Viewer</SelectItem><SelectItem value="lead">Lead</SelectItem></SelectContent>
+            <SelectTrigger id={`department-access-${department.id}`} aria-label={t("Access to {name}", { name: department.name })} className="w-36"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="none">{t("No access")}</SelectItem><SelectItem value="member">{t("Member")}</SelectItem><SelectItem value="viewer">{t("Viewer")}</SelectItem><SelectItem value="lead">{t("Lead")}</SelectItem></SelectContent>
           </Select>
         </div>;
       })}
     </fieldset>
     <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-2 font-medium">Space access</legend>
-      <p className="text-sm text-muted-foreground">Pipeline access includes Partner agreements.</p>
+      <legend className="mb-2 font-medium">{t("Feature access")}</legend>
+      <p className="text-sm text-muted-foreground">{t("Pipeline access includes Agreements.")}</p>
       {WORKSPACE_SPACES.map(space => <Label key={space.key} className="flex items-center gap-2 font-normal">
         <Checkbox checked={spaceKeys.includes(space.key)} onCheckedChange={checked => setSpaceKeys(keys => {
           if (checked === true) return [...new Set([...keys, space.key, ...(space.key === "pipeline" ? ["partner-agreements" as const] : [])])];
           return keys.filter(key => key !== space.key && !(space.key === "partner-agreements" && key === "pipeline"));
-        })} />{space.label}
+        })} />{t(space.label)}
       </Label>)}
     </fieldset>
-    <div className="flex justify-end"><Button type="submit" disabled={busy || !changed}>{busy ? "Saving…" : "Save access"}</Button></div>
+    <div className="flex justify-end"><Button type="submit" disabled={busy || !changed}>{t(busy ? "Saving…" : "Save access")}</Button></div>
   </form>;
 }

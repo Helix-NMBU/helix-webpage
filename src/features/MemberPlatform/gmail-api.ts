@@ -1,4 +1,4 @@
-import { memberSessionToken } from "../MemberCV/session";
+import { memberFeatureRequest } from "./member-access-api";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 
 const localMessages = [
@@ -40,6 +40,7 @@ export async function memberGmailRequest(path: string, owner: { current: string 
     }
     return Response.json({ error: "This action is unavailable." }, { status: 400 });
   }
-  const token = await memberSessionToken(owner);
-  return fetch(path, { ...init, cache: "no-store", credentials: "include", headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+  const endpoint = path === "/api/gmail-status" ? "gmail_status"
+    : /^\/api\/gmail\?action=messages(?:&|$)/.test(path) ? "gmail_list" : "gmail";
+  return memberFeatureRequest(path, owner, init, endpoint);
 }

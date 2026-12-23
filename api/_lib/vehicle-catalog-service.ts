@@ -24,6 +24,10 @@ export function createVehicleCatalogServices({ db, authenticate }: { db: CvDatab
       if (message.includes("catalog_season_missing")) throw new MemberCvError(409, "Configure the current season before assigning subsystem responsibility.");
       if (message.includes("catalog_has_subsystems")) throw new MemberCvError(400, "Move or delete the subsystems first, or archive this system.");
       if (message.includes("catalog_has_projects")) throw new MemberCvError(400, "This item has project links. Archive it to preserve those links.");
+      if (code === "23503" && error && typeof error === "object" && "constraint" in error &&
+          error.constraint === "bom_placements_subsystem_id_subsystem_kind_fkey") {
+        throw new MemberCvError(400, "This subsystem has BOM placements. Archive it to keep those placements.");
+      }
       if (code === "23505") throw new MemberCvError(400, "This system or subsystem code is already in use.");
       if (message.includes("catalog_invalid") || ["23502", "23503", "23514", "22P02"].includes(String(code))) {
         throw new MemberCvError(400, "Check the vehicle catalog fields and try again.");

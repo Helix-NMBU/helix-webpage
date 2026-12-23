@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalProjectBudgetRepository } from "./project-budget-local";
@@ -155,7 +156,7 @@ describe("project budget entry points", () => {
             "/departments/mechanical-and-production?tab=budgets",
           ]}
         >
-          <DepartmentWorkspace data={data} department={department} />
+          <TooltipProvider><DepartmentWorkspace data={data} department={department} /></TooltipProvider>
         </MemoryRouter>,
       ),
     );

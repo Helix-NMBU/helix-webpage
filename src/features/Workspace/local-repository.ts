@@ -1,6 +1,8 @@
+import { readLocalTour } from "../MemberPlatform/get-started-storage";
 import { isProjectMemberPreview } from "../MemberPlatform/local-member-profile-selection";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
+import type { ModuleOverrides } from "../ProjectManagement/project-modules";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { validateProject } from "../ProjectManagement/model";
 import { WorkspaceRequestError } from "./repository";
@@ -12,10 +14,10 @@ import type {
 } from "./types";
 const KEY = "helix-member-local-directory-v1";
 // Shares the existing project/membership fixture store. Never imported in production.
-export function createLocalWorkspaceRepository(): WorkspaceRepository {
+export function createLocalWorkspaceRepository(overrides?: Record<string, ModuleOverrides>): WorkspaceRepository {
   if (!isLocalMemberMode())
     throw new Error("Local workspace requires member-local mode on loopback.");
-  const projects = createLocalProjectRepository();
+  const projects = createLocalProjectRepository(overrides);
   async function read(): Promise<WorkspaceDirectory> {
     const data = await projects.load();
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<
@@ -24,6 +26,8 @@ export function createLocalWorkspaceRepository(): WorkspaceRepository {
     >;
     return {
       viewerId: data.viewerId,
+      getStarted: readLocalTour(data.viewerId),
+      season: data.season,
       spaceOrder: JSON.parse(localStorage.getItem(`helix-space-order:${data.viewerId}`) ?? "[]") as string[],
       taskLeadCategories: data.taskLeadCategories,
       canAdmin: !isProjectMemberPreview(isLocalMemberMode()),

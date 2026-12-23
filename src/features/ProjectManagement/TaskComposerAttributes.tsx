@@ -30,7 +30,8 @@ import {
   type TaskInput,
   type ProjectWorkspace,
 } from "./types";
-import { formatDate } from "./model";
+import { projectDateLabel } from "./ProjectIndicators";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { compatibleMilestones } from "./progress";
 function AttributeChoice({
   id,
@@ -88,25 +89,26 @@ export function TaskComposerAttributes({
   onDetails: () => void;
   onChange: <K extends keyof TaskInput>(key: K, value: TaskInput[K]) => void;
 }) {
+  const { t, language } = useMemberLanguage();
   const milestones = compatibleMilestones(workspace.tasks, draft);
   return (
     <div className="flex flex-wrap items-center gap-2 px-6 py-3">
       <AttributeChoice
         id="new-task-status"
-        label="Status"
+        label={t("Status")}
         value={draft.status}
         onChange={(value) => onChange("status", value as TaskInput["status"])}
         icon={<TaskStatusIcon status={draft.status} />}
         disabled={busy}
         options={TASK_WORKFLOW_STATUSES.map((value) => ({
           value,
-          label: STATUS_LABELS[value],
+          label: t(STATUS_LABELS[value]),
           icon: <TaskStatusIcon status={value} />,
         }))}
       />
       <AttributeChoice
         id="new-task-priority"
-        label="Priority"
+        label={t("Priority")}
         value={draft.priority}
         onChange={(value) =>
           onChange("priority", value as TaskInput["priority"])
@@ -116,10 +118,7 @@ export function TaskComposerAttributes({
         options={TASK_PRIORITIES.map((value) => ({
           value,
           icon: <PriorityGlyph priority={value} />,
-          label:
-            value === "normal"
-              ? "Medium"
-              : value[0].toUpperCase() + value.slice(1),
+          label: t(value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)),
         }))}
       />
       <div className="max-w-56 [&>button]:w-auto [&>button]:min-w-32 [&>button]:rounded-full [&>button]:bg-muted/40">
@@ -134,7 +133,7 @@ export function TaskComposerAttributes({
       </div>
       <AttributeChoice
         id="new-task-project"
-        label="Related project"
+        label={t("Related project")}
         value={draft.projectId ?? "none"}
         onChange={(value) =>
           onChange("projectId", value === "none" ? null : value)
@@ -142,14 +141,14 @@ export function TaskComposerAttributes({
         icon={<IconCube className="size-4" />}
         disabled={busy}
         options={[
-          { value: "none", label: "Choose project" },
+          { value: "none", label: t("Choose project") },
           ...projects.map((project) => ({ value: project.id, label: project.name })),
         ]}
       />
       {draft.kind === "task" && (
         <AttributeChoice
           id="new-task-milestone"
-          label="Milestone"
+          label={t("Milestone")}
           value={draft.milestoneId ?? "none"}
           onChange={(value) =>
             onChange("milestoneId", value === "none" ? null : value)
@@ -157,7 +156,7 @@ export function TaskComposerAttributes({
           icon={<IconDiamonds className="size-4" />}
           disabled={busy}
           options={[
-            { value: "none", label: "Choose milestone" },
+            { value: "none", label: t("Choose milestone") },
             ...milestones.map((item) => ({
               value: item.id,
               label: item.title,
@@ -174,11 +173,11 @@ export function TaskComposerAttributes({
             disabled={busy}
             className="h-9 rounded-full bg-muted/40 px-3 font-normal"
           >
-            {draft.deadline ? formatDate(draft.deadline) : "Due date"}
+            {draft.deadline ? projectDateLabel(draft.deadline, language) : t("Due date")}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-64" align="start">
-          <Field id="new-task-deadline" label="Due date">
+          <Field id="new-task-deadline" label={t("Due date")}>
             <Input
               id="new-task-deadline"
               type="date"
@@ -198,8 +197,8 @@ export function TaskComposerAttributes({
         variant="outline"
         size="icon-sm"
         disabled={busy}
-        aria-label={details ? "Fewer details" : "More details"}
-        title={details ? "Fewer details" : "More details"}
+        aria-label={t(details ? "Fewer details" : "More details")}
+        title={t(details ? "Fewer details" : "More details")}
         aria-expanded={details}
         className="size-9 rounded-full bg-muted/40"
         onClick={onDetails}

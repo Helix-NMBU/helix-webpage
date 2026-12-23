@@ -19,7 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { TaskComposerAttributes } from "./TaskComposerAttributes";
 import { EmailTaskDraft } from "./EmailTaskDraft";
-import { Choice, Field } from "./TaskFields";
+import { Choice, Field, TaskTypeField } from "./TaskFields";
 import {
   CATEGORY_LABELS,
   TASK_CATEGORIES,
@@ -30,6 +30,8 @@ import {
 } from "./types";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateTask } from "./model";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 
 export function TaskComposer({
@@ -43,6 +45,7 @@ export function TaskComposer({
   initialAssigneeIds,
   initialStatus = "todo",
   initialPriority = "normal",
+  allowMilestones = true,
   initialKind = "task",
   initialMilestoneId = null,
 }: {
@@ -53,12 +56,14 @@ export function TaskComposer({
   initialAssigneeIds?: string[];
   initialStatus?: TaskInput["status"];
   initialPriority?: TaskInput["priority"];
+  allowMilestones?: boolean;
   initialKind?: TaskInput["kind"];
   initialMilestoneId?: string | null;
   onSave: (mutation: ProjectMutation) => Promise<boolean>;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const { t } = useMemberLanguage();
   const areaProjects = workspace.projects.filter(
     (project) => (!category || project.category === category) && canManageProject(project, workspace),
   );
@@ -135,13 +140,12 @@ export function TaskComposer({
       } else onClose();
     } catch (error) {
       notify(
-        "Could not create task",
-        error instanceof Error ? error.message : "Please try again.",
+        t("Could not create task"),
+        t(error instanceof Error ? error.message : "Please try again."),
         { variant: "error", href: null },
       );
     }
   }
-  const kindLabel = draft.kind === "milestone" ? "milestone" : "task";
   return (
     <Dialog
       open
@@ -150,7 +154,10 @@ export function TaskComposer({
       }}
     >
       <DialogContent
+        data-task-dialog=""
+        onInteractOutside={allowToastAction}
         className={`flex max-h-[90svh] flex-col gap-0 overflow-y-auto rounded-2xl border bg-card p-0 ${expanded ? "h-[90svh] sm:max-w-[calc(100%-2rem)]" : "sm:max-w-4xl"}`}
+        closeLabel={t("Close")}
         showCloseButton={!busy}
         onCloseAutoFocus={onCloseAutoFocus}
       >
@@ -164,7 +171,7 @@ export function TaskComposer({
               className="size-4 text-muted-foreground"
             />
             <DialogTitle className="text-base font-medium">
-              New {kindLabel}
+              {t(draft.kind === "milestone" ? "New milestone" : "New task")}
             </DialogTitle>
             {draft.kind === "task" && (
               <EmailTaskDraft
@@ -175,9 +182,9 @@ export function TaskComposer({
             )}
           </div>
           <DialogDescription className="sr-only">
-            Create a {kindLabel} in {category ? CATEGORY_LABELS[category] : "a project you manage"}. Set its
-            description, status, priority, assignees, project, milestone and due
-            date.
+            {t(draft.kind === "milestone" ? "Create a milestone in {area}." : "Create a task in {area}.", {
+              area: category ? t(CATEGORY_LABELS[category]) : t("a project you manage"),
+            })}
           </DialogDescription>
         </DialogHeader>
         <Button
@@ -185,9 +192,9 @@ export function TaskComposer({
           variant="ghost"
           size="icon-sm"
           aria-label={
-            expanded ? "Restore task dialog size" : "Expand task dialog"
+            t(expanded ? "Restore task dialog size" : "Expand task dialog")
           }
-          title={expanded ? "Restore size" : "Expand"}
+          title={t(expanded ? "Restore size" : "Expand")}
           className="absolute right-14 top-4"
           disabled={busy}
           onClick={() => setExpanded((value) => !value)}
@@ -205,7 +212,7 @@ export function TaskComposer({
           <fieldset disabled={busy} className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 space-y-4 px-6 pb-3 pt-4">
               <Label htmlFor="new-task-title" className="sr-only">
-                Task title
+                {t("Task title")}
               </Label>
               <Textarea
                 ref={titleInput}
@@ -215,26 +222,26 @@ export function TaskComposer({
                 maxLength={200}
                 rows={1}
                 placeholder={
-                  draft.kind === "milestone" ? "Milestone title" : "Task title"
+                  t(draft.kind === "milestone" ? "Milestone title" : "Task title")
                 }
                 className="min-h-10 resize-none border-0 bg-transparent p-0 text-xl font-medium shadow-none focus-visible:ring-0 md:text-xl dark:bg-transparent"
                 value={draft.title}
                 onChange={(event) => change("title", event.target.value)}
               />
               <Label htmlFor="new-task-description" className="sr-only">
-                Description
+                {t("Description")}
               </Label>
               <Textarea
                 id="new-task-description"
                 maxLength={2000}
                 rows={5}
-                placeholder="Add description…"
+                placeholder={t("Add description…")}
                 className="min-h-36 resize-y border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
                 value={draft.description}
                 onChange={(event) => change("description", event.target.value)}
               />
               {draft.category === "partnership-deliverables" && (
-                <Field id="new-task-partner" label="Sponsor or partner">
+                <Field id="new-task-partner" label={t("Sponsor or partner")}>
                   <Input
                     id="new-task-partner"
                     required
@@ -243,12 +250,12 @@ export function TaskComposer({
                     onChange={(event) =>
                       change("partnerName", event.target.value)
                     }
-                    placeholder="Which partner is this deliverable for?"
+                    placeholder={t("Which partner is this deliverable for?")}
                   />
                 </Field>
               )}
               {draft.status === "blocked" && (
-                <Field id="new-task-blocked" label="Blocked reason">
+                <Field id="new-task-blocked" label={t("Blocked reason")}>
                   <Textarea
                     id="new-task-blocked"
                     required
@@ -258,39 +265,42 @@ export function TaskComposer({
                     onChange={(event) =>
                       change("blockedReason", event.target.value)
                     }
-                    placeholder="What is blocking this task?"
+                    placeholder={t("What is blocking this task?")}
                   />
                 </Field>
               )}
               {!areaProjects.length && (
                 <p className="text-sm text-muted-foreground">
-                  A project manager needs to add a project in this area before
-                  work can be created.
+                  {t("A project manager needs to add a project in this area before work can be created.")}
                 </p>
               )}
               {draft.projectId && draft.kind === "task" && !milestones.length && (
                 <p className="text-sm text-muted-foreground">
-                  Choose a project with an available milestone, or create a
-                  milestone in the project first.
+                  {t("Choose a project with an available milestone, or create a milestone in the project first.")}
                 </p>
               )}
               {details && (
                 <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-                  <Field id="new-task-kind" label="Type">
-                    <Choice
-                      id="new-task-kind"
-                      disabled={busy}
-                      value={draft.kind}
-                      onChange={(value) =>
-                        change("kind", value as TaskInput["kind"])
-                      }
-                      options={[
-                        { value: "task", label: "Task" },
-                        { value: "milestone", label: "Milestone" },
-                      ]}
-                    />
-                  </Field>
-                  <Field id="new-task-start" label="Start date">
+                  {allowMilestones && (
+                    <Field id="new-task-kind" label={t("Work item")}>
+                      <Choice
+                        id="new-task-kind"
+                        disabled={busy}
+                        value={draft.kind}
+                        onChange={(value) =>
+                          change("kind", value as TaskInput["kind"])
+                        }
+                        options={[
+                          { value: "task", label: t("Task") },
+                          { value: "milestone", label: t("Milestone") },
+                        ]}
+                      />
+                    </Field>
+                  )}
+                  {draft.kind === "task" && (
+                    <TaskTypeField id="new-task-type" value={draft.taskType} disabled={busy} onChange={value => change("taskType", value)} />
+                  )}
+                  <Field id="new-task-start" label={t("Start date")}>
                     <Input
                       id="new-task-start"
                       type="date"
@@ -327,7 +337,7 @@ export function TaskComposer({
                   htmlFor="create-another-task"
                   className="text-sm font-normal text-muted-foreground"
                 >
-                  Create more
+                  {t("Create more")}
                 </Label>
               </div>
               <Button
@@ -337,14 +347,14 @@ export function TaskComposer({
                 disabled={busy}
                 onClick={onClose}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={busy}
                 className="rounded-full px-5"
               >
-                {busy ? "Creating…" : `Create ${kindLabel}`}
+                {t(busy ? "Creating…" : draft.kind === "milestone" ? "Create milestone" : "Create task")}
               </Button>
             </div>
           </fieldset>

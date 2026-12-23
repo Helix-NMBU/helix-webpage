@@ -1,25 +1,22 @@
+import { dealLabel } from "./deal-presentation";
 import { DealCard, type CardActions } from "./DealCard";
-import { DealContactFields, changeCompany } from "./DealContactFields";
+import { Link } from "react-router-dom";
+import { recordUrl } from "./directory-model";
+import { DealAssignee, type PipelineMember } from "./DealAssignee";
+import { DealAmount, amountSeason } from "./DealAmount";
+import { InlineContributions } from "./InlineContributions";
+import { DealContactFields, emptyContact } from "./DealContactFields";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import {
-  IconBuilding,
-  IconUser,
-  IconCoin,
-  IconTag,
-  IconCalendar,
-  IconGauge,
-  IconSearch,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconBuilding, IconUser, IconCoin, IconTag, IconCalendar, IconGauge } from "@tabler/icons-react";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { DatePicker } from "@libs/components/ui/date-picker";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
-import { Input } from "@libs/components/ui/input";
+import { SearchableSelect } from "@libs/components/ui/searchable-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
-import { formatOre, formatOreNb, parseNokToOre } from "../Finance/money";
+import { formatOreNb } from "../Finance/money";
 import {
   confidenceLabels,
   confidenceValues,
@@ -49,7 +46,6 @@ export type Field =
   | "Season"
   | "Confidence"
   | "Follow-up date";
-type Member = { id: string; name: string };
 export function InlineDealFields({
   card,
   deal,
@@ -63,7 +59,7 @@ export function InlineDealFields({
   card?: CardActions;
   deal: Deal;
   data: PipelineData;
-  members: Member[];
+  members: PipelineMember[];
   busy: boolean;
   onSave: (input: DealInput) => Promise<boolean>;
   onWonEdit: () => void;
@@ -72,10 +68,7 @@ export function InlineDealFields({
   const [field, setField] = useState<Field | null>(null);
   const [draft, setDraft] = useState<DealInput>(() => editableDeal(deal));
   const [confidenceInput, setConfidenceInput] = useState<DealConfidence | "">("");
-  const [search, setSearch] = useState("");
-  const [amounts, setAmounts] = useState<Record<number, string>>({});
   const begin = (next: Field) => {
-    setSearch("");
     if (deal.stage === "won") {
       onWonEdit();
       return;
@@ -83,52 +76,17 @@ export function InlineDealFields({
     const value = editableDeal(deal);
     setDraft(value);
     setConfidenceInput(dealConfidence(value.probability) ?? "");
-    setAmounts(
-      Object.fromEntries(
-        value.contributions.map((c, i) => [i, c.amountOre ? formatOre(BigInt(c.amountOre)) : ""]),
-      ),
-    );
     setField(next);
   };
-  const patch = (index: number, value: Partial<Contribution>) =>
-    setDraft((current) => ({
-      ...current,
-      contributions: current.contributions.map((c, i) => (i === index ? { ...c, ...value } : c)),
-    }));
-  const add = (kind: "cash" | "product") =>
-    setDraft((current) => ({
-      ...current,
-      contributions: [
-        ...current.contributions,
-        { seasonId: current.seasonId ?? "", kind, description: "", amountOre: null, invoiceDate: null },
-      ],
-    }));
   async function save(nextDraft = draft, nextConfidence?: DealConfidence | "") {
     try {
-      if (
-        (field === "Contact" || field === "Company") &&
-        nextDraft.contactEmail.trim() &&
-        !/^[^\s@]+@[^\s@]+$/.test(nextDraft.contactEmail.trim())
-      )
-        throw new Error("Enter a valid contact email.");
-      const contributions = nextDraft.contributions.map((c, i) => {
-        const parsed = parseNokToOre(amounts[i] ?? "");
-        if (parsed !== null && parsed <= 0n) throw new Error("Enter a positive amount.");
-        if (!c.seasonId) throw new Error("Choose a season for each contribution.");
-        if (c.kind === "cash" && parsed === null)
-          throw new Error("Enter an amount for each cash contribution.");
-        return { ...c, amountOre: parsed?.toString() ?? null };
-      });
-      const cash = contributions.filter((c) => c.kind === "cash");
-      if (new Set(cash.map((c) => c.seasonId)).size !== cash.length)
-        throw new Error("Use one cash contribution per season.");
       const probability =
         nextConfidence === undefined
           ? nextDraft.probability
           : nextConfidence === ""
             ? null
             : confidenceValues[nextConfidence];
-      if (await onSave({ ...nextDraft, probability, contributions })) {
+      if (await onSave({ ...nextDraft, probability })) {
         setField(null);
         return true;
       }
@@ -151,15 +109,13 @@ export function InlineDealFields({
         .filter((v): v is string => Boolean(v)),
     ),
   ];
-  if (!codes.length && deal.seasonId) {
-    const code = data.seasons.find((s) => s.id === deal.seasonId)?.code;
-    if (code) codes.push(code);
-  }
+  const company = data.organizations.find((o) => o.id === deal.organizationId);
+  const season = data.seasons.find((s) => s.id === amountSeason(deal, data.seasons));
   const fieldLabel = (name: Field) =>
     name === "Deal value" && deal.opportunityKind === "grant" ? "Grant value" : name;
   const values: Record<Field, string> = {
     Contact: deal.contactName || deal.contactEmail || "Set contact",
-    Company: deal.organizationName,
+    Company: company?.name ?? deal.organizationName,
     Assignee: deal.ownerMemberId
       ? (members.find((m) => m.id === deal.ownerMemberId)?.name ?? "Member unavailable")
       : "Unassigned",
@@ -180,7 +136,7 @@ export function InlineDealFields({
     "Sponsor level": deal.sponsorLevel
       ? (sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel)
       : "Set sponsor level",
-    Season: codes.length ? codes.join(", ") : "Set season",
+    Season: season?.code ?? "Set season",
   };
   const select = (
     label: string,
@@ -217,6 +173,7 @@ export function InlineDealFields({
   );
   const fields: Field[] = [
     "Company",
+    "Contact",
     "Assignee",
     "Confidence",
     "Deal value",
@@ -236,71 +193,82 @@ export function InlineDealFields({
     Confidence: IconGauge,
     "Follow-up date": IconCalendar,
   };
-  const simpleSeason = draft.contributions.length === 0 || nameIsSingleSeason(draft.contributions);
-  const amountIndexes = (kind: "cash" | "product") =>
-    draft.contributions
-      .map((c, i) => ({ c, i }))
-      .filter(({ c }) => (kind === "cash" ? c.kind === "cash" : c.kind !== "cash"));
-  const quickChoice = (
-    items: { id: string; name: string }[],
-    selected: string,
-    onChoose: (id: string) => void,
-    placeholder: string,
-  ) => (
-    <div className="-m-4">
-      <div className="flex items-center gap-2 border-b px-3">
-        <IconSearch size={16} className="text-muted-foreground" aria-hidden="true" />
-        <Input
-          autoFocus
-          aria-label={placeholder}
-          placeholder={placeholder}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
-        />
-      </div>
-      <div className="max-h-56 overflow-y-auto p-1">
-        {items
-          .filter((item) => item.name.toLowerCase().includes(search.toLowerCase()))
-          .map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onChoose(item.id)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-            >
-              {placeholder === "Find someone..." && item.id !== "none" && (
-                <span
-                  className="flex size-5 shrink-0 items-center justify-center rounded-full bg-violet-600 text-[10px] text-white"
-                  aria-hidden="true"
-                >
-                  {item.name.slice(0, 1).toUpperCase()}
-                </span>
-              )}
-              <span className="min-w-0 flex-1 truncate">
-                <span
-                  className={
-                    placeholder !== "Find someone..." && item.id
-                      ? `rounded px-1 ${item.id === "25" || item.name === "S24" ? "bg-orange-500/20 text-orange-300" : item.name === "S25" ? "bg-violet-500/20 text-violet-300" : item.name === "S26" ? "bg-cyan-500/20 text-cyan-300" : item.id === "100" ? "bg-emerald-500/20 text-emerald-300" : "bg-lime-500/20 text-lime-300"}`
-                      : ""
-                  }
-                >
-                  {item.name}
-                </span>
-              </span>
-              {selected === item.id && (
-                <IconCheck size={16} className="text-blue-400" aria-label="Selected" />
-              )}
-            </button>
-          ))}
-      </div>
-    </div>
-  );
   const edit = (name: Field, children?: ReactNode) => {
+    if (name === "Deal value" || name === "In-kind value") {
+      if (deal.stage === "won")
+        return (
+          <button
+            type="button"
+            className="min-h-6 text-left"
+            disabled={busy}
+            aria-label={`Review ${fieldLabel(name)} for ${dealLabel(deal)}`}
+            onClick={onWonEdit}
+          >
+            {children ?? values[name]}
+          </button>
+        );
+      return (
+        <DealAmount
+          deal={deal}
+          seasons={data.seasons}
+          cash={name === "Deal value"}
+          label={fieldLabel(name)}
+          busy={busy}
+          onSave={onSave}
+          onInvalid={onInvalid}
+        />
+      );
+    }
+    if (name === "Assignee" && deal.stage !== "won")
+      return (
+        <DealAssignee
+          members={members}
+          value={deal.ownerMemberId ?? ""}
+          label={`Edit Assignee for ${dealLabel(deal)}`}
+          disabled={busy}
+          onChange={(id) => void onSave({ ...editableDeal(deal), ownerMemberId: id || null })}
+          className="min-h-6 w-auto max-w-full border-0 bg-transparent p-0 shadow-none dark:bg-transparent [&>svg]:hidden"
+        >
+          {children ??
+            (deal.ownerMemberId ? (
+              <AssigneeAvatars
+                assigneeIds={[deal.ownerMemberId]}
+                members={members}
+                showNames
+                showNamesAtAllSizes
+              />
+            ) : (
+              "Unassigned"
+            ))}
+        </DealAssignee>
+      );
+    if (name === "Season" && deal.stage !== "won")
+      return (
+        <SearchableSelect
+          label={`Edit Season for ${dealLabel(deal)}`}
+          value={season?.id ?? ""}
+          options={[
+            ...(!live.length ? [{ value: "", label: "Set season" }] : []),
+            ...data.seasons.map((s) => ({ value: s.id, label: s.code })),
+          ]}
+          onChange={(id) => {
+            const input = editableDeal(deal);
+            // A single-season draft follows its card. Switching a multi-year
+            // agreement selects the amount to edit without reallocating funds.
+            if (id && new Set(live.map((c) => c.seasonId)).size === 1)
+              input.contributions = input.contributions.map((c) => ({ ...c, seasonId: id }));
+            void onSave({ ...input, seasonId: id || null });
+          }}
+          placeholder="Set season"
+          searchPlaceholder="Search seasons…"
+          disabled={busy}
+          className="min-h-6 w-auto border-0 bg-muted px-1.5 py-0 text-xs shadow-none [&>svg]:hidden"
+        />
+      );
     if (name === "Follow-up date")
       return (
         <DatePicker
-          label={`Edit Follow-up date for ${deal.title}`}
+          label={`Edit Follow-up date for ${dealLabel(deal)}`}
           value={deal.followUpOn ?? null}
           className={card ? "text-xs px-0" : undefined}
           placeholder={card ? "—" : "Set follow-up date"}
@@ -314,12 +282,12 @@ export function InlineDealFields({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`Edit ${fieldLabel(name)} for ${deal.title}`}
+            aria-label={`Edit ${fieldLabel(name)} for ${dealLabel(deal)}`}
             title={values[name]}
             className={
               children
                 ? "inline-flex min-h-6 min-w-0 max-w-full items-center rounded-md text-left hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring"
-                : `rounded text-left break-words hover:underline focus-visible:outline focus-visible:outline-2 ${values[name].startsWith("Set ") || values[name] === "Unassigned" || values[name] === "Not estimated" ? "text-muted-foreground" : (name === "Sponsor level" && deal.sponsorLevel) || (name === "Confidence" && deal.probability != null) ? "" : "text-foreground"} ${name === "Sponsor level" && deal.sponsorLevel ? `rounded-full border px-2 py-0.5 text-xs ${sponsorPillColor(deal.sponsorLevel)}` : name === "Confidence" && deal.probability != null ? `rounded-full border px-2 py-0.5 text-xs ${confidencePillColor(deal.probability)}` : ""} ${name === "Season" && codes.length ? "bg-muted px-1.5 py-0.5 text-foreground" : ""}`
+                : `rounded text-left break-words hover:underline focus-visible:outline focus-visible:outline-2 ${values[name].startsWith("Set ") || values[name] === "Unassigned" || values[name] === "Not estimated" ? "text-muted-foreground" : (name === "Sponsor level" && deal.sponsorLevel) || (name === "Confidence" && deal.probability != null) ? "" : "text-foreground"} ${name === "Sponsor level" && deal.sponsorLevel ? `rounded-full border px-2 py-0.5 text-xs ${sponsorPillColor(deal.sponsorLevel)}` : name === "Confidence" && deal.probability != null ? `rounded-full border px-2 py-0.5 text-xs ${confidencePillColor(deal.probability)}` : ""} ${name === "Season" && season ? "bg-muted px-1.5 py-0.5 text-foreground" : ""}`
             }
             disabled={busy}
           >
@@ -338,13 +306,6 @@ export function InlineDealFields({
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80 space-y-3" onClick={(event) => event.stopPropagation()}>
           <h3 className="sr-only">{fieldLabel(name)}</h3>
-          {name === "Assignee" &&
-            quickChoice(
-              [{ id: "none", name: "Unassigned" }, ...members],
-              draft.ownerMemberId ?? "none",
-              (id) => void save({ ...draft, ownerMemberId: id === "none" ? null : id }),
-              "Find someone...",
-            )}
           {name === "Confidence" && (
             <Select
               value={confidenceInput || "unset"}
@@ -376,53 +337,27 @@ export function InlineDealFields({
               </SelectContent>
             </Select>
           )}
-          {name === "Season" &&
-            simpleSeason &&
-            quickChoice(
-              data.seasons.map((s) => ({ id: s.id, name: s.code })),
-              draft.contributions[0]?.seasonId ?? draft.seasonId ?? "",
-              (id) =>
-                void save({
-                  ...draft,
-                  seasonId: id,
-                  contributions: draft.contributions.map((c) => ({ ...c, seasonId: id })),
-                }),
-              "Search...",
-            )}
-
-          {(name === "Deal value" || name === "In-kind value") &&
-            amountIndexes(name === "Deal value" ? "cash" : "product").length === 1 && (
-              <label className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">NOK</span>
-                <Input
-                  autoFocus
-                  aria-label={`${fieldLabel(name)} in NOK`}
-                  inputMode="decimal"
-                  value={amounts[amountIndexes(name === "Deal value" ? "cash" : "product")[0].i] ?? ""}
-                  onChange={(event) =>
-                    setAmounts((a) => ({
-                      ...a,
-                      [amountIndexes(name === "Deal value" ? "cash" : "product")[0].i]: event.target.value,
-                    }))
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void save();
-                    }
-                  }}
-                />
-              </label>
-            )}
-
-          {name === "Company" &&
-            select(
-              "Company",
-              draft.organizationId,
-              data.organizations.map((o) => ({ id: o.id, name: o.name })),
-              (id) => setDraft((d) => changeCompany(d, id)),
-            )}
-
+          {name === "Company" && (
+            <SearchableSelect
+              label="Company"
+              value={draft.organizationId}
+              options={data.organizations.map((o) => ({ value: o.id, label: o.name }))}
+              placeholder="Choose a company"
+              searchPlaceholder="Search companies…"
+              onChange={(id) => {
+                if (id !== draft.organizationId)
+                  setDraft({
+                    ...draft,
+                    organizationId: id,
+                    ...emptyContact,
+                    title:
+                      draft.opportunityKind === "grant"
+                        ? draft.title
+                        : (data.organizations.find((o) => o.id === id)?.name ?? draft.title),
+                  });
+              }}
+            />
+          )}
           {(name === "Contact" || (name === "Company" && draft.organizationId !== deal.organizationId)) && (
             <DealContactFields
               data={data}
@@ -441,109 +376,7 @@ export function InlineDealFields({
               (id) =>
                 void save(withTierDeliverables({ ...draft, sponsorLevel: id === "none" ? null : id }, data)),
             )}
-          {(((name === "Deal value" || name === "In-kind value") &&
-            amountIndexes(name === "Deal value" ? "cash" : "product").length !== 1) ||
-            (name === "Season" && !simpleSeason)) && (
-            <div className="max-h-72 space-y-3 overflow-y-auto">
-              {draft.contributions.map((c, i) => {
-                if (
-                  (name === "Deal value" && c.kind !== "cash") ||
-                  (name === "In-kind value" && c.kind === "cash")
-                )
-                  return null;
-                return (
-                  <div key={c.id ?? i} className="space-y-2 rounded-md border p-2">
-                    <p className="text-xs text-muted-foreground">
-                      {c.kind === "cash" ? "Cash" : c.kind === "product" ? "Product" : "Service"}
-                    </p>
-                    <label className="block space-y-1 text-xs">
-                      Season
-                      {select(
-                        `Season for contribution ${i + 1}`,
-                        c.seasonId,
-                        data.seasons.map((s) => ({ id: s.id, name: s.code })),
-                        (id) => patch(i, { seasonId: id }),
-                      )}
-                    </label>
-                    {
-                      <label className="block space-y-1 text-xs">
-                        {c.kind === "cash" ? "Amount (NOK)" : "Estimated value (NOK)"}
-                        <Input
-                          aria-label={`Amount for contribution ${i + 1}`}
-                          inputMode="decimal"
-                          value={amounts[i] ?? ""}
-                          onChange={(event) => setAmounts((a) => ({ ...a, [i]: event.target.value }))}
-                        />
-                      </label>
-                    }
-                    {c.kind !== "cash" && (
-                      <>
-                        <label className="block space-y-1 text-xs">
-                          Type
-                          {select(
-                            `Type for contribution ${i + 1}`,
-                            c.kind,
-                            [
-                              { id: "product", name: "Product" },
-                              { id: "service", name: "Service" },
-                            ],
-                            (id) => patch(i, { kind: id as "product" | "service" }),
-                          )}
-                        </label>
-                        <label className="block space-y-1 text-xs">
-                          Description
-                          <Input
-                            aria-label={`Description for contribution ${i + 1}`}
-                            value={c.description}
-                            onChange={(event) => patch(i, { description: event.target.value })}
-                          />
-                        </label>
-                      </>
-                    )}
-                    {c.kind === "cash" && deal.opportunityKind !== "grant" && (
-                      <label className="block space-y-1 text-xs">
-                        Invoice date
-                        <DatePicker
-                          label={`Invoice date for contribution ${i + 1}`}
-                          value={c.invoiceDate}
-                          onChange={(date) => patch(i, { invoiceDate: date })}
-                        />
-                      </label>
-                    )}
-                  </div>
-                );
-              })}
-              {name !== "Season" && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => add(name === "Deal value" ? "cash" : "product")}
-                >
-                  Add contribution
-                </Button>
-              )}
-              {name === "Season" && !draft.contributions.length && (
-                <>
-                  <p className="text-muted-foreground">Add a contribution to set its season.</p>
-                  <div className="flex gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => add("cash")}>
-                      Add cash
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => add("product")}>
-                      Add product
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-          {!(
-            name === "Assignee" ||
-            name === "Confidence" ||
-            name === "Sponsor level" ||
-            (name === "Season" && simpleSeason)
-          ) && (
+          {(name === "Contact" || name === "Company") && (
             <div className="flex justify-end gap-2">
               <Button type="button" size="sm" variant="ghost" onClick={() => setField(null)}>
                 Cancel
@@ -562,6 +395,7 @@ export function InlineDealFields({
       <DealCard
         {...card}
         deal={deal}
+        companyDomain={company?.domain}
         members={members}
         busy={busy}
         edit={edit}
@@ -584,15 +418,48 @@ export function InlineDealFields({
                 <Icon aria-hidden="true" size={16} stroke={1.5} />
                 <span className="sr-only">{fieldLabel(name)}</span>
               </dt>
-              <dd className="min-w-0 flex-1">{edit(name)}</dd>
+              <dd className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                {edit(name)}
+                {(name === "Company" || (name === "Contact" && deal.contactId)) && (
+                  <Link
+                    className="shrink-0 text-xs underline underline-offset-4"
+                    to={
+                      name === "Company"
+                        ? recordUrl("company", deal.organizationId)
+                        : recordUrl("contact", deal.contactId!)
+                    }
+                  >
+                    View {name.toLowerCase()}
+                  </Link>
+                )}
+              </dd>
             </div>
           );
         })}
-      {codes.length > 1 && <div className="text-muted-foreground">Values total across seasons</div>}
+      {codes.length > 1 && deal.stage !== "won" && (
+        <div className="text-xs text-muted-foreground">
+          Values shown for {season?.code}. Agreement total includes all seasons.
+        </div>
+      )}
+      {deal.stage !== "won" && (
+        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+          {["Deal value", ...(deal.opportunityKind === "grant" ? [] : ["In-kind value"])].map((name) => (
+            <InlineContributions
+              key={name}
+              deal={deal}
+              seasons={data.seasons}
+              cash={name === "Deal value"}
+              label={name === "Deal value" ? "cash contributions" : "products and services"}
+              busy={busy}
+              onSave={onSave}
+              onInvalid={onInvalid}
+              onWonEdit={onWonEdit}
+            >
+              {name === "Deal value" ? "Manage cash contributions" : "Manage products and services"}
+            </InlineContributions>
+          ))}
+        </div>
+      )}
     </dl>
   );
-}
-
-function nameIsSingleSeason(contributions: Contribution[]) {
-  return contributions.length > 0 && new Set(contributions.map((c) => c.seasonId)).size === 1;
 }

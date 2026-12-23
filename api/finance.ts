@@ -1,2 +1,3 @@
+import { withPerformance } from "./_lib/performance.js";
 import { createFinanceHandler } from "./_lib/finance-handler.js";
-export default createFinanceHandler();
+export default withPerformance("finance", createFinanceHandler());

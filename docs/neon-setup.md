@@ -117,7 +117,9 @@ Contact messages are saved before optional notification delivery. Application su
 
 Run `npm run typecheck`, `npm run typecheck:api:runtime`, `npm run typecheck:api`, the relevant Vitest tests, and `npm run build`. Verify the affected UI locally. Before production release, verify real Google sign-in, an approved partner's OTP delivery, ordinary-member recruitment denial, approved-recruiter access, revocation, and private file downloads against the chosen Neon services.
 
-Attach `partner.helixnmbu.no` to the production Vercel project and configure its DNS before publishing the partner portal. Set the production bucket/email variables and confirm dedicated Neon SMTP. Code changes remain local until publishing is authorized.
+Run `node --env-file=.env.local scripts/check-sponsor-config.mjs --partner` for a read-only shape check of the shared member and partner build. Use the relative `/api/auth` proxy on both sites. The default legacy sponsor check covers a separate Magic Link workflow.
+
+On 19 December 2026 the connected Helix project showed verified member and partner aliases on [the same ready deployment](https://vercel.com/helix-nmbu/helix-webpage/3F6wZ7V9c3bfnxWUXDsC8XkYGbsu) at `828b064`. Neon production listed both trusted origins and private member CV and application buckets. Before accepting the pilot, confirm live sign-in, SMTP delivery, membership and storage behavior with approved participants. The configuration check makes no service calls.
 
 ## Member access production release, 28 October 2026
 
@@ -139,3 +141,19 @@ Deleting a project removes its milestones and tasks. Deleting a milestone remove
 Department access release validation, 28 October 2026: migration `026_department_access_levels.sql` was tested on `department-access-validation-20261028` (`br-misty-rain-baz8khoh`), then applied atomically to Neon main (`br-super-resonance-ba0eq1wt`) for the authorized main merge. Its recorded SHA-256 is `d5be9dbfb77197977ec20cc14260c1842c4fadb16fe85a118dfc30f9829bafe4`. Both member profiles remain present, and the database still contains zero projects and tasks. The two members with management roles each have seven Viewer memberships. Lead flags match the new access levels. The validation branch is retained for inspection.
 
 Validation passed 1,571 tests and three deployment guards, with six environment-dependent tests skipped. Lint, frontend and API TypeScript checks, and the production build passed. Static output is 9.56 MB with 11 functions. The member access selector and Members column filtering were inspected locally.
+
+## Member Calendar and Inbox
+
+Apply migrations 093 and 094 with the normal Neon setup before releasing the member changes. Migration 093 removes the retired notification trigger, functions, history and read receipts. It leaves the finance reviews and email delivery workflows intact. Migration 094 stores encrypted Calendar refresh tokens separately from Gmail tokens.
+
+Enable Google Calendar API in the existing Google OAuth project. Use the same server-only `GMAIL_GOOGLE_CLIENT_ID`, `GMAIL_GOOGLE_CLIENT_SECRET`, `GMAIL_OAUTH_REDIRECT_URI` (the registered `/api/gmail-callback`), `GMAIL_OAUTH_STATE_SECRET` and `GMAIL_TOKEN_ENCRYPTION_KEY`. Allow the Calendar events and email identity scopes on the consent screen. Each member connects their own matching Google account at `/calendar`. Existing Gmail consent alone does not grant Calendar access.
+
+The month view reads the primary calendar at open, on window focus, every minute while visible and after writes. Times use the viewer's time zone. Recurring events expand into occurrences. Editing or deleting affects the selected occurrence. Invitations and special events open read-only with a link to Google Calendar. Google sends guest updates for edited or deleted meetings. Disconnecting Calendar in Settings removes the stored credential. Revoking the entire Google app grant can require reconnecting both services.
+
+### Member feature toggles
+
+Apply [100_feature_toggles.sql](../db/migrations/100_feature_toggles.sql) through the normal Neon setup **before** releasing the application. Member access, the Google APIs and feedback submissions read this table. Settings apply to all members using that database. Calendar, Inbox and Report a bug start enabled to preserve existing access.
+
+Platform administrators open the profile menu at the bottom left of the workspace and select **Feature toggles**. Each switch saves independently and records the last administrator and time. The API enforces changes on the next request. Other open tabs refresh their navigation when they regain focus or reload. Disabling a feature keeps stored connections intact and still permits authenticated disconnect requests. The loopback-only member fixture stores settings in the browser for local testing.
+
+To add another toggle, add a stable key, label and default to the [shared registry](../src/features/MemberPlatform/feature-toggles.ts) and a Bokmål label in `platform-copy.ts`. The menu, API validation and storage use the registry automatically. Wrap its routes in `RequireEnabledFeature`, use `member.featureToggles` for links and related UI, and call `requireFeatureEnabled` after authentication in the relevant server handlers. Keep existing permission checks and test both states.

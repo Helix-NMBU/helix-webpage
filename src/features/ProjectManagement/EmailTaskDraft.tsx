@@ -7,6 +7,7 @@ import {
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { emailTaskDraft } from "./email-task-draft";
 import type { TaskInput } from "./types";
@@ -19,6 +20,7 @@ export function EmailTaskDraft({ draft, disabled, onApply }: {
   onApply: (text: DraftText) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { t } = useMemberLanguage();
   const notify = useNotify();
 
   function prepare(event: FormEvent<HTMLFormElement>) {
@@ -40,7 +42,7 @@ export function EmailTaskDraft({ draft, disabled, onApply }: {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={disabled}>
-          From email
+          {t("From email")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">

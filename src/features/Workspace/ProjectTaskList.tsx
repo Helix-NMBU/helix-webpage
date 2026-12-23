@@ -1,10 +1,17 @@
-import { useSearchParams } from "react-router-dom";
+import type { ReactNode } from "react";
+import type { TaskScope } from "../ProjectManagement/task-scopes";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { useRecordOpener } from "../Workspace/ProjectLink";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { TaskTypeLabel } from "../ProjectManagement/TaskFields";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "../ProjectManagement/TaskBoard";
 import { canManageTask } from "../ProjectManagement/permissions";
 import { ProjectTaskViewMenu } from "./ProjectTaskViewMenu";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
-import { IconChevronDown } from "@tabler/icons-react";
+import { InlineTaskDrafts } from "../ProjectManagement/InlineTaskDrafts";
+import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { Button } from "@libs/components/ui/button";
 import {
   TaskStatusControl,
@@ -31,33 +38,31 @@ import {
   type Task,
 } from "../ProjectManagement/types";
 export function ProjectTaskList({
+  moduleKey,
+  renderReference,
   tasks,
   allTasks,
   milestones,
   selectedMilestone,
-  onOpenMilestone,
-  onCreateMilestone,
   workspace,
   busy,
   canCreate,
   filterLabel,
   onClear,
-  onOpen,
+  onOpen: openRecord,
   onStatusChange,
   onSaveAssignees,
   onSaveProperties,
   onCreate,
-  boardKind = "milestone",
   heading,
   filterLabelText = "Milestone:",
-  simplifiedProject = false,
 }: {
+  moduleKey?: TaskScope;
+  renderReference?: (task: Task) => ReactNode;
   tasks: Task[];
   allTasks: Task[];
   milestones: Task[];
   selectedMilestone: string | null;
-  onOpenMilestone: (milestone: Task) => void;
-  onCreateMilestone: () => void;
   workspace: ProjectWorkspace;
   busy: boolean;
   canCreate: boolean;
@@ -67,150 +72,94 @@ export function ProjectTaskList({
   onStatusChange: SaveTaskStatus;
   onSaveAssignees?: SaveBoardAssignees;
   onSaveProperties?: SaveTaskProperties;
-  onCreate: () => void;
-  boardKind?: "task" | "milestone";
+  onCreate: (status: Task["status"], opener: HTMLButtonElement) => void;
   heading?: string;
   filterLabelText?: string;
-  simplifiedProject?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  const location = useLocation();
+  const navigate = useNavigate();
   const search = params.get("search") ?? "";
-  const collapsed = (params.get("collapsed") ?? "").split(",").filter(Boolean);
-  const options = projectTaskView(params);
-  const board = options.view === "board";
-  const allRecords = board
-    ? boardKind === "task"
-      ? allTasks
-      : milestones
-    : allTasks;
-  const records = board
-    ? allRecords.filter(
-        (item) => !selectedMilestone || item.id === selectedMilestone,
-      )
-    : tasks;
-  const visible = visibleProjectTasks(
-    records,
-    options,
-    search,
-    board ? boardKind : "task",
-  );
+  const groups = useListGroups();
+  const { region, onOpen } = useRecordOpener(workspace, openRecord);
+  const filterByType = moduleKey === "production";
+  const options = projectTaskView(params, filterByType);
+  const visible = visibleProjectTasks(tasks, options, search, "task", moduleKey ? workspace : undefined);
+  function update(next: URLSearchParams) {
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+  }
   function change(key: string, value: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("cancelled");
-        next.set(key, value);
-        return next;
-      },
-      { replace: true },
-    );
+    // BrowserRouter updates the URL before React renders the previous filter change.
+    const next = new URLSearchParams(window.location.search);
+    next.delete("cancelled");
+    if (value) next.set(key, value);
+    else next.delete(key);
+    update(next);
   }
-  function setSearch(value: string) {
-    setParams(current => {
-      const next = new URLSearchParams(current);
-      if (value) next.set("search", value);
-      else next.delete("search");
-      return next;
-    }, { replace: true });
+  function resetFilters(clearMilestone = false) {
+    const next = new URLSearchParams(window.location.search);
+    const keys = ["status", "priority", "assignee", "completed", "cancelled", "sort", "search", "collapsed"];
+    if (filterByType) keys.push("type");
+    if (moduleKey) keys.push("project", "team", "deadline");
+    if (clearMilestone) keys.push("milestone");
+    else keys.push("group");
+    for (const key of keys) next.delete(key);
+    update(next);
   }
-  function toggleCollapsed(status: string) {
-    setParams(current => {
-      const next = new URLSearchParams(current);
-      const values = (current.get("collapsed") ?? "").split(",").filter(Boolean);
-      const updated = values.includes(status) ? values.filter(value => value !== status) : [...values, status];
-      if (updated.length) next.set("collapsed", updated.join(","));
-      else next.delete("collapsed");
-      return next;
-    }, { replace: true });
-  }
-  function resetFilters() {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const key of [
-          "status",
-          "priority",
-          "assignee",
-          "completed",
-          "cancelled",
-          "sort",
-          "group",
-          "search",
-          "collapsed",
-        ])
-          next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
-  }
-  function clearAll() {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const key of [
-          "milestone",
-          "status",
-          "priority",
-          "assignee",
-          "completed",
-          "cancelled",
-          "sort",
-          "search",
-          "collapsed",
-        ])
-          next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
-  }
-  const hidden = allRecords.length - visible.length;
+  function clearAll() { resetFilters(true); }
+  const recovery = { tasks: allTasks, clearFilters: clearAll };
+  const hidden = allTasks.length - visible.length;
+  const actions = (
+    <div className="ml-auto flex items-center gap-2">
+      <ProjectTaskViewMenu
+        workspace={workspace}
+        moduleFilters={!!moduleKey}
+        filterByType={filterByType}
+        options={options}
+        onChange={change}
+        onReset={() => resetFilters()}
+      />
+      {canCreate && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={e => onCreate("todo", e.currentTarget)}
+        >
+          {t("New task")}
+        </Button>
+      )}
+    </div>
+  );
   return (
     <section
-      aria-label="Project tasks"
-      className={
-        board
-          ? "flex h-full min-h-0 min-w-0 flex-col gap-4"
-          : "min-w-0 space-y-4"
-      }
+      ref={region}
+      tabIndex={-1}
+      aria-label={moduleKey ? heading : t("Project tasks")}
+      className="flex h-full min-h-0 min-w-0 flex-col gap-4"
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-medium">
-          {heading ?? (board && boardKind === "milestone" ? "Milestones" : "Tasks")}{" "}
-          <span className="ml-1 text-sm text-muted-foreground">
-            {allRecords.length}
-          </span>
-        </h2>
-        <div className="flex items-center gap-2">
-          <ProjectTaskViewMenu
-            workspace={workspace}
-            options={options}
-            onChange={change}
-            onReset={resetFilters}
-          />
-          {canCreate && !(simplifiedProject && board) && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={board ? onCreateMilestone : onCreate}
-            >
-              {board ? "New milestone" : "New task"}
-            </Button>
-          )}
+      {moduleKey ? (
+        <DirectoryHeader className="-mx-4 -mt-4" title={heading ?? t("Tasks")} count={allTasks.length}>
+          {actions}
+        </DirectoryHeader>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <h2 className={heading ? "sr-only" : "text-xl font-medium"}>
+            {heading ?? t("Tasks")}{" "}
+            <span className="ml-1 text-sm text-muted-foreground">{allTasks.length}</span>
+          </h2>
+          {actions}
         </div>
-      </div>
+      )}
       <Input
-        aria-label={
-          board ? "Search project milestones" : "Search project tasks"
-        }
-        placeholder={board ? "Search milestones…" : "Search tasks…"}
+        aria-label={t("Search project tasks")}
+        placeholder={t("Search tasks…")}
         className="h-8 max-w-sm shrink-0"
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
+        onChange={(event) => change("search", event.target.value)}
       />
-      {filterLabel && !simplifiedProject && (
+      {filterLabel && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">{filterLabelText}</span>
           <span>{filterLabel}</span>
@@ -219,27 +168,30 @@ export function ProjectTaskList({
           </Button>
         </div>
       )}
-      {board && boardKind === "milestone" && !milestones.length && <EmptyIllustration kind="diamond" />}
       {options.view === "board" ? (
         <TaskBoard
+          recovery={recovery}
+          onCreate={canCreate ? onCreate : undefined}
+          renderReference={renderReference}
           tasks={visible}
-          kind={boardKind}
           workspace={workspace}
           busy={busy}
-          columns={["priority", "milestone", "assignee", "deadline"]}
-          onOpen={boardKind === "milestone" ? onOpenMilestone : onOpen}
+          columns={moduleKey ? ["project", "priority", "milestone", "assignee", "deadline"] : ["priority", "milestone", "assignee", "deadline"]}
+          onOpen={onOpen}
           onStatusChange={onStatusChange}
           onSaveAssignees={onSaveAssignees}
           onSaveProperties={onSaveProperties}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="min-h-0 space-y-5 overflow-y-auto">
+          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={!!onSaveAssignees}
+            tasks={options.group === "none" ? visible : visible.filter(task => groups.isOpen(task.status))}>
           {(options.group === "none" ? [null] : TASK_STATUSES).map((status) => {
             const group = status
               ? visible.filter((task) => task.status === status)
               : visible;
             if (!group.length) return null;
-            const open = !status || !collapsed.includes(status);
+            const open = !status || groups.isOpen(status);
             const total = allTasks.filter(
               (task) => task.status === status,
             ).length;
@@ -247,31 +199,19 @@ export function ProjectTaskList({
               <section
                 key={status ?? "all"}
                 aria-label={
-                  status ? `${STATUS_LABELS[status]} tasks` : "All tasks"
+                  status ? t("{status} tasks", { status: t(STATUS_LABELS[status]) }) : t("All tasks")
                 }
               >
                 {status && (
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    className="flex w-full items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-left text-sm font-medium"
-                    onClick={() => toggleCollapsed(status)}
-                  >
-                    <IconChevronDown
-                      aria-hidden="true"
-                      className={`size-3.5 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`}
-                    />
+                  <ListGroup id={status} groups={groups} count={group.length === total ? total : `${group.length} / ${total}`}>
                     <TaskStatusIcon status={status} />
-                    {STATUS_LABELS[status]}
-                    <span className="ml-1 text-xs tabular-nums text-muted-foreground">
-                      {group.length}
-                      {group.length !== total ? ` / ${total}` : ""}
-                    </span>
-                  </button>
+                    {t(STATUS_LABELS[status])}
+                  </ListGroup>
                 )}
                 {open && (
                   <ul>
                     {group.map((task) => {
+                      const reference = renderReference?.(task);
                       const milestone = workspace.tasks.find(item => item.kind === "milestone" && item.id === task.milestoneId && item.projectId === task.projectId);
                       return (
                         <li
@@ -285,14 +225,17 @@ export function ProjectTaskList({
                             busy={busy}
                             onSave={onStatusChange}
                           />
-                          <div className="min-w-0 flex-1">
+                          <div className={reference ? "min-w-0 flex-[1_1_15rem]" : "min-w-0 flex-1"}>
                             <button
                               type="button"
-                              className="block w-full text-left text-sm leading-5 hover:underline"
+                              data-record-open={task.id}
+                              className="block w-full rounded text-left text-sm leading-5 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                               onClick={() => onOpen(task)}
                             >
                               {task.title}
                             </button>
+                            {moduleKey && <p className="truncate text-xs text-muted-foreground">{workspace.projects.find(project => project.id === task.projectId)?.name}</p>}
+                            {reference}
                             {task.status === "blocked" &&
                               task.blockedReason && (
                                 <p className="mt-1 text-xs text-muted-foreground">
@@ -300,6 +243,7 @@ export function ProjectTaskList({
                                 </p>
                               )}
                           </div>
+                          <TaskTypeLabel task={task} />
                           {!selectedMilestone && milestone && task.projectId && <MilestonePill milestone={milestone} projectId={task.projectId} />}
                           <span className="shrink-0">
                             <BoardAssignees task={task} workspace={workspace} busy={busy} onSave={onSaveAssignees} onOpen={onOpen} />
@@ -315,6 +259,7 @@ export function ProjectTaskList({
               </section>
             );
           })}
+          </InlineTaskDrafts>
         </div>
       )}
       {!visible.length && options.view !== "board" && (
@@ -322,17 +267,18 @@ export function ProjectTaskList({
           {!milestones.length && !allTasks.length && <EmptyIllustration kind="diamond" />}
           <EmptyHeader>
             <EmptyTitle>
-              {allTasks.length ? "No matching tasks" : "No tasks yet"}
+              {t(allTasks.length ? "No matching tasks" : "No tasks yet")}
             </EmptyTitle>
             <EmptyDescription>
-              {allTasks.length
-                ? "Choose another milestone or clear the filters."
+              {moduleKey
+                ? t(allTasks.length ? "Try another filter or clear the filters." : "Tasks from projects in this module will appear here.")
+                : allTasks.length ? "Choose another milestone or clear the filters."
                 : "Tasks added to this project’s milestones will appear here."}
             </EmptyDescription>
           </EmptyHeader>
-          {(filterLabel || search) && (
+          {!moduleKey && (filterLabel || search) && (
             <Button variant="outline" size="sm" onClick={clearAll}>
-              Clear filters
+              {t("Clear filters")}
             </Button>
           )}
         </Empty>
@@ -340,11 +286,10 @@ export function ProjectTaskList({
       {hidden > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 py-4 text-xs text-muted-foreground">
           <span>
-            {hidden} {board ? "milestone" : "task"}
-            {hidden === 1 ? "" : "s"} hidden by filters
+            {t(hidden === 1 ? "{count} task hidden by filters" : "{count} tasks hidden by filters", { count: hidden })}
           </span>
           <Button variant="ghost" size="sm" onClick={clearAll}>
-            Clear filters
+            {t("Clear filters")}
           </Button>
         </div>
       )}

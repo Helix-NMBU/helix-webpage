@@ -92,6 +92,28 @@ it.each([['12345678901', 'refundAccount', 'refundPhone'], ['12345678', 'refundPh
   await open(); await choose('Payment', 'I paid personally'); await fill('Reimburse to', destination); await ready(); await submit();
   expect(repository.register).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod: 'outlay', [populated]: destination, [empty]: '' }), expect.any(String));
 });
+it.each(['+47 987 65 432', '0047 987-65-432'])('formats %s without changing the digits sent to Finance', async (number) => {
+  await open(); await choose('Payment', 'I paid personally');
+  await fill('Reimburse to', number);
+  expect(input('Reimburse to').value).toBe('987-65-432');
+  expect(document.querySelector('form')?.textContent).toContain('+47');
+  await ready(); await submit();
+  expect(repository.register).toHaveBeenCalledWith(expect.objectContaining({ refundPhone: '98765432', refundAccount: '' }), expect.any(String));
+});
+it('does not turn foreign phone numbers into domestic refunds', async () => {
+  await open(); await choose('Payment', 'I paid personally');
+  await fill('Reimburse to', '+45 23567890');
+  await ready(); await submit();
+  expect(repository.register).not.toHaveBeenCalled();
+});
+it('allows continuing from eight digits to a full bank account', async () => {
+  await open(); await choose('Payment', 'I paid personally');
+  await fill('Reimburse to', '12345678');
+  await fill('Reimburse to', input('Reimburse to').value + '901');
+  expect(input('Reimburse to').value).toBe('12345678901');
+  await ready(); await submit();
+  expect(repository.register).toHaveBeenCalledWith(expect.objectContaining({ refundAccount: '12345678901', refundPhone: '' }), expect.any(String));
+});
 it('offers approved entries only after selecting a led project and keeps allocation when collapsed', async () => {
   await open(); await act(async () => button('Project and budget').click());
   expect(document.querySelector('[aria-label="Project budget entries"]')).toBeNull(); await choose('Project for item 1', 'Fabrication');

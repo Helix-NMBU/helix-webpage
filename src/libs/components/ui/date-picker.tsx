@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import {
   Calendar,
@@ -34,6 +34,7 @@ export function DatePicker({
   onOpen?: () => void;
   onError?: (error: unknown) => void;
 }) {
+  const id = useId();
   const [open, setOpen] = useState(false),
     [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState(value);
@@ -73,20 +74,22 @@ export function DatePicker({
           variant="ghost"
           size="sm"
           disabled={disabled || saving}
+          id={id}
           aria-label={label}
+          aria-labelledby={`${id} ${id}-date`}
           className={cn(
             "h-auto min-h-6 justify-start px-1 py-0.5 text-left font-normal",
             !value && "text-muted-foreground",
             className,
           )}
         >
-          {value
+          <span id={id + "-date"}>{value
             ? new Intl.DateTimeFormat("en-GB", {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
               }).format(new Date(`${value}T12:00:00`))
-            : placeholder}
+            : placeholder}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

@@ -27,6 +27,35 @@ describe("installed Neon SDK session watcher", () => {
     } finally { stop(); }
   });
 
+  it("recovers on the original account after an outage and still observes subsequent expiry", async () => {
+    const listeners = new Map<string, EventListener>();
+    vi.stubGlobal("window", {
+      location: { href: "https://member-test.invalid/profile", search: "" },
+      addEventListener: (type: string, listener: EventListener) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ message: "Unavailable" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ user: { id: "member-a" }, session: { userId: "member-a" } }))
+      .mockResolvedValueOnce(Response.json({ message: "Expired" }, { status: 401 }));
+    vi.stubGlobal("fetch", request);
+    const onEnd = vi.fn();
+    const client = createAuthClient("https://member-test.invalid/api/auth", { adapter: BetterAuthVanillaAdapter() });
+    const stop = watchMemberSession(onEnd, client, { current: "member-a" });
+    const focus = () => listeners.get("focus")?.(new Event("focus"));
+    try {
+      focus();
+      await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+      focus();
+      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+      expect(onEnd).not.toHaveBeenCalled();
+      focus();
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+      expect(request).toHaveBeenCalledTimes(3);
+    } finally { stop(); }
+  });
+
   it("keeps transient failure separate from expiry and checks the account on recovery", async () => {
     const listeners = new Map<string, EventListener>();
     vi.stubGlobal("window", {

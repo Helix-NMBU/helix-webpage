@@ -1,6 +1,8 @@
+import { serializeMemberChange } from "./project-modules";
 import { memberLoadFailure, memberSessionToken } from "../MemberCV/session";
 import { CvRequestError } from "../MemberCV/repository";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
+import { memberFetch } from "../MemberPlatform/performance";
 import type { ProjectMutation, ProjectRepository, ProjectWorkspace } from "./types";
 
 export class ProjectRequestError extends Error {
@@ -17,11 +19,11 @@ export function createProjectRepository(token?: () => Promise<string>, request: 
       if (error instanceof CvRequestError) throw new ProjectRequestError(error.message, [401, 403].includes(error.status) ? 401 : error.status);
       throw error;
     }
-    const response = await request("/api/projects", {
+    const response = await memberFetch("projects", "/api/projects", {
       method: mutation ? "POST" : "GET", cache: "no-store",
       headers: { Authorization: `Bearer ${accessToken}`, ...(mutation ? { "Content-Type": "application/json" } : {}) },
-      ...(mutation ? { body: JSON.stringify(mutation) } : {}),
-    });
+      ...(mutation ? { body: serializeMemberChange(mutation) } : {}),
+    }, request);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = typeof data.error === "string" ? data.error : "Could not load season work. Please try again.";

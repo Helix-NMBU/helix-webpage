@@ -20,7 +20,7 @@ export function DepartmentBudgetCards({ budgets }: { budgets: PublicBudgets }) {
   const signals = useBudgetReviewSignals();
   const departments = dashboardDepartments(budgets, workspace?.departments.map(department => department.name));
   return <section aria-labelledby="department-budget-cards-title" className="space-y-4">
-    <div><h2 id="department-budget-cards-title" className="text-xl font-medium">Department budgets</h2><p className="mt-1 text-sm text-muted-foreground">Approved allocations, recorded spending and changes needing attention.</p></div>
+    <h2 id="department-budget-cards-title" className="text-xl font-medium">Department budgets</h2>
     <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{departments.map(department => {
       const approved = approvedAllocation(department, budgets.budgetStatus);
       const entries = approvedDepartmentItems(department, budgets.budgetStatus);

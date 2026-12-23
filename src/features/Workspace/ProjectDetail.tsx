@@ -1,3 +1,7 @@
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { canBrowseProjectBom } from "../Bom/access";
+import { ProjectBom } from "../Bom/ProjectBom";
+import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
 import { ProjectBudgetsPanel } from "../Finance/ProjectBudgetsPanel";
@@ -128,17 +132,22 @@ export function ProjectDetail({
   const [loading, setLoading] = useState(directory.projectAccess);
   const [denied, setDenied] = useState(!directory.projectAccess);
   const [busy, setBusy] = useState(false);
+  const taskOpener = useRef<HTMLButtonElement | null>(null);
+  const [initialStatus, setInitialStatus] = useState<TaskInput["status"]>("todo");
   const [composer, setComposer] = useState<TaskInput["kind"] | null>(null);
   const repository = useRef<Promise<ProjectRepository> | null>(null);
   const generation = useRef(0);
   const alive = useRef(false);
   const saving = useRef(false);
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const { t } = useMemberLanguage();
+  const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
-    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget"
+    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
       ? selectedTab
       : "tasks";
+  const stackOnNarrow = tab === "budget" || tab === "bom";
   const directorySession = useWorkspace();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -226,31 +235,30 @@ export function ProjectDetail({
         : item.milestoneId === selectedMilestone),
   );
   const canCreate = !!workspace && canManageProject(project, workspace);
-  const canEdit =
-    directory.canAdmin ||
-    directory.canManageProjects ||
-    directory.departments.some(
-      (department) =>
-        (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(directory.viewerId) &&
-        project.departments.includes(department.name),
-    );
+  const canEdit = canEditProject(project, directory);
+  function updateView(next: URLSearchParams) {
+    navigate({ search: next.toString(), hash: location.hash }, {
+      state: location.state,
+      replace: Boolean(location.state?.from),
+    });
+  }
   function selectTab(value: string) {
     const next = new URLSearchParams(params);
     if (value === "tasks") next.delete("tab");
     else next.set("tab", value);
-    setParams(next);
+    updateView(next);
   }
   function selectMilestone(id: string) {
     const next = new URLSearchParams(params);
     if (selectedMilestone === id) next.delete("milestone");
     else next.set("milestone", id);
     next.delete("tab");
-    setParams(next);
+    updateView(next);
   }
   function clearMilestone() {
     const next = new URLSearchParams(params);
     next.delete("milestone");
-    setParams(next);
+    updateView(next);
   }
   async function save(change: ProjectMutation): Promise<boolean> {
     if (saving.current) return false;
@@ -272,32 +280,17 @@ export function ProjectDetail({
         void directorySession?.refresh();
       }
       if (change.action === "delete_project") {
-        notify("Project deleted", "The project and its work have been removed.", { variant: "success", href: null });
         void directorySession?.refresh();
         navigate("/projects", { replace: true });
-        return true;
       }
-      if (change.action === "delete_task") {
-        notify("Milestone deleted", "The milestone and its tasks have been removed.", { variant: "success", href: null });
-        return true;
-      }
-      notify(
-        change.action === "save_project" ? "Project saved" : "Task saved",
-        change.action === "save_project"
-          ? "Project properties have been updated."
-          : "Tasks, milestones and project progress have been updated.",
-        { variant: "success", href: null },
-      );
       return true;
     } catch (error) {
       if (alive.current) {
         notify(
-          change.action === "save_project"
-            ? "Could not save project"
-            : "Could not save task",
-          error instanceof Error
-            ? error.message
-            : "Your input has been kept. Try again.",
+          t(change.action === "delete_project" ? "Could not delete project"
+            : change.action === "save_project" ? "Could not save project"
+            : change.action === "delete_task" ? "Could not delete task" : "Could not save task"),
+          error instanceof Error ? t(error.message) : t("Try again."),
           { variant: "error", href: null },
         );
         if (
@@ -388,30 +381,31 @@ export function ProjectDetail({
       <Tabs value={tab} onValueChange={selectTab} className="min-h-0 flex-1 flex-col">
         <TabsList
           aria-label="Project views"
-          className="h-auto shrink-0 gap-2 rounded-none bg-transparent p-0"
+          className="group-data-horizontal/tabs:h-auto max-w-full shrink-0 flex-wrap gap-2 rounded-none bg-transparent p-0"
         >
           {[
             ["overview", "Overview"],
             ["activity", "Activity"],
             ["tasks", "Tasks"],
             ["budget", "Budget"],
+            ...(showBom ? [["bom", t("Bill of materials")]] : []),
           ].map(([value, label]) => (
             <TabsTrigger
               key={value}
               value={value}
-              className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+              className="h-9 rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
             >
               {label}
             </TabsTrigger>
           ))}
         </TabsList>
         <TabsContent value={tab} className="mt-4 md:min-h-0 md:overflow-hidden">
-          <div className={`grid min-w-0 gap-6 md:h-full md:min-h-0 ${tab === "budget" ? "md:auto-rows-max md:overflow-y-auto xl:auto-rows-auto xl:grid-cols-[minmax(0,1fr)_21rem] xl:overflow-hidden" : "md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]"}`}>
+          <div className={`grid min-w-0 gap-6 md:h-full md:min-h-0 ${stackOnNarrow ? "md:auto-rows-max md:overflow-y-auto xl:auto-rows-auto xl:grid-cols-[minmax(0,1fr)_21rem] xl:overflow-hidden" : "md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]"}`}>
             <div
               tabIndex={0}
               role="region"
               aria-label="Project content"
-              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${tab === "budget" ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${tab === "budget" ? "" : tab === "tasks" && params.get("view") === "board" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
+              className={`min-w-0 md:overscroll-y-contain md:pb-2 md:pr-2 ${stackOnNarrow ? "xl:min-h-0 xl:overflow-y-auto" : "md:min-h-0"} ${stackOnNarrow ? "" : tab === "tasks" ? "md:flex md:flex-col md:overflow-hidden" : "md:overflow-y-auto"}`}
             >
               {tab === "overview" ? (
                 <section aria-label="Project overview" className="mx-auto max-w-4xl space-y-8 py-4">
@@ -433,6 +427,8 @@ export function ProjectDetail({
                   <button type="button" onClick={() => selectTab("activity")} className="w-full rounded-xl border px-4 py-5 text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View project activity</button>
                   {isManagementMember(directory) && project.leadIds?.includes(directory.viewerId) && <ProjectPurchases projectId={project.id} />}
                 </section>
+              ) : tab === "bom" ? (
+                <ProjectBom key={project.id} projectId={project.id} />
               ) : tab === "budget" ? (
                 <ProjectBudgetsPanel projectId={project.id} title="Budget" />
               ) : loading && !workspace ? (
@@ -452,21 +448,13 @@ export function ProjectDetail({
                   })}</ul> : <Empty className="min-h-48 border"><EmptyHeader><EmptyTitle>No recorded activity yet</EmptyTitle></EmptyHeader></Empty>}
                 </section>
               ) : (
-                <div className={params.get("view") === "board" ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-3"}>
+                <div className="flex min-h-0 flex-1 flex-col">
                 <ProjectTaskList
                   key={project.id}
                   tasks={filtered}
                   allTasks={tasks}
                   milestones={milestones}
                   selectedMilestone={selectedMilestone}
-                  onOpenMilestone={item => {
-                    const next = new URLSearchParams(params);
-                    next.set("milestone", item.id);
-                    next.set("view", "list");
-                    for (const key of ["status", "priority", "assignee"]) next.delete(key);
-                    setParams(next);
-                  }}
-                  onCreateMilestone={() => setComposer("milestone")}
                   workspace={workspace}
                   busy={busy}
                   canCreate={canCreate}
@@ -480,14 +468,13 @@ export function ProjectDetail({
                   onStatusChange={changeStatus}
                   onSaveAssignees={(task, assigneeIds) => save(boardAssignmentMutation(task, assigneeIds))}
                   onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
-                  onCreate={() => setComposer("task")}
-                  simplifiedProject
+                  onCreate={(status, opener) => { taskOpener.current = opener; setInitialStatus(status); setComposer("task"); }}
                 />
                 </div>
               )}
             </div>
             <ProjectSidebar
-              stackOnNarrow={tab === "budget"}
+              stackOnNarrow={stackOnNarrow}
               project={project}
               directory={directory}
               workspace={workspace}
@@ -507,6 +494,11 @@ export function ProjectDetail({
       {composer && workspace && canCreate && (
         <TaskComposer
           initialKind={composer}
+          initialStatus={composer === "task" ? initialStatus : "todo"}
+          onCloseAutoFocus={event => {
+            if (taskOpener.current?.isConnected) { event.preventDefault(); taskOpener.current.focus(); }
+            taskOpener.current = null;
+          }}
           initialMilestoneId={selected?.id ?? null}
           workspace={workspace}
           category={project.category}

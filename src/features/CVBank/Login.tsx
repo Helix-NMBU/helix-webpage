@@ -22,7 +22,10 @@ export default function CVBankLogin() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [frame, setFrame] = useState<MemberFrame>("loading");
-  const destination = memberLoginDestination(location.state);
+  const params = new URLSearchParams(location.search);
+  const signInError = params.get("error");
+  const returnTo = params.get("redirect") ?? params.get("next") ?? location.state;
+  const destination = memberLoginDestination(returnTo);
   const notify = useNotify();
   useEffect(() => {
     if (error) notify("Could not sign in", localizeCvError(error, locale), { id: "member-sign-in", variant: "error", href: null });
@@ -32,8 +35,7 @@ export default function CVBankLogin() {
   }, [notify]);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get("error")) {
+    if (signInError) {
       setFrame("signed-out");
       setError("Google sign-in failed. Please try again.");
       return;
@@ -58,15 +60,14 @@ export default function CVBankLogin() {
       setError("Google sign-in failed. Please try again.");
     });
     return () => { cancelled = true; };
-  }, [destination, location.search, navigate]);
+  }, [destination, signInError, navigate]);
 
   async function signIn() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const params = new URLSearchParams(location.search);
-      await startGoogleSignIn(params.get("redirect") ?? params.get("next") ?? location.state);
+      await startGoogleSignIn(returnTo);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Google sign-in failed. Please try again.");
       setBusy(false);

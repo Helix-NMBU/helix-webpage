@@ -1,9 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { IconChevronUp, IconChevronDown, IconX, IconPencil } from "@tabler/icons-react";
-import { avatarFallbackStyle } from "@libs/components/avatar-colors";
+import { RecordIcon } from "./RecordIcon";
 import { Button } from "@libs/components/ui/button";
-import { Badge } from "@libs/components/ui/badge";
 import { Input } from "@libs/components/ui/input";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Switch } from "@libs/components/ui/switch";
@@ -20,46 +18,12 @@ import {
 import { SearchableSelect } from "@libs/components/ui/searchable-select";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { PipelineError } from "./repository";
-import { stageLabels, type DirectoryRepository, type Organization, type Season } from "./types";
-import { companyDomain, validPhone } from "./directory-fields";
-import {
-  dealSeasons,
-  dealUrl,
-  displayName,
-  money,
-  recordId,
-  recordUrl,
-  summarize,
-  type Entry,
-  type Kind,
-  type Row,
-} from "./directory-model";
+import { type DirectoryRepository, type Organization, type Season } from "./types";
+import { PhoneInput } from "@libs/components/ui/phone-input";
+import { savePhone, splitPhone } from "@libs/lib/phone";
+import { companyDomain } from "./directory-fields";
+import { recordUrl, type Entry, type Kind } from "./directory-model";
 
-export function RecordIcon({
-  name,
-  id,
-  person = false,
-  large = false,
-}: {
-  name: string;
-  id: string;
-  person?: boolean;
-  large?: boolean;
-}) {
-  return (
-    <span
-      aria-hidden
-      style={avatarFallbackStyle(id)}
-      className={
-        "inline-grid shrink-0 place-items-center font-medium ring-1 ring-foreground/10 " +
-        (person ? "rounded-full " : "rounded-[5px] ") +
-        (large ? "size-9 text-base" : "size-[18px] text-[10px]")
-      }
-    >
-      {name.trim()[0]?.toUpperCase()}
-    </span>
-  );
-}
 export function Domain({ value }: { value?: string }) {
   const domain = value && companyDomain(value);
   return domain ? (
@@ -103,13 +67,13 @@ export function CompanyPicker({
     />
   );
 }
-export function Relation({ kind, id, name }: { kind: Kind; id: string; name: string }) {
+export function Relation({ kind, id, name, domain }: { kind: Kind; id: string; name: string; domain?: string }) {
   return (
     <Link
       to={recordUrl(kind, id)}
       className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border bg-card px-1.5 py-0.5 text-xs hover:bg-muted"
     >
-      <RecordIcon name={name} id={id} person={kind === "contact"} />
+      <RecordIcon name={name} id={id} domain={domain} person={kind === "contact"} />
       <span className="truncate">{name}</span>
     </Link>
   );
@@ -159,227 +123,6 @@ export function dateLabel(value: string) {
     year: "numeric",
   });
 }
-function Property({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-2 py-2 text-[13px]">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </div>
-  );
-}
-type ProfileProps = {
-  entry: Entry;
-  rows: Row[];
-  view: string;
-  seasons: Season[];
-  onShow: (id?: string) => void;
-  onEdit: () => void;
-};
-export function DirectoryRecord({ entry, rows, view, seasons, onShow, onEdit }: ProfileProps) {
-  const { contact, company, people, deals } = entry;
-  const { status, sponsor, upcoming } = summarize(entry);
-  const index = rows.findIndex((row) => recordId(row) === recordId(entry));
-  const companyQuery = "company=" + encodeURIComponent(company.id);
-  const newDeal =
-    "/sponsor-pipeline?" + companyQuery + (contact ? "&contact=" + encodeURIComponent(contact.id) : "");
-  const newContact = "/contacts?record=new&" + companyQuery;
-  return (
-    <section className="flex min-h-0 flex-1 flex-col bg-card" aria-label={displayName(entry)}>
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          autoFocus
-          aria-label="Close record"
-          title="Back to list"
-          onClick={() => onShow()}
-        >
-          <IconX />
-        </Button>
-        {index >= 0 && rows.length > 1 && (
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Previous record"
-              disabled={index === 0}
-              onClick={() => onShow(recordId(rows[index - 1]))}
-            >
-              <IconChevronUp />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Next record"
-              disabled={index === rows.length - 1}
-              onClick={() => onShow(recordId(rows[index + 1]))}
-            >
-              <IconChevronDown />
-            </Button>
-            <span className="ml-1 truncate text-xs text-muted-foreground">
-              {index + 1} of {rows.length} in {view}
-            </span>
-          </>
-        )}
-        <Button asChild size="sm" className="ml-auto">
-          <Link to={newDeal}>New deal</Link>
-        </Button>
-      </div>
-      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(320px,34%)_minmax(0,1fr)] lg:overflow-hidden">
-        <aside className="min-w-0 border-b p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
-          <div className="flex items-center gap-3">
-            <RecordIcon large name={displayName(entry)} id={recordId(entry)} person={!!contact} />
-            <h1 className="min-w-0 flex-1 text-lg font-semibold break-words">{displayName(entry)}</h1>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Edit record"
-              title="Edit record"
-              onClick={onEdit}
-            >
-              <IconPencil />
-            </Button>
-          </div>
-          {contact && (
-            <div className="mt-4 flex gap-2">
-              <Button asChild size="sm" variant="outline">
-                <a href={"mailto:" + encodeURIComponent(contact.email).replace("%40", "@")}>Compose email</a>
-              </Button>
-              {contact.phone && (
-                <Button asChild size="sm" variant="outline">
-                  <a href={"tel:" + contact.phone.replace(/[^+0-9]/g, "")}>Call</a>
-                </Button>
-              )}
-            </div>
-          )}
-          <h2 className="mt-5 border-t pt-4 pb-2 text-xs font-medium text-muted-foreground">
-            Record details
-          </h2>
-          <dl>
-            {contact ? (
-              <>
-                <Property label="Company">
-                  <Relation kind="company" id={company.id} name={company.name} />
-                </Property>
-                <Property label="Job title">{contact.jobTitle || "—"}</Property>
-                <Property label="Email">{contact.email}</Property>
-                <Property label="Phone">{contact.phone || "—"}</Property>
-              </>
-            ) : (
-              <>
-                <Property label="Status">
-                  <Status value={status} />
-                </Property>
-                <Property label="Domain">{company.domain ? <Domain value={company.domain} /> : "—"}</Property>
-                {company.description && (
-                  <Property label="Description">
-                    <span className="whitespace-pre-wrap">{company.description}</span>
-                  </Property>
-                )}
-                {!!sponsor.seasons.size && (
-                  <Property label="Seasons">
-                    <Seasons ids={sponsor.seasons} seasons={seasons} />
-                  </Property>
-                )}
-                {!!sponsor.levels.size && (
-                  <Property label="Sponsor tiers">{[...sponsor.levels].join(", ")}</Property>
-                )}
-              </>
-            )}
-            {upcoming && <Property label="Next follow-up">{dateLabel(upcoming)}</Property>}
-          </dl>
-        </aside>
-        <div className="min-w-0 lg:overflow-y-auto">
-          <div className="mx-auto max-w-5xl space-y-6 p-5">
-            {!contact && sponsor.count > 0 && (
-              <section>
-                <h2 className="mb-3 text-sm font-medium">Lifetime sponsorship</h2>
-                <dl className="grid grid-cols-3 divide-x rounded-xl border">
-                  {[
-                    ["Cash", money(sponsor.cash)],
-                    ["In-kind value", money(sponsor.inKind)],
-                    ["Total value", money(sponsor.total)],
-                  ].map(([title, value]) => (
-                    <div key={title} className="p-3">
-                      <dt className="text-xs text-muted-foreground">{title}</dt>
-                      <dd className="mt-1 text-sm font-medium tabular-nums">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {sponsor.unvalued && (
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    Totals exclude contributions without a recorded value.
-                  </p>
-                )}
-              </section>
-            )}
-            {!contact && (
-              <section>
-                <header className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-medium">Contacts ({people.length})</h2>
-                  <Button size="sm" variant="outline" asChild>
-                    <Link to={newContact}>New contact</Link>
-                  </Button>
-                </header>
-                {people.length ? (
-                  <ul className="divide-y rounded-xl border">
-                    {people.map((p) => (
-                      <li key={p.id}>
-                        <Link
-                          className="flex items-center gap-2 px-3 py-3 text-[13px] hover:bg-muted/50"
-                          to={recordUrl("contact", p.id)}
-                        >
-                          <RecordIcon name={p.name || p.email} person id={p.id} />
-                          <span className="min-w-0 flex-1 truncate font-medium">{p.name || p.email}</span>
-                          <span className="max-w-[30%] truncate text-muted-foreground">{p.jobTitle}</span>
-                          {p.name && (
-                            <span className="max-w-[43%] truncate text-muted-foreground">{p.email}</span>
-                          )}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No contacts yet.</p>
-                )}
-              </section>
-            )}
-            <section>
-              <h2 className="mb-3 text-sm font-medium">Linked deals ({deals.length})</h2>
-              {deals.length ? (
-                <ul className="divide-y rounded-xl border">
-                  {deals.map((d) => (
-                    <li key={d.id}>
-                      <Link className="flex items-center gap-2 px-3 py-3 hover:bg-muted/50" to={dealUrl(d)}>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-medium">{d.title}</span>
-                          {!contact && (d.organizationId !== company.id || d.contactName) && (
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {d.organizationId !== company.id
-                                ? "Funding for " + d.organizationName
-                                : d.contactName}
-                            </span>
-                          )}
-                        </span>
-                        <Seasons ids={dealSeasons(d)} seasons={seasons} />
-                        <Badge variant="secondary">
-                          {d.cancelledAt ? "Cancelled" : stageLabels[d.stage]}
-                        </Badge>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">No deals linked yet.</p>
-              )}
-            </section>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 const fieldStyle =
   "h-8 rounded-[9px] border-border/75 bg-transparent px-2 text-sm shadow-none placeholder:text-muted-foreground hover:border-input focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/10";
 
@@ -440,7 +183,7 @@ export function DirectoryEditor({
   const [domain, setDomain] = useState(entry?.company.domain ?? "");
   const [description, setDescription] = useState(entry?.company.description ?? "");
   const [email, setEmail] = useState(entry?.contact?.email ?? "");
-  const [phone, setPhone] = useState(entry?.contact?.phone ?? "");
+  const [phone, setPhone] = useState(() => splitPhone(entry?.contact?.phone ?? ""));
   const [jobTitle, setJobTitle] = useState(entry?.contact?.jobTitle ?? "");
   const [busy, setBusy] = useState(false);
   const [createMore, setCreateMore] = useState(false);
@@ -465,11 +208,13 @@ export function DirectoryEditor({
         variant: "error",
         href: null,
       });
-    if (contact && !validPhone(phone.trim()))
-      return notify("Check the phone number", "Enter a phone number with its country code.", {
-        variant: "error",
-        href: null,
-      });
+    let phoneNumber: string;
+    try {
+      phoneNumber = savePhone(phone, entry?.contact?.phone);
+    } catch (error) {
+      form.current?.querySelector<HTMLInputElement>("#record-phone")?.focus();
+      return notify("Check your phone number", (error as Error).message, { variant: "error", href: null });
+    }
     setBusy(true);
     try {
       const base = { name: name.trim(), id: original?.id, expectedRevision: original?.revision };
@@ -478,16 +223,15 @@ export function DirectoryEditor({
             ...base,
             organizationId: company,
             email: email.trim(),
-            phone: phone.trim(),
+            phone: phoneNumber,
             jobTitle: jobTitle.trim(),
           })
         : await repo.saveCompany({ ...base, domain: host ?? "", description: description.trim() });
-      notify(contact ? "Contact saved" : "Company saved", name.trim(), { variant: "success", href: null });
       await onSaved(id, createMore);
       if (createMore) {
         setName("");
         setEmail("");
-        setPhone("");
+        setPhone(splitPhone(""));
         setJobTitle("");
         setDomain("");
         setDescription("");
@@ -517,9 +261,6 @@ export function DirectoryEditor({
           boxShadow:
             "0 0 0 3px var(--card), 0 0 0 4px var(--border), 0 14px 54px -8px rgb(16 24 40 / 22%), 0 3px 14px rgb(16 24 40 / 7%)",
         }}
-        overlayClassName={
-          nested ? "bg-black/10" : "bg-transparent supports-backdrop-filter:backdrop-blur-none"
-        }
         showCloseButton={!busy}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -605,14 +346,13 @@ export function DirectoryEditor({
                   />
                 </RecordField>
                 <RecordField id="record-phone" label="Phone" optional>
-                  <Input
-                    type="tel"
+                  <PhoneInput
                     id="record-phone"
                     className={fieldStyle}
-                    placeholder="Set phone number"
                     maxLength={48}
+                    disabled={busy}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={setPhone}
                   />
                 </RecordField>
               </>

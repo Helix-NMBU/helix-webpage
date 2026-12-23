@@ -1,3 +1,5 @@
+import { IconRefresh } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Badge } from "@libs/components/ui/badge";
@@ -677,13 +679,14 @@ export function DepartmentBudgetsPanel({
             included project changes together.
           </p>
         </div>
-        <Button
+        <MemberIconButton
+          icon={IconRefresh}
+          label="Refresh submissions"
+          size="icon"
           variant="outline"
           disabled={loading || busy}
           onClick={() => void load()}
-        >
-          Refresh submissions
-        </Button>
+        />
       </div>
       {!departmentId && queue?.departments.length ? (
         <div className="max-w-sm space-y-2">

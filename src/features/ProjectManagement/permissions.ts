@@ -14,12 +14,14 @@ export function canManageProject(project: Pick<Project, "departments">, workspac
   return workspace.canManage || workspace.departments.some(department => project.departments.includes(department.name) && departmentAccess(department, workspace.viewerId) === "lead");
 }
 
-export function canManageTask(task: Pick<Task, "projectId">, workspace: ProjectWorkspace) {
+export function canManageTask(task: Pick<Task, "projectId" | "followUpDealId">, workspace: ProjectWorkspace) {
+  if (task.followUpDealId) return false;
   const project = workspace.projects.find(project => project.id === task.projectId);
   return workspace.canManage || !!project && canManageProject(project, workspace);
 }
 
 export function canUpdateTaskStatus(task: Task, workspace: ProjectWorkspace) {
+  if (task.followUpDealId) return false;
   if (canManageTask(task, workspace)) return true;
   const project = workspace.projects.find(project => project.id === task.projectId);
   return task.kind === "task" && task.assigneeIds.includes(workspace.viewerId) && !!project && workspace.departments.some(department => project.departments.includes(department.name) && departmentAccess(department, workspace.viewerId) === "member");

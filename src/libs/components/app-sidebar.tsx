@@ -1,7 +1,15 @@
+import { taskScopes } from "@/features/ProjectManagement/task-scopes";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
-  IconBell,
+  IconBriefcase,
+  IconHeartHandshake,
+  IconTarget,
+  IconChecklist,
+  IconShoppingCart,
+  IconCalendar,
+  IconTool,
+  IconSpeakerphone,
   IconEdit,
   IconFileText,
   IconLayoutKanban,
@@ -22,7 +30,7 @@ import {
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
 import { preloadMemberPage } from "@/features/MemberPlatform/member-pages";
-import { NavMain } from "@libs/components/nav-main";
+import { NavMain, type Destination, type NavItem } from "@libs/components/nav-main";
 import { NavUser } from "@libs/components/nav-user";
 import { TeamSwitcher } from "@libs/components/team-switcher";
 import {
@@ -33,32 +41,33 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarSeparator,
-  useSidebar,
 } from "@libs/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
+import { MemberIconButton } from "@/features/MemberPlatform/MemberIconButton";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
-import { useMemberNotifications, useNotify } from "@/features/MemberPlatform/MemberNotifications";
-import { useProfileFavorites } from "@/features/Workspace/profile-preferences";
+import { hasModuleWork } from "@/features/MemberPlatform/sidebar-destination";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
-import { getDepartmentIcon } from "@/features/Workspace/department-icons";
-import { departmentPath } from "@/features/Workspace/types";
 import { useRecruitmentAccess } from "@/features/MemberPlatform/RecruitmentAccess";
 import { useFinanceAccess } from "@/features/MemberPlatform/FinanceAccess";
 import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
+import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
+import { canBrowseBom } from "@/features/Bom/access";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "@/features/VehicleCatalog/access";
 
 export type MemberSidebarActions = {
+  getStarted?: React.ReactNode;
+  activeUrl: string;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   onSignOut: () => void;
   disabled: boolean;
 };
 
 export function AppSidebar({
+  getStarted,
+  activeUrl,
   onNavigate,
   onSignOut,
   disabled,
@@ -66,15 +75,10 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & MemberSidebarActions) {
   const { t: uiText } = useMemberLanguage();
   const location = useLocation();
-  const { state } = useSidebar();
   const content = React.useRef<HTMLDivElement>(null);
   function revealCurrentPage() {
     content.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
   }
-  const unread = useMemberNotifications()?.unread ?? 0;
-  const notificationLabel = unread === 1
-    ? uiText("1 unread notification")
-    : unread ? uiText("{count} unread notifications", { count: unread }) : uiText("Notifications");
   const recruitment = useRecruitmentAccess();
   const finance = useFinanceAccess();
   const featureAccess = useMemberFeatureAccess();
@@ -82,222 +86,120 @@ export function AppSidebar({
   const workspace = workspaceSession?.data;
   const position = workspaceSession?.loading ? null
     : workspace?.members.find(member => member.id === workspace.viewerId)?.helixRole;
-  const notify = useNotify();
-  const [savingOrder, setSavingOrder] = React.useState(false);
-  const favorites = useProfileFavorites(workspace);
-  const sponsorPages = featureAccess.member?.sponsorPages;
-  const businessPath = departmentPath("Business & Marketing");
-  const businessDepartment = workspace?.departments?.find(department => departmentPath(department.name) === businessPath);
-  const businessItems = [
-    ...(sponsorPages?.pipeline ? [
-      { title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban },
-    ] : []),
-    ...(sponsorPages?.pipeline && sponsorPages.directory ? [
+  const sponsor = featureAccess.member?.sponsorPages;
+  const toggles = featureAccess.member?.featureToggles;
+  const workLinks = (module: "production" | "business"): Destination[] => hasModuleWork(workspace, module) ? [
+    { title: "Projects", url: `/${module}/projects`, icon: IconCube },
+    { title: "Tasks", url: `/${module}/tasks`, icon: IconCheckbox },
+  ] : [];
+  const production = workLinks("production");
+  if (canBrowseBom(workspace)) {
+    production.push({ title: "Bill of materials", url: "/production/bom", icon: IconChecklist });
+  }
+  if (canManageVehicleCatalog(workspace)) {
+    production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
+  }
+  const partnerships: Destination[] = [];
+  if (sponsor?.pipeline) {
+    partnerships.push({ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban });
+    if (sponsor.directory) partnerships.push(
       { title: "Companies", url: "/companies", icon: IconBuilding },
       { title: "Contacts", url: "/contacts", icon: IconAddressBook },
-    ] : []),
-    ...(sponsorPages?.agreements ? [{ title: "Partner agreements", url: "/partner-deals", icon: IconContract }] : []),
-  ];
-  const businessActive = businessItems.some(item => item.url === location.pathname);
-  const managementPath = departmentPath("Management");
-  const managementDepartment = workspace?.departments?.find(department => departmentPath(department.name) === managementPath);
-  const recruitingAllowed = featureAccess.canAccess("recruitment.manage") && recruitment.access === "allowed";
-  const managementItems = [
-    ...(canManageVehicleCatalog(workspace) ? [{ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap }] : []),
-    ...(recruitingAllowed ? [{ title: "Recruiting", url: "/recruiting", icon: IconUsersGroup }] : []),
-  ];
-  const managementActive = managementItems.some(item => item.url === location.pathname);
-  const financePath = departmentPath("Finance");
-  const financeDepartment = workspace?.departments?.find(department => departmentPath(department.name) === financePath);
-  const financeItems = finance.access === "allowed" ? [
+    );
+  }
+  if (sponsor?.agreements) partnerships.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
+  if (hasModuleWork(workspace, "deliverables")) {
+    partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
+  }
+  const marketing = workLinks("business");
+  const business = [
+    { id: "partnerships" as const, title: "Partnerships", icon: IconHeartHandshake, items: partnerships },
+    { id: "marketing" as const, title: "Marketing", icon: IconTarget, items: marketing },
+  ].filter(group => group.items.length);
+
+  const financeLinks: Destination[] = finance.access === "allowed" ? [
     { title: "Income & Spend", url: financeRoutes.overview, icon: IconReceipt },
     { title: "Budgets", url: financeRoutes.budgets, icon: IconWallet },
   ] : [];
-  const financeActive = financeItems.some(item => item.url === location.pathname) || location.pathname.startsWith(`${financeRoutes.budgets}/`);
-  const spaceItems = [
-    ...(workspace?.projectAccess
-      ? [
-          {
-            title: "Season Overview",
-            url: "/season-overview",
-            icon: IconLayoutDashboard,
-            isActive: location.pathname === "/season-overview",
-          },
-        ]
-      : []),
-    ...(workspace?.departments?.filter((department) => department.memberIds.includes(workspace.viewerId) || (businessItems.length > 0 && departmentPath(department.name) === businessPath) || (managementItems.length > 0 && departmentPath(department.name) === managementPath) || (financeItems.length > 0 && departmentPath(department.name) === financePath))
-      .map((department) => {
-        const url = departmentPath(department.name);
-        const member = department.memberIds.includes(workspace.viewerId);
-        const isBusiness = url === businessPath;
-        const isManagement = url === managementPath;
-        const isFinance = url === financePath;
-        return {
-          title: department.name,
-          url,
-          icon: getDepartmentIcon(department.name),
-          isActive: location.pathname === url || location.pathname.startsWith(`${url}/`) || (isBusiness && businessActive) || (isManagement && managementActive) || (isFinance && financeActive),
-          subMenuClassName: "border-l-0",
-          items: [
-            ...(member || (isFinance && workspace.canManageProjects) ? [
-              { title: "Home", url, icon: IconSmartHome },
-              { title: "Tasks", url: `${url}/tasks`, icon: IconCheckbox },
-            ] : []),
-            ...(member ? [{ title: "Projects", url: `${url}/projects`, icon: IconCube }] : []),
-            ...(isBusiness ? businessItems : []),
-            ...(isManagement ? managementItems : []),
-            ...(isFinance ? financeItems : []),
-          ],
-        };
-      }) ?? []),
-    ...(financeItems.length > 0 && !financeDepartment ? [{ title: "Finance", url: financePath, icon: getDepartmentIcon("Finance"), isActive: financeActive, subMenuClassName: "border-l-0", items: financeItems }] : []),
-    ...(managementItems.length > 0 && !managementDepartment ? [{ title: "Management", url: managementPath, icon: getDepartmentIcon("Management"), isActive: managementActive, subMenuClassName: "border-l-0", items: managementItems }] : []),
-    ...(businessItems.length > 0 && !businessDepartment ? [{ title: "Business & Marketing", url: businessPath, icon: getDepartmentIcon("Business & Marketing"), isActive: businessActive, subMenuClassName: "border-l-0", items: businessItems }] : []),
-  ];
-  // Spaces can finish loading after the selected chat has rendered.
-  React.useLayoutEffect(() => {
-    if (state === "expanded") revealCurrentPage();
-    else if (content.current) content.current.scrollTop = 0;
-  }, [state, spaceItems.length]);
-  const order = workspace?.spaceOrder ?? [];
-  spaceItems.sort((a, b) => {
-    const ai = order.indexOf(a.url), bi = order.indexOf(b.url);
-    return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
-  });
-  async function reorder(urls: string[]) {
-    if (!workspaceSession || savingOrder) return;
-    // Keep preferences for spaces temporarily unavailable to the member.
-    const next = [...urls, ...order.filter(url => !urls.includes(url))];
-    setSavingOrder(true);
-    try { await workspaceSession.saveSpaceOrder(next); }
-    catch { notify("Could not save space order", "Try rearranging your spaces again.", { variant: "error", href: null }); }
-    finally { setSavingOrder(false); }
+  if (isManagementMember(workspace)) {
+    financeLinks.push({ title: "Purchases", url: financeRoutes.purchases, icon: IconShoppingCart });
   }
+  if (finance.access === "allowed" && hasModuleWork(workspace, "finance")) {
+    financeLinks.push({ title: "Tasks", url: taskScopes.finance.path, icon: IconCheckbox });
+  }
+  const modules: NavItem[] = [
+    { id: "production", title: "Production", icon: IconTool, items: production },
+    { id: "business", title: "Business & Marketing", icon: IconSpeakerphone, items: business },
+    { id: "finance", title: "Finance", icon: IconWallet, items: financeLinks },
+  ];
+  const recruitingAllowed = featureAccess.canAccess("recruitment.manage") && recruitment.access === "allowed";
+  if (recruitingAllowed) modules.push({
+    id: "recruiting", title: "Recruiting", icon: IconUsersGroup, items: [
+      { title: "Applications", url: "/recruiting/applications", icon: IconFileText },
+      { title: "Positions", url: "/recruiting/positions", icon: IconBriefcase },
+    ],
+  });
+  const nav = {
+    activeUrl,
+    pathname: location.pathname,
+    owner: featureAccess.authUserId,
+    onIntent: preloadMemberPage,
+    onNavigate,
+    disabled,
+  };
+
+  // Late access results can push the active destination below the viewport.
+  React.useLayoutEffect(revealCurrentPage, [
+    activeUrl, location.pathname, production.length, partnerships.length, marketing.length, financeLinks.length,
+    recruitingAllowed, workspace?.projectAccess, toggles?.calendar,
+  ]);
   return (
-    <Sidebar
-      collapsible="icon"
-      className="member-sidebar"
-      {...props}
-      onTransitionEnd={(event) => {
-        props.onTransitionEnd?.(event);
-        // Section labels regain their height while the sidebar opens.
-        if (event.target === event.currentTarget && event.propertyName === "width" && state === "expanded") {
-          revealCurrentPage();
-        }
-      }}
-    >
-      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2 group-data-[collapsible=icon]:flex-col">
+    <Sidebar className="member-sidebar" {...props}>
+      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2">
         <TeamSwitcher />
-        <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SidebarMenuButton
-                aria-label={uiText("Notifications")}
-                aria-description={unread ? notificationLabel : undefined}
-                isActive={location.pathname === "/notifications"}
-                className="relative size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
-                disabled={disabled}
-                onClick={event => onNavigate("/notifications", event.currentTarget)}
-              >
-                <IconBell aria-hidden="true" className="size-4!" />
-                {unread > 0 && <span aria-hidden="true" className="absolute top-1 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
-              </SidebarMenuButton>
-            </TooltipTrigger>
-            <TooltipContent side="right">{notificationLabel}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SidebarMenuButton
-                aria-label={uiText("New chat")}
-                className="size-8 shrink-0 justify-center p-0 text-sidebar-foreground/75"
-                disabled={disabled}
-                onClick={event => onNavigate("/", event.currentTarget)}
-              >
-                <IconEdit aria-hidden="true" className="size-4!" />
-              </SidebarMenuButton>
-            </TooltipTrigger>
-            <TooltipContent side="right">{uiText("New chat")}</TooltipContent>
-          </Tooltip>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {toggles?.inbox && <MemberIconButton
+            icon={IconInbox}
+            data-tour-target="inbox"
+            label="Inbox"
+            data-active={location.pathname.startsWith("/mail")}
+            aria-current={location.pathname.startsWith("/mail") ? "page" : undefined}
+            className="text-sidebar-foreground/80 hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
+            disabled={disabled}
+            onPointerEnter={() => preloadMemberPage("/mail")}
+            onFocus={() => preloadMemberPage("/mail")}
+            onClick={event => onNavigate("/mail", event.currentTarget)}
+          />}
+          <MemberIconButton
+            icon={IconEdit}
+            label="New chat"
+            className="size-7 rounded-full border-sidebar-border bg-background text-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent"
+            disabled={disabled}
+            onClick={event => onNavigate("/", event.currentTarget)}
+          />
         </div>
       </SidebarHeader>
-      <SidebarContent ref={content} className="gap-1 group-data-[collapsible=icon]:overflow-y-auto">
-        <NavMain
-          onIntent={preloadMemberPage}
-          items={[
-            {
-              title: "Home",
-              url: "/",
-              icon: IconSmartHome,
-              isActive: location.pathname === "/",
-            },
-            {
-              title: uiText("Inbox"),
-              url: "/mail",
-              icon: IconInbox,
-              isActive: location.pathname.startsWith("/mail"),
-            },
-            {
-              title: "Tasks",
-              url: "/tasks",
-              icon: IconCheckbox,
-              isActive: location.pathname === "/tasks" || location.pathname.startsWith("/tasks/"),
-            },
-          ]}
-          activeUrl={location.pathname}
-          onNavigate={onNavigate}
-          disabled={disabled}
-        />
-        {favorites.length > 0 && <NavMain
-          title="Favorites"
-          collapsible
-          items={favorites.map(member => ({ title: member.name, url: `/members/${member.id}`, icon: IconUserSquare, isActive: location.pathname.startsWith(`/members/${member.id}`) }))}
-          activeUrl={location.pathname}
-          onNavigate={onNavigate}
-          disabled={disabled}
-        />}
-        <NavMain
-          onIntent={preloadMemberPage}
-          title="Workspace"
-          collapsible
-          items={[
-            {
-              title: "Members",
-              url: "/members",
-              icon: IconUsers,
-              isActive: location.pathname === "/members",
-            },
-            {
-              title: "Projects",
-              url: "/projects",
-              icon: IconCube,
-              isActive: location.pathname.startsWith("/projects"),
-            },
-            {
-              title: uiText("Departments"),
-              url: "/departments",
-              icon: IconUserSquare,
-              isActive: location.pathname === "/departments",
-            },
-          ]}
-          activeUrl={location.pathname}
-          onNavigate={onNavigate}
-          disabled={disabled}
-        />
-        <NavMain
-          onIntent={preloadMemberPage}
-          title="Your spaces"
-          collapsible
-          onReorder={reorder}
-          items={spaceItems}
-          activeUrl={location.pathname.startsWith(`${financeRoutes.budgets}/`) ? financeRoutes.budgets : location.pathname}
-          onNavigate={onNavigate}
-          disabled={disabled}
-        />
+      <SidebarContent ref={content} className="gap-1">
+        <NavMain {...nav} items={[
+          { title: "Home", url: "/", icon: IconSmartHome },
+          ...(toggles?.calendar ? [{ title: "Calendar", url: "/calendar", icon: IconCalendar }] : []),
+          { title: "My tasks", url: "/tasks", icon: IconCheckbox },
+        ]} />
+        <NavMain {...nav} section="Workspace" items={[
+          ...(workspace?.projectAccess ? [{ title: "Season Overview", url: "/season-overview", icon: IconLayoutDashboard }] : []),
+          { title: "Projects", url: "/projects", icon: IconCube },
+        ]} />
+        <NavMain {...nav} section="Modules" items={modules} />
+        <NavMain {...nav} section="Organization" items={[
+          { title: "Members", url: "/members", icon: IconUsers },
+          { title: "Departments", url: "/departments", icon: IconUserSquare },
+        ]} />
         <ChatSidebar disabled={disabled} onNavigate={onNavigate} />
       </SidebarContent>
       <SidebarFooter className="no-scrollbar max-h-[50svh] shrink-0 gap-1.5 overflow-y-auto py-1">
         <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
+          {getStarted}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={uiText("User Guide")}
@@ -319,9 +221,9 @@ export function AppSidebar({
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          {toggles?.feedback && <SidebarMenuItem>
             <MemberFeedbackTrigger disabled={disabled} />
-          </SidebarMenuItem>
+          </SidebarMenuItem>}
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />
         <NavUser
@@ -331,7 +233,6 @@ export function AppSidebar({
           disabled={disabled}
         />
       </SidebarFooter>
-      <SidebarRail aria-label={uiText("Toggle Sidebar")} title={uiText("Toggle Sidebar")} />
     </Sidebar>
   );
 }

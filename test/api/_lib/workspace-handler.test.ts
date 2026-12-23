@@ -19,7 +19,7 @@ const memberChange = () => ({
     lead: false,
   })),
 });
-const fixture = () => ({ submitFeedback: vi.fn(), load: vi.fn(), mutate: vi.fn() });
+const fixture = () => ({ saveGetStarted: vi.fn(), submitFeedback: vi.fn(), load: vi.fn(), mutate: vi.fn() });
 async function call(
   services: ReturnType<typeof fixture>,
   method = "GET",
@@ -57,6 +57,15 @@ async function call(
   return { status, result, headers };
 }
 describe("workspace request boundary", () => {
+  it("saves only the signed-in member's tour event without loading a directory", async () => {
+    const services = fixture();
+    services.saveGetStarted.mockResolvedValue({ getStarted: { offered: true } });
+    const response = await call(services, "POST", "verified", { action: "save_get_started", event: "offered", memberId: id(2) });
+    expect(response.status).toBe(200);
+    expect(services.saveGetStarted).toHaveBeenCalledWith("verified", "offered");
+    expect(services.mutate).not.toHaveBeenCalled();
+    expect(services.load).not.toHaveBeenCalled();
+  });
   it("routes department reads and settings without exposing them in the directory payload", async () => {
     const services = fixture();
     const department = {

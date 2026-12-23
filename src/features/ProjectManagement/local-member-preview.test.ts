@@ -51,6 +51,31 @@ it("allows assigned task status changes while denying project edits and preservi
   expect(restored.tasks.find(item => item.id === task.id)?.status).toBe("in_progress");
   expect(localMemberAccount.role).toBe("Admin");
 });
+it("ignores legacy status snapshots but rejects explicit type changes at either level", async () => {
+  const repo = createLocalProjectRepository();
+  member();
+  const workspace = await repo.load();
+  const task = workspace.tasks.find(item => item.kind === "task" && item.assigneeIds.includes(workspace.viewerId) && item.status === "blocked")!;
+  const status = { action: "set_status", id: task.id, expectedRevision: task.revision, status: "todo", blockedReason: "" } as const;
+  const legacy = { ...status, task: { title: "Ignored" } };
+  for (const invalid of [{ ...status, taskType: "repair" }, { ...status, task: { taskType: null } }]) {
+    await expect(repo.mutate(invalid)).rejects.toMatchObject({ status: 400 });
+  }
+  const result = await repo.mutate(legacy);
+  expect(result.tasks.find(item => item.id === task.id)).toMatchObject({ title: task.title, status: "todo", taskType: task.taskType });
+});
+it("keeps classifications through old local edits and status-only saves", async () => {
+  const repo = createLocalProjectRepository();
+  const task = (await repo.load()).tasks.find(item => item.status === "blocked" && item.kind === "task")!;
+  expect(task.taskType).toBe("general");
+  const save = { action: "save_task" as const, id: task.id, expectedRevision: task.revision, task };
+  await repo.mutate({ ...save, task: { ...task, taskType: "manufacturing" } });
+  await repo.mutate({ ...save, expectedRevision: task.revision + 1, task: { ...task, taskType: undefined } });
+  member();
+  await expect(repo.mutate({ ...save, expectedRevision: task.revision + 2 })).rejects.toMatchObject({ status: 403 });
+  await repo.mutate({ action: "set_status", id: task.id, expectedRevision: task.revision + 2, status: "todo", blockedReason: "" });
+  expect((await repo.load()).tasks.find(item => item.id === task.id)).toMatchObject({ taskType: "manufacturing", status: "todo" });
+});
 it("cannot select the preview outside the dedicated development and loopback gate", () => {
   member();
   expect(isProjectMemberPreview(isLocalMemberMode())).toBe(true);

@@ -25,6 +25,7 @@ import { formatOre, osloToday, parseIsoDate } from "./money";
 import { hasVisibleApprovedFinances, nokToOre } from "./finance-calculations";
 import type { ProjectWorkspace } from "../ProjectManagement/types";
 import type { DepartmentHomeBudget } from "./department-budget-types";
+import { presentSeasonMoneyFlow, type MoneyFlowRow } from "../ProjectManagement/season-money-flow";
 import type { SeasonFinancialSummary } from "../ProjectManagement/season-financials-types";
 import type {
   ProjectBudgetDetail,
@@ -303,6 +304,26 @@ export function loadLocalFinanceViews(bankVersion: number) {
     ...(seasonCode ? { incomeReceipts: loadLocalIncomeReceipts(seasonCode, profile !== null && capabilitiesForProfiles([profile ?? "finance"]).purchaseRegister) } : {}),
   } };
 }
+function localMoneyFlow({ purchases, financing }: ReturnType<typeof projectLocalFinance>): SeasonFinancialSummary["moneyFlow"] {
+  const season = financing.seasonCode;
+  if (!season) return { status: "no-season" };
+  if (!/^S[0-9]{2}$/.test(season)) return { status: "unavailable" };
+  const agreed = localWonIncome(season).reduce((sum, row) => sum + nokToOre(row.amountNok), 0n);
+  const totals = { end_year: 2000 + Number(season.slice(1)), agreed_ore: String(agreed) };
+  const rows: MoneyFlowRow[] = [{ ...totals, month: null, direction: null, amount_ore: null }];
+  for (const source of financing.funding) {
+    if (source.status === "received" && source.fundingType === "sponsor_cash" && source.receivedDate) {
+      rows.push({ ...totals, month: source.receivedDate.slice(0, 7), direction: "in", amount_ore: String(nokToOre(source.amountNok)) });
+    }
+  }
+  for (const purchase of purchases.register) {
+    if (purchase.status === "registered") {
+      rows.push({ ...totals, month: purchase.purchaseDate?.slice(0, 7) ?? null, direction: "out", amount_ore: String(nokToOre(purchase.totalNok)) });
+    }
+  }
+  return presentSeasonMoneyFlow(rows);
+}
+
 /** Explicit allowlist: no invoice references, item IDs, application context or private funding fields. */
 export function loadLocalSeasonFinances(
   bankVersion: number,
@@ -347,9 +368,7 @@ export function loadLocalSeasonFinances(
     departments: visible ? departments : [],
     canOpenFinancials: localMemberHasFinancials(),
     viewVersion: overview.viewVersion,
-    moneyFlow: overview.seasonCode
-      ? { status: "unavailable" }
-      : { status: "no-season" },
+    moneyFlow: localMoneyFlow(projected),
   };
 }
 

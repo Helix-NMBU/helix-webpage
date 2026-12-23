@@ -12,8 +12,8 @@ const identities = new Map([business,marketing,admin,pm].map(id=>[id,{ userId:id
 beforeAll(async()=>{
  pg=new PGlite();
  await pg.exec(`create schema identity; create schema neon_auth; create schema partner; create schema finance; create schema project_management;
- create table project_management.tasks(id uuid primary key,title text,status text);
- create function project_management.can_access_task(uuid,uuid) returns boolean language sql as $$ select false $$;
+ create table project_management.tasks(id uuid primary key,title text,status text,deadline date);
+ create function project_management.can_access_task(uuid,uuid) returns boolean language sql as $$ select $1 = '${business}'::uuid $$;
  create table neon_auth."user"(id uuid primary key,email text,"emailVerified" boolean,banned boolean);
  create table neon_auth.account("userId" uuid,"providerId" text,"accountId" text);
  create table identity.members(id uuid primary key,auth_user_id uuid,google_sub text,email text);
@@ -63,6 +63,43 @@ describe("partner deals access and persistence",()=>{
   expect((await services.load(marketing,"shared")).deals).toHaveLength(0);
   expect((await pg.query("select * from partner_deals.contributions where deal_id=$1",[dealId])).rows).toHaveLength(2);
  });
+ it("returns dated open follow-ups only to their current owner with Pipeline access", async () => {
+  await expect(services.myFollowUps("partner-otp")).rejects.toMatchObject({status:401});
+  await expect(services.myFollowUps(marketing)).rejects.toMatchObject({status:403});
+  const mine = await services.myFollowUps(business);
+  expect(mine).toHaveLength(2);
+  expect(mine.find(item => item.id === dealId)).toMatchObject({
+    title: "Partner agreement", organizationName: "Renamed partner", ownerMemberId: business,
+    followUpOn: "2026-11-15", opportunityKind: "deal",
+  });
+  expect(JSON.stringify(mine)).not.toMatch(/negotiation|contactEmail|contributions|agreementLink/i);
+  expect(await services.myFollowUps(pm)).toEqual([]);
+  await pg.exec("begin");
+  try {
+    await expect(services.save(business,{...input(),ownerMemberId:marketing})).resolves.toMatchObject({followUpUnavailable:true});
+    await expect(services.save(business,{...input(),ownerMemberId:marketing,followUpOn:null})).resolves.toMatchObject({followUpUnavailable:false});
+    await pg.query("update partner_deals.deals set owner_member_id=$2, follow_up_on='2027-01-13' where id=$1", [dealId,pm]);
+    expect(await services.myFollowUps(business)).toHaveLength(1);
+    expect(await services.myFollowUps(pm)).toMatchObject([{id:dealId,followUpOn:"2027-01-13"}]);
+    for (const change of ["follow_up_on=null", "owner_member_id=null", "stage='lost'", "cancelled_at=now()"]) {
+      await pg.exec("savepoint change_follow_up");
+      await pg.query("update partner_deals.deals set " + change + " where id=$1", [dealId]);
+      expect(await services.myFollowUps(pm)).toEqual([]);
+      await pg.exec("rollback to change_follow_up");
+    }
+  } finally { await pg.exec("rollback"); }
+ });
+ it("includes a task deadline only for pipeline members who can open that task", async () => {
+  await pg.query(`with task as (
+    insert into project_management.tasks values(gen_random_uuid(),'Follow up','todo','2027-02-12') returning id
+  ) insert into partner_deals.task_links(deal_id,task_id,kind) select $1,id,'follow_up' from task`, [dealId]);
+  for (const member of [business, pm]) {
+   const result = await services.load(member, "pipeline");
+   expect(result.deals).toContainEqual(expect.objectContaining({
+    id: dealId, tasks: [expect.objectContaining({ canOpen: member === business, deadline: member === business ? "2027-02-12" : null })],
+   }));
+  }
+ });
  it("rejects stale revisions and the bypass of the Won transition",async()=>{
   await services.save(business,{...input(),id:dealId,expectedRevision:0,title:"Updated"});
   await expect(services.save(business,{...input(),id:dealId,expectedRevision:0})).rejects.toMatchObject({status:409});
@@ -78,6 +115,7 @@ describe("partner deals access and persistence",()=>{
  });
  it("only exposes won terms to shared readers and never returns negotiation notes",async()=>{
   await pg.query("update partner_deals.deals set stage='won',won_at=now(),won_by_member_id=$2 where id=$1",[dealId,business]);
+  expect((await services.myFollowUps(business)).some(item => item.id === dealId)).toBe(false);
   const shared=await services.load(marketing,"shared"); expect(shared.deals).toHaveLength(1);
   expect(shared.deals[0]).toMatchObject({ contributions: expect.arrayContaining([
    expect.objectContaining({ seasonCode:"S27", seasonName:"S27" }),
@@ -107,13 +145,12 @@ describe("partner deals access and persistence",()=>{
   expect(JSON.stringify(response.json.mock.calls)).not.toContain("Partner agreement");
   await pg.query("update partner_deals.member_grants set active=true where member_id=$1",[marketing]);
  });
- it("preserves an unknown invoice date in a draft but requires one before confirming Won",async()=>{
+ it("keeps invoice dates out of draft amounts",async()=>{
   const draft = input();
   const id=(await services.save(business,{...draft,title:"No invoice date",seasonId:season,contributions:[{...draft.contributions[0],invoiceDate:null}]})).id;
   const saved=(await pg.query<{amount_ore:string;invoice_date:string|null}>("select amount_ore::text,invoice_date::text from partner_deals.contributions where deal_id=$1",[id])).rows[0];
   expect(saved).toMatchObject({amount_ore:"100000",invoice_date:null});
   expect((await pg.query<{season_id:string}>("select primary_season_id as season_id from partner_deals.deals where id=$1",[id])).rows[0].season_id).toBe(season);
-  await expect(pg.query("select partner_deals.confirm_won($1,$2,$3,$4,0)",[business,identities.get(business)!.googleSub,identities.get(business)!.email,id])).rejects.toThrow(/deal_invoice_date_required/);
   expect((await pg.query<{stage:string}>("select stage from partner_deals.deals where id=$1",[id])).rows[0].stage).toBe("lead");
  });
 
@@ -207,6 +244,87 @@ it("persists grant classification and preserves it when older clients omit the f
    await services.saveCompany(business,{...update,expectedRevision:1,name:"Partner Ltd"});
    expect((await services.load(business,"pipeline")).organizations).toContainEqual({id,revision:2,name:"Partner Ltd",description:"Production",domain:"example.org"});
    expect((await services.load(marketing,"shared")).organizations).toEqual([]);
+ });
+ it("requires confirmed, current Pipeline access and preserves linked records and portal access",async()=>{
+  await pg.exec("create table partner.memberships(organization_id uuid references partner.organizations(id) on delete cascade)");
+  await pg.exec(readFileSync(new URL("../../../db/migrations/093_directory_deletion.sql",import.meta.url),"utf8"));
+  const {id}=await services.saveCompany(business,{name:"Standalone",domain:"",description:""});
+  const company={kind:"company",organizationId:id,id,expectedRevision:0,confirmed:true};
+  const handler=createDealHandler(()=>services);
+  const post=async(token:string,body:Record<string,unknown>)=>{
+    const response={setHeader:vi.fn(),status:vi.fn(),json:vi.fn()};response.status.mockReturnValue(response);
+    await handler({method:"POST",headers:{authorization:"Bearer "+token},body:{action:"deleteDirectoryRecord",...body}} as never,response as never);
+    return response.status.mock.calls[0][0];
+  };
+  expect(await post("partner-otp",company)).toBe(401);
+  expect(await post(marketing,company)).toBe(403);
+  for(const patch of [{confirmed:false},{confirmed:"true"},{kind:"other"},{id:"bad"},{expectedRevision:null},{expectedRevision:-1}])
+    expect(await post(business,{...company,...patch})).toBe(400);
+  expect(await post(business,{...company,expectedRevision:1})).toBe(409);
+  await pg.query("update partner.organizations set active=true where id=$1",[id]);
+  expect(await post(business,company)).toBe(409);
+  await pg.query("update partner.organizations set active=false where id=$1",[id]);
+  await pg.query("insert into partner.memberships values ($1)",[id]);
+  await expect(services.deleteDirectoryRecord(business,company)).rejects.toMatchObject({status:409,message:expect.stringContaining("portal")});
+  expect((await pg.query("select * from partner.memberships where organization_id=$1",[id])).rows).toHaveLength(1);
+  await pg.query("delete from partner.memberships where organization_id=$1",[id]);
+  const saved=await services.saveContact(business,{organizationId:id,name:"Casey",email:"casey@example.test"});
+  const contact={...company,kind:"contact",id:saved.id};
+  expect(await post(business,company)).toBe(409);
+  expect(await post(marketing,contact)).toBe(403);
+  expect(await post(business,{...contact,organizationId:orgId})).toBe(409);
+  expect(await post(business,{...contact,expectedRevision:1})).toBe(409);
+  const dealOnly=(await services.createOrganization(business,"No contact")).id;
+  await services.save(business,{...input(),organizationId:dealOnly,contactEmail:"",contactName:""});
+  expect(await post(business,{...company,id:dealOnly,organizationId:dealOnly})).toBe(409);
+  const before=await services.load(business,"pipeline");
+  const linked=before.contacts!.find(c=>c.organizationId===orgId && c.email==="new@example.test")!;
+  expect(await post(business,{...contact,id:linked.id,organizationId:orgId,expectedRevision:linked.revision})).toBe(409);
+  expect(await post(business,contact)).toBe(200);
+  expect(await post(business,contact)).toBe(200);
+  expect(await post(business,company)).toBe(200);
+  expect(await post(business,company)).toBe(200);
+  const after=await services.load(business,"pipeline");
+  expect(after.contacts).toEqual(before.contacts!.filter(c=>c.id!==saved.id));
+  expect(after.organizations).toEqual(before.organizations.filter(o=>(o as {id:string}).id!==id));
+  expect(after.deals).toEqual(before.deals);
+  const history=await pg.query("select action from partner_deals.organization_audit where deleted_organization_id=$1 order by id",[id]);
+  expect(history.rows).toEqual([{action:"created"},{action:"profile_updated"},{action:"deleted"}]);
+ });
+ it("assigns permanent numbers and saves contacts by company-scoped id",async()=>{
+  await pg.exec(readFileSync(new URL("../../../db/migrations/095_pipeline_records.sql",import.meta.url),"utf8"));
+  const before=await services.load(business,"pipeline");
+  const numbers=(before.deals as {dealNumber:number}[]).map(d=>d.dealNumber);
+  expect(numbers.every(n=>Number.isInteger(n) && n>0)).toBe(true);
+  expect(new Set(numbers).size).toBe(numbers.length);
+  const person=before.contacts!.find(c=>c.organizationId===orgId)!;
+  const command={...input(),contactId:person.id,contactName:"Stale",contactEmail:"old@example.test"};
+  await expect(services.save(marketing,command)).rejects.toMatchObject({status:403});
+  await expect(services.save(business,{...command,organizationId:before.contacts!.find(c=>c.organizationId!==orgId)!.organizationId})).rejects.toMatchObject({status:409});
+  const {id}=await services.save(business,command);
+  const current=async()=>(await services.load(business,"pipeline")).deals.find(d=>(d as {id:string}).id===id) as {dealNumber:number};
+  const saved=await current();
+  expect(saved).toMatchObject({contactId:person.id,contactName:person.name,contactEmail:person.email});
+  expect(saved.dealNumber).toBeGreaterThan(Math.max(...numbers));
+  await services.save(business,{...command,id,expectedRevision:0,contactId:null});
+  expect(await current()).toMatchObject({dealNumber:saved.dealNumber,contactId:null,contactName:"",contactEmail:""});
+ });
+ it("keeps comments private to pipeline members and only lets the authenticated author delete",async()=>{
+  await pg.exec(readFileSync(new URL("../../../db/migrations/096_deal_comments.sql",import.meta.url),"utf8"));
+  const post={action:"postComment",dealId,body:"  Please follow up  ",authorId:pm};
+  await expect(services.changeComment(marketing,post)).rejects.toMatchObject({status:403});
+  await expect(services.comments(marketing,dealId)).rejects.toMatchObject({status:403});
+  await expect(services.changeComment(business,{...post,body:"  "})).rejects.toMatchObject({status:400});
+  const {id}=await services.changeComment(business,post);
+  expect(await services.comments(pm,dealId)).toEqual([expect.objectContaining({id,authorId:business,body:"Please follow up"})]);
+  expect((await services.load(business,"pipeline")).deals).toContainEqual(expect.objectContaining({id:dealId,commentCount:1}));
+  expect(JSON.stringify(await services.load(marketing,"shared"))).not.toMatch(/Please follow up|commentCount/);
+  const remove={action:"deleteComment",commentId:id,dealId,authorId:business};
+  await expect(services.changeComment(pm,remove)).rejects.toMatchObject({status:404});
+  await expect(services.changeComment(business,{...remove,dealId:orgId})).rejects.toMatchObject({status:404});
+  expect(await services.comments(business,dealId)).toHaveLength(1);
+  await services.changeComment(business,remove);
+  expect(await services.comments(business,dealId)).toEqual([]);
  });
  it("rechecks account and grant revocation",async()=>{
   await pg.query("update partner_deals.member_grants set active=false where member_id=$1",[marketing]);

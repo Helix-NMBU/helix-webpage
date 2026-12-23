@@ -10,24 +10,19 @@ import {
   DialogTitle,
 } from "@libs/components/ui/dialog";
 import { Button } from "@libs/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@libs/components/ui/select";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@libs/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { SheetDescription, SheetHeader, SheetTitle } from "@libs/components/ui/sheet";
+import { DealComments } from "./DealComments";
+import { taskStatusNames } from "./AgreementDeliverables";
+import type { PipelineMember } from "./DealAssignee";
+import type { DealView } from "./DealCard";
+import { recordUrl } from "./directory-model";
 import { LinkedPurchases } from "./LinkedPurchases";
 import { InlineDealFields } from "./InlineDealFields";
 import { InlineDealValue } from "./InlineDealValue";
 import { DealTermFields } from "./DealTermFields";
 import { DealReviewSummary } from "./DealReviewSummary";
-import { dealPresentation } from "./deal-presentation";
+import { dealPresentation, dealLabel } from "./deal-presentation";
 import {
   editableDeal,
   stageLabels,
@@ -36,12 +31,16 @@ import {
   type DealInput,
   type DealStage,
   type PipelineData,
+  type PipelineRepository,
 } from "./types";
 
 type Props = {
+  initialView: DealView;
+  repo: PipelineRepository;
+  report: (error: unknown, title: string) => void;
   deal: Deal;
   data: PipelineData;
-  members: { id: string; name: string }[];
+  members: PipelineMember[];
   busy: boolean;
   onSave: (input: DealInput) => Promise<boolean>;
   onMove: (stage: DealStage) => void;
@@ -54,6 +53,9 @@ type Props = {
 };
 
 export function DealPanel({
+  initialView,
+  repo,
+  report,
   deal,
   data,
   members,
@@ -85,23 +87,14 @@ export function DealPanel({
   }
   const value = (
     label: string,
-    key:
-      | "title"
-      | "contactName"
-      | "contactEmail"
-      | "startsOn"
-      | "endsOn"
-      | "agreementLink"
-      | "negotiationNotes"
-      | "partnerNotes",
+    key: "title" | "startsOn" | "endsOn" | "agreementLink" | "negotiationNotes" | "partnerNotes",
     options: {
-      type?: "text" | "email" | "url" | "date";
+      type?: "text" | "url" | "date";
       multiline?: boolean;
       placeholder?: string;
       className?: string;
       required?: boolean;
       maxLength?: number;
-      autoSave?: boolean;
     } = {},
   ) => (
     <InlineDealValue
@@ -131,34 +124,38 @@ export function DealPanel({
   );
   const summary = dealPresentation(deal, data, members);
   const grant = deal.opportunityKind === "grant";
-  const label = (stage: DealStage) =>
-    grant && stage === "won" ? "Approved" : stageLabels[stage];
+  const label = (stage: DealStage) => (grant && stage === "won" ? "Approved" : stageLabels[stage]);
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <SheetHeader className="shrink-0 gap-3 border-b p-6 pr-14">
-          <p className="text-xs text-muted-foreground">
+      <SheetHeader className="shrink-0 gap-3 border-b p-6 pr-14">
+        <SheetTitle className="flex min-w-0 items-center gap-2">
+          <Link to={recordUrl("company", deal.organizationId)} className="truncate hover:underline">
             {deal.organizationName}
-          </p>
-          <SheetTitle className="sr-only">{deal.title}</SheetTitle>
-          {value(grant ? "Grant name" : "Deal name", "title", {
-            required: true,
-            maxLength: 200,
-            className: "text-xl font-semibold leading-snug",
-          })}
-          <SheetDescription className="sr-only">
-            {grant ? "Grant" : "Deal"} details for {deal.organizationName}
-          </SheetDescription>
+          </Link>
+          <span className="text-sm font-normal text-muted-foreground">
+            #{deal.dealNumber ?? deal.id.slice(0, 8)}
+          </span>
+        </SheetTitle>
+        {grant &&
+          initialView === "agreement" &&
+          value("Grant name", "title", { required: true, maxLength: 200 })}
+        <SheetDescription className="sr-only">
+          {grant ? "Grant" : "Deal"} details for {deal.organizationName}
+        </SheetDescription>
+        {initialView !== "agreement" && (
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {initialView === "comments" ? "Comments" : "Tasks"}
+          </h3>
+        )}
+      </SheetHeader>
+      {initialView === "agreement" && (
+        <section aria-label="Agreement" className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6">
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-2xl font-semibold tracking-tight tabular-nums">
               {summary.cash ?? summary.inKind ?? "Value not set"}
             </p>
-            <Badge variant="secondary">
-              {deal.cancelledAt ? "Cancelled" : label(deal.stage)}
-            </Badge>
+            <Badge variant="secondary">{deal.cancelledAt ? "Cancelled" : label(deal.stage)}</Badge>
           </div>
-        </SheetHeader>
-        <div className="min-h-0 space-y-6 overflow-y-auto p-6">
           <section className="space-y-3" aria-label="Opportunity properties">
             <h3 className="text-sm font-medium">Details</h3>
             {deal.stage !== "won" && (
@@ -169,7 +166,7 @@ export function DealPanel({
               >
                 <SelectTrigger
                   ref={stageControlRef}
-                  aria-label={`Stage for ${deal.title}`}
+                  aria-label={`Stage for ${dealLabel(deal)}`}
                   className="w-full"
                 >
                   <SelectValue />
@@ -192,6 +189,7 @@ export function DealPanel({
                   const input = editableDeal(deal);
                   void save({
                     ...input,
+                    title: kind === "deal" ? deal.organizationName : input.title,
                     opportunityKind: kind as "deal" | "grant",
                     ...(kind === "grant"
                       ? {
@@ -230,27 +228,8 @@ export function DealPanel({
             />
           </section>
           <section className="space-y-3 border-t pt-5">
-            <h3 className="text-sm font-medium">Contact & agreement</h3>
+            <h3 className="text-sm font-medium">Agreement</h3>
             <dl className="grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">Contact name</dt>
-                <dd>
-                  {value("Contact name", "contactName", {
-                    maxLength: 160,
-                    autoSave: true,
-                  })}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Email</dt>
-                <dd>
-                  {value("Contact email", "contactEmail", {
-                    type: "email",
-                    maxLength: 254,
-                    autoSave: true,
-                  })}
-                </dd>
-              </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Start date</dt>
                 <dd>{value("Start date", "startsOn", { type: "date" })}</dd>
@@ -259,10 +238,18 @@ export function DealPanel({
                 <dt className="text-xs text-muted-foreground">End date</dt>
                 <dd>{value("End date", "endsOn", { type: "date" })}</dd>
               </div>
+              {deal.stage === "won" && deal.contributions.map((item) => {
+                if (item.kind !== "cash" || !item.invoiceDate || item.retiredAt) return null;
+                const season = data.seasons.find((s) => s.id === item.seasonId)?.code ?? item.seasonCode;
+                return (
+                  <div key={item.id ?? item.seasonId}>
+                    <dt className="text-xs text-muted-foreground">Invoice sent{season && ` · ${season}`}</dt>
+                    <dd><time dateTime={item.invoiceDate}>{item.invoiceDate}</time></dd>
+                  </div>
+                );
+              })}
               <div className="col-span-2 min-w-0">
-                <dt className="text-xs text-muted-foreground">
-                  Agreement link
-                </dt>
+                <dt className="text-xs text-muted-foreground">Agreement link</dt>
                 <dd>
                   {value("Agreement link", "agreementLink", {
                     type: "url",
@@ -272,41 +259,13 @@ export function DealPanel({
               </div>
             </dl>
           </section>
-          {!grant && <section className="space-y-2 border-t pt-5">
-            <h3 className="text-sm font-medium">Negotiation notes</h3>
-            {value("Negotiation notes", "negotiationNotes", {
-              multiline: true,
-              maxLength: 2000,
-              placeholder: "Add notes…",
-            })}
-          </section>}
-          {!grant && <section className="space-y-2 border-t pt-5">
-            <h3 className="text-sm font-medium">Partner contributions</h3>
-            {value("Partner contributions", "partnerNotes", {
-              multiline: true,
-              maxLength: 8000,
-              placeholder: "List what the partner will provide…",
-            })}
-          </section>}
-          <DealTermFields
-            key={editorVersion}
-            deal={deal}
-            data={data}
-            members={members}
-            busy={busy || !data.canManage}
-            onSave={save}
-            onWonEdit={onWonEdit}
-            onInvalid={onInvalid}
-          />
           {deal.financeReviews?.length ? (
             <dl className="border-t pt-5 text-sm">
               <dt className="text-xs text-muted-foreground">Finance review</dt>
               <dd className="mt-1 font-medium">
                 {deal.financeReviews.some((review) => review.status === "stale")
                   ? "Needs review"
-                  : deal.financeReviews.some(
-                        (review) => review.status === "pending",
-                      )
+                  : deal.financeReviews.some((review) => review.status === "pending")
                     ? "Pending"
                     : "Resolved"}
               </dd>
@@ -314,11 +273,7 @@ export function DealPanel({
           ) : null}
           {data.canManage && (
             <section className="border-t pt-5">
-              <LinkedPurchases
-                deal={deal}
-                seasons={data.seasons}
-                onChanged={onChanged}
-              />
+              <LinkedPurchases deal={deal} seasons={data.seasons} onChanged={onChanged} />
             </section>
           )}
           {(deal.agreementLink || deal.stage === "won") && (
@@ -343,8 +298,68 @@ export function DealPanel({
               )}
             </div>
           )}
-        </div>
-      </div>
+          {!grant && (
+            <section className="space-y-2 border-t pt-5">
+              <h3 className="text-sm font-medium">Partner contributions</h3>
+              {value("Partner contributions", "partnerNotes", {
+                multiline: true,
+                maxLength: 8000,
+                placeholder: "List what the partner will provide…",
+              })}
+            </section>
+          )}
+        </section>
+      )}
+      {initialView === "tasks" && (
+        <section aria-label="Tasks" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
+          <section className="space-y-3">
+            <h3 className="text-sm font-medium">Linked tasks</h3>
+            {deal.tasks?.length ? (
+              <ul className="divide-y">
+                {deal.tasks.map((task) => (
+                  <li className="flex items-center justify-between gap-3 py-2 text-sm" key={task.id}>
+                    {task.canOpen ? (
+                      <Link className="break-words underline underline-offset-4" to={`/tasks/${task.id}`}>
+                        {task.title}
+                      </Link>
+                    ) : (
+                      task.title
+                    )}
+                    <Badge variant="secondary">{taskStatusNames[task.status] ?? task.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No tasks linked yet.</p>
+            )}
+          </section>
+          <DealTermFields
+            key={editorVersion}
+            deal={deal}
+            data={data}
+            members={members}
+            busy={busy || !data.canManage}
+            onSave={save}
+            onWonEdit={onWonEdit}
+            onInvalid={onInvalid}
+          />
+        </section>
+      )}
+      {initialView === "comments" && (
+        <DealComments dealId={deal.id} repo={repo} onChanged={onChanged} report={report}>
+          {deal.negotiationNotes?.trim() && (
+            <section className="space-y-2 border-b pb-5">
+              <h3 className="text-sm font-medium">{grant ? "Grant notes" : "Negotiation notes"}</h3>
+              {value(grant ? "Grant notes" : "Negotiation notes", "negotiationNotes", {
+                multiline: true,
+                maxLength: 2000,
+                placeholder: "Add notes…",
+              })}
+            </section>
+          )}
+        </DealComments>
+      )}
+
       {latestConflict && attempt && (
         <Dialog
           open
@@ -356,38 +371,20 @@ export function DealPanel({
             <DialogHeader>
               <DialogTitle>Review the latest deal</DialogTitle>
               <DialogDescription>
-                Compare the saved deal with your unsaved edits. Saving your
-                edits replaces the saved values shown here.
+                Compare the saved deal with your unsaved edits. Saving your edits replaces the saved values
+                shown here.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 sm:grid-cols-2">
-              <DealReviewSummary
-                title="Latest saved"
-                input={latestConflict}
-                data={data}
-                members={members}
-              />
-              <DealReviewSummary
-                title="Your edits"
-                input={attempt}
-                data={data}
-                members={members}
-              />
+              <DealReviewSummary title="Latest saved" input={latestConflict} data={data} members={members} />
+              <DealReviewSummary title="Your edits" input={attempt} data={data} members={members} />
             </div>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onDismissConflict}
-              >
+              <Button type="button" variant="outline" onClick={onDismissConflict}>
                 Keep reviewing
               </Button>
               {latestConflict.stage !== "won" && (
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void saveReviewed()}
-                >
+                <Button type="button" disabled={busy} onClick={() => void saveReviewed()}>
                   Save my edits
                 </Button>
               )}

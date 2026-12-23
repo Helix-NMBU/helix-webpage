@@ -87,7 +87,7 @@ export function personalTaskGroups(
   const tasks = assignedTasks(workspace)
     .filter(
       (task) =>
-        (options.area === "all" || task.category === options.area) &&
+        (options.area === "all" || (task.followUpDealId ? "pipeline" : task.category) === options.area) &&
         (options.status === "all" || task.status === options.status) &&
         (options.project === "all" ||
           (options.project === "none"

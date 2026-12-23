@@ -1,3 +1,6 @@
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { eligibleAssignees, moduleTeams } from "./module-task-scope";
 import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -9,7 +12,7 @@ import {
 import { Label } from "@libs/components/ui/label";
 import { Switch } from "@libs/components/ui/switch";
 import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
-import { Choice, Field } from "../ProjectManagement/TaskFields";
+import { Choice, Field, taskTypeChoices } from "../ProjectManagement/TaskFields";
 import {
   STATUS_LABELS,
   TASK_STATUSES,
@@ -18,17 +21,24 @@ import {
 import type { ProjectTaskView } from "./project-task-view";
 
 export function ProjectTaskViewMenu({
+  moduleFilters = false,
+  filterByType = false,
   workspace,
   options,
   onChange,
   onReset,
 }: {
+  moduleFilters?: boolean;
+  filterByType?: boolean;
   workspace: ProjectWorkspace;
   options: ProjectTaskView;
   onChange: (key: string, value: string) => void;
   onReset: () => void;
 }) {
+  const { t, language } = useMemberLanguage();
   const active =
+    (moduleFilters && (options.project !== "all" || options.team !== "all" || options.deadline !== "all")) ||
+    options.taskType !== "all" ||
     options.status !== "all" ||
     options.priority !== "all" ||
     options.assignee !== "all" ||
@@ -36,21 +46,13 @@ export function ProjectTaskViewMenu({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
+        <MemberIconButton
+          icon={IconAdjustmentsHorizontal}
+          label="Project task filters and view"
           variant="outline"
-          size="icon-sm"
-          className="relative"
-          aria-label="Project task filters and view"
-          title="Project task filters and view"
-        >
-          <IconAdjustmentsHorizontal aria-hidden="true" className="size-4" />
-          {active && (
-            <span
-              aria-label="Filters active"
-              className="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
-            />
-          )}
-        </Button>
+          aria-description={active ? t("Filters active") : undefined}
+          className={active ? "relative after:absolute after:right-1 after:top-1 after:size-1.5 after:rounded-full after:bg-primary" : undefined}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -61,35 +63,61 @@ export function ProjectTaskViewMenu({
           onChange={(value) => onChange("view", value)}
         />
         <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
-          <Field id="project-task-group" label="Grouping">
+          <Field id="project-task-group" label={t("Grouping")}>
             <Choice
               id="project-task-group"
               value={options.view === "board" ? "status" : options.group}
               disabled={options.view === "board"}
               onChange={(value) => onChange("group", value)}
               options={[
-                { value: "status", label: "Status" },
-                { value: "none", label: "No grouping" },
+                { value: "status", label: t("Status") },
+                { value: "none", label: t("No grouping") },
               ]}
             />
           </Field>
-          <Field id="project-task-status" label="Status">
+          {filterByType && <Field id="project-task-type" label={t("Task type")}>
+            <Choice id="project-task-type" value={options.taskType} onChange={value => onChange("type", value)}
+              options={[
+                { value: "all", label: t("All task types") },
+                ...taskTypeChoices(language),
+              ]} />
+          </Field>}
+          {moduleFilters && <>
+            <Field id="project-task-project" label={t("Project")}>
+              <Choice id="project-task-project" value={options.project} onChange={value => onChange("project", value)}
+                options={[{ value: "all", label: t("All projects") }, ...workspace.projects.map(p => ({ value: p.id, label: p.name }))]} />
+            </Field>
+            <Field id="project-task-team" label={t("Department")}>
+              <Choice id="project-task-team" value={options.team} onChange={value => onChange("team", value)}
+                options={[{ value: "all", label: t("All departments") }, ...moduleTeams(workspace).map(team => ({ value: team.id, label: team.name }))]} />
+            </Field>
+            <Field id="project-task-deadline" label={t("Deadline")}>
+              <Choice id="project-task-deadline" value={options.deadline} onChange={value => onChange("deadline", value)}
+                options={[
+                  { value: "all", label: t("Any date") },
+                  { value: "overdue", label: t("Overdue") },
+                  { value: "week", label: t("Next 7 days") },
+                  { value: "none", label: t("No deadline") },
+                ]} />
+            </Field>
+          </>}
+          <Field id="project-task-status" label={t("Status")}>
             <Choice
               id="project-task-status"
               value={options.status}
               onChange={(value) => onChange("status", value)}
               options={[
-                { value: "all", label: "All statuses" },
+                { value: "all", label: t("All statuses") },
                 ...TASK_STATUSES.map((value) => ({
                   value,
-                  label: STATUS_LABELS[value],
+                  label: t(STATUS_LABELS[value]),
                 })),
               ]}
             />
           </Field>
           <Field
             id="project-task-assignee"
-            label={options.view === "board" ? "Lead" : "Assignee"}
+            label={t("Assignee")}
           >
             <Choice
               id="project-task-assignee"
@@ -98,54 +126,48 @@ export function ProjectTaskViewMenu({
               options={[
                 {
                   value: "all",
-                  label:
-                    options.view === "board" ? "All leads" : "All assignees",
+                  label: t("All assignees"),
                 },
-                { value: "none", label: "Unassigned" },
-                ...workspace.members.map((member) => ({
+                { value: "none", label: t("Unassigned") },
+                ...(moduleFilters ? eligibleAssignees(workspace) : workspace.members).map((member) => ({
                   value: member.id,
                   label: member.name,
                 })),
               ]}
             />
           </Field>
-          <Field id="project-task-priority" label="Priority">
+          <Field id="project-task-priority" label={t("Priority")}>
             <Choice
               id="project-task-priority"
               value={options.priority}
               onChange={(value) => onChange("priority", value)}
               options={[
-                { value: "all", label: "All priorities" },
+                { value: "all", label: t("All priorities") },
                 ...(["urgent", "high", "normal", "low"] as const).map((value) => ({
                   value,
                   icon: <PriorityGlyph priority={value} />,
-                  label:
-                    value === "normal"
-                      ? "Medium"
-                      : value[0].toUpperCase() + value.slice(1),
+                  label: t(value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)),
                 })),
               ]}
             />
           </Field>
-          <Field id="project-task-sort" label="Ordering">
+          <Field id="project-task-sort" label={t("Ordering")}>
             <Choice
               id="project-task-sort"
               value={options.sort}
               onChange={(value) => onChange("sort", value)}
               options={[
-                { value: "deadline", label: "Due date" },
-                { value: "title", label: "Title" },
-                { value: "priority", label: "Priority" },
-                { value: "created", label: "Newest first" },
+                { value: "deadline", label: t("Due date") },
+                { value: "title", label: t("Title") },
+                { value: "priority", label: t("Priority") },
+                { value: "created", label: t("Newest first") },
               ]}
             />
           </Field>
         </div>
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="project-task-completed" className="font-normal">
-            {options.view === "board"
-              ? "Completed milestones"
-              : "Completed tasks"}
+            {t("Completed tasks")}
           </Label>
           <Switch
             id="project-task-completed"
@@ -156,7 +178,7 @@ export function ProjectTaskViewMenu({
           />
         </div>
         <Button variant="ghost" className="w-full border-t" onClick={onReset}>
-          Reset {options.view === "board" ? "milestone" : "task"} filters
+          {t("Reset task filters")}
         </Button>
       </PopoverContent>
     </Popover>

@@ -9,6 +9,18 @@ const options = (query = "") => personalTaskView(new URLSearchParams(query));
 const today = "2026-10-27";
 
 describe("personal task view", () => {
+  it("keeps Pipeline follow-ups in their own area and groups them by the deal date", () => {
+    const workspace = initialLocalWorkspace();
+    const reminder = { ...workspace.tasks[0], kind: "task" as const, followUpDealId: "deal",
+      id: "deal-follow-up:deal", deadline: "2026-10-26", status: "todo" as const,
+      assigneeIds: [workspace.viewerId], projectId: null, milestoneId: null, category: "operations" as const };
+    workspace.tasks.push(reminder);
+    expect(personalTaskGroups(workspace, options("area=pipeline"), today))
+      .toEqual([{ id: "Overdue", label: "Overdue", tasks: [reminder] }]);
+    expect(personalTaskGroups(workspace, options("area=operations"), today).flatMap(group => group.tasks))
+      .not.toContain(reminder);
+  });
+
   it("never includes milestones, even when the viewer is their Lead", () => {
     const workspace = initialLocalWorkspace();
     workspace.tasks = workspace.tasks.map((task) => ({

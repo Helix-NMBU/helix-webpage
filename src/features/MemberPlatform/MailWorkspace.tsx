@@ -1,5 +1,6 @@
 import { GmailLogo } from "./GmailLogo";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { reportMemberRender } from "./performance";
 import {
   IconArchive,
   IconArchiveOff,
@@ -200,7 +201,24 @@ function ConnectedMailSidebar({
   const folder = mailFolders.find((item) => item.id === activeFolder) ?? mailFolders[0];
   const [listScrolling, setListScrolling] = useState(false);
   const scrollIdleTimeout = useRef<number | null>(null);
+  const prefetchTimer = useRef<number | null>(null);
   const overflowFolders = mailFolders.filter((item) => item.id !== "inbox");
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = null;
+  }, []);
+
+  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly, loading]);
+
+  function schedulePrefetch(messageId: string) {
+    cancelPrefetch();
+    if (loading || messageId === selectedMessageId) return;
+    prefetchTimer.current = window.setTimeout(() => {
+      prefetchTimer.current = null;
+      onMessagePrefetch(messageId);
+    }, 150);
+  }
 
   useEffect(() => () => {
     if (scrollIdleTimeout.current !== null) window.clearTimeout(scrollIdleTimeout.current);
@@ -216,11 +234,11 @@ function ConnectedMailSidebar({
   }
 
   return (
-    <SidebarProvider className="h-full !min-h-0 min-h-0 w-80 shrink-0">
+    <SidebarProvider open className="h-full !min-h-0 min-h-0 w-80 shrink-0">
       <Sidebar collapsible="none" className="hidden h-full !w-80 shrink-0 border-r md:flex">
-        <SidebarHeader className="gap-3.5 border-b p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-base font-medium text-foreground">{folder.label}</div>
+        <SidebarHeader className="gap-0 border-b p-0">
+          <header className="flex h-member-header items-center justify-between gap-3 border-b pr-3 pl-5">
+            <div className="min-w-0 truncate text-sm font-medium text-foreground">{folder.label}</div>
             <div className="flex items-center gap-1">
               <SidebarMenuButton type="button" size="sm" aria-label="Refresh mail" tooltip={{ children: "Refresh mail", hidden: false }} className="size-8 justify-center p-0" disabled={loading} onClick={onRefresh}><IconRefresh className={loading ? "animate-spin" : ""} /></SidebarMenuButton>
               <SidebarMenuButton
@@ -290,8 +308,8 @@ function ConnectedMailSidebar({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-          </div>
-          <div className="relative">
+          </header>
+          <div className="relative mx-4 my-2">
             <IconSearch
               className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground"
               aria-hidden="true"
@@ -330,9 +348,11 @@ function ConnectedMailSidebar({
                       aria-current={selectedMessageId === message.id ? "true" : undefined}
                       disabled={loading}
                       className={`block w-full px-4 py-3 text-left transition-colors hover:bg-sidebar-accent ${selectedMessageId === message.id ? "bg-sidebar-accent" : ""}`}
-                      onMouseEnter={() => onMessagePrefetch(message.id)}
-                      onFocus={() => onMessagePrefetch(message.id)}
-                      onClick={() => onMessageSelect(message.id)}
+                      onMouseEnter={() => schedulePrefetch(message.id)}
+                      onMouseLeave={cancelPrefetch}
+                      onFocus={() => schedulePrefetch(message.id)}
+                      onBlur={cancelPrefetch}
+                      onClick={() => { cancelPrefetch(); onMessageSelect(message.id); }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className={`truncate text-sm ${message.unread ? "font-semibold text-foreground" : "text-foreground/80"}`}>{displaySender(message.from)}</span>
@@ -383,6 +403,14 @@ function displaySender(from: string): string {
 
 function inboxMessages(messages: GmailMessageSummary[], activeFolder: string, unreadOnly: boolean): GmailMessageSummary[] {
   return activeFolder === "inbox" && unreadOnly ? messages.filter((message) => message.unread) : messages;
+}
+
+function reconcileReadState(messages: GmailMessageSummary[], changes: Map<string, boolean>) {
+  if (!changes.size) return messages;
+  return messages.map((message) => {
+    const unread = changes.get(message.id);
+    return unread === undefined ? message : { ...message, unread };
+  });
 }
 
 const emptyFolderMessage: Record<string, string> = {
@@ -529,8 +557,10 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const signatureRequest = useRef<{ accountEmail: string; promise: Promise<SignatureSnapshot | null> } | null>(null);
   const countedVisit = useRef<string | null>(null);
   const listRequestId = useRef(0);
-  const lastListContext = useRef<string | null>(null);
+  const currentList = useRef<{ context: string; hasSearch: boolean; unreadOnly: boolean } | null>(null);
+  const pendingReadChanges = useRef(new Map<string, boolean>());
   const detailRequestId = useRef(0);
+  const prefetching = useRef(false);
   const readRequests = useRef(new Set<string>());
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [readPending, setReadPending] = useState(false);
@@ -609,6 +639,14 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const folder = mailFolders.find((item) => item.id === activeFolder) ?? mailFolders[0];
   const listContext = JSON.stringify([accountEmail, activeFolder, search.trim(), unreadOnly]);
 
+  useLayoutEffect(() => {
+    if (connectionState === "checking") return;
+    // The first render precedes the list request. Cached rows are disabled during refresh.
+    if (connected && (currentList.current?.context !== listContext || listLoading)) return;
+    // Keep the connect prompt out of the Inbox list distribution.
+    return reportMemberRender("/mail", connectionState === "unavailable" || listError ? "failed" : connected ? "usable" : "rendered");
+  }, [connectionState, connected, listContext, listLoading, listError]);
+
   useEffect(() => {
     if (connected && accountEmail) void loadSignature();
     const revalidateSignature = () => { if (connected && accountEmail) void loadSignature(); };
@@ -624,8 +662,9 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
     if (!connected || connectedOverride !== undefined) return;
     const requestId = ++listRequestId.current;
     const queryKey = mailListCacheKey(activeFolder, search, unreadOnly);
-    const contextChanged = lastListContext.current !== listContext;
-    lastListContext.current = listContext;
+    const contextChanged = currentList.current?.context !== listContext;
+    currentList.current = { context: listContext, hasSearch: Boolean(search.trim()), unreadOnly: activeFolder === "inbox" && unreadOnly };
+    pendingReadChanges.current.clear();
     const cachedList = getCachedGmailList(accountEmail, queryKey);
     const cachedMessages = inboxMessages(cachedList?.messages ?? [], activeFolder, unreadOnly);
     // Read-state changes invalidate unread caches; keep existing rows during that refresh.
@@ -647,7 +686,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
             recordAppVisit(accountEmail, "gmail");
             countedVisit.current = accountEmail;
           }
-          const loadedMessages = inboxMessages(Array.isArray(body?.messages) ? body.messages : [], activeFolder, unreadOnly);
+          const rows = Array.isArray(body?.messages) ? body.messages : [];
+          const loadedMessages = inboxMessages(reconcileReadState(rows, pendingReadChanges.current), activeFolder, unreadOnly);
           for (const message of loadedMessages) {
             const detail = getCachedGmailMessage(accountEmail, message.id);
             if (detail) setCachedGmailMessage(accountEmail, { ...detail, ...message });
@@ -684,12 +724,16 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   const applyReadState = useCallback((messageId: string, unread: boolean) => {
     updateCachedGmailUnread(accountEmail, messageId, unread);
-    // Invalidate lists started before Gmail confirmed the current label state.
-    listRequestId.current += 1;
-    setListLoading(false);
-    setMessages((current) => current.map((message) => message.id === messageId ? { ...message, unread } : message));
+    // Preserve labels confirmed after a focus refresh or pagination request began.
+    pendingReadChanges.current.set(messageId, unread);
+    const list = currentList.current;
+    setMessages((current) => list?.unreadOnly && !unread
+      ? current.filter((message) => message.id !== messageId)
+      : current.map((message) => message.id === messageId ? { ...message, unread } : message));
     setSelectedMessage((current) => current?.id === messageId ? { ...current, unread } : current);
-    refreshMail();
+    // Gmail search operators can depend on labels. A newly unread row may be
+    // missing from the current unread page, so let Gmail place it in order.
+    if (list?.hasSearch || (unread && list?.unreadOnly)) refreshMail();
   }, [accountEmail, refreshMail]);
 
   const updateReadState = useCallback(async (messageId: string, unread: boolean) => {
@@ -747,7 +791,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   }, [accountEmail, connected, connectedOverride, selectedMessageId, updateReadState, applyReadState, detailRetry, notify]);
 
   async function prefetchMessage(messageId: string) {
-    if (getCachedGmailMessage(accountEmail, messageId)) return;
+    if (prefetching.current || getCachedGmailMessage(accountEmail, messageId)) return;
+    prefetching.current = true;
     try {
       await loadCachedGmailMessage(accountEmail, messageId, async () => {
         const params = new URLSearchParams({ action: "message", id: messageId });
@@ -758,6 +803,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       });
     } catch {
       // Prefetch is opportunistic; selecting the message will show any real error.
+    } finally {
+      prefetching.current = false;
     }
   }
 
@@ -783,6 +830,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   async function loadMoreMessages() {
     if (!nextPageToken || listLoading) return;
+    pendingReadChanges.current.clear();
     setListLoading(true);
     setListError(null);
     const requestId = ++listRequestId.current;
@@ -794,8 +842,9 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       const body = await response.json().catch(() => null) as { messages?: GmailMessageSummary[]; nextPageToken?: string | null; error?: string } | null;
       if (requestId !== listRequestId.current) return;
       if (!response.ok) throw new Error(body?.error || "Could not load more messages.");
-      const loadedMessages = inboxMessages(Array.isArray(body?.messages) ? body.messages : [], activeFolder, unreadOnly);
-      const allMessages = [...new Map([...messages, ...loadedMessages].map((message) => [message.id, message])).values()];
+      const rows = Array.isArray(body?.messages) ? body.messages : [];
+      const merged = [...new Map([...messages, ...rows].map((message) => [message.id, message])).values()];
+      const allMessages = inboxMessages(reconcileReadState(merged, pendingReadChanges.current), activeFolder, unreadOnly);
       const queryKey = mailListCacheKey(activeFolder, search, unreadOnly);
       setCachedGmailList(accountEmail, queryKey, { messages: allMessages, nextPageToken: body?.nextPageToken ?? null });
       setMessages(allMessages);
@@ -841,7 +890,6 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       setComposeCc("");
       setComposeSubject("");
       setComposeBody("");
-      notify("Message sent", `Your ${composeMode === "reply" ? "reply" : composeMode === "forward" ? "forwarded message" : "message"} was sent.`, { href: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not send this message.";
       notify("Could not send message", message, { variant: "error", href: null });

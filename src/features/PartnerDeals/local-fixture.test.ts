@@ -31,8 +31,12 @@ describe('local sponsor workflow',()=>{
   // Completing marketing work never means an invoice was sent.
   expect((await createFinanceApi({current:null}).financing()).wonIncome).toMatchObject([{invoiceSent:false}]);
   const invoice=workspace.tasks.find(t=>t.title==='Invoice Example partner')!;
+  expect(invoice.deadline).toBeNull();
+  expect(shared.contributions.every(c=>c.invoiceDate===null)).toBe(true);
   await expect(projects.mutate({action:'set_status',id:invoice.id,expectedRevision:invoice.revision,status:'done',blockedReason:''})).rejects.toThrow('record both');
   saveLocalInvoiceProgress({taskId:invoice.id,expectedRevision:0,fundingRevision:0,sentDate:'2026-11-01',receivedDate:'2026-11-02'});
+  expect(localWonDeals().deals[0].contributions.map(c=>c.invoiceDate)).toEqual(['2026-11-01',null,null]);
+  expect((await repo.load()).deals[0].contributions[0].invoiceDate).toBe('2026-11-01');
   const completed=await projects.mutate({action:'set_status',id:invoice.id,expectedRevision:invoice.revision,status:'done',blockedReason:''});
   const sent=(await createFinanceApi({current:null}).financing()).wonIncome!;
   expect(sent).toHaveLength(1);expect(sent[0]).toMatchObject({sourceName:'Example partner',amountNok:'1000.00',invoiceSent:true});
@@ -59,14 +63,33 @@ describe('local sponsor workflow',()=>{
   await repo.save({organizationId,title:"Parts",stage:"lead",ownerMemberId:null,contactName:input.name,contactEmail:input.email,startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"",contributions:[],deliverables:[]});
   await repo.saveContact({...input,id,expectedRevision:0,email:"new@example.test"});
   await expect(repo.saveContact({...input,id,expectedRevision:0})).rejects.toMatchObject({status:409});
+  const deletion={kind:"contact" as const,organizationId,id,expectedRevision:1};
+  await expect(repo.deleteRecord(deletion)).rejects.toMatchObject({status:409});
   const open=(await repo.load()).deals[0];
   expect(open).toMatchObject({contactId:id,contactEmail:"new@example.test"});
-  await repo.save({...editableDeal(open),contactEmail:"",contactName:""});
+  await repo.save({...editableDeal(open),contactId:null});
   const cleared=await repo.load();
-  expect(cleared.deals[0].contactId).toBeNull();
+  expect(cleared.deals[0]).toMatchObject({dealNumber:open.dealNumber,contactId:null,contactName:"",contactEmail:""});
   expect(cleared.contacts).toHaveLength(1);
+  await expect(repo.deleteRecord({...deletion,expectedRevision:0})).rejects.toMatchObject({status:409});
+  await repo.deleteRecord(deletion);
+  await repo.deleteRecord(deletion);
+  expect((await repo.load()).contacts).toHaveLength(0);
+  await expect(repo.deleteRecord({kind:"company",organizationId,id:organizationId,expectedRevision:0})).rejects.toMatchObject({status:409});
   env.signedIn=false;
   await expect(repo.saveContact(input)).rejects.toThrow("signed-in member");
+ });
+ it('sends an explicit confirmed deletion to the authenticated API and surfaces conflicts',async()=>{
+  const request=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ok:true})))
+    .mockResolvedValueOnce(new Response(JSON.stringify({error:"Changed"}),{status:409}));
+  const repo=createPipelineRepository(async()=>"test-token",request);
+  const input={kind:"company" as const,id:"example",organizationId:"example",expectedRevision:3};
+  await repo.deleteRecord(input);
+  expect(request).toHaveBeenCalledWith("/api/partner-deals",expect.objectContaining({
+    method:"POST",headers:expect.objectContaining({Authorization:"Bearer test-token"}),
+    body:JSON.stringify({...input,action:"deleteDirectoryRecord",confirmed:true}),
+  }));
+  await expect(repo.deleteRecord(input)).rejects.toMatchObject({status:409,message:"Changed"});
  });
  it('denies local fixture reads and writes when signed out or outside development mode',async()=>{
   const repo=pipelineRepository();env.signedIn=false;

@@ -1,227 +1,316 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { IconPlus } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { Button } from "@libs/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@libs/components/ui/table";
-import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { osloDate } from "../ProjectManagement/model";
+import { ProjectDirectory, ProjectDetailsSheet } from "./ProjectDirectory";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "./WorkspaceContext";
-import { preloadMemberPage } from "../MemberPlatform/member-pages";
-import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
-import {
-  Directory,
-  Search,
-  NoResults,
-  LoadDirectory,
-} from "./DirectoryComponents";
-import { IconCube, IconDiamonds } from "@tabler/icons-react";
-import {
-  useNavigate,
-  useSearchParams,
-} from "react-router-dom";
+import { Search, LoadDirectory } from "./DirectoryComponents";
 import { ProjectViewMenu } from "./ProjectViewMenu";
 import { ProjectTimeline } from "./ProjectTimeline";
-import { PROJECT_COLUMNS, defaultProjectGrouping, projectView, visibleProjects, projectGroups, type ProjectColumn } from "./project-view";
-import { PriorityIndicator, TargetDate, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
-import type { ProjectMutation } from "../ProjectManagement/types";
-import type { WorkspaceDirectory, WorkspaceProject } from "./types";
+import {
+  PROJECT_COLUMNS,
+  defaultProjectGrouping,
+  projectView,
+  projectVisibility,
+  visibleProjectParams,
+  moduleProjects,
+  visibleProjects,
+  projectGroups,
+  acceptsProject,
+  projectGroupChanges,
+} from "./project-view";
+import { useRestoreProjectFocus } from "./ProjectLink";
+import type { WorkspaceDirectory } from "./types";
+import { ProjectBoard } from "./ProjectBoard";
+import type { ProjectInput, ProjectMutation, ProjectModuleKey } from "../ProjectManagement/types";
+import { Choice } from "../ProjectManagement/TaskFields";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import "./people-directory.css";
 
-const loadProjectComposer = () => import("../ProjectManagement/ProjectComposer").then(module => ({ default: module.ProjectComposer }));
+const loadProjectComposer = () =>
+  import("../ProjectManagement/ProjectComposer").then((module) => ({ default: module.ProjectComposer }));
 const ProjectComposer = lazy(loadProjectComposer);
-const warmProjectComposer = () => { void loadProjectComposer().catch(() => {}); };
+const warmProjectComposer = () => {
+  void loadProjectComposer().catch(() => {});
+};
 
-export function ProjectRows({
-  data,
-  projects,
-  columns = PROJECT_COLUMNS.map(([key]) => key),
-}: {
-  data: WorkspaceDirectory;
-  projects: WorkspaceProject[];
-  columns?: ProjectColumn[];
-}) {
+type ProjectScope = { departmentIdScope?: string; moduleScope?: ProjectModuleKey };
+
+export function ProjectsPage({ departmentIdScope, moduleScope }: ProjectScope = {}) {
+  const directory = useWorkspace()?.data;
+  const location = useLocation();
   const navigate = useNavigate();
-  const show = (column: ProjectColumn) => columns.includes(column);
-  return (
-    <Table aria-label="Projects list">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="min-w-72 pl-4">Name</TableHead>
-          {show("department") && <TableHead>Department</TableHead>}
-          {show("priority") && <TableHead>Priority</TableHead>}
-          {show("leads") && <TableHead>Leads</TableHead>}
-          {show("start") && <TableHead>Start date</TableHead>}
-          {show("deadline") && <TableHead>Target date</TableHead>}
-          {show("tasks") && <TableHead>Tasks</TableHead>}
-          {show("status") && <TableHead>Status</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {projects.map((p) => (
-          <TableRow key={p.id}>
-            <TableCell className="py-4 pl-4">
-              <div className="flex items-center gap-3">
-                <IconCube
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  className="font-medium hover:underline"
-                  onFocus={() => preloadMemberPage(`/projects/${p.id}`)}
-                  onPointerEnter={() => preloadMemberPage(`/projects/${p.id}`)}
-                  onClick={() => navigate(`/projects/${p.id}`)}
-                >
-                  {p.name}
-                </button>
-                {show("milestones") && p.milestones[0] && (
-                  <span
-                    className="inline-flex max-w-52 items-center gap-1 truncate text-xs text-muted-foreground"
-                    title={p.milestones[0].title}
-                  >
-                    <IconDiamonds
-                      aria-hidden="true"
-                      className="size-4 shrink-0"
-                    />
-                    <span className="truncate">{p.milestones[0].title}</span>
-                  </span>
-                )}
-              </div>
-            </TableCell>
-            {show("department") && <TableCell className="max-w-60 whitespace-normal text-muted-foreground">
-              {p.departments.join(", ") || "—"}
-            </TableCell>}
-            {show("priority") && <TableCell>
-              <PriorityIndicator priority={p.priority ?? "normal"} />
-            </TableCell>}
-            {show("leads") && <TableCell>
-              <AssigneeAvatars
-                assigneeIds={p.leadIds ?? []}
-                members={data.members}
-                assignmentRole="lead"
-                showNames
-              />
-            </TableCell>}
-            {show("start") && <TableCell className="whitespace-nowrap">{p.startDate ? <TargetDate deadline={p.startDate} /> : <span className="text-muted-foreground">Not set</span>}</TableCell>}
-            {show("deadline") && <TableCell className="whitespace-nowrap">
-              <TargetDate deadline={p.deadline} />
-            </TableCell>}
-            {show("tasks") && <TableCell className="tabular-nums">{p.total}</TableCell>}
-            {show("status") && <TableCell>
-              <TaskStatusIndicator status={p.status ?? "todo"} />
-            </TableCell>}
-          </TableRow>
-        ))}
-        {!projects.length && (
-          <NoResults columns={1 + columns.filter(column => column !== "milestones").length}><div className="py-4"><EmptyIllustration kind="cube" /><p className="mt-2">No projects to show.</p></div></NoResults>
-        )}
-      </TableBody>
-    </Table>
-  );
+  // Keep only IDs while the directory reloads after a grant change.
+  const previous = useRef<ReturnType<typeof projectVisibility> | undefined>(undefined);
+  useEffect(() => {
+    if (!directory || (moduleScope && !directory.projectAccess)) return;
+    const params = new URLSearchParams(location.search);
+    const next = visibleProjectParams(params, directory, previous.current);
+    previous.current = projectVisibility(directory);
+    if (next.toString() !== params.toString()) {
+      navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }, [directory, location, moduleScope, navigate]);
+  if (!directory) return <LoadDirectory title="Projects" columns={5} />;
+  if (moduleScope && !directory.projectAccess) return <Navigate to="/projects" replace />;
+  return <ProjectViews
+    key={`${directory.viewerId}:${directory.season}:${moduleScope ?? departmentIdScope ?? "all"}`}
+    directory={directory}
+    departmentIdScope={departmentIdScope}
+    moduleScope={moduleScope}
+  />;
 }
-export function ProjectsPage({ departmentIdScope }: { departmentIdScope?: string } = {}) {
+
+function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScope & { directory: WorkspaceDirectory }) {
+  const { t: uiText } = useMemberLanguage();
   const workspace = useWorkspace();
-  const data = workspace?.data;
+  const data = moduleScope ? moduleProjects(directory, moduleScope) : directory;
+  const [outsideProjectId, setOutsideProjectId] = useState<string>();
+  const heading = useRestoreProjectFocus();
   const [params, setParams] = useSearchParams();
   const notify = useNotify();
   const search = params.get("search") ?? "";
   const createButton = useRef<HTMLButtonElement>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Partial<ProjectInput>>();
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false);
   const timelineRef = useRef<{ centerToday: () => void }>(null);
-  if (!data) return <LoadDirectory title="Projects" columns={5} />;
+  if (outsideProjectId && directory.projects.some(project => project.id === outsideProjectId)) {
+    return <Navigate to={`/projects/${outsideProjectId}`} />;
+  }
+  const title = uiText(moduleScope === "business" ? "Business & Marketing projects"
+    : moduleScope === "production" ? "Production projects" : "Projects");
   const leadDepartments = data.departments
     .filter((d) => (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(data.viewerId))
     .map((d) => d.name);
   const options = projectView(params);
-  const scopedOptions = departmentIdScope
-    ? { ...options, department: departmentIdScope }
-    : options;
+  const scopedOptions = departmentIdScope ? { ...options, department: departmentIdScope } : options;
   const departmentId = departmentIdScope ?? (options.department === "all" ? null : options.department);
   const department = data.departments.find((item) => item.id === departmentId);
   const canCreate = departmentIdScope
-    ? data.canManageProjects || department && (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(data.viewerId)
+    ? data.canManageProjects ||
+      (department &&
+        (department.leadIds ?? (department.leadId ? [department.leadId] : [])).includes(data.viewerId))
     : data.canManageProjects || leadDepartments.length > 0;
-  const projects = visibleProjects(data, scopedOptions, search);
-  const groups = projectGroups(projects, data, scopedOptions.group);
-  function setSearch(value: string) {
-    const next = new URLSearchParams(params);
-    if (value) next.set("search", value);
-    else next.delete("search");
-    setParams(next, { replace: true });
-  }
+  const today = osloDate();
+  const projects = visibleProjects(data, scopedOptions, search, today);
+  const groups = projectGroups(projects, data, scopedOptions.group, uiText, options.view === "board");
   function change(key: string, value: string) {
     if (departmentIdScope && key === "department") return;
-    const next = new URLSearchParams(params);
-    const defaults: Record<string, string> = { view: "list", department: "all", lead: "all", priority: "all", completion: "all", sort: "deadline", group: defaultProjectGrouping(scopedOptions.view), scale: "year" };
+    // BrowserRouter writes the URL synchronously. A previous render can still be pending between clicks.
+    const next = new URLSearchParams(window.location.search);
+    const current = projectView(next);
+    const defaults: Record<string, string> = {
+      view: "list",
+      department: "all",
+      lead: "all",
+      priority: "all",
+      completion: "all",
+      status: "all",
+      due: "all",
+      search: "",
+      sort: "deadline",
+      group: defaultProjectGrouping(current.view),
+      scale: "year",
+    };
+    if (key === "columns") {
+      const toggled = value;
+      value = PROJECT_COLUMNS.map(([column]) => column)
+        .filter((column) => current.columns.includes(column) !== (column === toggled))
+        .join(",");
+    }
+    if (key === "sort") next.delete("direction");
+    if (key === "view" && value === "board" && next.get("group") === "none") next.delete("group");
     if (value === defaults[key]) next.delete(key);
     else next.set(key, value);
-    setParams(next);
+    setParams(next, { replace: key === "search" });
   }
-  function clearFilters() {
-    const next = new URLSearchParams(params);
-    for (const key of ["department", "lead", "priority", "completion", "search", "group", "sort", "columns", "scale"]) next.delete(key);
+  function sort(key: string) {
+    const current = projectView(new URLSearchParams(window.location.search));
+    if (key === current.sort) change("direction", current.descending ? "asc" : "desc");
+    else change("sort", key);
+  }
+  function reset(section: "filters" | "display") {
+    const next = new URLSearchParams(window.location.search);
+    const keys =
+      section === "filters"
+        ? ["department", "lead", "priority", "completion", "status", "due"]
+        : ["view", "group", "sort", "direction", "columns", "scale", "collapsed"];
+    for (const key of keys) next.delete(key);
     setParams(next);
   }
   async function save(change: ProjectMutation) {
     if (change.action !== "save_project" || busy || !workspace) return;
     setBusy(true);
     try {
-      await workspace.saveProject(change);
-      setEditing(false);
-      notify(
-        "Project saved",
-        "The project list and progress have been updated.",
-        { variant: "success", href: null },
-      );
+      const next = await workspace.saveProject(change);
+      const saved = next.projects.find(project => project.id === change.id);
+      // A deliberate area choice can place a new project outside this module.
+      if (moduleScope && saved && !saved.moduleKeys.includes(moduleScope)) setOutsideProjectId(saved.id);
+      setEditing(undefined);
     } catch (error) {
-      notify(
-        "Could not save project",
-        error instanceof Error ? error.message : "Try again.",
-        { variant: "error", href: null },
-      );
+      notify(uiText("Could not save project"), error instanceof Error ? error.message : uiText("Try again."), {
+        variant: "error",
+        href: null,
+        action: { label: uiText("Reload projects"), onClick: () => void workspace.refresh() },
+      });
     } finally {
       setBusy(false);
     }
   }
+  function renderCreate(id: string, name: string, saving: boolean) {
+    if (!canCreate || !acceptsProject(id)) return null;
+    if (options.group === "department" && !data?.canManageProjects && !leadDepartments.includes(id)) return null;
+    return (
+      <MemberIconButton
+        icon={IconPlus}
+        label="Create project in {group}"
+        values={{ group: name }}
+        className="ml-auto text-muted-foreground hover:text-foreground"
+        disabled={saving || busy}
+        onFocus={warmProjectComposer}
+        onPointerEnter={warmProjectComposer}
+        onClick={(event) => {
+          opener.current = event.currentTarget;
+          setEditing(projectGroupChanges(options.group, id));
+        }}
+      />
+    );
+  }
+  const board = options.view === "board";
+  const timeline = scopedOptions.view === "timeline";
   return (
     <>
-      <Directory
-        title="Projects"
-        fill={scopedOptions.view === "timeline"}
-        action={<div className="flex min-w-0 flex-wrap items-center gap-2">
-          {departmentId && <span className="text-sm text-muted-foreground">{department?.name ?? "Unknown department"}</span>}
-          {departmentId && !departmentIdScope && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(params); next.delete("department"); setParams(next); }}>All projects</Button>}
-          <div className="w-48 max-w-full sm:w-64"><Search outside label="Find projects" value={search} onChange={setSearch} /></div>
-          {scopedOptions.view === "timeline" && (
-            <Button variant="outline" size="sm" onClick={() => timelineRef.current?.centerToday()}>Today</Button>
-          )}
-          <ProjectViewMenu data={data} options={scopedOptions} onChange={change} onReset={clearFilters} hideDepartmentFilter={Boolean(departmentIdScope)} />
-          {canCreate && <Button ref={createButton} size="sm" disabled={busy} onFocus={warmProjectComposer} onPointerEnter={warmProjectComposer} onClick={() => setEditing(true)}>+ New project</Button>}
-        </div>}
+      <section
+        aria-label={title}
+        className={`people-directory project-directory ${timeline || board ? "overflow-hidden" : ""}`}
       >
-        <>
-          {scopedOptions.view === "timeline" ? <ProjectTimeline projects={projects} groups={groups} directory={data} scale={scopedOptions.scale} timelineRef={timelineRef} /> : (groups.length ? groups : [{ id: "all", name: "", projects: [] }]).map(group => <section key={group.id} aria-label={group.name ? `Projects in ${group.name}` : "Projects list view"}>
-            {group.name && <h2 className="border-y bg-muted/40 px-4 py-2 text-sm font-medium">{group.name} <span className="ml-2 text-xs text-muted-foreground">{group.projects.length}</span></h2>}
-            <ProjectRows data={data} projects={group.projects} columns={scopedOptions.columns} />
-          </section>)}
-        </>
-      </Directory>
+        <DirectoryHeader title={title} headingRef={heading} count={<>
+          {projects.length}
+          <span className="sr-only"> {uiText(projects.length === 1 ? "project in current view" : "projects in current view")}</span>
+        </>}>
+          {departmentId && (
+            <span className="ml-3 min-w-0 truncate text-sm text-muted-foreground">
+              {department?.name ?? uiText("Unknown department")}
+            </span>
+          )}
+          {departmentId && !departmentIdScope && (
+            <Button variant="ghost" size="sm" onClick={() => change("department", "all")}>
+              {uiText("All departments")}
+            </Button>
+          )}
+          {canCreate && (
+            <Button
+              ref={createButton}
+              variant="ghost"
+              className="ml-auto text-muted-foreground"
+              size="sm"
+              disabled={busy}
+              onFocus={warmProjectComposer}
+              onPointerEnter={warmProjectComposer}
+              onClick={() => {
+                opener.current = null;
+                setEditing({});
+              }}
+            >
+              {uiText("+ New project")}
+            </Button>
+          )}
+        </DirectoryHeader>
+        <div className="people-directory-toolbar project-toolbar shrink-0 flex-wrap gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={options.lead === "all"}
+            className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
+            onClick={() => change("lead", "all")}
+          >
+            {uiText("All projects")}
+          </Button>
+          {timeline && (
+            <>
+              <Choice
+                id="project-timeline-scale"
+                ariaLabel={uiText("Timeline scale")}
+                value={scopedOptions.scale}
+                onChange={(value) => change("scale", value)}
+                options={[
+                  { value: "month", label: uiText("Month") },
+                  { value: "quarter", label: uiText("Quarter") },
+                  { value: "year", label: uiText("Year") },
+                ]}
+              />
+              <Button
+                variant="outline"
+                className="rounded-full"
+                size="sm"
+                onClick={() => timelineRef.current?.centerToday()}
+              >
+                {uiText("Today")}
+              </Button>
+            </>
+          )}
+          <div data-tour-target="projects" className="project-actions ml-auto flex items-center gap-1.5">
+            <div className="w-44">
+              <Search
+                outside
+                label={uiText("Find projects")}
+                value={search}
+                onChange={(value) => change("search", value)}
+              />
+            </div>
+            <ProjectViewMenu
+              data={data}
+              options={scopedOptions}
+              onChange={change}
+              onReset={reset}
+              hideDepartmentFilter={Boolean(departmentIdScope)}
+            />
+            <ProjectDetailsSheet projects={projects} data={data} />
+          </div>
+        </div>
+        {board ? (
+          <ProjectBoard data={data} groups={groups} options={scopedOptions} renderCreate={renderCreate} />
+        ) : timeline ? (
+          <ProjectTimeline
+            projects={projects}
+            groups={groups}
+            directory={data}
+            scale={scopedOptions.scale}
+            timelineRef={timelineRef}
+          />
+        ) : (
+          <ProjectDirectory
+            data={data}
+            groups={groups}
+            options={scopedOptions}
+            today={today}
+            onSort={sort}
+            renderCreate={renderCreate}
+          />
+        )}
+      </section>
       {editing && canCreate && (
         <Suspense fallback={null}>
           <ProjectComposer
-            onCloseAutoFocus={event => { event.preventDefault(); createButton.current?.focus(); }}
-            category="production"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              (opener.current ?? createButton.current)?.focus();
+            }}
+            initialProperties={editing}
+            category={moduleScope === "business" ? "marketing" : "production"}
             members={data.members}
-            taskLeadCategories={canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []}
+            taskLeadCategories={
+              canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []
+            }
             initialDepartments={departmentIdScope && department ? [department.name] : []}
             busy={busy}
             onSave={save}
-            onClose={() => setEditing(false)}
+            onClose={() => setEditing(undefined)}
           />
         </Suspense>
       )}

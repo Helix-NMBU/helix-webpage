@@ -24,7 +24,6 @@ const connectionStates = new Map<string, boolean>();
 const messageLists = new Map<string, GmailListSnapshot>();
 const messageDetails = new Map<string, GmailMessage>();
 const messageDetailRequests = new Map<string, Promise<GmailMessage>>();
-const cacheGenerations = new Map<string, number>();
 
 function accountKey(accountEmail: string): string {
   return accountEmail.trim().toLowerCase();
@@ -65,15 +64,16 @@ export function loadCachedGmailMessage(
   const existingRequest = messageDetailRequests.get(key);
   if (existingRequest) return existingRequest;
 
-  const generation = cacheGenerations.get(accountKey(accountEmail)) ?? 0;
-  const request = load()
+  // Sign-out or disconnection may clear this request before it finishes.
+  // Only the current request can populate the cache or remove its own entry.
+  const request: Promise<GmailMessage> = load()
     .then((message) => {
-      if ((cacheGenerations.get(accountKey(accountEmail)) ?? 0) === generation) {
-        messageDetails.set(key, message);
-      }
+      if (messageDetailRequests.get(key) === request) messageDetails.set(key, message);
       return message;
     })
-    .finally(() => messageDetailRequests.delete(key));
+    .finally(() => {
+      if (messageDetailRequests.get(key) === request) messageDetailRequests.delete(key);
+    });
   messageDetailRequests.set(key, request);
   return request;
 }
@@ -105,17 +105,15 @@ export function updateCachedGmailUnread(accountEmail: string, messageId: string,
 
 export function clearGmailSessionCache(accountEmail?: string): void {
   if (!accountEmail) {
-    const accounts = new Set([...messageDetailRequests.keys()].map((key) => key.split(":", 1)[0]));
-    for (const account of accounts) cacheGenerations.set(account, (cacheGenerations.get(account) ?? 0) + 1);
     connectionStates.clear();
     messageLists.clear();
     messageDetails.clear();
+    messageDetailRequests.clear();
     return;
   }
 
   const normalizedAccount = accountKey(accountEmail);
   const prefix = `${normalizedAccount}:`;
-  cacheGenerations.set(normalizedAccount, (cacheGenerations.get(normalizedAccount) ?? 0) + 1);
   connectionStates.delete(normalizedAccount);
   for (const key of messageLists.keys()) if (key.startsWith(prefix)) messageLists.delete(key);
   for (const key of messageDetails.keys()) if (key.startsWith(prefix)) messageDetails.delete(key);

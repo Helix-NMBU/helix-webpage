@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { PositionsPanel } from "./PositionsPanel";
 import type { RecruitmentPosition } from "./positions";
 
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 async function render(positions = [position], loading = false) {
-  await act(async () => root.render(<PositionsPanel positions={positions} loading={loading} onSave={save} onDelete={remove} onVisibilityChange={visibility} loadContactMembers={loadContacts} />));
+  await act(async () => root.render(<TooltipProvider><PositionsPanel positions={positions} loading={loading} onSave={save} onDelete={remove} onVisibilityChange={visibility} loadContactMembers={loadContacts} /></TooltipProvider>));
 }
 async function click(text: string) {
   const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text || item.getAttribute("aria-label")?.startsWith(`${text} `));

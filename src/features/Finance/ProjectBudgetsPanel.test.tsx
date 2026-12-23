@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { approveLocalDepartmentCandidates, sendLocalDepartmentCandidates, approvePendingLocalDepartmentPackage } from "./department-budget.test-support";
 // @vitest-environment happy-dom
 import * as invoiceComponents from "./InvoiceEvidence";
@@ -31,7 +32,7 @@ function role(value: string) {
 }
 function button(label: string): HTMLButtonElement {
   const found = [...document.body.querySelectorAll("button")].find(
-    (element) => element.textContent === label,
+    (element) => element.textContent === label || element.getAttribute("aria-label") === label,
   );
   expect(found, label).toBeTruthy();
   return found!;
@@ -50,11 +51,13 @@ function input(id: string, value: string) {
 async function render(repository = repo) {
   await act(async () =>
     root.render(
-      <ProjectBudgetsPanel
-        key={window.location.search}
-        projectId={projectId}
-        repository={repository}
-      />,
+      <TooltipProvider>
+        <ProjectBudgetsPanel
+          key={window.location.search}
+          projectId={projectId}
+          repository={repository}
+        />
+      </TooltipProvider>,
     ),
   );
 }
@@ -238,7 +241,7 @@ describe("project budget controls", () => {
   it("keeps dirty entry input across focus refresh, stale saves and explicit reload", async () => {
     const mutate = vi.spyOn(repo, "mutate");
     await render();
-    await click("Edit");
+    await click("Edit Frame tubes");
     await act(async () =>
       input("budget-entry-description", "Keep this supplier change"),
     );
@@ -291,7 +294,7 @@ describe("project budget controls", () => {
     vi.spyOn(invoiceComponents,"InvoiceEvidence").mockImplementation(props=>{evidenceRefresh=props.onChanged;return null;});
     const original=repo.detail;
     vi.spyOn(repo,"detail").mockImplementation(async budgetId=>{const detail=await original(budgetId);detail.pendingVersion!.entries[0].invoices=[{documentId:"invoice",purchaseId:"purchase",purchaseRef:"2026-0001",originalName:"invoice.pdf",backend:"google_drive",transferStatus:"needs_attention",transferRevision:0,canRetry:true,viewerUrl:null}];return detail;});
-    const mutate=vi.spyOn(repo,"mutate");await render();await click("Edit");await act(async()=>input("budget-entry-description","Keep this unsaved invoice-era edit"));
+    const mutate=vi.spyOn(repo,"mutate");await render();await click("Edit Frame tubes");await act(async()=>input("budget-entry-description","Keep this unsaved invoice-era edit"));
     const initial=await original(id);await repo.mutate({action:"saveProjectBudgetEntry",projectBudgetId:id,expectedRevision:initial.revision,requestId:crypto.randomUUID(),entry:{...initial.pendingVersion!.entries[0],plannedNok:"12000.00"}});
     expect(evidenceRefresh).toBeTypeOf("function");await act(async()=>evidenceRefresh!());
     expect((document.getElementById("budget-entry-description") as HTMLInputElement).value).toBe("Keep this unsaved invoice-era edit");
@@ -312,7 +315,7 @@ describe("project budget controls", () => {
     localStorage.setItem("helix-member-local-projects-v1", JSON.stringify(workspace));
     role("finance");
     await render();
-    await click("Edit");
+    await click("Edit Frame tubes");
     await act(async () => input("budget-entry-description", "Private overlapping role quote"));
     project.leadIds = (project.leadIds ?? []).filter(actor => actor !== financeActor);
     localStorage.setItem("helix-member-local-projects-v1", JSON.stringify(workspace));
@@ -390,7 +393,7 @@ describe("project budget controls", () => {
       reason: "Revise quote",
     });
     await act(async () => window.dispatchEvent(new Event("focus")));
-    await click("Edit");
+    await click("Edit Frame tubes");
     vi.spyOn(repo, "load").mockRejectedValue(
       Object.assign(new Error("Assignment ended"), { status: 403 }),
     );
