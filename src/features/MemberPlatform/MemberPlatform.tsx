@@ -55,6 +55,7 @@ const WonDeals = lazy(memberPages.WonDeals);
 const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
 const PartnerRequests = lazy(memberPages.PartnerRequests);
+const PartnerAccess = lazy(memberPages.PartnerAccess);
 const UserGuide = lazy(() => import("./UserGuide"));
 const CalendarPage = lazy(memberPages.CalendarPage);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
@@ -234,6 +235,7 @@ export default function MemberPlatform() {
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
                 <Route path="partner-deals" element={<WonDeals />} />
                 <Route path="partner-requests" element={<PartnerRequests />} />
+                <Route path="partner-access" element={<PartnerAccess />} />
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
                 <Route path="finance/sponsor-reviews" element={<FinanceReviews />} />
                 <Route path="finance" element={<FinanceEntry page="overview" />} />
