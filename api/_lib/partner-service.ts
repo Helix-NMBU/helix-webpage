@@ -11,6 +11,7 @@ import { MemberCvError } from "./member-cv-error.js";
 import { createCvStorage, isOwnedPdfPath, PRESIGN_SECONDS, type CvObjectStorage } from "./member-cv-storage.js";
 import { verifyNeonSession } from "./neon-session.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
+import { createPartnerRequestNotifier, type PartnerRequestNotifier } from "./partner-request-email.js";
 
 export interface PartnerServices {
   requestOtp(email: string, origin: string): Promise<void>;
@@ -70,6 +71,7 @@ export function createPartnerServices(options: {
   verify?: PartnerServices["authenticate"];
   storage: () => Pick<CvObjectStorage, "presign">;
   sendOtp?: (email: string, origin: string) => Promise<void>;
+  notifyRequest?: PartnerRequestNotifier;
 }): PartnerServices {
   const { db } = options;
   async function requireDirectory(userId: string, organizationId: string) {
@@ -177,7 +179,9 @@ export function createPartnerServices(options: {
       const draft = validateRequestDraft(value);
       try {
         const result = await db.query<{ id: string }>("select partner.create_engagement_request($1::uuid,$2::uuid,$3,$4,$5) as id", [userId, organizationId, draft.type, draft.title, draft.body]);
-        return this.request(userId, organizationId, result.rows[0].id);
+        const saved = await this.request(userId, organizationId, result.rows[0].id);
+        await options.notifyRequest?.(saved.request, "created");
+        return saved;
       } catch (error) { return workflowError(error); }
     },
     async mutateRequest(userId, organizationId, id, value) {
@@ -195,7 +199,9 @@ export function createPartnerServices(options: {
       if (Object.keys(input).some(key => !allowedKeys.includes(key))) throw new MemberCvError(400, "Unexpected request fields.");
       try {
         await db.query("select partner.mutate_engagement_request($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::jsonb)", [userId, organizationId, id, revision, operation, JSON.stringify(payload)]);
-        return this.request(userId, organizationId, id);
+        const saved = await this.request(userId, organizationId, id);
+        if (operation === "reply") await options.notifyRequest?.(saved.request, "reply");
+        return saved;
       } catch (error) { return workflowError(error); }
     },
   };
@@ -235,5 +241,6 @@ export function neonPartnerServices(): PartnerServices {
     // A directory read does not require object-storage credentials.
     storage: () => createCvStorage(),
     sendOtp: sendNeonPartnerOtp,
+    notifyRequest: createPartnerRequestNotifier(),
   });
 }

@@ -43,7 +43,7 @@ Each successful creation, assignment, status change and reply appends shared his
 
 ## Notifications and scope
 
-Sponsors follow progress and exchange replies in the portal. The request flow sends no email notifications in the MVP. The invitation-only one-time login email is a separate authentication function and remains required.
+Sponsors follow progress and exchange replies in the portal. A new partner portal request and each partner reply send an email to `post@helixnmbu.no`, using the website email settings (`WEBSITE_EMAIL_ENABLED`, `RESEND_API_KEY`, `HELIX_ENVIRONMENT`). The email reply address is the partner contact, and an email reply is not saved in the portal. Delivery is best effort: a failure is logged and never blocks the saved request. Partners receive no email notifications. The invitation-only one-time login email is a separate authentication function and remains required.
 
 A Thesis/project proposal is a request to Helix. It does not publish an opportunity or create a member application flow. Opportunity boards, member responses, booking, billing and proposal credits remain outside the MVP.
 
