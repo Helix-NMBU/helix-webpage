@@ -48,6 +48,7 @@ const titles: Record<string, string> = {
   "/sponsor-pipeline": "Pipeline",
   "/partner-deals": "Agreements",
   "/partner-requests": "Partner requests",
+  "/partner-access": "Partner access",
   "/tasks": "My tasks",
   "/profile": "Profile",
   "/user-guide": "User Guide",

@@ -409,6 +409,20 @@ export const articles: readonly GuideTopic[] = [
     ], "Partneren ser svaret, statusen og historikken i partnerportalen.", "Hvis forespørselen ble endret mens du skrev, last den inn på nytt før du sender igjen. Fullførte og avslåtte forespørsler kan bare leses."),
   },
   {
+    id: "partner-access", group: "Partnerships and recruitment", feature: "partnerRequests",
+    links: [{ label: "Partner access", to: "/partner-access" }],
+    en: article("Manage partner access", "Request administrators can decide who may use the partner portal.", [
+      "Under Business & Marketing, open Partnerships, then Partner access. Choose Add partner and enter the name, agreement tier, first day and last day.",
+      "Select the partner and choose Add contact. Enter the email address the contact will use to sign in. Tell the contact yourself, because no invitation is sent.",
+      "To change the agreement or remove access, select the pencil beside the partner or contact. Turn off Portal access to remove it.",
+    ], "The change applies the next time the contact opens a page or downloads a file.", "The agreement dates apply to every contact. Access lasts through the last day. Bronze includes Engagement Requests. Silver and higher tiers also include Talent Directory."),
+    nb: article("Administrer partnertilgang", "Forespørselsansvarlige kan bestemme hvem som kan bruke partnerportalen.", [
+      "Åpne Partnerskap under Forretning og markedsføring og velg Partnertilgang. Velg Legg til partner, og fyll inn navn, avtalenivå, første dag og siste dag.",
+      "Velg partneren og deretter Legg til kontakt. Skriv inn e-postadressen kontakten skal logge inn med. Gi beskjed til kontakten selv, for det sendes ingen invitasjon.",
+      "Velg blyanten ved partneren eller kontakten for å endre avtalen eller fjerne tilgang. Slå av Portaltilgang for å fjerne den.",
+    ], "Endringen gjelder neste gang kontakten åpner en side eller laster ned en fil.", "Avtaledatoene gjelder alle kontaktene. Tilgangen varer ut den siste dagen. Bronse gir tilgang til Engagement Requests. Sølv og høyere nivåer gir også tilgang til Talent Directory."),
+  },
+  {
     id: "recruiting", group: "Partnerships and recruitment", feature: "recruiting",
     links: [{ label: "Applications", to: "/recruiting/applications" }, { label: "Positions", to: "/recruiting/positions" }],
     en: article("Review applications and manage positions", "Recruiters with active access can review applicants and maintain openings.", [
