@@ -38,6 +38,13 @@ test('size gate counts nested files and rejects output above 10 MB', () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('hashed assets are cached permanently, while missing ones reach the uncached 404', () => {
+  const { headers, rewrites } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const cached = headers.filter(rule => rule.headers.some(header => header.key === 'Cache-Control'));
+  assert.deepEqual(cached, [{ source: '/assets/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] }]);
+  assert.equal(rewrites.find(route => route.source === '/assets/(.*)')?.destination, '/api/website?action=missing-asset');
+});
+
 test('docs skip compares with deployed SHA and builds when code is still pending', () => {
   const root = mkdtempSync(join(tmpdir(), 'helix-ignore-test-'));
   const git = (...args) => {
@@ -73,4 +80,9 @@ test('the app shell handles deep links but never a missing Vite asset', () => {
   assert.match('/members/example/profile', matches);
   assert.doesNotMatch('/assets/ProjectDetailPage-old.js', matches);
   assert.doesNotMatch('/assets/index-old.css', matches);
+});
+
+test('functions run beside the Neon database in Frankfurt', () => {
+  const { regions } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(regions, ['fra1']);
 });
