@@ -31,4 +31,22 @@ describe("partner HTTP repository", () => {
     await expect(createPartnerRepository(async () => "jwt", async () => { throw new Error("private host"); }).session()).rejects.toMatchObject({ status: 0 });
     await expect(createPartnerRepository(async () => "jwt", async () => new Response("invalid json")).session()).rejects.toMatchObject({ status: 503 });
   });
+
+  it("never sends one partner's action with another partner's token", async () => {
+    const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
+    let current = jwt("first");
+    const fetchImpl = vi.fn(async () => Response.json({}));
+    const repository = createPartnerRepository(async () => current, fetchImpl);
+    await repository.session();
+    await repository.createRequest("org", { title: "Allowed" });
+    fetchImpl.mockClear();
+
+    current = jwt("second");
+    await expect(repository.createRequest("org", { title: "Blocked" })).rejects.toMatchObject({ status: 401 });
+    await expect(repository.directory("org")).rejects.toMatchObject({ status: 401 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await repository.session();
+    await repository.directory("org");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });

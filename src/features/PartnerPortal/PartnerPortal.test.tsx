@@ -34,11 +34,12 @@ describe("partner portal recovery and identity isolation", () => {
   let container: HTMLDivElement;
   let invalidate: () => void;
   let reload: () => void;
+  let revalidate: () => void;
   const stop = vi.fn();
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.mocked(watchPartnerAuthSession).mockImplementation((clear, load) => { invalidate = clear; reload = load; clear(); load(); return stop; });
+    vi.mocked(watchPartnerAuthSession).mockImplementation((clear, load, check) => { invalidate = clear; reload = load; revalidate = check; clear(); load(); return stop; });
     vi.mocked(hasPartnerAuthSession).mockResolvedValue(true);
     vi.mocked(partnerRepository.session).mockResolvedValue(session);
     vi.mocked(partnerRepository.directory).mockResolvedValue({ members: [member] });
@@ -200,6 +201,81 @@ describe("partner portal recovery and identity isolation", () => {
     vi.mocked(partnerRepository.directory).mockResolvedValue({ members: [{ ...member, fullName: "Second account result" }] });
     await act(async () => reload());
     expect(container.textContent).toContain("Second account result");
+    expect(container.textContent).not.toContain(member.fullName);
+  });
+
+  async function focusWindow() { await act(async () => { window.dispatchEvent(new Event("focus")); }); }
+
+  it("keeps an unsent request while the same partner's access is checked again", async () => {
+    await act(async () => root.render(<MemoryRouter initialEntries={["/requests"]}><PartnerPortal /></MemoryRouter>));
+    await click("New request");
+    const title = document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "Summer internship");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    vi.mocked(partnerRepository.session).mockResolvedValue(structuredClone(session));
+    await focusWindow();
+    await act(async () => revalidate());
+    expect(partnerRepository.session).toHaveBeenCalledTimes(3);
+    expect(document.body.querySelector('[role="dialog"] input')).toBe(title);
+    expect(title.value).toBe("Summer internship");
+    expect(partnerRepository.requests).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an open CV while the same partner's access is checked again", async () => {
+    vi.mocked(partnerRepository.view).mockResolvedValue({ url: "https://storage.example.test/inline", expiresIn: 120 });
+    await open();
+    await click("View profile");
+    await click("View CV");
+    const frame = document.body.querySelector("iframe");
+    expect(frame).not.toBeNull();
+    // Hold the check open so an unmounted page cannot be hidden by batching.
+    const check = deferred<PartnerSession>();
+    vi.mocked(partnerRepository.session).mockReturnValue(check.promise);
+    await focusWindow();
+    expect(document.body.querySelector("iframe")).toBe(frame);
+    await act(async () => check.resolve(structuredClone(session)));
+    expect(document.body.querySelector("iframe")).toBe(frame);
+    expect(partnerRepository.directory).toHaveBeenCalledOnce();
+  });
+
+  it.each([401, 403])("removes private data when a focus check returns %s", async (status) => {
+    await open();
+    vi.mocked(partnerRepository.session).mockRejectedValueOnce(new PartnerRequestError("Access ended.", status));
+    await focusWindow();
+    expect(container.textContent).not.toContain(member.fullName);
+    expect(toast.error).toHaveBeenCalledWith("Partner access unavailable", expect.objectContaining({ description: "Access ended." }));
+  });
+
+  it("replaces the directory when a focus check finds another account", async () => {
+    await open();
+    vi.mocked(partnerRepository.session).mockResolvedValue({ ...session, user: { name: "Second partner", email: "second@example.test" } });
+    vi.mocked(partnerRepository.directory).mockResolvedValue({ members: [{ ...member, fullName: "Second account result" }] });
+    await focusWindow();
+    expect(container.textContent).toContain("Second account result");
+    expect(container.textContent).not.toContain(member.fullName);
+  });
+
+  it("keeps the page and offers recovery when a focus check is unavailable", async () => {
+    await open();
+    vi.mocked(partnerRepository.session).mockRejectedValueOnce(new PartnerRequestError("Temporarily unavailable.", 503));
+    await focusWindow();
+    expect(container.textContent).toContain(member.fullName);
+    const calls = vi.mocked(partnerRepository.session).mock.calls.length;
+    await act(async () => { (lastErrorOptions().action as unknown as { onClick: () => void }).onClick(); });
+    expect(partnerRepository.session).toHaveBeenCalledTimes(calls + 1);
+    expect(partnerRepository.directory).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a late focus check after sign-out", async () => {
+    await open();
+    const late = deferred<PartnerSession>();
+    vi.mocked(partnerRepository.session).mockReturnValue(late.promise);
+    await focusWindow();
+    await click("Sign out");
+    await act(async () => late.resolve(session));
+    expect(container.textContent).toContain("Sign in with email");
     expect(container.textContent).not.toContain(member.fullName);
   });
 

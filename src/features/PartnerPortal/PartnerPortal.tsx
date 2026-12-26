@@ -32,6 +32,15 @@ function PartnerPortalContent() {
   const [organizationId, setOrganizationId] = useState("");
   const [now, setNow] = useState(Date.now());
   const generation = useRef(0);
+  const accessCheck = useRef(0);
+  const shownSession = useRef(session);
+  shownSession.current = session;
+
+  const showSession = useCallback((next: PartnerSession) => {
+    setSession(next);
+    const eligible = next.organizations.filter((organization) => organization.entitlements.directory || organization.entitlements.requests);
+    setOrganizationId((previous) => eligible.some((organization) => organization.id === previous) ? previous : eligible[0]?.id ?? "");
+  }, []);
 
   const load = useCallback(async (knownSession?: boolean) => {
     const current = ++generation.current;
@@ -46,9 +55,7 @@ function PartnerPortalContent() {
       if (!authenticated) return;
       const next = await partnerRepository.session();
       if (current === generation.current) {
-        setSession(next);
-        const eligible = next.organizations.filter((organization) => organization.entitlements.directory || organization.entitlements.requests);
-        setOrganizationId((previous) => eligible.some((organization) => organization.id === previous) ? previous : eligible[0]?.id ?? "");
+        showSession(next);
         setOtp(""); setOtpEmail(null);
       }
     } catch (error) {
@@ -59,7 +66,34 @@ function PartnerPortalContent() {
         action: { label: "Try again", onClick: () => { void load(); } },
       });
     } finally { if (current === generation.current) setLoading(false); }
-  }, [notify]);
+  }, [notify, showSession]);
+
+  const accessLost = useCallback((error: PartnerRequestError) => {
+    ++generation.current;
+    setSession(null);
+    if (error.status === 401) setHasSession(false);
+    notify("Partner access unavailable", error.message, { id: "partner-access", variant: "error", href: null,
+      action: { label: "Try again", onClick: () => { void load(); } } });
+  }, [notify, load]);
+
+  // Recheck the shown account without unmounting its page. A different account
+  // remounts the page through its key. Ended access removes it.
+  const revalidate = useCallback(async () => {
+    if (!shownSession.current) return load();
+    const current = generation.current;
+    const check = ++accessCheck.current;
+    try {
+      const next = await partnerRepository.session();
+      if (current === generation.current && check === accessCheck.current) showSession(next);
+    } catch (error) {
+      if (current !== generation.current || check !== accessCheck.current) return;
+      if (error instanceof PartnerRequestError && (error.status === 401 || error.status === 403)) return accessLost(error);
+      notify("Could not check partner access", error instanceof Error ? error.message : "Try again.", {
+        id: "partner-access", variant: "error", href: null,
+        action: { label: "Try again", onClick: () => { void revalidate(); } },
+      });
+    }
+  }, [load, showSession, accessLost, notify]);
 
   useEffect(() => {
     const stop = watchPartnerAuthSession(() => {
@@ -67,14 +101,14 @@ function PartnerPortalContent() {
       setSession(null);
       setHasSession(false);
       setLoading(true);
-    }, authenticated => { void load(authenticated); });
+    }, authenticated => { void load(authenticated); }, () => { void revalidate(); });
     return () => { stop(); generation.current += 1; };
-  }, [load]);
+  }, [load, revalidate]);
   useEffect(() => {
-    const recheck = () => { void load(); };
+    const recheck = () => { void revalidate(); };
     window.addEventListener("focus", recheck);
     return () => window.removeEventListener("focus", recheck);
-  }, [load]);
+  }, [revalidate]);
   useEffect(() => {
     if (!resendAt) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -132,14 +166,6 @@ function PartnerPortalContent() {
       });
     } finally { setBusy(false); setLoading(false); }
   }
-  const accessLost = useCallback((error: PartnerRequestError) => {
-    ++generation.current;
-    setSession(null);
-    if (error.status === 401) setHasSession(false);
-    notify("Partner access unavailable", error.message, { id: "partner-access", variant: "error", href: null,
-      action: { label: "Try again", onClick: () => { void load(); } } });
-  }, [notify, load]);
-
   const eligibleOrganizations = useMemo(() => session?.organizations.filter((item) => item.entitlements.directory || item.entitlements.requests) ?? [], [session]);
   const organization = eligibleOrganizations.find((item) => item.id === organizationId);
   const page = location.pathname === "/requests" ? "requests" : "directory";
