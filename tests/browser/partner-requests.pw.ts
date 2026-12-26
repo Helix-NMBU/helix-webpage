@@ -35,9 +35,8 @@ test("an administrator assigns, answers and completes a partner request", async 
 
 test("partner requests fit a tablet in Bokmål", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto("/settings?memberRole=platform_tester&testData=full");
-  await page.evaluate(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
-  await page.goto("/partner-requests");
+  await page.addInitScript(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
+  await page.goto("/partner-requests?memberRole=platform_tester&testData=full");
   await page.getByRole("button", { name: /Meet summer internship candidates/ }).click();
   await page.getByRole("button", { name: "Tildel til meg" }).click();
   await expect(page.getByLabel("Delt svar")).toBeVisible();
