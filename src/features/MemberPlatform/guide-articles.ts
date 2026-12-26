@@ -395,6 +395,20 @@ export const articles: readonly GuideTopic[] = [
     ], "Du ser hvilke forpliktelser som gjenstår og hvilke som er oppfylt.", "Sjekk filtre og sesong før du oppretter en ny leveranse."),
   },
   {
+    id: "partner-requests", group: "Partnerships and recruitment", feature: "partnerRequests",
+    links: [{ label: "Partner requests", to: "/partner-requests" }],
+    en: article("Answer partner requests", "Request administrators can follow up enquiries sent from the partner portal.", [
+      "Under Business & Marketing, open Partnerships, then Partner requests. Filter by status and select a request to read the conversation.",
+      "Choose Assign to me, or assign another administrator. Only the assigned administrator can reply or change the status.",
+      "Write a shared reply and send it. Change the status when you need more information or finish the follow-up.",
+    ], "The partner sees the reply, status and history in the partner portal.", "If the request changed while you were writing, reload it before sending again. Completed and declined requests are read-only."),
+    nb: article("Svar på partnerforespørsler", "Forespørselsansvarlige kan følge opp henvendelser fra partnerportalen.", [
+      "Åpne Partnerskap under Forretning og markedsføring og velg Partnerforespørsler. Filtrer etter status og velg en forespørsel for å lese samtalen.",
+      "Velg Tildel til meg, eller tildel en annen administrator. Bare den tildelte administratoren kan svare eller endre status.",
+      "Skriv et delt svar og send det. Endre status når du trenger mer informasjon eller er ferdig med oppfølgingen.",
+    ], "Partneren ser svaret, statusen og historikken i partnerportalen.", "Hvis forespørselen ble endret mens du skrev, last den inn på nytt før du sender igjen. Fullførte og avslåtte forespørsler kan bare leses."),
+  },
+  {
     id: "recruiting", group: "Partnerships and recruitment", feature: "recruiting",
     links: [{ label: "Applications", to: "/recruiting/applications" }, { label: "Positions", to: "/recruiting/positions" }],
     en: article("Review applications and manage positions", "Recruiters with active access can review applicants and maintain openings.", [

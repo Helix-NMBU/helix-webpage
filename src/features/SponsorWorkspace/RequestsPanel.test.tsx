@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "../../libs/components/ui/tooltip";
 import RequestsPanel, { type RequestsPanelProps } from "./RequestsPanel";
 import type { RequestDetail, RequestList } from "./request-types";
 import type { SponsorContext } from "./types";
@@ -34,7 +35,7 @@ describe("sponsor request conversations", () => {
     const request: RequestsPanelProps["request"] = async <T,>(action: string, init?: RequestInit & { query?: Record<string, string> }) => await calls(action, init) as T;
     return { calls, request };
   }
-  async function mount(request: RequestsPanelProps["request"], context = sponsor) { await act(async () => root.render(<RequestsPanel context={context} request={request} />)); }
+  async function mount(request: RequestsPanelProps["request"], context = sponsor) { await act(async () => root.render(<TooltipProvider><RequestsPanel context={context} request={request} /></TooltipProvider>)); }
   async function open() { await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent?.includes("Recruitment discussion"))!.click()); }
   async function enterReply(value: string) {
     const textarea = container.querySelector<HTMLTextAreaElement>("#request-reply")!;

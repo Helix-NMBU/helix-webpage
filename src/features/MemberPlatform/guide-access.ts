@@ -45,6 +45,7 @@ export function guideAccess({ member, workspace, finance, recruiter, budgetRole 
     directory: !!pages?.pipeline && !!pages.directory,
     pipeline: !!pages?.pipeline,
     agreements: !!pages?.agreements,
+    partnerRequests: !!pages?.requests,
     recruiting: recruiter && !!member?.features.includes("recruitment.manage"),
   };
 }

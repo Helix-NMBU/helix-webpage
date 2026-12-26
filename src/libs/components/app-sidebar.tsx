@@ -23,6 +23,7 @@ import {
   IconAddressBook,
   IconCheckbox,
   IconInbox,
+  IconMessages,
   IconReceipt,
   IconWallet,
   IconUsersGroup,
@@ -108,6 +109,7 @@ export function AppSidebar({
     );
   }
   if (sponsor?.agreements) partnerships.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
+  if (sponsor?.requests) partnerships.push({ title: "Partner requests", url: "/partner-requests", icon: IconMessages });
   if (hasModuleWork(workspace, "deliverables")) {
     partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
   }
