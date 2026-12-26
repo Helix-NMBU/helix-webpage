@@ -59,6 +59,52 @@ describe("Neon member access", () => {
     expect(identity).toMatchObject({ userId: memberId, email: "ase@helixnmbu.no", googleSub: "google-ase", helixRole: "Mechanical lead" });
     expect(verifyGoogle).not.toHaveBeenCalled();
   });
+
+  describe("for a linked member", () => {
+    const linked = {
+      email: "ase@helixnmbu.no", name: "Google name", email_verified: true, banned: false, account_id: "google-ase", id_token: null, has_document: true,
+      member: { id: memberId, google_sub: "google-ase", email: "ase@helixnmbu.no", full_name: "Stored admin name", helix_role: " Mechanical lead " },
+    };
+    function signIn(row: object) {
+      const calls: string[] = [];
+      const db: CvDatabase = { query: async <T,>(sql: string) => {
+        calls.push(sql);
+        if (sql.includes("neon_auth")) return { rows: [row] as T[] };
+        if (sql.includes("onboard_member")) return { rows: [{ onboard_member: memberId }] as T[] };
+        return { rows: [{ ...linked.member, full_name: "Re-read name" }] as T[] };
+      } };
+      const verifyGoogle = vi.fn(async () => ({ email: "ase@helixnmbu.no", emailVerified: true, hd: "gmail.com", googleSub: "google-ase" }));
+      return { calls, verifyGoogle, result: servicesFor(db, { putPdf: vi.fn(), remove: vi.fn(), presign: vi.fn() }, verifyGoogle).authenticate("session") };
+    }
+
+    it("reads access once and writes nothing", async () => {
+      const { calls, result } = signIn(linked);
+      expect(await result).toEqual({ userId: memberId, googleSub: "google-ase", email: "ase@helixnmbu.no", name: "Stored admin name", helixRole: "Mechanical lead" });
+      expect(calls).toHaveLength(1);
+    });
+    it("still prepares a missing CV document", async () => {
+      const { calls, result } = signIn({ ...linked, has_document: false });
+      expect(await result).toMatchObject({ name: "Re-read name" });
+      expect(calls).toHaveLength(3);
+    });
+    it.each([
+      ["banned", { banned: true }],
+      ["unverified", { email_verified: false }],
+    ])("refuses a %s account", async (_, change) => {
+      const { calls, result } = signIn({ ...linked, ...change });
+      await expect(result).rejects.toMatchObject({ status: 403 });
+      expect(calls).toHaveLength(1);
+    });
+    it.each([
+      ["Google account", { account_id: "google-other" }],
+      ["email", { email: "other@helixnmbu.no" }],
+    ])("requires fresh Google proof when the %s no longer matches", async (_, change) => {
+      const { calls, verifyGoogle, result } = signIn({ ...linked, id_token: "google-id-token", ...change });
+      await expect(result).rejects.toMatchObject({ status: 403 });
+      expect(verifyGoogle).toHaveBeenCalledWith("google-id-token");
+      expect(calls).toHaveLength(1);
+    });
+  });
 });
 
 describe("CV file cleanup", () => {

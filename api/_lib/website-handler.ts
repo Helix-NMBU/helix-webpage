@@ -14,6 +14,9 @@ export function createWebsiteHandler(getServices: () => WebsiteServices = neonWe
     const publicOrigin = origin === "https://helixnmbu.no" || origin === "https://www.helixnmbu.no";
     res.setHeader("Vary", "Origin");
     if (publicOrigin) res.setHeader("Access-Control-Allow-Origin", origin);
+    // vercel.json sends only assets that no longer exist here. The no-store above
+    // must win over its immutable rule, or a rolled-back release keeps a cached 404.
+    if (req.query.action === "missing-asset") return res.status(404).json({ error: "Not found." });
     if (req.method === "OPTIONS") {
       const requestedHeaders = String(req.headers["access-control-request-headers"] ?? "").toLowerCase().split(",").map(value => value.trim()).filter(Boolean);
       if (!publicOrigin || fixedAction || !["GET", "POST"].includes(String(req.headers["access-control-request-method"])) || requestedHeaders.some(header => header !== "content-type")) {
