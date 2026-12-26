@@ -1,30 +1,33 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { GmailLogo } from "./GmailLogo";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { reportMemberRender } from "./performance";
 import {
-  Archive,
-  ArchiveX,
-  Forward,
-  File,
-  Inbox,
-  ListFilter,
-  LoaderCircle,
-  MoreHorizontal,
-  PenSquare,
-  Reply,
-  RefreshCw,
-  Mail,
-  MailOpen,
-  Search,
-  Send,
-  ShieldAlert,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+  IconArchive,
+  IconArchiveOff,
+  IconArrowBackUp,
+  IconArrowForwardUp,
+  IconDots,
+  IconEdit,
+  IconFile,
+  IconFilter,
+  IconInbox,
+  IconLoader2,
+  IconMail,
+  IconMailOpened,
+  IconRefresh,
+  IconSearch,
+  IconSend,
+  IconShieldExclamation,
+  IconStar,
+  IconTrash,
+  IconX,
+} from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Skeleton } from "@libs/components/ui/skeleton";
+import { SignatureSkeleton } from "./LoadingSkeletons";
 import {
   Dialog,
   DialogClose,
@@ -53,6 +56,7 @@ import {
   SidebarProvider,
 } from "@libs/components/ui/sidebar";
 import { memberGmailRequest } from "./gmail-api";
+import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
 import { EmailHtmlFrame } from "./EmailHtmlFrame";
@@ -73,7 +77,7 @@ import {
 type MailFolder = {
   id: string;
   label: string;
-  icon: typeof Inbox;
+  icon: typeof IconInbox;
 };
 
 type GmailMessageSummary = {
@@ -103,59 +107,15 @@ function mailListCacheKey(folder: string, search: string, unreadOnly: boolean): 
 }
 
 const mailFolders: MailFolder[] = [
-  { id: "inbox", label: "Inbox", icon: Inbox },
-  { id: "starred", label: "Starred", icon: Star },
-  { id: "sent", label: "Sent", icon: Send },
-  { id: "drafts", label: "Drafts", icon: File },
-  { id: "archive", label: "Archive", icon: ArchiveX },
-  { id: "spam", label: "Spam", icon: ShieldAlert },
-  { id: "trash", label: "Trash", icon: Trash2 },
+  { id: "inbox", label: "Inbox", icon: IconInbox },
+  { id: "starred", label: "Starred", icon: IconStar },
+  { id: "sent", label: "Sent", icon: IconSend },
+  { id: "drafts", label: "Drafts", icon: IconFile },
+  { id: "archive", label: "Archive", icon: IconArchiveOff },
+  { id: "spam", label: "Spam", icon: IconShieldExclamation },
+  { id: "trash", label: "Trash", icon: IconTrash },
 ];
 
-export function GmailLogo({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 192 192"
-      fill="none"
-      role="img"
-      aria-label="Gmail"
-    >
-      <path
-        fill="url(#gmail-mark-green)"
-        d="M146 44h38v110c0 6.627-5.373 12-12 12h-20a6 6 0 0 1-6-6z"
-      />
-      <path
-        fill="#fc413d"
-        d="M46 44H8v110c0 6.627 5.373 12 12 12h20a6 6 0 0 0 6-6z"
-      />
-      <path
-        fill="url(#gmail-mark-red)"
-        d="M39.226 30.456c-8.033-6.752-20.018-5.714-26.77 2.319-6.752 8.032-5.714 20.017 2.319 26.77l76.078 63.949a8 8 0 0 0 10.295 0l76.078-63.95c8.032-6.752 9.07-18.737 2.318-26.77-6.752-8.032-18.737-9.07-26.769-2.318L96 78.18z"
-      />
-      <defs>
-        <linearGradient id="gmail-mark-green" x1="165" x2="165" y1="44" y2="166" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#60d673" />
-          <stop offset=".17" stopColor="#42c868" />
-          <stop offset=".39" stopColor="#0ebc5f" />
-          <stop offset=".62" stopColor="#00a9bb" />
-          <stop offset=".86" stopColor="#3c90ff" />
-          <stop offset="1" stopColor="#3186ff" />
-        </linearGradient>
-        <linearGradient id="gmail-mark-red" x1="8" x2="184" y1="46.13" y2="46.13" gradientUnits="userSpaceOnUse">
-          <stop offset=".08" stopColor="#ff63a0" />
-          <stop offset=".3" stopColor="#fc413d" />
-          <stop offset=".5" stopColor="#fc413d" />
-          <stop offset=".65" stopColor="#fc413d" />
-          <stop offset=".72" stopColor="#fc5c30" />
-          <stop offset=".86" stopColor="#feb10c" />
-          <stop offset=".91" stopColor="#fec700" />
-          <stop offset=".96" stopColor="#ffdb0f" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
 
 function MailListSkeleton() {
   return (
@@ -241,7 +201,24 @@ function ConnectedMailSidebar({
   const folder = mailFolders.find((item) => item.id === activeFolder) ?? mailFolders[0];
   const [listScrolling, setListScrolling] = useState(false);
   const scrollIdleTimeout = useRef<number | null>(null);
+  const prefetchTimer = useRef<number | null>(null);
   const overflowFolders = mailFolders.filter((item) => item.id !== "inbox");
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = null;
+  }, []);
+
+  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly, loading]);
+
+  function schedulePrefetch(messageId: string) {
+    cancelPrefetch();
+    if (loading || messageId === selectedMessageId) return;
+    prefetchTimer.current = window.setTimeout(() => {
+      prefetchTimer.current = null;
+      onMessagePrefetch(messageId);
+    }, 150);
+  }
 
   useEffect(() => () => {
     if (scrollIdleTimeout.current !== null) window.clearTimeout(scrollIdleTimeout.current);
@@ -257,13 +234,13 @@ function ConnectedMailSidebar({
   }
 
   return (
-    <SidebarProvider className="h-full !min-h-0 min-h-0 w-80 shrink-0">
+    <SidebarProvider open className="h-full !min-h-0 min-h-0 w-80 shrink-0">
       <Sidebar collapsible="none" className="hidden h-full !w-80 shrink-0 border-r md:flex">
-        <SidebarHeader className="gap-3.5 border-b p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-base font-medium text-foreground">{folder.label}</div>
+        <SidebarHeader className="gap-0 border-b p-0">
+          <header className="flex h-member-header items-center justify-between gap-3 border-b pr-3 pl-5">
+            <div className="min-w-0 truncate text-sm font-medium text-foreground">{folder.label}</div>
             <div className="flex items-center gap-1">
-              <SidebarMenuButton type="button" size="sm" aria-label="Refresh mail" tooltip={{ children: "Refresh mail", hidden: false }} className="size-8 justify-center p-0" disabled={loading} onClick={onRefresh}><RefreshCw className={loading ? "animate-spin" : ""} /></SidebarMenuButton>
+              <SidebarMenuButton type="button" size="sm" aria-label="Refresh mail" tooltip={{ children: "Refresh mail", hidden: false }} className="size-8 justify-center p-0" disabled={loading} onClick={onRefresh}><IconRefresh className={loading ? "animate-spin" : ""} /></SidebarMenuButton>
               <SidebarMenuButton
                 type="button"
                 size="sm"
@@ -272,7 +249,7 @@ function ConnectedMailSidebar({
                 className="size-8 justify-center p-0"
                 onClick={onNewMessage}
               >
-                <PenSquare />
+                <IconEdit aria-hidden="true" />
                 <span className="sr-only">New message</span>
               </SidebarMenuButton>
               {mailFolders.filter((item) => item.id === "inbox").map((item) => (
@@ -286,7 +263,7 @@ function ConnectedMailSidebar({
                   className="size-8 justify-center p-0"
                   onClick={() => onFolderChange(item.id)}
                 >
-                  <item.icon />
+                  <item.icon aria-hidden="true" />
                   <span className="sr-only">{item.label}</span>
                 </SidebarMenuButton>
               ))}
@@ -301,7 +278,7 @@ function ConnectedMailSidebar({
                   className="size-8 justify-center p-0"
                   onClick={() => onUnreadOnlyChange(!unreadOnly)}
                 >
-                  <ListFilter />
+                  <IconFilter aria-hidden="true" />
                   <span className="sr-only">{unreadOnly ? "Show all inbox messages" : "Show unread only"}</span>
                 </SidebarMenuButton>
               )}
@@ -314,7 +291,7 @@ function ConnectedMailSidebar({
                     aria-label="More mail folders"
                     className="size-8 justify-center p-0"
                   >
-                    <MoreHorizontal />
+                    <IconDots aria-hidden="true" />
                     <span className="sr-only">More mail folders</span>
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
@@ -322,7 +299,7 @@ function ConnectedMailSidebar({
                   <DropdownMenuLabel>More folders</DropdownMenuLabel>
                   {overflowFolders.map((item) => (
                     <DropdownMenuItem key={item.id} onSelect={() => onFolderChange(item.id)}>
-                      <item.icon />
+                      <item.icon aria-hidden="true" />
                       {item.label}
                     </DropdownMenuItem>
                   ))}
@@ -331,9 +308,9 @@ function ConnectedMailSidebar({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-          </div>
-          <div className="relative">
-            <Search
+          </header>
+          <div className="relative mx-4 my-2">
+            <IconSearch
               className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground"
               aria-hidden="true"
             />
@@ -371,9 +348,11 @@ function ConnectedMailSidebar({
                       aria-current={selectedMessageId === message.id ? "true" : undefined}
                       disabled={loading}
                       className={`block w-full px-4 py-3 text-left transition-colors hover:bg-sidebar-accent ${selectedMessageId === message.id ? "bg-sidebar-accent" : ""}`}
-                      onMouseEnter={() => onMessagePrefetch(message.id)}
-                      onFocus={() => onMessagePrefetch(message.id)}
-                      onClick={() => onMessageSelect(message.id)}
+                      onMouseEnter={() => schedulePrefetch(message.id)}
+                      onMouseLeave={cancelPrefetch}
+                      onFocus={() => schedulePrefetch(message.id)}
+                      onBlur={cancelPrefetch}
+                      onClick={() => { cancelPrefetch(); onMessageSelect(message.id); }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className={`truncate text-sm ${message.unread ? "font-semibold text-foreground" : "text-foreground/80"}`}>{displaySender(message.from)}</span>
@@ -424,6 +403,14 @@ function displaySender(from: string): string {
 
 function inboxMessages(messages: GmailMessageSummary[], activeFolder: string, unreadOnly: boolean): GmailMessageSummary[] {
   return activeFolder === "inbox" && unreadOnly ? messages.filter((message) => message.unread) : messages;
+}
+
+function reconcileReadState(messages: GmailMessageSummary[], changes: Map<string, boolean>) {
+  if (!changes.size) return messages;
+  return messages.map((message) => {
+    const unread = changes.get(message.id);
+    return unread === undefined ? message : { ...message, unread };
+  });
 }
 
 const emptyFolderMessage: Record<string, string> = {
@@ -490,7 +477,7 @@ function MessageComposer({
       <DialogHeader className="relative flex h-12 shrink-0 justify-center border-b px-5 pr-14">
         <DialogTitle className="text-sm font-medium">{label}</DialogTitle>
         <DialogDescription className="sr-only">{mode === "reply" ? "Write your reply." : mode === "forward" ? "Forward this message to someone." : "Compose and send an email from your Gmail account."}</DialogDescription>
-        <DialogClose asChild><Button type="button" variant="ghost" size="icon-sm" aria-label="Close" disabled={sending} className="absolute right-3 top-1/2 -translate-y-1/2"><X /></Button></DialogClose>
+        <DialogClose asChild><Button type="button" variant="ghost" size="icon-sm" aria-label="Close" disabled={sending} className="absolute right-3 top-1/2 -translate-y-1/2"><IconX /></Button></DialogClose>
       </DialogHeader>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="shrink-0 divide-y divide-border">
@@ -514,7 +501,7 @@ function MessageComposer({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <Label htmlFor="compose-body" className="sr-only">Message</Label>
           <Textarea id="compose-body" className="min-h-40 w-full resize-y rounded-none border-0 bg-transparent px-5 py-5 leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent" value={body} onChange={(event) => onBodyChange(event.target.value)} aria-label="Message" />
-          {signature?.signature.html ? <DraftSignature snapshot={signature} /> : signatureLoading ? <div className="px-5 py-3" role="status" aria-label="Loading signature"><Skeleton className="h-20 w-52" /></div> : null}
+          {signature?.signature.html ? <DraftSignature snapshot={signature} /> : signatureLoading ? <div className="px-5 py-3"><SignatureSkeleton /></div> : null}
           {quotedMessage && <section aria-label="Original message" className="space-y-3 px-5 pb-5 text-muted-foreground">
             <div className="space-y-1 text-xs"><p className="font-medium">{mode === "reply" ? `On ${formatMessageDetailDate(quotedMessage.date)}, ${quotedMessage.from} wrote:` : "Forwarded message"}</p>{mode === "forward" && <><p>From: {quotedMessage.from}</p><p>Date: {formatMessageDetailDate(quotedMessage.date)}</p><p>Subject: {quotedMessage.subject}</p></>}</div>
             <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-4 text-sm leading-6">{quotedMessage.body || quotedMessage.snippet}</blockquote>
@@ -523,7 +510,7 @@ function MessageComposer({
       </div>
       <DialogFooter className="shrink-0 border-t px-5 py-3">
         <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={sending || signatureLoading || !signature || !to.trim() || !subject.trim()}>
-          {sending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
+          {sending ? <IconLoader2 className="size-4 animate-spin" /> : <IconSend className="size-4" />}
         </Button>
       </DialogFooter>
     </form>
@@ -568,9 +555,12 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const boundUserId = useRef<string | null>(null);
   const signatureRequestId = useRef(0);
   const signatureRequest = useRef<{ accountEmail: string; promise: Promise<SignatureSnapshot | null> } | null>(null);
+  const countedVisit = useRef<string | null>(null);
   const listRequestId = useRef(0);
-  const lastListContext = useRef<string | null>(null);
+  const currentList = useRef<{ context: string; hasSearch: boolean; unreadOnly: boolean } | null>(null);
+  const pendingReadChanges = useRef(new Map<string, boolean>());
   const detailRequestId = useRef(0);
+  const prefetching = useRef(false);
   const readRequests = useRef(new Set<string>());
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [readPending, setReadPending] = useState(false);
@@ -649,6 +639,14 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const folder = mailFolders.find((item) => item.id === activeFolder) ?? mailFolders[0];
   const listContext = JSON.stringify([accountEmail, activeFolder, search.trim(), unreadOnly]);
 
+  useLayoutEffect(() => {
+    if (connectionState === "checking") return;
+    // The first render precedes the list request. Cached rows are disabled during refresh.
+    if (connected && (currentList.current?.context !== listContext || listLoading)) return;
+    // Keep the connect prompt out of the Inbox list distribution.
+    return reportMemberRender("/mail", connectionState === "unavailable" || listError ? "failed" : connected ? "usable" : "rendered");
+  }, [connectionState, connected, listContext, listLoading, listError]);
+
   useEffect(() => {
     if (connected && accountEmail) void loadSignature();
     const revalidateSignature = () => { if (connected && accountEmail) void loadSignature(); };
@@ -664,8 +662,9 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
     if (!connected || connectedOverride !== undefined) return;
     const requestId = ++listRequestId.current;
     const queryKey = mailListCacheKey(activeFolder, search, unreadOnly);
-    const contextChanged = lastListContext.current !== listContext;
-    lastListContext.current = listContext;
+    const contextChanged = currentList.current?.context !== listContext;
+    currentList.current = { context: listContext, hasSearch: Boolean(search.trim()), unreadOnly: activeFolder === "inbox" && unreadOnly };
+    pendingReadChanges.current.clear();
     const cachedList = getCachedGmailList(accountEmail, queryKey);
     const cachedMessages = inboxMessages(cachedList?.messages ?? [], activeFolder, unreadOnly);
     // Read-state changes invalidate unread caches; keep existing rows during that refresh.
@@ -683,7 +682,12 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
           const body = await response.json().catch(() => null) as { messages?: GmailMessageSummary[]; nextPageToken?: string | null; error?: string } | null;
           if (requestId !== listRequestId.current) return;
           if (!response.ok) throw new Error(body?.error || "Could not load Gmail messages.");
-          const loadedMessages = inboxMessages(Array.isArray(body?.messages) ? body.messages : [], activeFolder, unreadOnly);
+          if (countedVisit.current !== accountEmail && Array.isArray(body?.messages)) {
+            recordAppVisit(accountEmail, "gmail");
+            countedVisit.current = accountEmail;
+          }
+          const rows = Array.isArray(body?.messages) ? body.messages : [];
+          const loadedMessages = inboxMessages(reconcileReadState(rows, pendingReadChanges.current), activeFolder, unreadOnly);
           for (const message of loadedMessages) {
             const detail = getCachedGmailMessage(accountEmail, message.id);
             if (detail) setCachedGmailMessage(accountEmail, { ...detail, ...message });
@@ -720,12 +724,16 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   const applyReadState = useCallback((messageId: string, unread: boolean) => {
     updateCachedGmailUnread(accountEmail, messageId, unread);
-    // Invalidate lists started before Gmail confirmed the current label state.
-    listRequestId.current += 1;
-    setListLoading(false);
-    setMessages((current) => current.map((message) => message.id === messageId ? { ...message, unread } : message));
+    // Preserve labels confirmed after a focus refresh or pagination request began.
+    pendingReadChanges.current.set(messageId, unread);
+    const list = currentList.current;
+    setMessages((current) => list?.unreadOnly && !unread
+      ? current.filter((message) => message.id !== messageId)
+      : current.map((message) => message.id === messageId ? { ...message, unread } : message));
     setSelectedMessage((current) => current?.id === messageId ? { ...current, unread } : current);
-    refreshMail();
+    // Gmail search operators can depend on labels. A newly unread row may be
+    // missing from the current unread page, so let Gmail place it in order.
+    if (list?.hasSearch || (unread && list?.unreadOnly)) refreshMail();
   }, [accountEmail, refreshMail]);
 
   const updateReadState = useCallback(async (messageId: string, unread: boolean) => {
@@ -783,7 +791,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   }, [accountEmail, connected, connectedOverride, selectedMessageId, updateReadState, applyReadState, detailRetry, notify]);
 
   async function prefetchMessage(messageId: string) {
-    if (getCachedGmailMessage(accountEmail, messageId)) return;
+    if (prefetching.current || getCachedGmailMessage(accountEmail, messageId)) return;
+    prefetching.current = true;
     try {
       await loadCachedGmailMessage(accountEmail, messageId, async () => {
         const params = new URLSearchParams({ action: "message", id: messageId });
@@ -794,6 +803,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       });
     } catch {
       // Prefetch is opportunistic; selecting the message will show any real error.
+    } finally {
+      prefetching.current = false;
     }
   }
 
@@ -819,6 +830,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   async function loadMoreMessages() {
     if (!nextPageToken || listLoading) return;
+    pendingReadChanges.current.clear();
     setListLoading(true);
     setListError(null);
     const requestId = ++listRequestId.current;
@@ -830,8 +842,9 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       const body = await response.json().catch(() => null) as { messages?: GmailMessageSummary[]; nextPageToken?: string | null; error?: string } | null;
       if (requestId !== listRequestId.current) return;
       if (!response.ok) throw new Error(body?.error || "Could not load more messages.");
-      const loadedMessages = inboxMessages(Array.isArray(body?.messages) ? body.messages : [], activeFolder, unreadOnly);
-      const allMessages = [...new Map([...messages, ...loadedMessages].map((message) => [message.id, message])).values()];
+      const rows = Array.isArray(body?.messages) ? body.messages : [];
+      const merged = [...new Map([...messages, ...rows].map((message) => [message.id, message])).values()];
+      const allMessages = inboxMessages(reconcileReadState(merged, pendingReadChanges.current), activeFolder, unreadOnly);
       const queryKey = mailListCacheKey(activeFolder, search, unreadOnly);
       setCachedGmailList(accountEmail, queryKey, { messages: allMessages, nextPageToken: body?.nextPageToken ?? null });
       setMessages(allMessages);
@@ -877,7 +890,6 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       setComposeCc("");
       setComposeSubject("");
       setComposeBody("");
-      notify("Message sent", `Your ${composeMode === "reply" ? "reply" : composeMode === "forward" ? "forwarded message" : "message"} was sent.`, { href: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not send this message.";
       notify("Could not send message", message, { variant: "error", href: null });
@@ -978,12 +990,12 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h1 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-tight">{selectedMessage.subject}</h1>
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="ghost" size="icon" aria-label="Reply" title="Reply" onClick={() => startCompose("reply")} disabled={messageLoading || listLoading}><Reply aria-hidden="true" /></Button>
-                        <Button variant="ghost" size="icon" aria-label="Forward" title="Forward" onClick={() => startCompose("forward")} disabled={messageLoading || listLoading}><Forward aria-hidden="true" /></Button>
-                        <Button variant="ghost" size="icon" aria-label={selectedMessage.unread ? "Mark as read" : "Mark as unread"} title={selectedMessage.unread ? "Mark as read" : "Mark as unread"} onClick={() => void updateReadState(selectedMessage.id, !selectedMessage.unread)} disabled={readPending || messageLoading || listLoading}>{selectedMessage.unread ? <MailOpen /> : <Mail />}</Button>
-                        <Button variant="ghost" size="icon" aria-label="Archive message" title="Archive" onClick={() => void performMessageAction("archive")} disabled={actionPending || messageLoading || listLoading}><Archive aria-hidden="true" /></Button>
-                        <Button variant="ghost" size="icon" aria-label="Mark as spam" title="Junk" onClick={() => setConfirmAction("junk")} disabled={actionPending || messageLoading || listLoading}><ShieldAlert aria-hidden="true" /></Button>
-                        <Button variant="ghost" size="icon" aria-label="Move to trash" title="Delete" onClick={() => setConfirmAction("trash")} disabled={actionPending || messageLoading || listLoading}><Trash2 aria-hidden="true" /></Button>
+                        <Button variant="ghost" size="icon" aria-label="Reply" title="Reply" onClick={() => startCompose("reply")} disabled={messageLoading || listLoading}><IconArrowBackUp aria-hidden="true" /></Button>
+                        <Button variant="ghost" size="icon" aria-label="Forward" title="Forward" onClick={() => startCompose("forward")} disabled={messageLoading || listLoading}><IconArrowForwardUp aria-hidden="true" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={selectedMessage.unread ? "Mark as read" : "Mark as unread"} title={selectedMessage.unread ? "Mark as read" : "Mark as unread"} onClick={() => void updateReadState(selectedMessage.id, !selectedMessage.unread)} disabled={readPending || messageLoading || listLoading}>{selectedMessage.unread ? <IconMailOpened /> : <IconMail />}</Button>
+                        <Button variant="ghost" size="icon" aria-label="Archive message" title="Archive" onClick={() => void performMessageAction("archive")} disabled={actionPending || messageLoading || listLoading}><IconArchive aria-hidden="true" /></Button>
+                        <Button variant="ghost" size="icon" aria-label="Mark as spam" title="Junk" onClick={() => setConfirmAction("junk")} disabled={actionPending || messageLoading || listLoading}><IconShieldExclamation aria-hidden="true" /></Button>
+                        <Button variant="ghost" size="icon" aria-label="Move to trash" title="Delete" onClick={() => setConfirmAction("trash")} disabled={actionPending || messageLoading || listLoading}><IconTrash aria-hidden="true" /></Button>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">

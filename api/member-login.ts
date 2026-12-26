@@ -1,6 +1,13 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { MemberCvError, neonCvServices, type CvServices } from "./_lib/member-cv-service.js";
+import { withPerformance } from "./_lib/performance.js";
+import { performanceHandler } from "./_lib/member-performance.js";
 import { memberAccount } from "./_lib/member-account.js";
+import { createWorkspaceHandler } from "./_lib/workspace-handler.js";
+import { createSeasonFinancialHandler } from "./_lib/season-financials-handler.js";
+import { createProjectHandler } from "./_lib/project-management-handler.js";
+import { partnerInvoiceRunner } from "./_lib/partner-invoice-runner.js";
+import { createDealHandler } from "./_lib/partner-deals-handler.js";
 
 export type MemberSessionReason = "no_session_cookie" | "session_lookup_failed" | "domain_rejected" | "db_error" | "missing_env";
 
@@ -66,4 +73,28 @@ export function createMemberLoginHandler(
   };
 }
 
-export default createMemberLoginHandler();
+const memberSessionHandler = createMemberLoginHandler();
+const projectHandler = createProjectHandler();
+const dealHandler = createDealHandler();
+const seasonFinancialHandler = createSeasonFinancialHandler();
+const workspaceHandler = createWorkspaceHandler();
+
+// Keep the member API within the Hobby function budget. The public project URL
+// rewrites here; each module still performs its own authentication and grants.
+async function memberApi(req: VercelRequest, res: VercelResponse) {
+  if (req.query?.__module === "performance") return performanceHandler(req, res);
+  if (req.query?.__module === "partner-invoice-runner") return partnerInvoiceRunner(req,res);
+  if (req.query?.__module === "partner-deals") return dealHandler(req, res);
+  if (req.query?.__module === "season-financials") return seasonFinancialHandler(req, res);
+  if (req.query?.__module === "workspace") return workspaceHandler(req,res);
+  return req.query?.__module === "projects" ? projectHandler(req, res) : memberSessionHandler(req, res);
+}
+
+export default withPerformance(req => {
+  switch (req.query?.__module) {
+    case "workspace": return "workspace";
+    case "projects": return "projects";
+    case undefined: return "login";
+    default: return "other";
+  }
+}, memberApi);

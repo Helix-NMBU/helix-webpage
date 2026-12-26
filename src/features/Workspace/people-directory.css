@@ -1,0 +1,256 @@
+.people-directory {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: -1rem;
+}
+/* Keep the title and filters outside the scroll area, even when the toolbar wraps. */
+.people-directory > [data-slot="table-container"] {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 2rem;
+}
+.people-directory > [data-slot="table-container"] > table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--background);
+}
+.people-directory-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px 0 4px;
+}
+.people-directory-toolbar input {
+  background: transparent;
+}
+.people-directory [data-slot="table"] {
+  table-layout: auto;
+  min-width: 600px;
+}
+.people-directory [data-slot="table-row"] {
+  border: 0;
+}
+.people-directory [data-slot="table-head"] {
+  height: 32px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+.people-directory [data-slot="table-head"]:first-child,
+.people-directory [data-slot="table-cell"]:first-child {
+  padding-left: 20px;
+}
+.people-directory [data-slot="table-head"]:first-child {
+  width: 100%;
+}
+.people-directory [data-slot="table-cell"] {
+  height: 50px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.people-directory [data-slot="table-head"]:not(:first-child),
+.people-directory [data-slot="table-cell"]:not(:first-child) {
+  padding-left: 16px;
+  padding-right: 16px;
+  min-width: 100px;
+}
+.people-directory [data-slot="table-head"]:last-child,
+.people-directory [data-slot="table-cell"]:last-child {
+  padding-right: 20px;
+}
+
+.people-directory [data-slot="table-cell"]:last-child:has(button[aria-label^="Edit "]),
+.people-directory [data-slot="table-head"]:last-child:has(.sr-only) {
+  min-width: 44px;
+  padding-left: 0;
+  padding-right: 12px;
+}
+.people-directory button[aria-label^="Edit "] {
+  color: var(--muted-foreground);
+}
+html[data-member-theme="dark"] .people-directory .member-role-badge {
+  color: var(--chart-1);
+  background: color-mix(in oklch, var(--chart-1) 15%, transparent);
+}
+
+.people-directory-toolbar [data-slot="select-trigger"] {
+  width: auto;
+  height: 2rem;
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.people-directory .projects-table :is(th, td):not(:first-child) {
+  padding-inline: 12px;
+  min-width: auto;
+}
+.people-directory .projects-table :is(th, td):last-child {
+  padding-right: 20px;
+}
+/* Keep native detail tooltips above the project link that spans the row. */
+.projects-table [title]:not(a) {
+  position: relative;
+}
+
+html[data-member-theme="light"] .project-directory {
+  --muted-foreground: color-mix(in oklch, var(--foreground) 55%, var(--background));
+  --color-muted-foreground: var(--muted-foreground);
+}
+.project-actions > button {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border-color: color-mix(in oklch, var(--foreground) 6%, transparent);
+  background: var(--card);
+}
+.project-actions > button svg {
+  width: 18px;
+  height: 18px;
+}
+.project-actions > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.project-actions button[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chart-2);
+  box-shadow: 0 0 0 1px var(--background);
+}
+html[data-member-theme="dark"] :is(.project-filter, .project-display, .project-actions > button) {
+  --popover: var(--muted);
+  --card: var(--muted);
+}
+.project-filter [cmdk-input-wrapper] {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+}
+.project-filter [cmdk-input-wrapper] svg {
+  display: none;
+}
+.project-filter input {
+  height: 37px;
+  padding: 0;
+  font-size: 13px;
+}
+.project-filter [cmdk-item] {
+  font-size: 13px;
+  height: 32px;
+}
+.project-filter [cmdk-item] > svg:first-child:not([data-task-status]) {
+  color: var(--muted-foreground);
+}
+.project-display button[aria-pressed] {
+  border-radius: 9999px;
+  font-weight: 400;
+  color: color-mix(in oklch, var(--muted-foreground) 85%, var(--foreground));
+}
+.project-display button[aria-pressed="true"] {
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--foreground) 12%, var(--popover));
+  font-weight: 500;
+}
+.project-display button[aria-pressed]:hover {
+  color: var(--foreground);
+  border-color: var(--ring);
+}
+.project-settings > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-settings button {
+  margin-bottom: 0;
+}
+.project-settings label {
+  color: var(--muted-foreground);
+  margin: 0 auto 0 0;
+  font: inherit;
+}
+.project-settings [data-slot="select-trigger"] {
+  width: auto;
+  min-width: 102px;
+  height: 24px;
+  font-size: 12px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--radius-lg);
+  background: var(--secondary);
+  box-shadow: none;
+}
+.project-settings [data-slot="select-trigger"] svg {
+  width: 12px;
+}
+.people-directory-toolbar.project-toolbar {
+  padding: 6px 8px;
+  color: var(--muted-foreground);
+}
+.project-toolbar input {
+  border-color: transparent;
+  box-shadow: none;
+}
+.project-toolbar input:focus-visible {
+  border-color: var(--ring);
+}
+.people-directory .projects-table td {
+  height: 48px;
+}
+html[data-member-theme="dark"] .project-directory:has(.projects-table[data-grouped="true"]) {
+  background: color-mix(in srgb, var(--background) 75%, var(--card));
+}
+.people-directory .projects-table[data-grouped="true"] [data-column="name"] {
+  padding-left: 38px;
+}
+.projects-table .project-group-row {
+  background: transparent;
+}
+.people-directory .projects-table .project-group-row td:first-child {
+  height: auto;
+  padding: 2px 4px;
+}
+.projects-table .project-group-row [data-slot="avatar"] {
+  width: 16px;
+  height: 16px;
+}
+.projects-table .project-group-row [data-slot="avatar-fallback"] {
+  font-size: 9px;
+}
+.projects-table td[data-column="name"] {
+  min-width: 230px;
+  max-width: 0;
+}
+.projects-table td:not(:first-child) {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.people-directory .projects-table td[data-column="department"]:not(:first-child) {
+  min-width: clamp(148px, 13vw, 200px);
+  max-width: clamp(148px, 13vw, 200px);
+  white-space: normal;
+}
+.projects-table [data-column="leads"] > div {
+  max-width: 148px;
+  vertical-align: middle;
+}
+.projects-table [data-column="leads"] [data-assignee-names] {
+  font-size: 13px;
+}
+.projects-table [data-column="tasks"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.projects-table td :is(time, [role="img"], .inline-flex) {
+  vertical-align: middle;
+}

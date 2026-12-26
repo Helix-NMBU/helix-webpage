@@ -1,10 +1,19 @@
 # Member platform design
 
 - Keep user-facing interfaces in English and use the existing shadcn/ui components and theme.
-- Send status, success, warning, and error feedback through the shared app notifications. Do not add inline status banners or dialogs that only display a status message. Include recovery actions in the notification when needed.
+- In the member platform use shared temporary, rounded red error toasts with recovery actions where useful. Do not store messages, show success notices, add status banners or use status-only dialogs. Inbox is for mail.
+- A board is another layout of the same records. Preserve scope, filters, ordering and editing permissions when changing layout. Use shared BoardTransfer behavior, stable workflow columns with counts, empty drop targets, independent scrolling, pointer and keyboard moves, and the same validation and persistence as inline changes. Never substitute milestones for tasks. Grouped lists use collapsible, keyboard-operable headings with counts.
 - Never add environment labels or banners such as "demo preview", "local preview", "mockup", or "fictional local demo" to the product interface. Put development setup details in documentation and terminal output.
 - Use icons only when they help navigation, convey useful status, or identify an icon-only control. Avoid decorative icons in headings and text buttons.
+- In signed-in member views, prefer icon-only buttons when the action and its target are clear without a tooltip. Use sliders for view settings, refresh above a list, a pencil on an editable row and an X beside a draft attachment. Keep visible labels for selected values, distinct creation choices, form submissions, recovery and consequential decisions.
+- Use [MemberIconButton](src/features/MemberPlatform/MemberIconButton.tsx) for these actions. Give it a specific English label and Bokmål translation, including the target on repeated rows. Preserve the hit area, focus, disabled state and keyboard behavior. Check the tooltip on hover and focus.
 - Keep local test accounts and data restricted to the dedicated development mode on loopback. Production must continue to require real authentication and authorization.
+
+## Reuse UI behavior
+
+- Before adding or changing an interaction, look for an existing Helix implementation in `src/libs/components/ui` and related features. Reuse suitable shared shadcn components and Radix behavior first.
+- When a shared control does not cover the interaction, use `node_modules/@ui-sdk/react/docs/llms.txt` to find the SDK's components and behaviors before writing custom keyboard navigation, focus, selection, dismissal, or drag and drop. Reuse the smallest component or behavior that fits. For custom composition, use the component authoring guidance in `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`.
+- Use Helix components and theme tokens for presentation. Keep workflow rules and persistence in the feature. Verify the affected keyboard and pointer flows, including focus and dismissal where applicable.
 
 ## Local validation and delivery
 

@@ -21,6 +21,7 @@ import { validateProfileMutation } from "./validate-profile-mutation";
 import { Button } from "@libs/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@libs/components/ui/empty";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
+import { ProfileContentSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { Switch } from "@libs/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@libs/components/ui/dropdown-menu";
 import { Input } from "@libs/components/ui/input";
@@ -38,7 +39,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@libs/components/ui/collapsible";
-import { ArrowLeft, ArrowRight, ChevronDown, Ellipsis, Eye, FileText, X } from "lucide-react";
+import { IconArrowLeft, IconArrowRight, IconChevronDown, IconDots, IconEye, IconFileText, IconX } from "@tabler/icons-react";
 import { ChoiceInput, PeriodInputs } from "./ProfileInputs";
 import {
   employmentTypes,
@@ -46,6 +47,7 @@ import {
   languageLevels,
 } from "./profile-inputs";
 import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
+import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import {
   Dialog,
@@ -58,8 +60,8 @@ import {
 } from "@libs/components/ui/dialog";
 import { createUnsavedConfirmation, type UnsavedAction } from "./confirmation";
 import { ExperienceEditor } from "./ExperienceEditor";
-import { OptionalReferencesInput } from "./OptionalReferencesInput";
 import { moveProjectRoleToExperience } from "./experience";
+import { managedHelixRoleId } from "./helix-role";
 import { hasRegisteredCv } from "./translations";
 import { CvTranslationsProvider, FieldTranslations } from "./CvTranslations";
 import {
@@ -81,10 +83,14 @@ import "./member-cv.css";
 
 type Row = { id: string; [key: string]: string | undefined };
 const cvSteps = [
-  { id: "basics", label: "The basics" },
+  { id: "basics", label: "Contact details" },
+  { id: "introduction", label: "About you" },
   { id: "education", label: "Education" },
   { id: "experience", label: "Experience" },
   { id: "projects", label: "Projects" },
+  { id: "languages", label: "Languages" },
+  { id: "links", label: "Social links" },
+  { id: "references", label: "References" },
 ] as const;
 type CvStep = typeof cvSteps[number]["id"];
 
@@ -291,7 +297,8 @@ function Section({
       <section
         className="mcv-section mcv-collapsible"
         id={`mcv-${id}`}
-        aria-labelledby={`mcv-${id}-title`}
+        aria-labelledby={showHeading ? `mcv-${id}-title` : undefined}
+        aria-label={showHeading ? undefined : title}
       >
         <Card className="mcv-card">
           {showHeading ? <CardHeader className="mcv-card-header">
@@ -309,7 +316,7 @@ function Section({
                     )}
                   >
                     <span>{title}</span>
-                    <ChevronDown
+                    <IconChevronDown
                       aria-hidden="true"
                       className={open ? "mcv-nav-chevron-open" : ""}
                     />
@@ -344,33 +351,25 @@ function RepeatableEntry({
   removeLabel,
   onRemove,
   children,
-  defaultOpen = false,
 }: {
   entryId?: string;
   title: string;
   removeLabel: string;
   onRemove: () => void;
   children: ReactNode;
-  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   return (
-    <Collapsible className="mcv-entry" data-entry-id={entryId} open={open} onOpenChange={setOpen}>
+    <div className="mcv-entry" data-entry-id={entryId}>
       <div className="mcv-entry-title">
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" className="mcv-entry-trigger" aria-expanded={open}>
-            <span>{title}</span>
-            <ChevronDown aria-hidden="true" className={open ? "mcv-nav-chevron-open" : ""} />
-          </Button>
-        </CollapsibleTrigger>
+        <h3 className="mcv-entry-heading" tabIndex={-1}>{title}</h3>
         <Button variant="ghost" type="button" className="mcv-remove" aria-label={removeLabel} onClick={onRemove}>
           Remove
         </Button>
       </div>
-      <CollapsibleContent forceMount className="mcv-entry-content" aria-hidden={!open}>
+      <div className="mcv-entry-content">
         {children}
-      </CollapsibleContent>
-    </Collapsible>
+      </div>
+    </div>
   );
 }
 
@@ -387,10 +386,9 @@ export default function MemberCV() {
   const navigate = useNavigate();
   const [setupOpen, setSetupOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<CvStep>("basics");
-  const [basicsSection, setBasicsSection] = useState<string | null>("introduction");
   const [pendingEntryIds, setPendingEntryIds] = useState<Partial<Record<AddableSection, string>>>({});
-  const activeEntrySection: AddableSection | null = wizardStep === "education" ? "education"
-    : wizardStep === "basics" && (basicsSection === "languages" || basicsSection === "links") ? basicsSection : null;
+  const [newExperienceIds, setNewExperienceIds] = useState<Set<string>>(() => new Set());
+  const activeEntrySection: AddableSection | null = isAddableSection(wizardStep) ? wizardStep : null;
   const isLastCvStep = wizardStep === cvSteps[cvSteps.length - 1].id;
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloadLanguage, setDownloadLanguage] = useState<CvOutputLanguage>("nb");
@@ -401,13 +399,12 @@ export default function MemberCV() {
   const demo = isLocalMemberMode();
   const sharingId = useId();
   function sectionProps(id: string) {
-    const inBasics = wizardStep === "basics" && ["introduction", "languages", "links"].includes(id);
     return {
       id,
       locale,
-      open: !inBasics || basicsSection === id,
-      expandable: inBasics,
-      onOpenChange: (open: boolean) => { if (inBasics) setBasicsSection(open ? id : null); },
+      open: true,
+      expandable: false,
+      onOpenChange: () => {},
     };
   }
   const boundUserId = useRef<string | null>(null);
@@ -508,19 +505,17 @@ export default function MemberCV() {
   const editorLoaded = Boolean(draft);
   useEffect(() => {
     const section = location.hash.replace(/^#mcv-/, "");
-    if (!editorLoaded || !["contact", "basics", "introduction", "education", "experience", "projects", "languages", "links"].includes(section)) return;
+    if (!editorLoaded || !["contact", "basics", "introduction", "education", "experience", "projects", "languages", "links", "references"].includes(section)) return;
     if (section !== "contact") {
       const current = latestInput.current;
       if (current.draft) setupStart.current = structuredClone({ draft: current.draft, sharing: current.sharing });
       autosave.current?.setBlocked(true);
       setDraft((previous) => previous && !hasRegisteredCv(previous) ? { ...previous, cvRegistered: false, cvLanguage: previous.cvLanguage ?? "nb" } : previous);
       setSetupOpen(true);
-      const inBasics = ["basics", "introduction", "languages", "links"].includes(section);
-      setWizardStep(inBasics ? "basics" : section as CvStep);
-      if (inBasics) setBasicsSection(section === "basics" ? "introduction" : section);
+      setWizardStep(section as CvStep);
     }
     const frame = requestAnimationFrame(() => {
-      const targetSection = section === "basics" ? "introduction" : section;
+      const targetSection = section;
       document.getElementById(`mcv-${targetSection}-title`)?.focus({ preventScroll: true });
       document.getElementById(`mcv-${targetSection}`)?.scrollIntoView({ block: "start", behavior: "instant" });
     });
@@ -892,14 +887,23 @@ export default function MemberCV() {
       id: crypto.randomUUID(), organization, title: "", startDate: "", endDate: "", description: "",
     };
     setDraft((previous) => {
-      if (!previous || previous.experience.length >= 30) return previous;
+      if (!previous || previous.experience.filter(entry => entry.id !== managedHelixRoleId).length >= 30) return previous;
       const index = beforeId ? previous.experience.findIndex((entry) => entry.id === beforeId) : previous.experience.length;
       const insertAt = index < 0 ? previous.experience.length : index;
       return { ...previous, experience: [
         ...previous.experience.slice(0, insertAt), role, ...previous.experience.slice(insertAt),
       ] };
     });
+    setNewExperienceIds((previous) => new Set(previous).add(role.id));
     setWizardStep("experience");
+  }
+
+  function cancelEntry(section: AddableSection) {
+    const id = pendingEntryIds[section];
+    if (!id) return;
+    setDraft((previous) => previous ? { ...previous, [section]: previous[section].filter((entry) => entry.id !== id) } : previous);
+    setPendingEntryIds((previous) => ({ ...previous, [section]: undefined }));
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`#mcv-${section} [data-add-entry]`)?.focus());
   }
 
   function beginEntry(section: AddableSection) {
@@ -925,7 +929,7 @@ export default function MemberCV() {
       validateProfileMutation({ action: "save", draft: { ...baseline, [section]: [entry] }, sharing: current.sharing }, baseline);
       setPendingEntryIds((previous) => ({ ...previous, [section]: undefined }));
       setError(null);
-      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`.mcv-entry[data-entry-id="${entry.id}"] .mcv-entry-trigger`)?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.mcv-entry[data-entry-id="${entry.id}"] .mcv-entry-heading`)?.focus());
       return true;
     } catch (failure) {
       const title = section === "education" ? "Check education entry" : section === "languages" ? "Check language" : "Check social link";
@@ -948,16 +952,9 @@ export default function MemberCV() {
     }
   }
 
-  function openCvSetup() {
+  function openCvEditor() {
     if (!draft || busy || ended) return;
-    autosave.current?.setBlocked(true);
-    setupStart.current = structuredClone({ draft, sharing });
-    setPendingEntryIds({});
-    setSetupExitOpen(false);
-    if (!hasRegisteredCv(draft)) setDraft((previous) => previous ? { ...previous, cvRegistered: false, cvLanguage: previous.cvLanguage ?? "nb" } : previous);
-    setWizardStep("basics");
-    setBasicsSection("introduction");
-    setSetupOpen(true);
+    navigate(`${paths.profile}?cv-editor=sections`);
   }
   function requestSetupExit(opener?: HTMLElement) {
     if (busy) return;
@@ -969,6 +966,7 @@ export default function MemberCV() {
     setSetupExitOpen(false);
     setSetupOpen(false);
     setPendingEntryIds({});
+    setNewExperienceIds(new Set());
   }
   function abortCvSetup() {
     const initial = setupStart.current;
@@ -981,7 +979,7 @@ export default function MemberCV() {
     closeCvSetup();
   }
   function nextCvStep(offset: number) {
-    const sections: readonly AddableSection[] = wizardStep === "basics" ? ["languages", "links"] : wizardStep === "education" ? ["education"] : [];
+    const sections: readonly AddableSection[] = activeEntrySection ? [activeEntrySection] : [];
     if (offset > 0) for (const section of sections) {
       const id = pendingEntryIds[section];
       if (!id) continue;
@@ -1014,14 +1012,13 @@ export default function MemberCV() {
         </div>}
         <div className="mcv-profile-heading">
           <h1>Profile</h1>
-          <p>Manage your profile, CV and sponsor visibility.</p>
         </div>
-        {(account || envelope) && <Card className="mcv-profile-identity shadow-none" id="mcv-contact" aria-labelledby="mcv-contact-title">
+        {busy === "load" && !draft ? <ProfileContentSkeleton /> : (account || envelope) && <Card className="mcv-profile-identity shadow-none" id="mcv-contact" aria-labelledby="mcv-contact-title">
           <CardContent className="space-y-6 p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 items-center gap-4">
-                <Avatar className="size-16 rounded-xl">
-                  <AvatarFallback className="rounded-xl text-xl">
+                <Avatar className="size-16">
+                  <AvatarFallback className="text-xl" style={avatarFallbackStyle(account?.email || envelope?.identity.email || memberName)}>
                     {accountInitials(memberName)}
                   </AvatarFallback>
                 </Avatar>
@@ -1053,11 +1050,11 @@ export default function MemberCV() {
               </div>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <Button variant="outline" size="icon" className="cv-control size-8" aria-label="Preview CV" title="Preview CV" disabled={Boolean(busy)} onClick={(event) => void run("preview", false, event.currentTarget)}><Eye aria-hidden="true" /></Button>
+              <Button variant="outline" size="icon" className="cv-control size-8" aria-label="Preview CV" title="Preview CV" disabled={Boolean(busy)} onClick={(event) => void run("preview", false, event.currentTarget)}><IconEye aria-hidden="true" /></Button>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button ref={actionsTrigger} variant="outline" size="icon" className="cv-control size-8" aria-label="CV actions" title="CV actions" disabled={Boolean(busy)}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button ref={actionsTrigger} variant="outline" size="icon" className="cv-control size-8" aria-label="CV actions" title="CV actions" disabled={Boolean(busy)}><IconDots aria-hidden="true" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={openCvSetup}>Edit</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={openCvEditor}>Edit</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => { setDownloadLanguage("nb"); setDownloadOpen(true); }}>Download</DropdownMenuItem>
                   <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => setDeleteOpen(true)}>Delete</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -1065,11 +1062,11 @@ export default function MemberCV() {
             </div>
           </CardContent></Card> : <Empty className="min-h-80 border border-solid bg-card">
             <EmptyHeader>
-              <EmptyMedia variant="icon"><FileText aria-hidden="true" /></EmptyMedia>
+              <EmptyMedia variant="icon"><IconFileText aria-hidden="true" /></EmptyMedia>
               <EmptyTitle>No CV yet</EmptyTitle>
               <EmptyDescription>You haven't set up your CV yet.<br />Get started by creating your CV.</EmptyDescription>
             </EmptyHeader>
-            <EmptyContent><Button className="cv-control" onClick={openCvSetup} disabled={Boolean(busy)}>Setup CV</Button></EmptyContent>
+            <EmptyContent><Button className="cv-control" onClick={openCvEditor} disabled={Boolean(busy)}>Setup CV</Button></EmptyContent>
           </Empty>}
         </section>}
 
@@ -1119,7 +1116,7 @@ export default function MemberCV() {
                   disabled={Boolean(busy) || ended || wizardStep === cvSteps[0].id}
                   onClick={() => nextCvStep(-1)}
                 >
-                  <ArrowLeft aria-hidden="true" />
+                  <IconArrowLeft aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -1131,7 +1128,7 @@ export default function MemberCV() {
                   disabled={Boolean(busy) || ended || isLastCvStep}
                   onClick={() => nextCvStep(1)}
                 >
-                  <ArrowRight aria-hidden="true" />
+                  <IconArrowRight aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -1143,7 +1140,7 @@ export default function MemberCV() {
                   disabled={Boolean(busy)}
                   onClick={(event) => requestSetupExit(event.currentTarget)}
                 >
-                  <X aria-hidden="true" />
+                  <IconX aria-hidden="true" />
                 </Button>
               </div>
             </DialogHeader>
@@ -1155,7 +1152,7 @@ export default function MemberCV() {
                 })}
               </div>
             </nav>
-            <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-0">
+            <div key={wizardStep} className="min-h-0 flex-1 overflow-y-auto p-5 pt-0">
             <form
               noValidate
               onSubmit={(event) => {
@@ -1170,23 +1167,28 @@ export default function MemberCV() {
                   disabled={Boolean(busy) || ended}
                   className="mcv-form-fieldset"
                 >
-                  <div className={`mcv-editor${wizardStep === "basics" ? " mcv-basics" : ""}`}>
-                    {wizardStep === "basics" && <Section {...sectionProps("introduction")} title={t("About you")}>
+                  <div className="mcv-editor">
+                    {wizardStep === "basics" && <Section {...sectionProps("basics")} title="Contact details" showHeading={false}>
                       <div className="mcv-grid">
                         <Field label={t("Contact email")} type="email" value={draft.contactEmail} onChange={(value) => edit("contactEmail", value)} />
                         <Field label={t("City")} translationKey="city" value={draft.city} onChange={(value) => edit("city", value)} />
+                      </div>
+                    </Section>}
+                    {wizardStep === "introduction" && <Section {...sectionProps("introduction")} title={t("About you")} showHeading={false}>
+                      <div className="mcv-grid">
                         <Field label={t("Introduction")} value={draft.summary} translationKey="summary" multiline onChange={(value) => edit("summary", value)} />
                       </div>
                     </Section>}
-                    {definitions.filter(({ key }) => key === wizardStep || (wizardStep === "basics" && (key === "languages" || key === "links"))).map(({ key, title, singular, fields }) => (
+                    {definitions.filter(({ key }) => key === wizardStep).map(({ key, title, singular, fields }) => (
                       <Section
                         key={key}
                         {...sectionProps(key)}
                         title={t(title)}
-                        showHeading={key !== "education"}
+                        showHeading={false}
                       >
                         {key === "experience" ? (
-                          <ExperienceEditor rows={draft.experience} locale={locale} disabled={Boolean(busy) || ended}
+                          <ExperienceEditor rows={draft.experience.filter(row => row.id !== managedHelixRoleId)} locale={locale} disabled={Boolean(busy) || ended}
+                            newEntryIds={newExperienceIds}
                             onChange={(id, field, value) => changeRowField("experience", id, field, value)}
                             onRemove={(id) => setDraft((previous) => previous ? {
                               ...previous, experience: previous.experience.filter((entry) => entry.id !== id),
@@ -1266,7 +1268,8 @@ export default function MemberCV() {
                           if (isAddableSection(key) && row.id === pendingEntryIds[key]) return (
                             <div key={row.id} className="mcv-entry-form" data-section={key} role="group" aria-label={key === "education" ? "Education entry" : key === "languages" ? "Language entry" : "Social link entry"}>
                               {entryContent}
-                              <div className="mt-4 flex justify-end">
+                              <div className="mt-4 flex justify-end gap-2">
+                                {key === "education" && <Button type="button" variant="outline" onClick={() => cancelEntry(key)}>{t("Cancel")}</Button>}
                                 <Button type="button" disabled={!hasEntryInput(key, row) || Boolean(busy) || ended} onClick={() => addEntry(key)}>{t("Add")}</Button>
                               </div>
                             </div>
@@ -1284,6 +1287,7 @@ export default function MemberCV() {
                         {(!isAddableSection(key) || !pendingEntryIds[key]) && <Button
                           variant="outline"
                           type="button"
+                          data-add-entry=""
                           disabled={draft[key].length >= 30}
                           onClick={() => isAddableSection(key) ? beginEntry(key) :
                             edit(key, [
@@ -1297,12 +1301,12 @@ export default function MemberCV() {
                         >
                           {t("+ Add {entry}", { entry: t(singular) })}
                         </Button>}
-                        {key === "projects" && <div className="mt-5 border-t pt-4">
-                          <OptionalReferencesInput value={draft.references ?? ""} onChange={(value) => edit("references", value)} locale={locale} disabled={Boolean(busy) || ended} />
-                        </div>}
                         </>}
                       </Section>
                     ))}
+                    {wizardStep === "references" && <Section {...sectionProps("references")} title={t("References")} showHeading={false}>
+                      <Field label={t("References (optional)")} value={draft.references ?? ""} translationKey="references" multiline maxLength={2000} placeholder={t("Provided on request")} onChange={(value) => edit("references", value)} />
+                    </Section>}
                   </div>
                 </fieldset>
               </div>

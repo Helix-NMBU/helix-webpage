@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { ChevronDown, ChevronsUpDown, LogOut, Settings, SunMoon, UserRound } from "lucide-react";
+import { FeatureToggleMenu } from "@/features/MemberPlatform/FeatureToggleMenu";
+import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
+import { useId, useRef, useState } from "react";
+import { IconChevronDown, IconDots, IconLogout, IconSettings, IconBrightness, IconUser } from "@tabler/icons-react";
 import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
 import { Button } from "@libs/components/ui/button";
 import { Label } from "@libs/components/ui/label";
@@ -28,23 +30,27 @@ import {
 } from "@/features/MemberPlatform/MemberTheme";
 import { useMemberAccount } from "@/features/MemberPlatform/MemberAccountContext";
 import { accountInitials } from "@/features/MemberPlatform/account";
-import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
+import { avatarFallbackStyle } from "./avatar-colors";
 
 export function NavUser({
+  position,
   onNavigate,
   onSignOut,
   disabled,
 }: {
+  position: string | null | undefined;
   onNavigate: (to: string, opener?: HTMLElement) => void;
   onSignOut: () => void;
   disabled: boolean;
 }) {
+  const { t: uiText } = useMemberLanguage();
   const { isMobile } = useSidebar();
   const { theme, setTheme } = useMemberTheme();
   const account = useMemberAccount();
-  const featureAccess = useMemberFeatureAccess();
-  const name = account?.name || account?.email || "Helix member";
-  const role = featureAccess.member?.roles.map((item) => item.label).join(", ") || account?.role || "Member";
+  const trigger = useRef<HTMLButtonElement>(null);
+  const name = account?.name || account?.email || uiText("Helix member");
+  const assignedPosition = position?.trim() ? position : undefined;
+  const profile = useId();
   const initials = accountInitials(name);
   const [open, setOpen] = useState(false);
   return (
@@ -53,27 +59,32 @@ export function NavUser({
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <SidebarMenuButton
+              data-tour-target="account"
+              ref={trigger}
               size="lg"
-              aria-label="Profile menu"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              id={profile}
+              aria-description={assignedPosition}
+              aria-labelledby={`${profile} ${profile}-details`}
+              aria-label={uiText("Profile menu")}
+              className="h-10 py-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">
-                  {initials}
-                </AvatarFallback>
+              <Avatar className="h-8 w-8">
+                <AvatarFallback aria-hidden="true" data-initials={initials} className="before:content-[attr(data-initials)]" style={avatarFallbackStyle(account?.email || name)} />
               </Avatar>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium" title={account?.email}>
+              <div className="grid min-w-0 flex-1 text-left text-[13px] leading-tight">
+                <span id={profile + "-details"} className="truncate font-medium" title={account?.email}>
                   {name}
                 </span>
-                <span className="truncate text-xs">{role}</span>
+                {assignedPosition && (
+                  <span className="truncate text-xs text-muted-foreground" title={assignedPosition}>{assignedPosition}</span>
+                )}
               </div>
-              <ChevronsUpDown className="ml-auto size-4" />
+              <IconDots aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </PopoverTrigger>
           <PopoverContent
-            aria-label="Account menu"
-            className="w-64 gap-0 rounded-lg p-1"
+            aria-label={uiText("Account menu")}
+            className="w-64 gap-0 p-1"
             side={isMobile ? "top" : "right"}
             align="end"
             sideOffset={4}
@@ -88,8 +99,8 @@ export function NavUser({
                 onNavigate("/profile", event.currentTarget);
               }}
             >
-              <UserRound />
-              Profile
+              <IconUser aria-hidden="true" />
+              {uiText("Profile")}
             </Button>
             <Button
               size="sm"
@@ -98,16 +109,16 @@ export function NavUser({
               disabled={disabled}
               onClick={(event) => {
                 setOpen(false);
-                onNavigate("/settings", event.currentTarget);
+                onNavigate("/settings", trigger.current ?? event.currentTarget);
               }}
             >
-              <Settings />
-              Settings
+              <IconSettings aria-hidden="true" />
+              {uiText("Settings")}
             </Button>
             <div className="flex h-8 items-center justify-between gap-2 rounded-md px-2 text-sm">
               <Label id="member-appearance-label" className="flex items-center gap-2 font-normal">
-                <SunMoon aria-hidden="true" className="size-4 text-muted-foreground" />
-                Appearance
+                <IconBrightness aria-hidden="true" className="size-4 text-muted-foreground" />
+                {uiText("Appearance")}
               </Label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -117,19 +128,20 @@ export function NavUser({
                     aria-labelledby="member-appearance-label member-appearance-value"
                     className="shadow-none"
                   >
-                    <span id="member-appearance-value">{theme.charAt(0).toUpperCase() + theme.slice(1)}</span>
-                    <ChevronDown aria-hidden="true" />
+                    <span id="member-appearance-value">{uiText(theme.charAt(0).toUpperCase() + theme.slice(1))}</span>
+                    <IconChevronDown aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={4}>
                   <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as MemberTheme)}>
-                    <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="light">{uiText("Light")}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="dark">{uiText("Dark")}</DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            <FeatureToggleMenu disabled={disabled} />
             <Separator className="my-0.5" />
             <Button
               size="sm"
@@ -141,8 +153,8 @@ export function NavUser({
                 onSignOut();
               }}
             >
-              <LogOut />
-              Sign out
+              <IconLogout aria-hidden="true" />
+              {uiText("Sign out")}
             </Button>
           </PopoverContent>
         </Popover>

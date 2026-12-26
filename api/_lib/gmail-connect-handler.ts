@@ -1,7 +1,9 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer, MemberCvError, neonCvServices, type WorkspaceIdentity } from "./member-cv-service.js";
+import { requireFeatureEnabled } from "./feature-toggles.js";
 
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
 export const GMAIL_OAUTH_STATE_TTL_SECONDS = 10 * 60;
 export const GMAIL_OAUTH_STATE_COOKIE = "helix_gmail_oauth_state";
@@ -77,15 +79,17 @@ export function createGmailConnectHandler(
     if (!config) return res.status(503).json({ error: "Gmail connection is not configured yet." });
     try {
       const identity = await authenticate(bearer(req.headers.authorization));
-      const state = randomState();
+      const calendar = req.query?.action === "calendarConnect";
+      await requireFeatureEnabled(calendar ? "calendar" : "inbox");
+      const state = (calendar ? "calendar." : "") + randomState();
       const authorization = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authorization.search = new URLSearchParams({
         client_id: config.clientId,
         redirect_uri: config.redirectUri,
         response_type: "code",
-        scope: GMAIL_MODIFY_SCOPE,
+        scope: calendar ? `${CALENDAR_SCOPE} https://www.googleapis.com/auth/userinfo.email` : GMAIL_MODIFY_SCOPE,
         access_type: "offline",
-        include_granted_scopes: "true",
+        include_granted_scopes: calendar ? "false" : "true",
         prompt: "consent",
         state,
         login_hint: identity.email,

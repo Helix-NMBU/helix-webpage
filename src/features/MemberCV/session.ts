@@ -1,9 +1,11 @@
 import { createAuthClient } from "@neondatabase/neon-js/auth";
 import { BetterAuthVanillaAdapter } from "@neondatabase/neon-js/auth/vanilla/adapters";
 import { clearMemberCvCache, CvRequestError } from "./repository";
+import { memberReturnPath } from "../MemberPlatform/return-path";
 import { isMemberPlatform, memberPaths } from "../MemberPlatform/routes";
 import { readMemberAccount, type MemberAccount } from "../MemberPlatform/account";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn, setLocalMemberSignedIn } from "../MemberPlatform/local-mode";
+import { measureMemberStage, memberFetch, sessionTrace } from "../MemberPlatform/performance";
 
 // neon-js rejects a protocol-less base URL. `/api/auth` is expanded to the
 // current origin so one value works for every preview and production host.
@@ -108,10 +110,16 @@ type JwtRead = { token: string | null; status: number | null };
 // "unavailable" result is dropped so the next call can retry. The JWT is cached
 // separately and only while it is outside the refresh margin.
 let landingPromise: Promise<MemberLanding> | null = null;
+let preloadedLanding: Promise<MemberLanding> | null = null;
 let cachedLandingUserId: string | null = null;
 let jwtCache: { token: string; refreshAt: number } | null = null;
 let jwtFlight: Promise<JwtRead> | null = null;
 let sessionRejected = false;
+
+// A diagnostic upload must never start a new login or refresh a token.
+export function cachedPerformanceToken(): string | null {
+  return !sessionRejected && jwtCache && Date.now() < jwtCache.refreshAt ? jwtCache.token : null;
+}
 
 function signedOutLanding(): MemberLanding {
   return {
@@ -125,6 +133,7 @@ function signedOutLanding(): MemberLanding {
 
 export function clearMemberLanding(): void {
   landingPromise = null;
+  preloadedLanding = null;
   cachedLandingUserId = null;
   jwtCache = null;
   jwtFlight = null;
@@ -134,6 +143,7 @@ export function clearMemberLanding(): void {
 
 function rejectMemberSession(): void {
   landingPromise = null;
+  preloadedLanding = null;
   cachedLandingUserId = null;
   jwtCache = null;
   jwtFlight = null;
@@ -241,11 +251,12 @@ async function postMemberSession(
   jwt?: string,
 ): Promise<Response | null> {
   try {
-    return await fetchImpl(MEMBER_LOGIN_PATH, {
+    const pending = memberFetch("login", MEMBER_LOGIN_PATH, {
       method: "POST",
       credentials: "include",
       headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
-    });
+    }, fetchImpl);
+    return await measureMemberStage("login", pending);
   } catch {
     console.error("Member session bootstrap failed.", { reason: "no_session_cookie", status: null });
     return null;
@@ -265,7 +276,7 @@ async function fetchMemberJwt(client: MemberClient, fetchImpl: typeof fetch): Pr
     }
   }
   try {
-    const exchanged = await fetchImpl("/api/auth/token", { method: "GET", credentials: "include" });
+    const exchanged = await memberFetch("token", "/api/auth/token", { method: "GET", credentials: "include" }, fetchImpl);
     const body = await exchanged.json().catch(() => null);
     const value = body && typeof body === "object" && "token" in body ? body.token : undefined;
     if (exchanged.ok && typeof value === "string" && value) return { token: value, status: null };
@@ -300,7 +311,7 @@ async function runMemberLanding(
   if (!client.getSession) {
     // Nothing else may observe the verifier while the JWT read is in flight.
     stripNeonAuthVerifier();
-    const jwt = await readMemberJwt(client, fetchImpl);
+    const jwt = await measureMemberStage("token", readMemberJwt(client, fetchImpl));
     const response = await postMemberSession(fetchImpl, jwt.token ?? undefined);
     if (!response) return { phase: "unavailable", token: jwt.token, userId: null, status: jwt.status, error: "Could not start your member session. Please try again." };
     if (response.ok && jwt.token) {
@@ -315,7 +326,10 @@ async function runMemberLanding(
   const restoreFetch = verifier ? holdVerifierForSessionFetch(verifier) : () => undefined;
   let pendingSession: Promise<AuthCall>;
   try {
-    pendingSession = client.getSession();
+    const trace = !verifier && client === authClient && sessionTrace(authUrl);
+    pendingSession = trace
+      ? client.getSession({ fetchOptions: { headers: { "x-helix-trace": trace } } })
+      : client.getSession();
   } catch (error) {
     stripNeonAuthVerifier();
     restoreFetch();
@@ -330,7 +344,7 @@ async function runMemberLanding(
   stripNeonAuthVerifier();
   let session: AuthCall;
   try {
-    session = await pendingSession;
+    session = await measureMemberStage("session", pendingSession);
   } catch (error) {
     const failure = memberAuthFailure(error);
     if (hadVerifier) {
@@ -354,7 +368,7 @@ async function runMemberLanding(
     await postMemberSession(fetchImpl);
     return { phase: "signed-out", token: null, userId: null, status: null, error: null };
   }
-  const jwt = await readMemberJwt(client, fetchImpl);
+  const jwt = await measureMemberStage("token", readMemberJwt(client, fetchImpl));
   const response = await postMemberSession(fetchImpl, jwt.token ?? undefined);
   if (!response) return { phase: "unavailable", token: jwt.token, userId, status: jwt.status, error: "Could not start your member session. Please try again." };
   if (response.ok && jwt.token) {
@@ -366,6 +380,15 @@ async function runMemberLanding(
   const status = jwt.status === 401 || jwt.status === 403 ? jwt.status : response.status;
   const signedOut = status === 401 || status === 403 || !jwt.token;
   return { phase: signedOut ? "signed-out" : "unavailable", token: jwt.token, userId, status, error: message };
+}
+
+// Keep even an early failure until the route consumes it. Otherwise a slow
+// module download followed by a mount would silently retry an unavailable login.
+export function preloadMemberLanding(): void {
+  if (!authClient || sessionRejected || landingPromise || preloadedLanding) return;
+  preloadedLanding = runMemberLanding(authClient, fetch, undefined);
+  // The route handles any rejection once its code arrives.
+  void preloadedLanding.catch(() => {});
 }
 
 // The one-time verifier exchange and member bootstrap share this promise,
@@ -385,7 +408,7 @@ export function ensureMemberLanding(
   if (sessionRejected) return Promise.resolve(signedOutLanding());
   if (!landingPromise) {
     let run: Promise<MemberLanding>;
-    run = runMemberLanding(client, fetchImpl, search).then((landing) => {
+    run = (preloadedLanding ?? runMemberLanding(client, fetchImpl, search)).then((landing) => {
       if (sessionRejected) {
         if (landingPromise === run) landingPromise = null;
         cachedLandingUserId = null;
@@ -397,6 +420,7 @@ export function ensureMemberLanding(
       if (landing.phase !== "signed-in") jwtCache = null;
       return landing;
     });
+    preloadedLanding = null;
     landingPromise = run;
   }
   return landingPromise;
@@ -488,8 +512,18 @@ export function watchMemberSession(onEnd: () => void, client: MemberClient | nul
       if (failure.status === 401 || failure.status === 403) end();
     });
   };
+  // A page restored from back/forward cache can resume with the previous
+  // account's form even when the browser does not emit another focus event.
+  const onRestore = (event: PageTransitionEvent) => {
+    if (event.persisted) onFocus();
+  };
   window.addEventListener("focus", onFocus);
-  return () => { active = false; window.removeEventListener("focus", onFocus); };
+  window.addEventListener("pageshow", onRestore);
+  return () => {
+    active = false;
+    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("pageshow", onRestore);
+  };
 }
 
 export async function signOutMember(): Promise<void> {
@@ -516,40 +550,8 @@ export async function confirmMemberSession(
   throw new Error(landing.error ?? "Sign-in failed. Use your Helix Google Workspace account.");
 }
 
-function returnCandidate(source: unknown): string | null {
-  if (typeof source === "string") return source;
-  if (!source || typeof source !== "object") return null;
-  if ("redirect" in source && typeof source.redirect === "string") return source.redirect;
-  if ("next" in source && typeof source.next === "string") return source.next;
-  if (!("from" in source)) return null;
-  const from = source.from;
-  if (typeof from === "string") return from;
-  if (!from || typeof from !== "object" || !("pathname" in from) || typeof from.pathname !== "string") return null;
-  const search = "search" in from && typeof from.search === "string" ? from.search : "";
-  const hash = "hash" in from && typeof from.hash === "string" ? from.hash : "";
-  return `${from.pathname}${search}${hash}`;
-}
-
-// A return path must be a single-slash path. `new URL` then has to stay on this origin.
 export function memberSignInCallbackUrl(source: unknown, origin: string): string {
-  const paths = memberPaths(origin);
-  const fallback = new URL(paths.home, origin).href;
-  const path = returnCandidate(source)?.trim() ?? "";
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return fallback;
-  let target: URL;
-  let allowedOrigin: string;
-  try {
-    target = new URL(path, origin);
-    allowedOrigin = new URL(origin).origin;
-  } catch {
-    return fallback;
-  }
-  if (target.origin !== allowedOrigin) return fallback;
-  if (isMemberPlatform(origin)) {
-    if (target.pathname === "/member/profile") target.pathname = paths.profile;
-    if (![paths.home, paths.profile, "/recruiting"].includes(target.pathname)) return fallback;
-  } else if (target.pathname !== "/member" && !target.pathname.startsWith("/member/")) return fallback;
-  return new URL(`${target.pathname}${target.search}${target.hash}`, origin).href;
+  return new URL(memberReturnPath(source, "callback", origin), origin).href;
 }
 
 export function googleSignInRequest(source: unknown, origin: string): {

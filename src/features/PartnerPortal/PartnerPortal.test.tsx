@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCv } from "../MemberCV/model";
+import { reconcileDirectoryFilters } from "./PartnerDirectoryView";
 import PartnerPortal from "./PartnerPortal";
 import { partnerRepository } from "./repository";
 import { hasPartnerAuthSession, PartnerRequestError, sendPartnerOtp, signOutPartner, verifyPartnerOtp, watchPartnerAuthSession } from "./session";
@@ -12,9 +14,14 @@ import type { PartnerCv, PartnerDirectory, PartnerSession } from "./types";
 vi.mock("./session", async (original) => ({ ...await original<typeof import("./session")>(),
   hasPartnerAuthSession: vi.fn(), sendPartnerOtp: vi.fn(), signOutPartner: vi.fn(), verifyPartnerOtp: vi.fn(), watchPartnerAuthSession: vi.fn(),
 }));
-vi.mock("./repository", () => ({ partnerRepository: { session: vi.fn(), directory: vi.fn(), download: vi.fn(), requests: vi.fn(), request: vi.fn(), createRequest: vi.fn(), mutateRequest: vi.fn() } }));
+vi.mock("./repository", () => ({ partnerRepository: { session: vi.fn(), directory: vi.fn(), profile: vi.fn(), view: vi.fn(), download: vi.fn(), requests: vi.fn(), request: vi.fn(), createRequest: vi.fn(), mutateRequest: vi.fn() } }));
 const session: PartnerSession = { user: { email: "first@example.test", name: "First partner" }, organizations: [{ id: "organization", name: "Partner company", entitlements: { directory: true, requests: true } }] };
-const member: PartnerCv = { memberId: "member", fullName: "Published member", fieldOfStudy: "Robotics", graduationYear: 2027, contactEmail: null, phone: null, hasPdf: true };
+const member: PartnerCv = { memberId: "member", fullName: "Published member", fieldOfStudy: "Robotics", graduationYear: 2027, contactEmail: null, phone: null, departments: ["Powertrain"], skills: ["CAD"], hasPdf: true };
+const details = {
+  member: { id: member.memberId, fullName: member.fullName, programme: "Robotics", graduationYear: "2027",
+    headline: "", departments: member.departments, skills: member.skills, canViewCv: true },
+  profile: { ...emptyCv(member.fullName), summary: "Published profile" },
+};
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -35,6 +42,7 @@ describe("partner portal recovery and identity isolation", () => {
     vi.mocked(hasPartnerAuthSession).mockResolvedValue(true);
     vi.mocked(partnerRepository.session).mockResolvedValue(session);
     vi.mocked(partnerRepository.directory).mockResolvedValue({ members: [member] });
+    vi.mocked(partnerRepository.profile).mockResolvedValue(details);
     vi.mocked(partnerRepository.requests).mockResolvedValue({ requests: [], administrators: [] });
     vi.spyOn(toast, "warning");
     vi.spyOn(toast, "error");
@@ -70,6 +78,14 @@ describe("partner portal recovery and identity isolation", () => {
     return calls[calls.length - 1][1]!;
   }
 
+  it("drops withdrawn filter options and keeps the current spelling on refresh", () => {
+    expect(reconcileDirectoryFilters({
+      skill: "Welding", department: " powertrain ", field: "ROBOTICS", year: "2027",
+    }, [member])).toEqual({
+      skill: "", department: "Powertrain", field: "Robotics", year: "2027",
+    });
+  });
+
   it("uses the shared theme and directory UI without inline status banners", async () => {
     await open();
     expect(container.textContent).toContain("Published member");
@@ -78,6 +94,53 @@ describe("partner portal recovery and identity isolation", () => {
     expect(container.querySelector(".member-platform")).not.toBeNull();
     expect(container.querySelector('[role="alert"], [role="dialog"]')).toBeNull();
     expect(container.textContent).not.toMatch(/demo|mockup|local preview/i);
+  });
+
+  it("shows published details and gets a new inline grant on each view", async () => {
+    const url = "https://storage.example.test/current.pdf";
+    vi.mocked(partnerRepository.view).mockResolvedValue({ url, expiresIn: 120 });
+    await open();
+    expect(container.textContent).toContain("Helix department");
+    expect(container.textContent).toContain("CAD");
+    await fill("partner-search", "no such name");
+    expect(container.textContent).toContain("No matching members");
+    await click("Clear filters");
+    await click("View profile");
+    expect(partnerRepository.profile).toHaveBeenCalledWith("organization", "member");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Published profile");
+    expect(partnerRepository.view).not.toHaveBeenCalled();
+    await click("View CV");
+    expect(document.querySelector("iframe")?.src).toBe(url);
+    await click("Close CV");
+    expect(document.querySelector("iframe")).toBeNull();
+    await click("View CV");
+    expect(partnerRepository.view).toHaveBeenCalledTimes(2);
+    await act(async () => invalidate());
+    expect(document.querySelector('[role="dialog"], iframe')).toBeNull();
+  });
+
+  it("only offers shared contact links and hides both CV actions for a profile without a PDF", async () => {
+    vi.mocked(partnerRepository.directory).mockResolvedValue({ members: [{ ...member, hasPdf: false, contactEmail: "shared@example.test" }] });
+    vi.mocked(partnerRepository.profile).mockResolvedValue({ member: { ...details.member, canViewCv: false },
+      profile: { ...details.profile, contactEmail: "shared@example.test" } });
+    await open();
+    expect(container.querySelector('a[href="mailto:shared%40example.test"]')).not.toBeNull();
+    await click("View profile");
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/View CV|Download CV/);
+  });
+
+  it("does not reopen a profile or expose a late grant after dismissal", async () => {
+    const late = deferred<{ url: string; expiresIn: number }>();
+    vi.mocked(partnerRepository.view).mockReturnValue(late.promise);
+    await open();
+    await click("View profile");
+    await click("View CV");
+    await click("Close");
+    await act(async () => late.resolve({ url: "https://storage.example.test/late", expiresIn: 120 }));
+    await click("View profile");
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(button("View CV").disabled).toBe(false);
   });
 
   it("exposes the entitled Engagement Requests page in the partner workspace", async () => {

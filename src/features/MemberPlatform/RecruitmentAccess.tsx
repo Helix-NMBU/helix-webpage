@@ -1,7 +1,8 @@
+import { reportMemberRender } from "./performance";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
-import { Skeleton } from "@libs/components/ui/skeleton";
+import { RecruitmentPageSkeleton } from "./LoadingSkeletons";
 import { createRecruitmentApi } from "../Recruitment/website-api";
 import type { ApplicationRow } from "../Recruitment/website-api";
 import type { RecruitmentPosition } from "../Recruitment/positions";
@@ -39,9 +40,9 @@ type RecruitmentSession = RecruitmentState & {
 const initialState: RecruitmentState = { access: "loading", applications: [], positions: [], loading: true, ready: false };
 const RecruitmentContext = createContext<RecruitmentSession | null>(null);
 
-// Mounted once for the authenticated member session, above the routed pages.
-// Only an explicit retry rechecks the sidebar capability. Every API operation
-// still verifies authorization on the server and can invalidate this snapshot.
+// Only check the sidebar capability here. RecruitmentPortal requests private
+// records after the route has passed both the feature and recruiter checks.
+// Every API operation still verifies authorization on the server.
 export function RecruitmentAccessProvider({ children, userId }: { children: ReactNode; userId: string }) {
   const owner = useRef<string | null>(userId);
   const api = useMemo(() => createRecruitmentApi(owner), []);
@@ -50,7 +51,7 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
   const generation = useRef(0);
   const dataRevision = useRef(0);
   const positionVersions = useRef(new Map<string, number>());
-  const bootstrap = useRef<Promise<RecruitmentState & { error?: unknown }> | null>(null);
+  const bootstrap = useRef<Promise<{ access: "allowed" | "denied" | "unavailable"; error?: unknown }> | null>(null);
   const refreshPending = useRef<Promise<void> | null>(null);
   const notify = useNotify();
   const navigate = useNavigate();
@@ -58,6 +59,7 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
   useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const deny = useCallback(() => {
     generation.current += 1;
+    refreshPending.current = null;
     setState({ ...initialState, access: "denied", loading: false });
   }, []);
   const recovery = useRef<() => void>(() => undefined);
@@ -77,27 +79,21 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     return { applications, positions };
   }, [api]);
   const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => { bootstrap.current = null; setAttempt(value => value + 1); }, []);
+  const retry = useCallback(() => { bootstrap.current = null; refreshPending.current = null; setState(initialState); setAttempt(value => value + 1); }, []);
   useEffect(() => {
     active.current = true;
     const current = ++generation.current;
-    bootstrap.current ??= api.session().then(async () => {
-      try { return { access: "allowed" as const, ...await readData(), ready: true, loading: false }; }
-      catch (error) {
-        if ([401, 403].includes(errorStatus(error))) throw error;
-        return { ...initialState, access: "allowed" as const, loading: false, error };
-      }
-    }).catch(error => ({ ...initialState, loading: false,
+    bootstrap.current ??= api.session().then(() => ({ access: "allowed" as const })).catch(error => ({
       access: [401, 403].includes(errorStatus(error)) ? "denied" as const : "unavailable" as const, error,
     }));
     void bootstrap.current.then(next => {
       if (!active.current || generation.current !== current) return;
-      setState(next);
+      setState({ ...initialState, access: next.access, loading: next.access === "allowed" });
       if (next.error && next.access !== "denied") failure(next.error);
       if (errorStatus(next.error) === 401) navigateRef.current("/login", { replace: true });
     });
     return () => { active.current = false; generation.current += 1; };
-  }, [api, readData, failure, attempt]);
+  }, [api, failure, attempt]);
   const refresh = useCallback(() => {
     if (refreshPending.current) return refreshPending.current;
     const current = generation.current;
@@ -106,7 +102,7 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     const run = readData().then(data => {
       if (active.current && generation.current === current && dataRevision.current === revision) setState(value => ({ ...value, ...data, ready: true }));
     }).catch(error => { if (active.current && generation.current === current) failure(error); }).finally(() => {
-      refreshPending.current = null;
+      if (refreshPending.current === run) refreshPending.current = null;
       if (active.current && generation.current === current) setState(value => ({ ...value, loading: false }));
     });
     refreshPending.current = run;
@@ -134,9 +130,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || (positionVersions.current.get(saved.id) ?? 0) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: [...value.positions.filter(row => row.id !== saved.id), saved] }));
-      notify("Position saved", saved.visible ? "This position is visible on the website." : "This position is hidden from the website.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const setPositionVisibility = useCallback(async (id: string, visible: boolean) => {
     const current = generation.current;
     const version = nextPositionVersion(positionVersions.current, id);
@@ -146,9 +141,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || positionVersions.current.get(id) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: value.positions.map(position => position.id === id ? saved : position) }));
-      notify("Position saved", saved.visible ? "This position is visible on the website." : "This position is hidden from the website.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const deletePosition = useCallback(async (id: string) => {
     const current = generation.current;
     const version = nextPositionVersion(positionVersions.current, id);
@@ -158,14 +152,11 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       if (!active.current || generation.current !== current || positionVersions.current.get(id) !== version) return;
       dataRevision.current += 1;
       setState(value => ({ ...value, positions: value.positions.filter(row => row.id !== id) }));
-      notify("Position deleted", "Existing applications have been kept.", { variant: "success", href: null });
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure, notify]);
+  }, [api, failure]);
   const value = useMemo(() => ({ ...state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility }),
     [state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility]);
-  return <RecruitmentContext.Provider value={value}>{state.access === "loading"
-    ? <div role="status" aria-label="Loading your workspace" className="p-8"><Skeleton className="h-40 w-full" /></div>
-    : children}</RecruitmentContext.Provider>;
+  return <RecruitmentContext.Provider value={value}>{children}</RecruitmentContext.Provider>;
 }
 
 export function useRecruitmentAccess() {
@@ -175,9 +166,13 @@ export function useRecruitmentAccess() {
 }
 
 export function RecruitmentAccess({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const { access, retry } = useRecruitmentAccess();
   const notify = useNotify();
   const announced = useRef<Access | null>(null);
+  useEffect(() => {
+    if (access === "unavailable") return reportMemberRender(pathname, "failed");
+  }, [access, pathname]);
   useEffect(() => {
     if (announced.current === access) return;
     announced.current = access;
@@ -186,6 +181,6 @@ export function RecruitmentAccess({ children }: { children: ReactNode }) {
   }, [access, notify, retry]);
   if (access === "denied") return <Navigate to="/" replace />;
   if (access === "unavailable") return <Button className="self-start" variant="outline" onClick={retry}>Try again</Button>;
-  if (access === "loading") return <div role="status" aria-label="Checking recruitment access" className="space-y-4"><Skeleton className="h-9 w-48" /><Skeleton className="h-40 w-full" /></div>;
+  if (access === "loading") return <RecruitmentPageSkeleton label="Checking recruitment access" />;
   return children;
 }

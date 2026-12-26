@@ -1,5 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useGetStarted } from "./GetStarted";
+import { destinationLink } from "./destination-link";
+import { sidebarDestination } from "./sidebar-destination";
+import { Suspense } from "react";
+import { MemberRouteSkeleton } from "./LoadingSkeletons";
+import { IconCube } from "@tabler/icons-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { MemberPageBoundary } from "./MemberPageBoundary";
+import { MemberFeedbackDialog } from "./MemberFeedbackDialog";
 import { AppSidebar } from "@libs/components/app-sidebar";
 import {
   Breadcrumb,
@@ -9,47 +17,131 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@libs/components/ui/breadcrumb";
-import { Separator } from "@libs/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
   useSidebar,
 } from "@libs/components/ui/sidebar";
+import { ChatActions, ChatProvider, useChats } from "./MemberChats";
 import { useNotify } from "./MemberNotifications";
 import { signOutMember } from "../MemberCV/session";
+import { useMemberLanguage } from "./MemberLanguage";
 import { useMemberNavigation } from "./MemberNavigation";
 import { previewPage } from "./workspace-preview-data";
+import { taskScopeForPath } from "../ProjectManagement/task-scopes";
+import { departmentBudgetPath, financePageTitle, financeRoutes } from "../Finance/routes";
+import { useFinanceAccess } from "./FinanceAccess";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
+import { reportMemberRender } from "./performance";
+import { useWorkspace, useWorkAccessKey } from "../Workspace/WorkspaceContext";
+import { vehicleCatalogPath } from "../VehicleCatalog/access";
+import { departmentPath } from "../Workspace/types";
+import { MemberPagePreferences } from "./MemberPagePreferences";
+
+const titles: Record<string, string> = {
+  "/companies": "Companies",
+  "/contacts": "Contacts",
+  "/production/bom": "Bill of materials",
+  [vehicleCatalogPath]: "Vehicle systems",
+  "/finance/sponsor-reviews": "Sponsor funding reviews",
+  "/finance/funding-applications": "Funding applications",
+  "/sponsor-pipeline": "Pipeline",
+  "/partner-deals": "Agreements",
+  "/tasks": "My tasks",
+  "/profile": "Profile",
+  "/user-guide": "User Guide",
+  "/settings": "Settings",
+  "/calendar": "Calendar",
+  "/mail": "Inbox",
+};
+
+// Mount inside Suspense so the fallback never finishes a navigation.
+function MemberRouteTiming() {
+  const { pathname } = useLocation();
+  const workspace = useWorkspace();
+  const member = useMemberFeatureAccess();
+  const needsDirectory = pathname === "/" || !!taskScopeForPath(pathname) || /^\/(projects|members|departments|(?:production|business)\/projects)\/*$/i.test(pathname);
+  const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
+  const recruiting = /^\/recruiting\/(applications|positions)\/*$/i.test(pathname);
+  const access = pathname === "/" || recruiting ? member.status : "ready";
+  useLayoutEffect(() => {
+    // Mail and Profile signal their own list or deferred module readiness.
+    if (/^\/(mail|profile)\/*$/i.test(pathname)) return;
+    if (recruiting && access !== "unavailable") return;
+    if (!needsDirectory && !recruiting) return reportMemberRender(pathname, "rendered");
+    if (access === "unavailable" || directory === "unavailable") return reportMemberRender(pathname, "failed");
+    if (access === "ready" && directory === "ready") return reportMemberRender(pathname, "usable");
+  }, [pathname, needsDirectory, recruiting, access, directory]);
+  return null;
+}
 
 function Workspace({ children }: { children?: ReactNode }) {
+  const { t: uiText } = useMemberLanguage();
   const location = useLocation();
   const navigate = useNavigate();
+  const contentScroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (contentScroll.current) contentScroll.current.scrollTop = 0; }, [location.pathname]);
   const { setOpenMobile, isMobile } = useSidebar();
   const navigation = useMemberNavigation();
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
-  const profile = location.pathname === "/profile";
   const mail = location.pathname.startsWith("/mail");
+  const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
+  const scopedTasks = !!taskScopeForPath(location.pathname);
+  const taskBoard = (scopedTasks || /^\/(?:(?:departments\/[^/]+|production|business)\/)?(?:tasks|projects)\/?$/.test(location.pathname)) && new URLSearchParams(location.search).get("view") === "board";
+  const record = new URLSearchParams(location.search).get("record");
+  const directoryRecord = /^\/(companies|contacts)\/?$/.test(location.pathname) && record && record !== "new";
+  const projectIndex = /^\/(?:(?:departments\/[^/]+|production|business)\/)?projects\/?$/.test(location.pathname);
+  const agreementsIndex = /^\/partner-deals\/?$/.test(location.pathname) && !new URLSearchParams(location.search).get("deal");
+  const directoryIndex = projectIndex || agreementsIndex || scopedTasks || /^\/(members|departments|finance\/purchases|recruiting\/(?:applications|positions))\/?$/.test(location.pathname);
+  const projectDetail = /^\/projects\/[^/]+\/?$/.test(location.pathname);
+  const projectTimeline = projectIndex && new URLSearchParams(location.search).get("view") === "timeline";
+  const { chat, chatId } = useChats();
+  const bounded = !!chatId || projectDetail || projectTimeline || taskDetail || taskBoard || /^\/(sponsor-pipeline|companies|contacts)\/?$/.test(location.pathname);
   const page = previewPage(location.pathname);
-  const pageTitle = profile
-    ? "Profile"
-    : location.pathname === "/settings"
-      ? "Settings"
-      : location.pathname === "/recruiting"
-        ? "Recruiting"
-      : location.pathname === "/notifications"
-        ? "Notifications"
-        : location.pathname.startsWith("/mail")
-          ? "Mail"
-          : (page?.section.title ?? "Home");
+  const seasonOverview = location.pathname === "/season-overview" || location.pathname.startsWith("/project-management");
+  const directory = useWorkspace()?.data;
+  const workKey = useWorkAccessKey(location.pathname, directory);
+  const finance = useFinanceAccess();
+  const { activeUrl, breadcrumb } = sidebarDestination(location.pathname, location.state?.from, directory, finance.access === "allowed");
+  const department = directory?.departments?.find(item => location.pathname === departmentPath(item.name) || location.pathname.startsWith(`${departmentPath(item.name)}/`));
+  const budgetDetail = location.pathname.startsWith(`${financeRoutes.budgets}/`);
+  const budgetDirectory = finance.budgets;
+  const budgetDepartment = [...(budgetDirectory?.departments ?? []), ...(directory?.departments ?? [])].find(item => location.pathname === departmentBudgetPath(item.name));
+  const project = directory?.projects?.find(item => location.pathname === `/projects/${item.id}`);
+  const departmentSubpage = department && location.pathname !== departmentPath(department.name)
+    ? location.pathname.slice(departmentPath(department.name).length + 1).split("/")[0]
+    : null;
+  function currentTitle() {
+    const title = titles[location.pathname.replace(/\/$/, "")] ?? financePageTitle(location.pathname);
+    if (title) return uiText(title);
+    if (budgetDetail) return budgetDepartment?.name ?? uiText("Department budget");
+    if (projectDetail) return project?.name ?? uiText("Projects");
+    if (taskDetail) return uiText("Task details");
+    if (seasonOverview) return uiText("Season Overview");
+    if (departmentSubpage) return uiText(departmentSubpage === "tasks" ? "Tasks" : "Projects");
+    if (location.pathname.startsWith("/departments")) return department?.name ?? uiText("Departments");
+    return page?.section.title ?? uiText("Home");
+  }
+  const pageTitle = currentTitle();
   const disabled = busy || Boolean(navigation?.editor?.busy);
+  const content = (
+    <MemberPageBoundary path={location.pathname} translate={uiText}>
+      <Suspense key={workKey} fallback={<MemberRouteSkeleton />}>
+        {children ?? <Outlet />}
+        <MemberRouteTiming />
+      </Suspense>
+    </MemberPageBoundary>
+  );
 
-  function go(to: string, opener?: HTMLElement) {
+  const tour = useGetStarted(go, disabled, breadcrumb?.href);
+  function go(to: string, opener?: HTMLElement, replace = false, from?: string) {
     if (disabled) return;
     if (isMobile) setOpenMobile(false);
     if (navigation?.editor) navigation.editor.navigate(to, opener);
     else {
-      navigate(to);
+      const source = from && sidebarDestination(to.split(/[?#]/, 1)[0], from, directory, finance.access === "allowed").breadcrumb?.href;
+      navigate(to, { replace, state: source && source === from ? { from } : undefined });
       window.scrollTo({ top: 0 });
     }
   }
@@ -71,36 +163,38 @@ function Workspace({ children }: { children?: ReactNode }) {
 
   return (
     <>
-      <AppSidebar
-        onNavigate={go}
-        onSignOut={() => void logout()}
-        disabled={disabled}
-      />
-      <SidebarInset className={`member-workspace-content min-w-0 ${mail ? "h-svh min-h-0 overflow-hidden" : ""}`}>
-        {mail ? (
+      <MemberPagePreferences />
+      <MemberFeedbackDialog>
+        <AppSidebar
+          getStarted={tour.sidebar}
+          activeUrl={activeUrl}
+          variant="inset"
+          onNavigate={go}
+          onSignOut={() => void logout()}
+          disabled={disabled}
+        />
+      </MemberFeedbackDialog>
+      <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0">
+      {tour.panel}
+      <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
+        {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            {children ?? <Outlet />}
+            {content}
           </div>
         ) : (
           <>
-            <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
-              <div className="flex items-center gap-2 px-4">
-                <SidebarTrigger className="-ml-1" />
-                <Separator orientation="vertical" className="mr-2 h-4" />
-                <Breadcrumb>
-                  <BreadcrumbList>
-                    <BreadcrumbItem className="hidden md:block">
-                      <BreadcrumbLink asChild>
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={(event) => go("/", event.currentTarget)}
-                        >
-                          Helix NMBU
-                        </button>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator className="hidden md:block" />
+            {chatId ? (
+              <header className="flex h-member-header shrink-0 items-center gap-3 pl-3">
+                {chat && <>
+                  <h1 className="min-w-0 truncate text-sm font-medium">{chat.title}</h1>
+                  <ChatActions key={chat.id} chat={chat} />
+                </>}
+              </header>
+            ) : location.pathname !== "/" && !directoryIndex && !directoryRecord && (
+            <header className="flex h-member-header shrink-0 items-center border-b">
+              <div className="flex min-w-0 items-center gap-2 px-5">
+                <Breadcrumb className="min-w-0">
+                  <BreadcrumbList className="min-w-0 flex-nowrap">
                     {page && (
                       <>
                         <BreadcrumbItem className="hidden lg:block">
@@ -109,27 +203,54 @@ function Workspace({ children }: { children?: ReactNode }) {
                         <BreadcrumbSeparator className="hidden lg:block" />
                       </>
                     )}
-                    <BreadcrumbItem>
-                      <BreadcrumbPage>{pageTitle}</BreadcrumbPage>
+                    {budgetDetail && <>
+                      <BreadcrumbItem><BreadcrumbLink asChild><a {...destinationLink(financeRoutes.budgets, disabled, go)}>{uiText("Budgets")}</a></BreadcrumbLink></BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>}
+                    {breadcrumb && <>
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbLink asChild>
+                          <a className="truncate" {...destinationLink(breadcrumb.href, disabled, go)}>
+                            {breadcrumb.name ?? uiText(breadcrumb.label)}
+                          </a>
+                        </BreadcrumbLink>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>}
+                    {department && departmentSubpage && location.pathname !== vehicleCatalogPath && <>
+                      <BreadcrumbItem>
+                        <BreadcrumbLink asChild>
+                          <a {...destinationLink(departmentPath(department.name), disabled, go)}>{department.name}</a>
+                        </BreadcrumbLink>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>}
+                    <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbPage className="flex min-w-0 items-center gap-2 font-medium">
+                        {project && <IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                        <span className="truncate">{pageTitle}</span>
+                      </BreadcrumbPage>
                     </BreadcrumbItem>
                   </BreadcrumbList>
                 </Breadcrumb>
               </div>
             </header>
-            <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-              {children ?? <Outlet />}
+            )}
+            <div ref={contentScroll} data-slot="member-page-content" className={`flex min-h-0 flex-1 flex-col gap-4 p-4 ${bounded ? "md:overflow-hidden" : "md:overflow-y-auto md:overscroll-none"}`}>
+              {content}
             </div>
           </>
         )}
       </SidebarInset>
+      </div>
     </>
   );
 }
 
 export function MemberShell({ children }: { children?: ReactNode }) {
   return (
-    <SidebarProvider>
-      <Workspace>{children}</Workspace>
+    <SidebarProvider open>
+      <ChatProvider><Workspace>{children}</Workspace></ChatProvider>
     </SidebarProvider>
   );
 }

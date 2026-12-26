@@ -1,3 +1,4 @@
+@layer ui-sdk;
 @import "tailwindcss";
 @import "./typeset.css";
 @import "tw-animate-css";
@@ -5,8 +6,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Sonner's default gray description does not contrast with the public blue popover. */
+.toaster [data-sonner-toast][data-styled="true"] [data-description] {
+  color: inherit;
+}
+
 /* Define Tailwind tokens so utilities like bg-background, text-foreground, border-border work */
 @theme inline {
+  --radius-dropdown: var(--radius-2xl);
+  --radius-dropdown-item: var(--radius-lg);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -41,8 +49,10 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Keep the public website's custom color aliases available to its CSS. */
 @theme {
+  --spacing-member-header: 44px;
+
+  /* Keep the public website's custom color aliases available to its CSS. */
   --color-sponsor-main: var(--sponsor-main);
   --color-sponsor-gold: var(--sponsor-gold);
   --color-sponsor-silver: var(--sponsor-silver);
@@ -247,4 +257,19 @@
 /* make the animation pause on hover for better accessibility */
 .carousel-container:hover .carousel-track {
   animation-play-state: paused;
+}
+
+/* BoardTransfer positions its preview with transform. Scale independently so it tracks the pointer. */
+[data-pipeline-card]:is([data-drag-preview], [data-keyboard-moving]) {
+  box-shadow: 0 14px 32px -8px rgb(0 0 0 / 32%), 0 3px 8px rgb(0 0 0 / 12%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-pipeline-card]:is([data-drag-preview], [data-keyboard-moving]) {
+    animation: pipeline-lift 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes pipeline-lift {
+    from { scale: 1; box-shadow: none; }
+    to { scale: 1.025; }
+  }
 }

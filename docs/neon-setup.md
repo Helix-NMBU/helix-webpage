@@ -39,12 +39,26 @@ The first command only reports pending migrations. The second runs them with an 
 
 Schemas: `identity` for verified members, `cv` for CV drafts and publications, `identity.gmail_connections` for encrypted Gmail connection metadata, `partner` for approved partner organizations and memberships, and `website` for new applications and contact messages. Browser database roles have no direct access to the new private schemas; authenticated server APIs enforce authorization.
 
+## Workspace schema recovery
+
+The member directory, project directory, department pages, tasks, and Season Overview require the `project_management` schema. Deploying application code does not apply SQL migrations. A database that only has the earlier member and recruitment schemas cannot load these workspaces.
+
+Before releasing workspace changes, use the intended branch's direct connection in the untracked `.env.local`, run `npm run neon:setup`, and review all pending filenames. Apply them with `npm run neon:setup -- --apply` after production authorization. Preserve the migration ledger and existing member records. Run the dry check again afterward, then verify Members, Projects, Departments, and an assigned department with a real authorized account. A schema migration does not grant project access or department membership.
+
+`test/workspace-migration-upgrade.test.ts` applies the full ordered migration chain to an isolated database containing an existing member and verifies that the workspace loads with that member preserved. It does not access Neon.
+
+Production verification on 28 October 2026: the 15 workspace migrations from `009_project_management.sql` through `023_project_requires_lead.sql` were tested on the temporary Neon branch `workspace-migration-validation-20261028` (`br-still-poetry-baylswss`), then applied atomically to main (`br-super-resonance-ba0eq1wt`). All 15 repository checksums match `helix_migrations.applied`. Both existing members and both CV documents remain present. Members, Projects, and Departments were verified in the signed-in production browser; the directory shows seven departments and no projects. Tasks returns the expected project-access denial because no project grants exist. No department memberships were added, and no frontend deployment was performed. The validation branch is retained for inspection.
+
+Platform access is managed from **Workspace → Members → edit → Access**. The former `/admin/access` route redirects to `/members`. The Access tab has separate Department access and Space access sections. Space access controls Season Overview, Recruiting, and Financials independently. Saving uses the administrator-authorized member-access API and updates memberships and space permissions in one transaction with revision checks. Existing management and administrator roles are preserved. Recruiting can be explicitly revoked even when a role would otherwise grant it. Another administrator must change your own access. Details contains the name and Assigned Helix Position. Migration `025_workspace_space_access.sql` must be applied before releasing these controls. Financials also requires the existing finance migrations, including `024_financials_member_role.sql`.
+
 Keep both storage buckets private:
 
 - `NEON_STORAGE_BUCKET=member-cvs` for published member CV PDFs.
 - `NEON_APPLICATIONS_BUCKET=applications` for applicant files.
 
 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `NEON_S3_ENDPOINT`, and `NEON_S3_REGION` must belong to the same Neon branch as the selected database. Applicant CVs are limited to 500 KiB. The server generates paths and returns short-lived signed downloads only after authorization.
+
+If applicants see "Application file storage is unavailable. Please try again later.", the application backend is missing at least one of those four settings or `NEON_APPLICATIONS_BUCKET`. Confirm the private `applications` bucket exists on the selected branch, configure `NEON_APPLICATIONS_BUCKET=applications` on the Vercel project serving `internal.helixnmbu.no`, and release a new deployment with the corrected environment after authorization. Setting the bucket only on the public website project does not configure the internal API. This failure occurs before the application is saved; after the configuration is fixed, applicants can retry. Never substitute the member CV bucket.
 
 Public application submissions are limited to 10 valid submissions per source IP in a one-hour window. The server stores only an HMAC of the IP, keyed with the server-only database URL; stale limiter rows are removed after two days when submissions arrive. Migration 007 creates the private limiter table.
 
@@ -103,4 +117,43 @@ Contact messages are saved before optional notification delivery. Application su
 
 Run `npm run typecheck`, `npm run typecheck:api:runtime`, `npm run typecheck:api`, the relevant Vitest tests, and `npm run build`. Verify the affected UI locally. Before production release, verify real Google sign-in, an approved partner's OTP delivery, ordinary-member recruitment denial, approved-recruiter access, revocation, and private file downloads against the chosen Neon services.
 
-Attach `partner.helixnmbu.no` to the production Vercel project and configure its DNS before publishing the partner portal. Set the production bucket/email variables and confirm dedicated Neon SMTP. Code changes remain local until publishing is authorized.
+Run `node --env-file=.env.local scripts/check-sponsor-config.mjs --partner` for a read-only shape check of the shared member and partner build. Use the relative `/api/auth` proxy on both sites. The default legacy sponsor check covers a separate Magic Link workflow.
+
+On 19 December 2026 the connected Helix project showed verified member and partner aliases on [the same ready deployment](https://vercel.com/helix-nmbu/helix-webpage/3F6wZ7V9c3bfnxWUXDsC8XkYGbsu) at `828b064`. Neon production listed both trusted origins and private member CV and application buckets. Before accepting the pilot, confirm live sign-in, SMTP delivery, membership and storage behavior with approved participants. The configuration check makes no service calls.
+
+## Member access production release, 28 October 2026
+
+Applied the 12 existing Financials migrations (`011_finance_core.sql` through `021_finance_final_candidate_ledger.sql`, plus `024_financials_member_role.sql`) and `025_workspace_space_access.sql` atomically to Neon main after validation on `br-still-poetry-baylswss` and explicit production approval. All 13 ledger checksums match the repository. The migrations added no member space grants. Both existing member and CV records remain present.
+
+Published immutable Vercel deployment `dpl_Gf6RoT3Fd61KFkBs4WwDmoxUJuHW` from the tested working tree on `codex/workspace-loading-member-access`, based on main `87b1749`. The source snapshot preserves the production finance implementation. Later concurrent department-permission edits in the local checkout are outside this deployment. Validation passed 1,558 tests, three deployment guards, lint, TypeScript checks, and the production build. Six environment-dependent tests were skipped. Static output is 9.56 MB and the function count is 11.
+
+Production browser verification confirmed that Member access is absent from the sidebar, `/admin/access` redirects to `/members`, and pencil edit controls open Department access and Space access inside Members. Space access lists Season Overview, Recruiting, and Financials. Permission writes were exercised locally and on the isolated validation branch; no real member permissions were changed to test the published UI.
+
+### Department access levels
+
+Migration `026_department_access_levels.sql` adds Member, Viewer, and Lead access. Existing members stay Members and existing department Leads stay Leads. Project Managers and Platform Administrators are assigned Viewer access to all departments, with full management permissions supplied by their platform role. Removing either role leaves Viewer access in place unless the member has the other management role.
+
+Department Leads can edit settings and create, edit, assign, and delete projects, milestones, and tasks in their department. Members can view department work and update the status and blocked reason of tasks assigned to them. Viewers can only read department work. Legacy work-area grants do not grant department management access. Department access works independently of Season Overview access.
+
+Deleting a project removes its milestones and tasks. Deleting a milestone removes its tasks. Both actions require confirmation and preserve recorded task status history. The migration must be applied before the matching application code is released.
+
+
+Department access release validation, 28 October 2026: migration `026_department_access_levels.sql` was tested on `department-access-validation-20261028` (`br-misty-rain-baz8khoh`), then applied atomically to Neon main (`br-super-resonance-ba0eq1wt`) for the authorized main merge. Its recorded SHA-256 is `d5be9dbfb77197977ec20cc14260c1842c4fadb16fe85a118dfc30f9829bafe4`. Both member profiles remain present, and the database still contains zero projects and tasks. The two members with management roles each have seven Viewer memberships. Lead flags match the new access levels. The validation branch is retained for inspection.
+
+Validation passed 1,571 tests and three deployment guards, with six environment-dependent tests skipped. Lint, frontend and API TypeScript checks, and the production build passed. Static output is 9.56 MB with 11 functions. The member access selector and Members column filtering were inspected locally.
+
+## Member Calendar and Inbox
+
+Apply migrations 093 and 094 with the normal Neon setup before releasing the member changes. Migration 093 removes the retired notification trigger, functions, history and read receipts. It leaves the finance reviews and email delivery workflows intact. Migration 094 stores encrypted Calendar refresh tokens separately from Gmail tokens.
+
+Enable Google Calendar API in the existing Google OAuth project. Use the same server-only `GMAIL_GOOGLE_CLIENT_ID`, `GMAIL_GOOGLE_CLIENT_SECRET`, `GMAIL_OAUTH_REDIRECT_URI` (the registered `/api/gmail-callback`), `GMAIL_OAUTH_STATE_SECRET` and `GMAIL_TOKEN_ENCRYPTION_KEY`. Allow the Calendar events and email identity scopes on the consent screen. Each member connects their own matching Google account at `/calendar`. Existing Gmail consent alone does not grant Calendar access.
+
+The month view reads the primary calendar at open, on window focus, every minute while visible and after writes. Times use the viewer's time zone. Recurring events expand into occurrences. Editing or deleting affects the selected occurrence. Invitations and special events open read-only with a link to Google Calendar. Google sends guest updates for edited or deleted meetings. Disconnecting Calendar in Settings removes the stored credential. Revoking the entire Google app grant can require reconnecting both services.
+
+### Member feature toggles
+
+Apply [100_feature_toggles.sql](../db/migrations/100_feature_toggles.sql) through the normal Neon setup **before** releasing the application. Member access, the Google APIs and feedback submissions read this table. Settings apply to all members using that database. Calendar, Inbox and Report a bug start enabled to preserve existing access.
+
+Platform administrators open the profile menu at the bottom left of the workspace and select **Feature toggles**. Each switch saves independently and records the last administrator and time. The API enforces changes on the next request. Other open tabs refresh their navigation when they regain focus or reload. Disabling a feature keeps stored connections intact and still permits authenticated disconnect requests. The loopback-only member fixture stores settings in the browser for local testing.
+
+To add another toggle, add a stable key, label and default to the [shared registry](../src/features/MemberPlatform/feature-toggles.ts) and a Bokmål label in `platform-copy.ts`. The menu, API validation and storage use the registry automatically. Wrap its routes in `RequireEnabledFeature`, use `member.featureToggles` for links and related UI, and call `requireFeatureEnabled` after authentication in the relevant server handlers. Keep existing permission checks and test both states.

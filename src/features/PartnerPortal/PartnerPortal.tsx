@@ -6,7 +6,7 @@ import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
-import { MemberNotificationsProvider, useNotify } from "../MemberPlatform/MemberNotifications";
+import { FeedbackToaster, useNotify } from "../MemberPlatform/MemberNotifications";
 import { PartnerDirectoryView } from "./PartnerDirectoryView";
 import RequestsPanel from "../SponsorWorkspace/RequestsPanel";
 import { SponsorShell } from "../SponsorWorkspace/SponsorShell";
@@ -203,7 +203,7 @@ function PartnerPortalContent() {
           {page === "requests" && organization.entitlements.requests ? <RequestsPanel key={`${session.user.email}:${organization.id}`} context={{
             authUserId: session.user.email, email: session.user.email, contactId: null, organizationId: organization.id,
             organizationName: organization.name, role: "sponsor", portal: organization.entitlements.requests, directory: organization.entitlements.directory,
-          }} request={request} heading="Engagement Requests" /> : organization.entitlements.directory ? <PartnerDirectoryView key={`${session.user.email}:${organization.id}`} session={session} selectedOrganizationId={organization.id} onOrganizationChange={setOrganizationId} onAccessLost={accessLost} /> : <div aria-busy="true" className="min-h-32" />}
+          }} request={request} heading="Engagement Requests" /> : organization.entitlements.directory ? <PartnerDirectoryView key={`${session.user.email}:${organization.id}`} organization={organization} onAccessLost={accessLost} /> : <div aria-busy="true" className="min-h-32" />}
         </SponsorShell>
       : <main className="partner-login-main">
         {hasSession && <Button className="fixed right-5 top-5 z-10" variant="outline" disabled={busy} onClick={() => { void signOut(); }}>Sign out</Button>}
@@ -233,5 +233,5 @@ function PartnerPortalContent() {
 
 // The parent router mounts this at the partner host root and legacy partner URLs.
 export default function PartnerPortal() {
-  return <MemberThemeProvider><MemberNotificationsProvider><PartnerPortalContent /></MemberNotificationsProvider></MemberThemeProvider>;
+  return <MemberThemeProvider><PartnerPortalContent /><FeedbackToaster /></MemberThemeProvider>;
 }

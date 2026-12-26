@@ -78,6 +78,44 @@ describe("sponsor requests with real SQL", () => {
     await expect(partner.request(OTHER_PARTNER_USER, OTHER_PARTNER_ORG, result.request.id)).rejects.toMatchObject({ status: 404 });
     await expect(partner.requests(OTHER_PARTNER_USER, OTHER_PARTNER_ORG)).resolves.toMatchObject({ requests: [] });
   });
+  it("keeps the administrator response private to the submitting partner after handoff", async () => {
+    const { db, partner, mutate } = await fixture();
+    await db.exec(await readFile(new URL("../../../db/migrations/092_sponsor_request_ownership.sql", import.meta.url), "utf8"));
+    const { request } = await partner.createRequest(PARTNER_USER, PARTNER_ORG, {
+      type: "general_collaboration", title: "Workshop", body: "Arrange a workshop.",
+    });
+    const assignment = await mutate(request, "assign", { assigneeId: STAFF }, ADMIN);
+    expect(assignment.status).toBe(200);
+    const assigned = (assignment.result as { request: RequestDetail }).request;
+    expect((await mutate(assigned, "reply", { body: "Tuesday works." }, ADMIN)).status).toBe(200);
+    const current = await partner.request(PARTNER_USER, PARTNER_ORG, request.id);
+    expect(current.request.replies).toMatchObject([{ actor: "admin", body: "Tuesday works." }]);
+    await expect(partner.request(OTHER_PARTNER_USER, OTHER_PARTNER_ORG, request.id)).rejects.toMatchObject({ status: 404 });
+    await expect(partner.request(OTHER_PARTNER_USER, PARTNER_ORG, request.id)).rejects.toMatchObject({ status: 403 });
+    await db.query("update partner.organizations set active = false where id = $1", [PARTNER_ORG]);
+    await expect(partner.request(PARTNER_USER, PARTNER_ORG, request.id)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("preserves partner-owned requests when a sponsor write is denied before and after upgrade", async () => {
+    const { partner, mutate, db } = await fixture();
+    const { request } = await partner.createRequest(PARTNER_USER, PARTNER_ORG, {
+      type: "thesis_project", title: "Joint research", body: "Explore a joint thesis project.",
+    });
+    // The API must protect existing databases while the migration is rolling out.
+    expect((await mutate(request, "status", { status: "cancelled" })).status).toBe(404);
+    expect((await partner.request(PARTNER_USER, PARTNER_ORG, request.id)).request).toEqual(request);
+
+    await db.exec(await readFile(new URL("../../../db/migrations/092_sponsor_request_ownership.sql", import.meta.url), "utf8"));
+    for (const [operation, payload] of [["reply", { body: "Denied" }], ["status", { status: "cancelled" }]] as const) {
+      expect((await mutate(request, operation, payload, OTHER)).status).toBe(404);
+      await expect(db.query("select sponsor.mutate_request($1,$2,$3,$4,$5::jsonb)",
+        [USER, request.id, request.revision, operation, JSON.stringify(payload)])).rejects.toMatchObject({ code: "P0002" });
+    }
+    expect((await partner.request(PARTNER_USER, PARTNER_ORG, request.id)).request).toEqual(request);
+    const assigned = await mutate(request, "assign", { assigneeId: STAFF }, ADMIN);
+    expect(assigned.status).toBe(200);
+    expect((await mutate((assigned.result as { request: RequestDetail }).request, "reply", { body: "Approved" }, ADMIN)).status).toBe(200);
+  });
   it("rechecks partner request entitlement and expiry in the SQL functions", async () => {
     const { db, partner } = await fixture();
     expect((await db.query("select partner.can_manage_requests($1,$2) as allowed", [PARTNER_USER, PARTNER_ORG])).rows[0]).toEqual({ allowed: true });

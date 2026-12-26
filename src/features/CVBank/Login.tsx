@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LoaderCircle } from "lucide-react";
+import { IconLoader2 } from "@tabler/icons-react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { Button } from "@libs/components/ui/button";
 import { memberLoginDestination } from "../MemberCV/repository";
@@ -22,7 +22,10 @@ export default function CVBankLogin() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [frame, setFrame] = useState<MemberFrame>("loading");
-  const destination = memberLoginDestination(location.state);
+  const params = new URLSearchParams(location.search);
+  const signInError = params.get("error");
+  const returnTo = params.get("redirect") ?? params.get("next") ?? location.state;
+  const destination = memberLoginDestination(returnTo);
   const notify = useNotify();
   useEffect(() => {
     if (error) notify("Could not sign in", localizeCvError(error, locale), { id: "member-sign-in", variant: "error", href: null });
@@ -32,8 +35,7 @@ export default function CVBankLogin() {
   }, [notify]);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get("error")) {
+    if (signInError) {
       setFrame("signed-out");
       setError("Google sign-in failed. Please try again.");
       return;
@@ -58,15 +60,14 @@ export default function CVBankLogin() {
       setError("Google sign-in failed. Please try again.");
     });
     return () => { cancelled = true; };
-  }, [destination, location.search, navigate]);
+  }, [destination, signInError, navigate]);
 
   async function signIn() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const params = new URLSearchParams(location.search);
-      await startGoogleSignIn(params.get("redirect") ?? params.get("next") ?? location.state);
+      await startGoogleSignIn(returnTo);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Google sign-in failed. Please try again.");
       setBusy(false);
@@ -89,14 +90,15 @@ export default function CVBankLogin() {
               <p>{t("Sign in with your Helix account.")}</p>
             </div>
             <Button type="button" variant="outline" className="member-login-google" disabled={!memberAuthConfigured || frame === "loading" || busy} onClick={() => void signIn()}>
-              {frame === "loading" || busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> : <img src="/google-g.png" width="20" height="20" alt="" />}
+              {frame === "loading" || busy ? <IconLoader2 className="size-5 animate-spin" aria-hidden="true" /> : <img src="/google-g.png" width="20" height="20" alt="" />}
               {t("Sign in with Google")}
             </Button>
           </section>
         </div>
       </div>
       <div className="member-login-brand-panel" aria-hidden="true">
-        <img src="/Vector.png" alt="" />
+        <img className="member-login-art-light" src="/images/member-login-light.webp" alt="" />
+        <img className="member-login-art-dark" src="/images/member-login-dark.webp" alt="" />
       </div>
     </main>
   );

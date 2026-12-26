@@ -14,6 +14,8 @@ export type PartnerCv = {
   graduationYear: number | null;
   contactEmail: string | null;
   phone: string | null;
+  departments: string[];
+  skills: string[];
   hasPdf: boolean;
 };
 export type PartnerDirectory = { members: PartnerCv[] };

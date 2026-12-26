@@ -1,6 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Check } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  IconArrowUp, IconCheck, IconChevronDown, IconClipboardCheck, IconMailPlus,
+  IconNews, IconSpeakerphone, IconTimeline,
+} from "@tabler/icons-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
+import { AvatarGroup } from "@libs/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@libs/components/ui/dropdown-menu";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -34,191 +48,253 @@ import {
 } from "@libs/components/ui/table";
 import { previewPage, previewTeams } from "./workspace-preview-data";
 import { useMemberAccount } from "./MemberAccountContext";
-import { useMemberFeatureAccess } from "./MemberFeatureAccess";
-import { GmailLogo } from "./MailWorkspace";
+import { RequireEnabledFeature, useMemberFeatureAccess } from "./MemberFeatureAccess";
+import { mostUsedConnections } from "./app-usage";
+import { GmailLogo } from "./GmailLogo";
 import { EmailSignatureSettings } from "./EmailSignatureSettings";
-import { memberGmailRequest } from "./gmail-api";
-import {
-  clearGmailSessionCache,
-  getCachedGmailConnection,
-  setCachedGmailConnection,
-} from "./gmail-session-cache";
+import { useAppConnections } from "./app-connections";
+import { AppConnectionsSettings } from "./AppConnectionsSettings";
 import { useNotify } from "./MemberNotifications";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@libs/components/ui/dialog";
+import { Label } from "@libs/components/ui/label";
+import { ChatThread } from "./ChatThread";
+import { useChats } from "./MemberChats";
+import { Skeleton } from "@libs/components/ui/skeleton";
+import type { Chat } from "./member-chat";
+import { useMemberLanguage } from "./MemberLanguage";
+
+function ConnectionLink({ label, children }: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button asChild variant="ghost" size="icon-sm" className="relative w-auto min-w-8 rounded-full px-1 hover:z-10 hover:bg-transparent focus-visible:z-10 focus-visible:ring-ring dark:hover:bg-transparent">
+          <Link to="/settings#app-connections" aria-label={label}>
+            {children}
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const chatGPT = { id: "chatgpt", name: "ChatGPT", icon: "/openai-logo.png" } as const;
+
+type ModelSelection = { selection: string; setSelection: (value: string) => void };
+
+function ModelPicker({ selection, setSelection }: ModelSelection) {
+  const { t } = useMemberLanguage();
+  const { member, status } = useMemberFeatureAccess();
+  const models = [chatGPT].flatMap(provider => {
+    const access = member?.modelProviders?.[provider.id];
+    if (status !== "ready" || access?.connected !== true || !Array.isArray(access.availableModels)) return [];
+    return access.availableModels.flatMap(model => {
+      if (typeof model?.id !== "string" || typeof model.name !== "string") return [];
+      const id = model.id.trim();
+      const name = model.name.trim();
+      if (!id || !name || id.toLowerCase() === "auto" || name.toLowerCase() === "auto") return [];
+      return [{ key: `${provider.id}:${id}`, name, provider }];
+    });
+  });
+  const selected = models.find(model => model.key === selection);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-w-0 shrink gap-1.5 rounded-full px-2 text-xs hover:bg-card"
+          aria-label={selected ? t("Select model, {model}", { model: `${selected.provider.name} ${selected.name}` }) : t("Select model")}
+        >
+          {selected && <img src={selected.provider.icon} alt="" className="size-4 shrink-0 rounded-full bg-white" />}
+          <span className="truncate">{selected?.name ?? t("Select model")}</span>
+          <IconChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className={models.length ? "w-60" : "w-max"}>
+        {models.length > 0 && (
+          <>
+            <DropdownMenuRadioGroup value={selected?.key ?? ""} onValueChange={setSelection}>
+              {models.map(model => (
+                <DropdownMenuRadioItem key={model.key} value={model.key}>
+                  <img src={model.provider.icon} alt={model.provider.name} className="size-5 shrink-0 rounded-full bg-white" />
+                  <span className="truncate">{model.name}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link to="/settings#model-providers">{t("+ Add provider")}</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ConnectionBadge({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-6 items-center justify-center rounded-full bg-card shadow-xs ring-1 ring-muted">
+      {children}
+    </span>
+  );
+}
+
+function ConnectedApps() {
+  const email = useMemberAccount()?.email ?? "";
+  const { t } = useMemberLanguage();
+  const { apps } = useAppConnections(email, "home");
+  const visibleApps = mostUsedConnections(email, apps);
+
+  return (
+    <AvatarGroup role="group" aria-label={t("App connections")} className="text-muted-foreground">
+      <ConnectionLink label={t("View all app connections")}>
+        {visibleApps.length ? (
+          <span className="flex -space-x-1.5">
+            {visibleApps.map(({ id, name }) => (
+              <ConnectionBadge key={id}>
+                {id === "gmail" ? (
+                  <GmailLogo className="size-3.5" />
+                ) : (
+                  <img src={`/integrations/${id}.svg`} alt={name} className="size-3.5 object-contain" />
+                )}
+              </ConnectionBadge>
+            ))}
+          </span>
+        ) : (
+          <span className="px-1 text-xs">{t("Connect apps")}</span>
+        )}
+      </ConnectionLink>
+    </AvatarGroup>
+  );
+}
 
 const suggestions = [
-  "Summarize Helix team updates",
-  "Draft a Helix sponsor update",
-  "What needs approval in Helix?",
-  "Show the Helix production plan",
-  "Help plan Helix's next campaign",
+  { icon: IconNews, label: "Team updates", prompt: "Summarize Helix team updates" },
+  { icon: IconMailPlus, label: "Draft a sponsor update", prompt: "Draft a Helix sponsor update" },
+  { icon: IconClipboardCheck, label: "Approvals", prompt: "What needs approval in Helix?" },
+  { icon: IconTimeline, label: "Production plan", prompt: "Show the Helix production plan" },
+  { icon: IconSpeakerphone, label: "Plan a campaign", prompt: "Help plan Helix's next campaign" },
 ];
 
 export function WorkspaceHomePreview() {
-  const featureAccess = useMemberFeatureAccess();
-  const accessibleTeams = previewTeams.filter((team) => featureAccess.canAccess(`team.${team.id}`));
+  const { chat, chatId } = useChats();
+  const location = useLocation();
+  if (chatId && !chat) return <Skeleton className="mx-auto mt-6 h-20 w-full max-w-2xl" />;
+  return <ChatWorkspace key={chatId ?? location.key} chat={chat} />;
+}
+
+function ChatWorkspace({ chat }: { chat: Chat | null }) {
+  const { t: uiText } = useMemberLanguage();
+  const name = useMemberAccount()?.name.trim();
+  const firstName = name && !name.includes("@") ? name.split(/\s+/)[0] : null;
   const [text, setText] = useState("");
-  const [scope, setScope] = useState("all");
-  const [turn, setTurn] = useState<{ question: string; scope: string } | null>(
-    null,
-  );
-  const form = useRef<HTMLFormElement>(null);
+  const { save, busy } = useChats();
+  const last = chat?.turns[chat.turns.length - 1];
+  const [selection, setSelection] = useState(last?.model ?? "");
+  const input = useRef<HTMLTextAreaElement>(null);
 
-  function send(message: string) {
-    if (!message.trim()) return;
-    setTurn({ question: message, scope });
-    setText("");
+  useEffect(() => {
+    if (chat?.id) input.current?.focus({ preventScroll: true });
+  }, [chat?.id]);
+
+  async function send(message: string) {
+    const question = message.trim();
+    if (!question || busy) return;
+    if (await save({ question, scope: "all", model: selection })) {
+      setText("");
+      input.current?.focus({ preventScroll: true });
+    }
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    send(text.trim());
-  }
+  const modelPicker = <ModelPicker selection={selection} setSelection={setSelection} />;
 
   return (
     <section
-      className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-2 py-12 sm:px-6"
-      aria-labelledby="workspace-home-title"
+      className={chat ? "flex min-h-0 flex-1 flex-col gap-3" : "mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-2 py-8 sm:px-6"}
+      aria-labelledby={chat ? undefined : "workspace-home-title"}
+      aria-label={chat?.title}
     >
-      <div className="space-y-4">
-        <div className="text-sm text-muted-foreground">
-          Helix assistant
-        </div>
-        <h1
-          id="workspace-home-title"
-          className="text-3xl font-medium tracking-tight sm:text-4xl"
-        >
-          What are we working on?
-        </h1>
-        <p className="text-muted-foreground">
-          Ask across your Helix workspace.
-        </p>
-      </div>
-
-      {turn && (
-        <div className="space-y-4" aria-live="polite">
-          <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-muted px-4 py-3 text-sm">
-            {turn.question}
+      {chat ? <ChatThread chat={chat} /> : (
+        <div className="space-y-2 text-center">
+          <h1 id="workspace-home-title" className="text-3xl font-semibold tracking-tight text-balance wrap-anywhere">
+            {firstName ? uiText("What are we working on, {name}?", { name: firstName }) : uiText("What are we working on?")}
+          </h1>
+          <p className="text-sm text-balance text-muted-foreground">
+            {uiText("Ask about your projects, deadlines, or team updates.")}
           </p>
-          <Card className="gap-4 shadow-none">
-            <CardHeader>
-              <CardTitle className="text-sm">
-                Helix assistant
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm leading-6">
-              <div className="typeset typeset-chat">
-                <p>
-                  {turn.scope === "business-marketing"
-                    ? "The partner spotlight is planned for the newsletter. The workshop stories campaign is ready for review."
-                    : turn.scope === "finance"
-                      ? "Two expense claims are ready for review. The event budget also needs a decision."
-                      : turn.scope === "mechanical-production"
-                        ? "The frame assembly is in workshop preparation. The mounting bracket is ready for design review."
-                        : "The workshop stories campaign is ready for review. Finance has two expense claims awaiting review, and the production team is preparing the frame assembly."}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {accessibleTeams
-                  .filter(
-                    (team) => turn.scope === "all" || turn.scope === team.id,
-                  )
-                  .map((team) => (
-                    <Button key={team.id} asChild variant="outline" size="sm">
-                      <Link to={`/teams/${team.id}/${team.sections[0].id}`}>
-                        {team.title}
-                      </Link>
-                    </Button>
-                  ))}
-              </div>
-            </CardContent>
-          </Card>
         </div>
       )}
 
-      <div className="space-y-3">
-        <div
-          className="no-scrollbar flex scroll-fade-x gap-2 overflow-x-auto overscroll-x-contain py-1"
-          role="group"
-          aria-label="Helix suggestions"
-        >
-          {suggestions.map((suggestion) => (
-            <Button
-              key={suggestion}
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={() => send(suggestion)}
-            >
-              {suggestion}
-            </Button>
-          ))}
-        </div>
-        <form ref={form} onSubmit={submit}>
-          <InputGroup className="rounded-xl bg-background shadow-sm">
+      <div className={chat ? "mx-auto w-full max-w-3xl shrink-0 px-6 pb-1" : "space-y-3"}>
+        <form data-tour-target="home" onSubmit={event => { event.preventDefault(); void send(text); }}>
+          <InputGroup className={chat
+            ? "rounded-2xl border-border/80 bg-card shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-sidebar-primary/40 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"
+            : "rounded-3xl border-border/80 bg-card shadow-sm outline-2 outline-solid outline-muted has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"}
+          >
             <InputGroupTextarea
-              aria-label="Ask Helix"
-              placeholder="Ask anything about your Helix workspace..."
+              ref={input}
+              readOnly={busy}
+              aria-label={uiText("Ask Helix")}
+              placeholder={uiText(chat ? "Reply…" : "Ask anything about your Helix workspace...")}
               value={text}
               maxLength={2000}
-              onChange={(event) => setText(event.target.value)}
-              className="min-h-28 p-4"
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
+              onChange={event => setText(event.target.value)}
+              className={chat ? "max-h-[22svh] min-h-14 px-4 pt-3.5 pb-2" : "max-h-56 min-h-20 px-5 py-4"}
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  form.current?.requestSubmit();
+                  event.currentTarget.form?.requestSubmit();
                 }
               }}
             />
-            <InputGroupAddon align="block-end" className="gap-2">
-              <Select value={scope} onValueChange={setScope}>
-                <SelectTrigger
-                  aria-label="Workspace context"
-                  className="h-8 w-auto max-w-[calc(100%_-_48px)] gap-2 border-0 px-2 shadow-none"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All teams</SelectItem>
-                  {accessibleTeams.map((team) => (
-                    <SelectItem key={team.id} value={team.id}>
-                      {team.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <InputGroupAddon align="block-end" className={chat ? "justify-end gap-2 px-2 pb-2" : "px-4 pb-3"}>
+              {chat && modelPicker}
               <InputGroupButton
                 type="submit"
                 size="icon-sm"
                 variant="default"
-                className="ml-auto rounded-full"
-                disabled={!text.trim()}
-                aria-label="Send message"
+                className={chat
+                  ? "rounded-full bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
+                  : "ml-auto rounded-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"}
+                disabled={busy || !text.trim()}
+                aria-label={uiText("Send message")}
               >
-                <ArrowUp />
+                <IconArrowUp aria-hidden="true" />
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
+          {!chat && (
+            <div className="mx-8 -mt-3 flex items-center justify-between gap-2 rounded-b-xl bg-muted px-3 pt-5 pb-1">
+              {modelPicker}
+              <ConnectedApps />
+            </div>
+          )}
         </form>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5 text-sm">
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/settings#chatgpt">
-            AI settings
-          </Link>
-        </Button>
+        {!chat && <div
+          className="flex flex-wrap justify-center gap-2 pt-1"
+          role="group"
+          aria-label={uiText("Helix suggestions")}
+        >
+          {suggestions.map(({ icon: Icon, label, prompt }) => (
+            <Button
+              key={prompt}
+              variant="outline"
+              size="sm"
+              className="gap-1.5 rounded-full bg-card px-2.5 text-xs font-normal shadow-none"
+              disabled={busy}
+              onClick={() => void send(uiText(prompt))}
+            >
+              <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+              {uiText(label)}
+            </Button>
+          ))}
+        </div>}
       </div>
     </section>
   );
@@ -286,143 +362,69 @@ export function TeamWorkspacePreview() {
   );
 }
 
+function CvLanguageSettings() {
+  const { language, setLanguage, t } = useMemberLanguage();
+  return (
+    <Card className="shadow-none">
+      <CardHeader>
+        <CardTitle className="text-base">{t("CV interface language")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Label className="sr-only" htmlFor="cv-interface-language">{t("CV interface language")}</Label>
+        <Select value={language} onValueChange={setLanguage}>
+          <SelectTrigger id="cv-interface-language" className="w-full sm:w-64"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="nb">Norsk bokmål</SelectItem></SelectContent>
+        </Select>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function MemberSettingsPreview() {
-  const [disconnectOpen, setDisconnectOpen] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const notify = useNotify();
   const account = useMemberAccount();
   const featureAccess = useMemberFeatureAccess();
   const accessibleTeams = previewTeams.filter((team) => featureAccess.canAccess(`team.${team.id}`));
-  const accountEmail = account?.email ?? "";
-  const [gmailStatus, setGmailStatus] = useState<"checking" | "connected" | "disconnected">(() => {
-    const cached = getCachedGmailConnection(accountEmail);
-    return cached === null ? "checking" : cached ? "connected" : "disconnected";
-  });
-  const boundUserId = useRef<string | null>(null);
 
+  const chatGPTConnected = featureAccess.status === "ready" && featureAccess.member?.modelProviders?.chatgpt?.connected === true;
+  const { hash } = useLocation();
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const response = await memberGmailRequest("/api/gmail-status", boundUserId);
-        const body = await response.json().catch(() => null) as { connected?: unknown } | null;
-        if (active && response.ok && typeof body?.connected === "boolean") {
-          setCachedGmailConnection(accountEmail, body.connected);
-          setGmailStatus(body.connected ? "connected" : "disconnected");
-        }
-      } catch {
-        if (active && getCachedGmailConnection(accountEmail) === null) setGmailStatus("disconnected");
-      }
-    })();
-    return () => { active = false; };
-  }, [accountEmail]);
-
-  async function disconnectGmail() {
-    setDisconnecting(true);
-    setDisconnectError(null);
-    try {
-      const response = await memberGmailRequest("/api/gmail-disconnect", boundUserId, {
-        method: "POST",
-        credentials: "include",
-      });
-      const body = await response.json().catch(() => null) as { error?: unknown } | null;
-      if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "Could not disconnect Gmail.");
-      clearGmailSessionCache(accountEmail);
-      setCachedGmailConnection(accountEmail, false);
-      setGmailStatus("disconnected");
-      setDisconnectOpen(false);
-    } catch (error) {
-      setDisconnectError(error instanceof Error ? error.message : "Could not disconnect Gmail.");
-    } finally {
-      setDisconnecting(false);
-    }
-  }
+    if (!hash) return;
+    const target = document.getElementById(hash.slice(1));
+    if (!target?.closest("#app-connections, #model-providers")) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center" });
+  }, [hash, featureAccess.status]);
 
   return (
     <section
       className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"
       aria-labelledby="member-settings-title"
     >
-      <div className="space-y-3">
-        <h1
-          id="member-settings-title"
-          className="text-3xl font-medium tracking-tight"
-        >
-          Settings
-        </h1>
-        <p className="text-muted-foreground">
-          Your connected accounts and workspace access.
-        </p>
-      </div>
-      <Card id="app-connections" className="scroll-mt-8 shadow-none">
+      <h1 id="member-settings-title" className="sr-only">Settings</h1>
+      <CvLanguageSettings />
+      <AppConnectionsSettings />
+      <Card id="model-providers" tabIndex={-1} className="scroll-mt-8 shadow-none">
         <CardHeader>
-          <CardTitle className="text-base">App connections</CardTitle>
-          <CardDescription>
-            Manage the apps connected to your Helix member account.
-          </CardDescription>
+          <CardTitle className="text-base">Model providers</CardTitle>
+          <CardDescription>Manage the AI accounts you use with Helix.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div id="chatgpt" className="flex flex-wrap items-center gap-3">
+        <CardContent>
+          <div id="chatgpt" tabIndex={-1} className="flex scroll-mt-8 flex-wrap items-center gap-3">
             <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-border">
-              <img src="/openai-logo.png" alt="ChatGPT" className="size-6 rounded-md object-contain" />
+              <img src={chatGPT.icon} alt="" className="size-6 rounded-md object-contain" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-medium">ChatGPT</p>
-              <p className="text-sm text-muted-foreground">Not connected</p>
+              <p className="font-medium">{chatGPT.name}</p>
+              <p className="text-sm text-muted-foreground">{chatGPTConnected ? "Connected" : "Not connected"}</p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => notify("Connection unavailable", "ChatGPT connections are currently unavailable. Please try again later.", { id: "chatgpt-connection", variant: "info", href: "/settings#chatgpt" })}>
+            {!chatGPTConnected && <Button size="sm" variant="outline" onClick={() => notify("Connection unavailable", "ChatGPT connections are currently unavailable. Please try again later.", { id: "chatgpt-connection", variant: "error", href: "/settings#chatgpt" })}>
               Connect ChatGPT
-            </Button>
+            </Button>}
           </div>
-          <Separator />
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-border" aria-hidden="true">
-              <GmailLogo className="size-6" />
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-medium">Gmail</p>
-              <p className="text-sm text-muted-foreground">
-                {gmailStatus === "checking" ? "Checking connection…" : gmailStatus === "connected" ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                    Connected
-                  </span>
-                ) : "Not connected"}
-              </p>
-            </div>
-            {gmailStatus === "connected" ? (
-              <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
-                <Button size="sm" variant="outline" onClick={() => setDisconnectOpen(true)}>Disconnect</Button>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Disconnect Gmail?</DialogTitle>
-                    <DialogDescription>
-                      Helix will stop accessing this Gmail account and remove its saved connection. Your messages will remain in Gmail.
-                    </DialogDescription>
-                  </DialogHeader>
-                  {disconnectError && <p className="text-sm text-destructive">{disconnectError}</p>}
-                  <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setDisconnectOpen(false)} disabled={disconnecting}>Cancel</Button>
-                    <Button type="button" variant="destructive" onClick={() => void disconnectGmail()} disabled={disconnecting}>
-                      {disconnecting ? "Disconnecting…" : "Disconnect"}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            ) : (
-              <Button asChild size="sm" variant="outline">
-                <Link to="/mail">Connect</Link>
-              </Button>
-            )}
-          </div>
-          <Separator />
-          <p className="text-sm leading-6 text-muted-foreground">
-            Connected apps can be managed from their respective workspaces.
-          </p>
         </CardContent>
       </Card>
-      <EmailSignatureSettings />
+      <RequireEnabledFeature feature="inbox" inline><EmailSignatureSettings /></RequireEnabledFeature>
       <Card className="shadow-none">
         <CardHeader>
           <CardTitle className="text-base">
@@ -436,7 +438,7 @@ export function MemberSettingsPreview() {
           {accessibleTeams.map((team) => (
             <div key={team.id} className="flex items-center gap-3 text-sm">
               <span className="flex-1">{team.title}</span>
-              <Check
+              <IconCheck
                 className="size-4 text-muted-foreground"
                 aria-label="Access granted"
               />

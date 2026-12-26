@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { PhoneInput } from "@libs/components/ui/phone-input";
+import { savePhone, splitPhone } from "@libs/lib/phone";
+import { IconCheck } from "@tabler/icons-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { useGSAP } from "@gsap/react";
@@ -37,7 +40,8 @@ const OTHER_PROGRAM = "Not listed / other";
 const STUDY_YEARS = ["1st year", "2nd year", "3rd year", "4th year", "5th year"];
 
 const MAX_MOTIVATION_CHARS = 250;
-const MAX_CV_BYTES = 500 * 1024; // 500 KB
+const MAX_CV_BYTES = 500 * 1024;
+const CvUpload = lazy(() => import("./CvUpload"));
 
 const STEPS = [
   { key: "position", title: "Position", question: "Which position are you applying for?" },
@@ -131,7 +135,7 @@ export default function ApplicationFormPage() {
   const [values, setValues] = useState({
     fullName: "",
     email: "",
-    phone: "",
+    phone: splitPhone(""),
     studyProgram: "",
     studyProgramOther: "",
     yearOfStudy: "",
@@ -178,7 +182,7 @@ export default function ApplicationFormPage() {
     { scope: containerRef },
   );
 
-  const setValue = (name: string, value: string) => {
+  const setValue = <K extends keyof typeof values>(name: K, value: typeof values[K]) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => {
       if (!prev[name]) return prev;
@@ -207,8 +211,11 @@ export default function ApplicationFormPage() {
           next.email = "Please enter a valid email address.";
         break;
       case "phone":
-        if (!/^\+?[\d\s()-]{8,}$/.test(values.phone.trim()))
-          next.phone = "Please enter a valid phone number.";
+        try {
+          if (!savePhone(values.phone)) next.phone = "Please enter a phone number.";
+        } catch (error) {
+          next.phone = (error as Error).message;
+        }
         break;
       case "studyProgram":
         if (!values.studyProgram) next.studyProgram = "Please choose your study program.";
@@ -275,7 +282,7 @@ export default function ApplicationFormPage() {
         body: JSON.stringify({
           action: "submit",
           full_name: values.fullName.trim(), email: values.email.trim().toLowerCase(),
-          phone: values.phone.trim(), study_program: values.studyProgram,
+          phone: savePhone(values.phone), study_program: values.studyProgram,
           study_program_other: values.studyProgramOther.trim(), year_of_study: Number(values.yearOfStudy),
           motivation: values.motivation.trim(), position_id: values.positionId,
           interested_departments: interested.filter(d => d !== selectedPosition?.department),
@@ -426,16 +433,13 @@ export default function ApplicationFormPage() {
                       <>
                         <label htmlFor="phone" style={questionStyle}>{currentStep.question}</label>
                         <p style={hintStyle}>So we can reach you quickly about interviews.</p>
-                        <input
+                        <PhoneInput
                           id="phone"
-                          type="tel"
                           autoFocus
-                          placeholder="+47 123 45 678"
+                          aria-invalid={Boolean(errors.phone)}
+                          className="h-12 rounded-lg border-[#03094A]/20 bg-[#03094A]/3 px-3 text-[#0C0C0C] shadow-none md:text-[15px]"
                           value={values.phone}
-                          onChange={(e) => setValue("phone", e.target.value)}
-                          style={{ ...inputStyle, borderColor: errors.phone ? "#dc2626" : undefined }}
-                          onFocus={focusBlue}
-                          onBlur={blurGrey}
+                          onChange={phone => setValue("phone", phone)}
                         />
                         {errors.phone && <p style={errorTextStyle}>{errors.phone}</p>}
                       </>
@@ -599,9 +603,7 @@ export default function ApplicationFormPage() {
                                     }}
                                   >
                                     {active && (
-                                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                                        <path d="M2.5 6.5L5 9L9.5 3.5" stroke="#FDFDFD" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                                      </svg>
+                                      <IconCheck width={10} height={10} stroke={3.6} color="#FDFDFD" aria-hidden="true" />
                                     )}
                                   </span>
                                   <input
@@ -663,16 +665,19 @@ export default function ApplicationFormPage() {
                       <>
                         <p style={questionStyle}>{currentStep.question}</p>
                         <p style={hintStyle}>PDF, max 500 KB.</p>
-                        <FileDropField
-                          accept="application/pdf"
-                          hint="PDF, max 500 KB"
-                          file={cvFile}
-                          error={errors.cv}
-                          onSelect={(file) => {
-                            setCvFile(file);
-                            setErrors((prev) => { const n = { ...prev }; delete n.cv; return n; });
-                          }}
-                        />
+                        <Suspense fallback={null}>
+                          <CvUpload
+                            maxSize={MAX_CV_BYTES}
+                            file={cvFile}
+                            invalid={!!errors.cv}
+                            onReject={(error) => setErrors((prev) => ({ ...prev, cv: error }))}
+                            onSelect={(file) => {
+                              setCvFile(file);
+                              setErrors((prev) => { const next = { ...prev }; delete next.cv; return next; });
+                            }}
+                          />
+                        </Suspense>
+                        {errors.cv && <p id="application-cv-error" style={errorTextStyle} role="alert">{errors.cv}</p>}
                       </>
                     )}
 
@@ -701,9 +706,7 @@ export default function ApplicationFormPage() {
                             }}
                           >
                             {consent && (
-                              <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                                <path d="M2.5 6.5L5 9L9.5 3.5" stroke="#FDFDFD" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
+                              <IconCheck width={11} height={11} stroke={3.6} color="#FDFDFD" aria-hidden="true" />
                             )}
                           </span>
                           <input
@@ -797,131 +800,6 @@ export default function ApplicationFormPage() {
             </motion.form>
         </AnimatePresence>
       </div>
-    </div>
-  );
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function FileDropField({
-  hint,
-  accept,
-  file,
-  error,
-  onSelect,
-}: {
-  hint: string;
-  accept: string;
-  file: File | null;
-  error?: string;
-  onSelect: (file: File | null) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-
-  const borderColor = error ? "#dc2626" : dragging || file ? "#002EC4" : "rgba(3,9,74,0.25)";
-
-  return (
-    <div>
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          const dropped = e.dataTransfer.files?.[0];
-          if (dropped) onSelect(dropped);
-        }}
-        style={{
-          border: `1.5px dashed ${borderColor}`,
-          borderRadius: "8px",
-          backgroundColor: dragging ? "rgba(0,46,196,0.04)" : "rgba(3,9,74,0.02)",
-          padding: "32px 16px",
-          textAlign: "center",
-          cursor: "pointer",
-          transition: "all 0.18s ease",
-          outline: "none",
-        }}
-        onFocus={(e) => (e.currentTarget.style.borderColor = "#002EC4")}
-        onBlur={(e) => (e.currentTarget.style.borderColor = borderColor)}
-      >
-        {file ? (
-          <div className="flex items-center justify-center gap-3">
-            <span
-              style={{
-                fontSize: "14px",
-                color: "#03094A",
-                fontWeight: 500,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                maxWidth: "280px",
-              }}
-            >
-              {file.name}
-            </span>
-            <span style={{ fontSize: "12px", color: "rgba(3,9,74,0.4)", flexShrink: 0 }}>
-              {formatBytes(file.size)}
-            </span>
-            <button
-              type="button"
-              aria-label="Remove file"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect(null);
-                if (inputRef.current) inputRef.current.value = "";
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "22px",
-                height: "22px",
-                flexShrink: 0,
-                borderRadius: "50%",
-                border: "1.5px solid rgba(3,9,74,0.25)",
-                background: "none",
-                cursor: "pointer",
-                color: "#03094A",
-              }}
-            >
-              <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
-                <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-        ) : (
-          <>
-            <p style={{ fontSize: "14px", color: "#03094A", fontWeight: 500, marginBottom: "2px" }}>
-              Click or drop a file here
-            </p>
-            <p style={{ fontSize: "12px", color: "rgba(3,9,74,0.4)" }}>{hint}</p>
-          </>
-        )}
-        <input
-          ref={inputRef}
-          type="file"
-          accept={accept}
-          style={{ display: "none" }}
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            if (picked) onSelect(picked);
-          }}
-        />
-      </div>
-      {error && <p style={errorTextStyle}>{error}</p>}
     </div>
   );
 }

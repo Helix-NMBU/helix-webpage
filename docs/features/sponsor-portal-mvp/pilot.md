@@ -1,5 +1,30 @@
 # Sponsor portal pilot preparation
 
+## 19 December 2026 decision
+
+**Hold new pilot invitations.** The participant list, support contact and release sign-off owner remain open by request. Nobody has been contacted. Record approval and actual rollout separately. The October instructions below document a different sign-in flow.
+
+| Responsibility | Owner | Evidence needed |
+| --- | --- | --- |
+| Participants | Open | One authorized Workspace member with a synthetic CV, named OTP contacts from two organizations, and an assigned administrator |
+| Support and recovery | Open | Coverage window, private incident channel and authority to revoke access |
+| Release sign-off | Open | Decision date, reviewed commit, accepted evidence and rollback target |
+
+The connected project lists [the member portal](https://internal.helixnmbu.no) and [the partner portal](https://partner.helixnmbu.no) on [828b064](https://github.com/Helix-NMBU/helix-webpage/commit/828b064e5264d936b5ccd22a72241fc219ba8df6). Both origins are trusted on Neon production. This identifies the observed build only. See [the prior acceptance matrix](../../operations/linear-acceptance.md) and [current configuration](../../neon-setup.md).
+
+### Before sign-off
+
+- [ ] Record the accepted revision and previous ready deployment. Review the ordered migration ledger with the database operator, including partner agreements, engagement requests and 092 sponsor request ownership. Verify a recovery point before authorized changes.
+- [ ] **Member CV dependency** — verify Workspace callback, expiry, two-account isolation, private drafts and a synthetic publication. Edit without publishing, republish and withdraw.
+- [ ] **Talent Directory** — sign in with an approved contact’s email code. Verify agreement tiers, name, programme, graduation, department and skill filters, keyboard access, shared contact actions and shadcn layout. Inspect the viewed and downloaded PDF for withheld details. Confirm no new file grants after withdrawal.
+- [ ] **Collaboration requests** — verify submission, administrator assignment and replies. Check another organization cannot list, read or change the request. Staff handle offers directly.
+- [ ] **Pilot readiness** — confirm the owners above, resolve privacy defects, test revocation and rehearse recovery. Record the decision with links to sanitized evidence. Do not record real emails, signed links or CV contents.
+- [ ] **After approval only** — record the actual pilot start, operators and outcome separately. For a privacy incident pause invitations, revoke affected access, allow issued links to expire and escalate to the sign-off owner. Restore a compatible deployment if authorized. Reconcile data separately and confirm denials before resuming.
+
+## October fixture and historical notes
+
+The sponsor fixture and deployment notes below describe the October pilot. For the current partner portal, use the [acceptance matrix and host inventory](../../operations/linear-acceptance.md) and [Neon setup](../../neon-setup.md). Use loopback for local validation.
+
 Prepared 25 October 2026 for HELIX-20, HELIX-21 and HELIX-22. This document records the local setup and acceptance procedure. It does not establish that the sponsor portal is deployed or ready for participants.
 
 ## Isolated local verification
@@ -18,7 +43,7 @@ Run `npm run dev:sponsor`. The dedicated server at `http://127.0.0.1:5192` appli
 
 An explicit account query switches the local browser account. Old tabs must reject mutations after that switch. No account query defaults to the current local account, or the fictional Silver account on the first visit. Sign-out remains effective on reload without a new explicit account selection. The server refuses non-loopback binding and requests; ordinary development and production cannot use these accounts.
 
-## Current decision
+## Historical decision from 25 October 2026
 
 The sponsor pilot is **no-go** until the release commit, environment, acceptance evidence, approved agreement matrix, pilot participants, support owner and sign-off owner are recorded below. These are required inputs, not assignments to people who have not agreed to own them.
 

@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import pg from "pg";
-import type { CvData, CvEnvelope, CvRecord, CvSharing } from "../../src/features/MemberCV/types.js";
-import { emptyCv, privateSharing } from "../../src/features/MemberCV/model.js";
+import { TimedPool } from "./timed-pool.js";
+import { measureStage } from "./performance.js";
+import type { CvData, CvEnvelope, CvPublishedSnapshot, CvRecord, CvSharing } from "../../src/features/MemberCV/types.js";
+import { emptyCv, privateSharing, sharedCvData } from "../../src/features/MemberCV/model.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { assertFreshHelixGoogleAccount, assertLinkedHelixAccount } from "./helix-workspace.js";
 import { verifyGoogleIdToken, verifyNeonSession } from "./neon-session.js";
 import { createCvStorage, isOwnedPdfPath, type CvObjectStorage } from "./member-cv-storage.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
+import { withManagedHelixRole } from "../../src/features/MemberCV/helix-role.js";
 import { withMemberName } from "../../src/features/MemberCV/member-name.js";
 
 export { MemberCvError } from "./member-cv-error.js";
@@ -29,13 +31,14 @@ export interface CvDatabase {
 }
 type AuthRow = { email: string; name: string; email_verified: boolean; banned: boolean; account_id: string; id_token: string | null };
 type MemberRow = { id: string; google_sub: string; email: string; full_name: string; helix_role?: string | null };
+type AuthWithMemberRow = AuthRow & { member: MemberRow | null };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
 
-let pool: pg.Pool | undefined;
-function database(): CvDatabase {
+let pool: TimedPool | undefined;
+export function memberDatabase(): CvDatabase {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new MemberCvError(503, "Member portal server configuration is missing.");
-  pool ??= new pg.Pool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
+  pool ??= new TimedPool({ connectionString: withVerifyFullSsl(connectionString), max: 1 });
   return {
     async query<T = Record<string, unknown>>(sql: string, params?: unknown[]) {
       const result = await pool!.query(sql, params);
@@ -46,7 +49,8 @@ function database(): CvDatabase {
 
 export function envelope(document: StoredCv, identity: WorkspaceIdentity): CvEnvelope {
   const { publishedPath: _path, ...record } = document;
-  return { document: { ...record, draft: withMemberName(record.draft, identity.name), cvVisible: record.publishedRevision !== null && Boolean(document.publishedPath) }, identity: { email: identity.email, name: identity.name,
+  const published = record.published && { ...record.published, cv: sharedCvData(record.published.cv, record.published.sharing) };
+  return { document: { ...record, ...(published ? { published } : {}), draft: withManagedHelixRole(withMemberName(record.draft, identity.name), identity.helixRole), cvVisible: record.publishedRevision !== null && Boolean(document.publishedPath) }, identity: { email: identity.email, name: identity.name,
     ...(identity.helixRole !== undefined ? { helixRole: identity.helixRole } : {}),
   } };
 }
@@ -57,6 +61,7 @@ export function bearer(authorization: string | undefined): string {
 }
 function record(row: Record<string, unknown>): StoredCv {
   return {
+    ...(row.published ? { published: row.published as CvPublishedSnapshot } : {}),
     draft: row.draft as CvData,
     sharing: row.sharing as CvSharing,
     revision: Number(row.revision),
@@ -86,26 +91,28 @@ export function createCvServices(deps: {
   const verifySession = deps.verifySession ?? verifyNeonSession;
   const verifyGoogle = deps.verifyGoogle ?? verifyGoogleIdToken;
   return {
-    async authenticate(token) {
+    authenticate: token => measureStage("auth", async () => {
       const session = await verifySession(token);
       let auth: AuthRow | undefined;
       let member: MemberRow | undefined;
       try {
-        auth = (await db.query<AuthRow>(
+        const row = (await db.query<AuthWithMemberRow>(
           `select lower(u.email) as email, u.name, u."emailVerified" as email_verified, coalesce(u.banned, false) as banned,
-                  a."accountId" as account_id, a."idToken" as id_token
+                  a."accountId" as account_id, a."idToken" as id_token,
+                  case when m.id is null then null else jsonb_build_object(
+                    'id', m.id, 'google_sub', m.google_sub, 'email', m.email,
+                    'full_name', m.full_name, 'helix_role', to_jsonb(m)->>'helix_role'
+                  ) end as member
            from neon_auth."user" u
            join neon_auth.account a on a."userId" = u.id and a."providerId" = 'google'
+           left join identity.members m on m.auth_user_id = u.id
            where u.id = $1
            order by a."createdAt" asc
            limit 1`,
           [session.userId],
         )).rows[0];
-        member = (await db.query<MemberRow>(
-          // JSON extraction stays compatible while migration 002 rolls out.
-          memberIdentityQuery,
-          [session.userId],
-        )).rows[0];
+        auth = row;
+        member = row?.member ?? undefined;
       } catch {
         throw new MemberCvError(503, "Could not verify member access.");
       }
@@ -149,10 +156,14 @@ export function createCvServices(deps: {
         if (error instanceof MemberCvError) throw error;
         mapSqlError(error, "Could not prepare your private member profile. Try signing in again.");
       }
-    },
+    }),
     async read(userId) {
       try {
-        const saved = await db.query("select draft, sharing, revision, published_revision, published_at, published_path from cv.documents where member_id = $1", [userId]);
+        const saved = await db.query(`select d.draft, d.sharing, d.revision, d.published_revision, d.published_at, d.published_path,
+          case when p.snapshot is not null then jsonb_build_object('cv', p.snapshot, 'sharing', p.sharing) end as published
+          from cv.documents d
+          left join cv.publications p on p.member_id = d.member_id and p.revision = d.published_revision
+          where d.member_id = $1`, [userId]);
         if (!saved.rows[0]) throw new MemberCvError(503, "Could not load your CV.");
         return record(saved.rows[0]);
       } catch (error) {
@@ -267,5 +278,5 @@ export function createCvServices(deps: {
 }
 
 export function neonCvServices(): CvServices {
-  return createCvServices({ db: database(), storage: createCvStorage() });
+  return createCvServices({ db: memberDatabase(), storage: createCvStorage() });
 }

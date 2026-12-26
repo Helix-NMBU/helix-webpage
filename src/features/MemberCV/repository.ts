@@ -1,6 +1,6 @@
 import { validateCvData, validateSharing } from "./model";
 import type { CvEnvelope, CvMutation } from "./types";
-import { isMemberPlatform, memberPaths } from "../MemberPlatform/routes";
+import { memberReturnPath } from "../MemberPlatform/return-path";
 
 export class CvRequestError extends Error {
   constructor(
@@ -105,7 +105,13 @@ export function createCvRepository(
       const key = memberCacheKey(tokenValue);
       const generation = memberCvCacheGeneration;
       const envelope = await (await callWithToken(tokenValue, mutation)).json() as CvEnvelope;
-      if (generation === memberCvCacheGeneration) memberCvCache.set(key, envelope);
+      if (generation === memberCvCacheGeneration) {
+        const previous = memberCvCache.get(key)?.document;
+        if (previous?.published && envelope.document && !envelope.document.published && previous.publishedRevision === envelope.document.publishedRevision) {
+          envelope.document.published = previous.published;
+        }
+        memberCvCache.set(key, envelope);
+      }
       return envelope;
     },
     preview: async (mutation) => {
@@ -128,23 +134,8 @@ export function createCvRepository(
   };
 }
 
-// Treat location state as untrusted. Only established member/admin routes are valid.
 export function memberLoginDestination(state: unknown): string {
-  const paths = memberPaths();
-  if (!state || typeof state !== "object" || !("from" in state))
-    return paths.home;
-  const from = state.from;
-  const pathname =
-    typeof from === "string"
-      ? from
-      : from && typeof from === "object" && "pathname" in from
-        ? from.pathname
-        : null;
-  if (isMemberPlatform()) {
-    if (pathname === "/recruiting") return pathname;
-    return pathname === paths.profile || pathname === "/member/profile" ? paths.profile : paths.home;
-  }
-  return pathname === paths.profile ? pathname : paths.home;
+  return memberReturnPath(state, "router");
 }
 
 export function validateMutation(mutation: CvMutation): CvMutation {
