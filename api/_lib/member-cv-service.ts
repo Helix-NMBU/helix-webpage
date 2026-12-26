@@ -31,7 +31,7 @@ export interface CvDatabase {
 }
 type AuthRow = { email: string; name: string; email_verified: boolean; banned: boolean; account_id: string; id_token: string | null };
 type MemberRow = { id: string; google_sub: string; email: string; full_name: string; helix_role?: string | null };
-type AuthWithMemberRow = AuthRow & { member: MemberRow | null };
+type AuthWithMemberRow = AuthRow & { member: MemberRow | null; has_document?: boolean };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
 
 let pool: TimedPool | undefined;
@@ -81,6 +81,10 @@ function mapSqlError(error: unknown, fallback: string): never {
   throw new MemberCvError(503, fallback);
 }
 
+function workspaceIdentity(member: MemberRow, auth: AuthRow): WorkspaceIdentity {
+  return { userId: member.id, googleSub: auth.account_id, email: auth.email, name: member.full_name.trim() || auth.name || auth.email, helixRole: member.helix_role?.trim() || null };
+}
+
 export function createCvServices(deps: {
   db: CvDatabase;
   storage: CvObjectStorage;
@@ -95,6 +99,7 @@ export function createCvServices(deps: {
       const session = await verifySession(token);
       let auth: AuthRow | undefined;
       let member: MemberRow | undefined;
+      let onboarded = false;
       try {
         const row = (await db.query<AuthWithMemberRow>(
           `select lower(u.email) as email, u.name, u."emailVerified" as email_verified, coalesce(u.banned, false) as banned,
@@ -102,7 +107,8 @@ export function createCvServices(deps: {
                   case when m.id is null then null else jsonb_build_object(
                     'id', m.id, 'google_sub', m.google_sub, 'email', m.email,
                     'full_name', m.full_name, 'helix_role', to_jsonb(m)->>'helix_role'
-                  ) end as member
+                  ) end as member,
+                  exists(select 1 from cv.documents d where d.member_id = m.id) as has_document
            from neon_auth."user" u
            join neon_auth.account a on a."userId" = u.id and a."providerId" = 'google'
            left join identity.members m on m.auth_user_id = u.id
@@ -113,6 +119,7 @@ export function createCvServices(deps: {
         )).rows[0];
         auth = row;
         member = row?.member ?? undefined;
+        onboarded = row?.has_document === true;
       } catch {
         throw new MemberCvError(503, "Could not verify member access.");
       }
@@ -140,6 +147,9 @@ export function createCvServices(deps: {
           storedEmail: member.email,
           banned: auth.banned,
         });
+        // The statement above already read the current profile. Onboarding again
+        // would only write the same row on every API request.
+        if (onboarded) return workspaceIdentity(member, auth);
       }
       try {
         const saved = await db.query<{ onboard_member: string }>(
@@ -151,7 +161,7 @@ export function createCvServices(deps: {
         // Re-read after onboarding so concurrent admin assignments are reflected.
         const current = (await db.query<MemberRow>(memberIdentityQuery, [session.userId])).rows[0];
         if (!current || current.id !== memberId) throw new Error("missing member");
-        return { userId: memberId, googleSub: auth.account_id, email: auth.email, name: current.full_name.trim() || auth.name || auth.email, helixRole: current.helix_role?.trim() || null };
+        return workspaceIdentity(current, auth);
       } catch (error) {
         if (error instanceof MemberCvError) throw error;
         mapSqlError(error, "Could not prepare your private member profile. Try signing in again.");
