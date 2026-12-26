@@ -79,6 +79,9 @@ describe("mail workspace", () => {
     vi.unstubAllGlobals();
   });
 
+  // Rows stay clickable during a refresh, so only the list itself says when it is done.
+  const settled = () => container.querySelector(".mail-inbox-scroll")?.getAttribute("aria-busy") === "false";
+
   async function openLive() {
     await act(async () => root.render(<TooltipProvider><MemberAccountProvider account={member}><MailWorkspace /></MemberAccountProvider></TooltipProvider>));
     await until(() => Boolean(container.querySelector('button[aria-label="Jordan <jordan@example.test>, Team update"]')));
@@ -176,10 +179,37 @@ describe("mail workspace", () => {
     await act(async () => confirmRead());
     await until(() => !row().querySelector('[aria-label="Unread"]'));
     await act(async () => releaseList());
-    await until(() => !row().disabled);
+    await until(settled);
     expect(row().querySelector('[aria-label="Unread"]')).toBeNull();
     expect(getCachedGmailMessage(member.email, original.id)?.unread).toBe(false);
     expect(requests.filter((url) => url.searchParams.get("action") === "messages")).toHaveLength(2);
+  });
+
+  it("opens a row clicked during a background refresh and keeps it when the refresh finishes", async () => {
+    const { actions } = mailServer({ multipleUnread: true });
+    await openLive();
+    await until(settled);
+    const request = fetch;
+    let releaseList!: () => void;
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input, init) => {
+      const action = new URL(String(input), window.location.origin).searchParams.get("action");
+      const response = await request(input, init);
+      // The refreshed list was read before this message was opened, so it still says unread.
+      if (action === "messages" && !releaseList) await new Promise<void>((resolve) => { releaseList = resolve; });
+      return response;
+    }));
+    const row = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Design review"]')!;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await until(() => Boolean(releaseList));
+    expect(settled()).toBe(false);
+    await act(async () => row().click());
+    await until(() => container.querySelector("h1")?.textContent === "Design review" && !row().querySelector('[aria-label="Unread"]'));
+    await act(async () => releaseList());
+    await until(settled);
+    expect(container.querySelector("h1")?.textContent).toBe("Design review");
+    expect(row().getAttribute("aria-current")).toBe("true");
+    expect(row().querySelector('[aria-label="Unread"]')).toBeNull();
+    expect(actions).toEqual([{ action: "markRead", id: "unread-2" }]);
   });
 
   it("revalidates Gmail searches whose membership can change with read state", async () => {
@@ -190,7 +220,7 @@ describe("mail workspace", () => {
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
     const row = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Team update"]');
-    await until(() => row()?.disabled === false && !container.querySelector('[aria-label="Jordan <jordan@example.test>, Already read"]'));
+    await until(() => Boolean(row()) && settled() && !container.querySelector('[aria-label="Jordan <jordan@example.test>, Already read"]'));
     await act(async () => row()!.click());
     await until(() => !row());
     expect(container.querySelector('[aria-label="Mark as unread"]')).not.toBeNull();
@@ -218,9 +248,9 @@ describe("mail workspace", () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Show unread only"]')!.click());
     for (const subject of ["Team update", "Design review"]) {
       const row = () => container.querySelector<HTMLButtonElement>(`[aria-label="Jordan <jordan@example.test>, ${subject}"]`);
-      await until(() => row()?.disabled === false);
+      await until(() => Boolean(row()) && settled());
       await act(async () => row()!.click());
-      await until(() => row()?.disabled === false && !row()?.querySelector('[aria-label="Unread"]'));
+      await until(() => Boolean(row()) && settled() && !row()?.querySelector('[aria-label="Unread"]'));
     }
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Archive message"]')!.click());
     await until(() => container.querySelector("h1")?.textContent === "No unread messages in your inbox.");
@@ -270,18 +300,18 @@ describe("mail workspace", () => {
     await until(() => !container.querySelector('[aria-label="Jordan <jordan@example.test>, Already read"]'));
     const first = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Team update"]');
     const second = () => container.querySelector<HTMLButtonElement>('[aria-label="Jordan <jordan@example.test>, Design review"]');
-    await until(() => Boolean(first()) && !first()!.disabled);
+    await until(() => Boolean(first()) && settled());
     await act(async () => first()!.click());
-    await until(() => first()?.getAttribute("aria-current") === "true" && !first()?.querySelector('[aria-label="Unread"]') && Boolean(second()) && !second()!.disabled);
+    await until(() => first()?.getAttribute("aria-current") === "true" && !first()?.querySelector('[aria-label="Unread"]') && Boolean(second()) && settled());
     expect(second()!.querySelector('[aria-label="Unread"]')).not.toBeNull();
     const requestsBeforeFocus = server.requests.length;
     await act(async () => window.dispatchEvent(new Event("focus")));
-    await until(() => server.requests.length > requestsBeforeFocus && Boolean(second()) && !second()!.disabled);
+    await until(() => server.requests.length > requestsBeforeFocus && Boolean(second()) && settled());
     expect(first()).not.toBeNull();
     expect(first()!.querySelector('[aria-label="Unread"]')).toBeNull();
     await act(async () => second()!.click());
     await until(() => !first() && second()?.getAttribute("aria-current") === "true" && !second()?.querySelector('[aria-label="Unread"]'));
-    await until(() => Boolean(container.querySelector('[aria-label="Show all inbox messages"]')) && !second()!.disabled);
+    await until(() => Boolean(container.querySelector('[aria-label="Show all inbox messages"]')) && settled());
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Show all inbox messages"]')!.click());
     await until(() => Boolean(container.querySelector('[aria-label="Jordan <jordan@example.test>, Already read"]')));
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Show unread only"]')!.click());

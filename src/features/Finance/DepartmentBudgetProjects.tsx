@@ -1,3 +1,4 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { IconChevronDown } from "@tabler/icons-react";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
@@ -63,7 +64,7 @@ export function DepartmentBudgetProjects({ departmentId, departmentName, seasonC
   const ordered = [...groups.values()].sort((a, b) => Number(awaitingApproval(b)) - Number(awaitingApproval(a)) || a.name.localeCompare(b.name));
   return <section aria-labelledby="department-project-budgets-title" className="space-y-4">
     <div><h2 id="department-project-budgets-title" className="text-xl font-medium">Project budgets</h2><p className="mt-1 text-sm text-muted-foreground">Expand a project to see its entries. Pending changes are highlighted and stay separate from approved allocations.</p></div>
-    {loadingChanges ? <p className="text-sm text-muted-foreground">Loading budget changes…</p> : null}
+    {loadingChanges ? <TextSkeleton label="Loading budget changes" lines={2} /> : null}
     {ordered.map(group => {
       const requested = awaitingApproval(group);
       // A submitted department package takes precedence over a live project candidate.

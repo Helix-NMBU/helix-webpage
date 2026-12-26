@@ -79,6 +79,17 @@ describe("Pipeline",()=>{
    expect(scrollbar.hasAttribute("data-visible")).toBe(false);
   } finally {vi.useRealTimers();}
  });
+ it("shows a skeleton while loading and a retry only after the load fails",async()=>{
+   let fail!:(error:Error)=>void;
+   load.mockReturnValueOnce(new Promise((_,reject)=>{fail=reject;}));
+   await render();
+   const skeleton=()=>container.querySelector('[role="status"][aria-label="Loading Pipeline"]');
+   expect(skeleton()).not.toBeNull();
+   await act(async()=>fail(new Error("Offline")));
+   expect(skeleton()).toBeNull();
+   await act(async()=>button("Try again").click());
+   expect(container.querySelector('[aria-label="Open deal Engine deal"]')).not.toBeNull();
+ });
  it("opens a linked opportunity in its correct pipeline",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,opportunityKind:"grant"}]});
   await render("/sponsor-pipeline?deal=one");

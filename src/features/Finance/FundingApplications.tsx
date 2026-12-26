@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { IconRefresh } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -196,7 +197,7 @@ export function FundingApplications({
         />
       </div>
       {loading && !queue ? (
-        <p>Loading funding applications…</p>
+        <RowsSkeleton label="Loading funding applications" />
       ) : !queue || queue.applications.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
