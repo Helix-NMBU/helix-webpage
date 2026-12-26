@@ -99,7 +99,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await button("Finance").press("Space");
   await button("Recruiting").press("Enter");
   await expect(content.locator('[data-sidebar="menu-sub-button"]')).toHaveText([
-    "Projects", "Tasks", "Bill of materials", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Deliverables", "Projects", "Tasks",
+    "Projects", "Tasks", "Bill of materials", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Deliverables", "Projects", "Tasks",
     "Income & Spend", "Budgets", "Purchases", "Tasks", "Applications", "Positions",
   ]);
   await button("Production").click();
@@ -341,7 +341,7 @@ test("workspace and partner page headers match Projects", async ({ page }) => {
   for (const route of [
     "projects", "members", "departments", "contacts", "companies", "sponsor-pipeline", "tasks",
     "production/tasks", "business/tasks", "finance/tasks", "business/partner-deliverables", "season-overview", "calendar", "user-guide", "settings", "profile",
-    "partner-deals", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
+    "partner-deals", "partner-requests", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
     "finance", "finance/budgets", "finance/purchases", "recruiting/applications", "recruiting/positions",
   ]) {
     await page.goto(`/${route}?memberRole=platform_tester&testData=full`);

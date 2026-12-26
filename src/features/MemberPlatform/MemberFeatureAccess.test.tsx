@@ -11,8 +11,8 @@ vi.mock("../MemberCV/session", () => ({
   memberSessionToken: async ({ current }: { current: string }) => `token-for-${current}`,
 }));
 
-const granted = { pipeline: true, directory: true, agreements: true, financeReviews: true };
-const denied = { pipeline: false, directory: false, agreements: false, financeReviews: false };
+const granted = { pipeline: true, directory: true, agreements: true, financeReviews: true, requests: true };
+const denied = { pipeline: false, directory: false, agreements: false, financeReviews: false, requests: false };
 
 function accessResponse(memberId: string, sponsorPages?: typeof granted) {
   return Response.json({ memberId, roles: [], features: [], sponsorPages });

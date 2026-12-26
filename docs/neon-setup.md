@@ -92,6 +92,17 @@ A membership can optionally bind `auth_user_id` after verifying the contact's Ne
 
 OTP requests use a generic response so they do not reveal which emails are invited. Requesting a code does not grant access. The directory reads current published CVs and respects each member's sharing settings; private drafts are never shown.
 
+## Partner request administrators
+
+Partner portal requests reach Helix members who have an explicit grant. No administrator is seeded. Using the database owner, add the member's `@helixnmbu.no` address in lowercase:
+
+```sql
+insert into sponsor.staff (email, role) values (:'member_email', 'admin')
+on conflict (email) do update set role = 'admin', active = true;
+```
+
+Partner requests then appears under **Business & Marketing → Partnerships** the next time the member returns to the platform. Other administrators can assign requests to them after they open the page once. Set `active = false` to remove access.
+
 ## Recruitment roles
 
 Recruiting is `/recruiting` inside the member shell. Its sidebar entry appears only after the server confirms access. Existing server-designated administrators can manage recruiting. Other members need an explicit active recruiter grant:

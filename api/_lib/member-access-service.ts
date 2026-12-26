@@ -22,6 +22,19 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
     if (!rows[0]) throw new MemberCvError(403, "Your Google identity no longer matches this profile.");
     return { identity, memberId: rows[0].id };
   }
+  async function managesPartnerRequests(memberId: string, email: string) {
+    try {
+      const { rows } = await db.query<{ allowed: boolean }>(`select exists(
+        select 1 from sponsor.staff s join identity.members m on m.id = $1::uuid
+        where s.email = lower($2) and s.active and s.role = 'admin'
+          and (s.auth_user_id is null or s.auth_user_id = m.auth_user_id)) as allowed`, [memberId, email]);
+      return rows[0]?.allowed === true;
+    } catch (error) {
+      // A database without the sponsor schema has no request administrators.
+      if (error && typeof error === "object" && "code" in error && error.code === "42P01") return false;
+      throw error;
+    }
+  }
   async function requireAdmin(memberId: string) {
     const { rows } = await db.query<{ allowed: boolean }>("select identity.member_has_feature($1::uuid, 'member_access.manage') as allowed", [memberId]);
     if (!rows[0]?.allowed) throw new MemberCvError(403, "Platform administrator access is required.");
@@ -30,7 +43,7 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
     async self(token) {
       const { identity, memberId } = await identityAndId(token);
       // Home badges need only these two flags. Each integration still checks its own credentials.
-      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; feature_toggles: unknown; sponsor_pages: SponsorPageAccess; gmail_connected: boolean; calendar_connected: boolean }>(`select md.department_key as department_id,
+      const { rows } = await db.query<{ department_id: string | null; roles: AccessRole[]; features: string[]; feature_toggles: unknown; sponsor_pages: Omit<SponsorPageAccess, "requests">; gmail_connected: boolean; calendar_connected: boolean }>(`select md.department_key as department_id,
         exists(select 1 from identity.gmail_connections g where g.member_id = m.id) as gmail_connected,
         exists(select 1 from identity.calendar_connections c where c.member_id = m.id and c.gmail_email = $3) as calendar_connected,
         (select jsonb_object_agg(feature_key, enabled) from identity.feature_toggles) as feature_toggles,
@@ -50,7 +63,7 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
       if (!row) throw new MemberCvError(404, "Member not found.");
       return {
         memberId, email: identity.email, name: identity.name, departmentId: row.department_id,
-        roles: row.roles, features: row.features, sponsorPages: row.sponsor_pages,
+        roles: row.roles, features: row.features, sponsorPages: { ...row.sponsor_pages, requests: await managesPartnerRequests(memberId, identity.email) },
         featureToggles: resolveFeatureToggles(row.feature_toggles),
         appConnections: { gmail: row.gmail_connected, calendar: row.calendar_connected },
       };

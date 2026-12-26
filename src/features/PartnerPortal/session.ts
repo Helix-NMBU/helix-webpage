@@ -36,12 +36,29 @@ export async function sendPartnerOtp(email: string, fetchImpl: typeof fetch = fe
   }
 }
 
-// Subscribing also starts Better Auth's cross-tab session refresh manager.
-// Hide private data during revalidation, before a changed identity is resolved.
-export function watchPartnerAuthSession(invalidate: () => void, reload: (authenticated?: boolean) => void, auth = partnerAuthClient()): () => void {
+// Subscribing also starts Better Auth's cross-tab session refresh manager, which
+// refetches on every return to the tab. Hide private data as soon as the user
+// changes or signs out. A refetch for the same user only rechecks access, so an
+// open CV or unsent request survives.
+export function watchPartnerAuthSession(
+  invalidate: () => void,
+  reload: (authenticated?: boolean) => void,
+  revalidate: () => void,
+  auth = partnerAuthClient(),
+): () => void {
+  let userId: string | null = null;
   return auth.useSession.subscribe((state) => {
+    const nextUserId = state.data?.user?.id ?? null;
+    const settled = !state.isPending && !state.isRefetching;
+    if (userId && nextUserId === userId) {
+      if (settled) revalidate();
+      return;
+    }
+    userId = null;
     invalidate();
-    if (!state.isPending && !state.isRefetching) reload(Boolean(state.data?.user?.id));
+    if (!settled) return;
+    userId = nextUserId;
+    reload(Boolean(nextUserId));
   });
 }
 
