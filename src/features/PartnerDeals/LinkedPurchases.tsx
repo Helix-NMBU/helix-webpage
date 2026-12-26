@@ -1,3 +1,4 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { Badge } from "@libs/components/ui/badge";
@@ -312,7 +313,7 @@ export function LinkedPurchases({
             >
               <CommandEmpty>
                 {loading
-                  ? "Loading entries…"
+                  ? <TextSkeleton label="Loading entries" className="px-3 text-left" />
                   : "No budget entries match your filters."}
               </CommandEmpty>
               {[...groups].map(([id, entries]) => (

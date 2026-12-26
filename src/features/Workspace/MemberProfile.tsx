@@ -1,3 +1,4 @@
+import { MemberDetailSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -40,7 +41,7 @@ export default function MemberProfile() {
   const data = directory?.data;
   if (!data)
     return directory?.loading ? (
-      <Skeleton className="m-3 h-10" />
+      <MemberDetailSkeleton />
     ) : (
       <Button onClick={() => void directory?.refresh()}>{t("Try again")}</Button>
     );

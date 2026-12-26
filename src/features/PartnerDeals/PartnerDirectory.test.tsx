@@ -94,6 +94,19 @@ async function fill(selector: string, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+it.each([["/companies", "Companies"], ["/contacts", "Contacts"]])("shows a skeleton while %s loads and a retry only after it fails", async (path, title) => {
+  let fail!: (error: Error) => void;
+  repo.load.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  await render(path);
+  const skeleton = () => container.querySelector(`[role="status"][aria-label="Loading ${title}"]`);
+  expect(skeleton()).not.toBeNull();
+  expect(button("Try again")).toBeUndefined();
+  await act(async () => fail(new Error("Offline")));
+  expect(skeleton()).toBeNull();
+  await act(async () => button("Try again").click());
+  expect(button("Try again")).toBeUndefined();
+  expect(container.textContent).toContain(company.name);
+});
 it("shows every deal, contact and the correct deal destinations on a company", async () => {
   await render("/companies");
   await act(async () => button(company.name).click());

@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { IconPencil } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
@@ -1057,7 +1058,7 @@ export function ProjectBudgetsPanel({
         </div>
       </div>
       {loading && !workspace ? (
-        <p className="text-sm text-muted-foreground">Loading budgets…</p>
+        <RowsSkeleton label="Loading budgets" />
       ) : !workspace || workspace.budgets.length === 0 ? (
         <Empty className="min-h-40 border">
           <EmptyHeader>

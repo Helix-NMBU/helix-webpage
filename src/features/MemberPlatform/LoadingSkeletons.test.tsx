@@ -20,6 +20,10 @@ describe("page loading layouts", () => {
     ["/departments", "Departments"], ["/departments/mechanical-production", "Department resources"], ["/departments/mechanical-production?tab=documents", "Documents"], ["/projects/123", "Loading project"], ["/projects/123?tab=activity", "Activity"], ["/projects/123?tab=tasks", "Tasks"],
     ["/partner-deals", "Agreements"], ["/finance", "Income & Spend"], ["/finance/budgets", "Budgets"], ["/finance/purchases", "Purchases"], ["/recruiting/applications", "Applications"], ["/recruiting/positions", "Positions"], ["/settings", "App connections"],
     ["/calendar", "Calendar"], ["/profile", "Profile"],
+    ["/companies", "Loading Companies"], ["/contacts", "Loading Contacts"], ["/sponsor-pipeline", "Loading Pipeline"], ["/partner-requests", "Loading Partner requests"],
+    ["/partner-deals?deal=123", "Loading agreement"], ["/production/bom", "Loading Bill of materials"], ["/departments/management/vehicle-systems", "Loading Vehicle systems"],
+    ["/members/123", "Loading member"], ["/user-guide", "Loading User Guide"], ["/chats/123", "Loading chat"],
+    ["/finance/funding-applications", "Loading funding applications"], ["/finance/sponsor-reviews", "Loading funding reviews"],
   ])("shows the relevant layout while opening %s", async (path, expected) => {
     await act(async () => root.render(<MemoryRouter initialEntries={[path]}><WorkspaceShellSkeleton /></MemoryRouter>));
     expect(`${container.textContent} ${[...container.querySelectorAll("[aria-label]")].map(node => node.getAttribute("aria-label")).join(" ")}`).toContain(expected);

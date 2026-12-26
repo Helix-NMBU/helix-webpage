@@ -27,7 +27,7 @@ import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Skeleton } from "@libs/components/ui/skeleton";
-import { SignatureSkeleton } from "./LoadingSkeletons";
+import { MailConnectionSkeleton, SignatureSkeleton } from "./LoadingSkeletons";
 import {
   Dialog,
   DialogClose,
@@ -209,11 +209,11 @@ function ConnectedMailSidebar({
     prefetchTimer.current = null;
   }, []);
 
-  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly, loading]);
+  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly]);
 
   function schedulePrefetch(messageId: string) {
     cancelPrefetch();
-    if (loading || messageId === selectedMessageId) return;
+    if (messageId === selectedMessageId) return;
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null;
       onMessagePrefetch(messageId);
@@ -346,7 +346,6 @@ function ConnectedMailSidebar({
                       aria-label={`${message.from}, ${message.subject}`}
                       aria-description={message.unread ? "Unread" : undefined}
                       aria-current={selectedMessageId === message.id ? "true" : undefined}
-                      disabled={loading}
                       className={`block w-full px-4 py-3 text-left transition-colors hover:bg-sidebar-accent ${selectedMessageId === message.id ? "bg-sidebar-accent" : ""}`}
                       onMouseEnter={() => schedulePrefetch(message.id)}
                       onMouseLeave={cancelPrefetch}
@@ -641,7 +640,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   useLayoutEffect(() => {
     if (connectionState === "checking") return;
-    // The first render precedes the list request. Cached rows are disabled during refresh.
+    // The first render precedes the list request. Report the list once Gmail has confirmed it.
     if (connected && (currentList.current?.context !== listContext || listLoading)) return;
     // Keep the connect prompt out of the Inbox list distribution.
     return reportMemberRender("/mail", connectionState === "unavailable" || listError ? "failed" : connected ? "usable" : "rendered");
@@ -947,9 +946,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       {connectionState === "checking" && connectedOverride === undefined ? (
-        <main className="flex min-w-0 flex-1 items-center justify-center" aria-live="polite">
-          <p className="text-sm text-muted-foreground">Checking your Gmail connection…</p>
-        </main>
+        <MailConnectionSkeleton />
       ) : connectionState === "unavailable" ? (
         <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4" aria-live="polite">
           <p className="text-sm text-muted-foreground">Couldn’t check your Gmail connection.</p>

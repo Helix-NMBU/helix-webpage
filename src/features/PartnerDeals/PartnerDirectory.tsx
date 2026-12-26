@@ -1,3 +1,4 @@
+import { PartnerDirectorySkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { DirectoryRecord } from "./DirectoryProfile";
 import { DirectorySort, outline } from "./DirectoryControls";
 import { DirectoryTransfer } from "./DirectoryTransfer";
@@ -301,6 +302,7 @@ export default function PartnerDirectory({
   const repo = useMemo(() => repository ?? pipelineRepository(), [repository]);
   const notify = useNotify();
   const [data, setData] = useState<PipelineData>();
+  const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const version = useRef(0);
   const deletedId = useRef<string | null>(null);
@@ -324,6 +326,7 @@ export default function PartnerDirectory({
     requestedCompany && data?.organizations.some((c) => c.id === requestedCompany) ? requestedCompany : "all";
   const refresh = useCallback(async () => {
     const request = ++version.current;
+    setFailed(false);
     try {
       const result = await repo.load();
       if (!result.canManage) throw new PipelineError("You need pipeline access to view this directory.", 403);
@@ -335,6 +338,7 @@ export default function PartnerDirectory({
     } catch (error) {
       if (request !== version.current) return;
       setData(undefined);
+      setFailed(true);
       notify("Could not load " + title.toLowerCase(), error instanceof Error ? error.message : "Try again.", {
         variant: "error",
         href: null,
@@ -389,7 +393,14 @@ export default function PartnerDirectory({
     )?.focus();
     lastRow.current = null;
   }, [selected]);
-  if (!data) return <section aria-label={title} aria-busy="true" />;
+  if (!data)
+    return failed ? (
+      <Button variant="outline" className="self-start" onClick={() => void refresh()}>
+        Try again
+      </Button>
+    ) : (
+      <PartnerDirectorySkeleton title={title} />
+    );
   const companies = [...data.organizations].sort((a, b) => a.name.localeCompare(b.name));
   const seasons = [...data.seasons].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const views: Record<string, string> = contacts
@@ -446,6 +457,7 @@ export default function PartnerDirectory({
     onDenied: () => {
       version.current++;
       setData(undefined);
+      setFailed(true);
     },
   };
   const returnAfterDelete = () => {
@@ -474,7 +486,10 @@ export default function PartnerDirectory({
         if (creating) change({ record: null });
         else setEditing(false);
       }}
-      onDenied={() => setData(undefined)}
+      onDenied={() => {
+        setData(undefined);
+        setFailed(true);
+      }}
       onSaved={async (id, keepOpen) => {
         const result = await refresh();
         if (keepOpen) return;
@@ -524,6 +539,7 @@ export default function PartnerDirectory({
               onDenied={() => {
                 version.current++;
                 setData(undefined);
+                setFailed(true);
               }}
               onDeleted={returnAfterDelete}
             />
