@@ -74,3 +74,8 @@ test('the app shell handles deep links but never a missing Vite asset', () => {
   assert.doesNotMatch('/assets/ProjectDetailPage-old.js', matches);
   assert.doesNotMatch('/assets/index-old.css', matches);
 });
+
+test('functions run beside the Neon database in Frankfurt', () => {
+  const { regions } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(regions, ['fra1']);
+});
