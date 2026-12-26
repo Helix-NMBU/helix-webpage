@@ -4,6 +4,7 @@
   "devCommand": "npm run dev",
   "installCommand": "npm ci",
   "framework": "vite",
+  "regions": ["fra1"],
   "images": {
     "sizes": [128],
     "qualities": [75],
