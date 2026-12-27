@@ -30,7 +30,8 @@ test("search opens from the sidebar and the keyboard, and finds pages, work and 
   await page.getByRole("link", { name: "Calendar" }).first().focus();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(input).toHaveValue("");
-  await page.keyboard.press("ControlOrMeta+k");
+  // Ctrl K must close it too. The result list would otherwise use it to move up.
+  await page.keyboard.press("Control+k");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Calendar" }).first()).toBeFocused();
   await page.keyboard.press("ControlOrMeta+k");

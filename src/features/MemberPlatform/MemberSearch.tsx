@@ -171,7 +171,7 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
         >
           <DialogTitle className="sr-only">{t("Search")}</DialogTitle>
           <DialogDescription className="sr-only">{t("Search pages, projects, tasks and people")}</DialogDescription>
-          <Command shouldFilter={false} label={t("Search")}>
+          <Command shouldFilter={false} vimBindings={false} label={t("Search")}>
             <CommandInput
               value={query}
               onValueChange={value => { setQuery(value); if (value.trim()) setSearching(true); }}
