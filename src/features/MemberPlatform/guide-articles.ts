@@ -6,13 +6,30 @@ function article(title: string, introduction: string, steps: string[], result: s
 
 export const articles: readonly GuideTopic[] = [
   {
+    id: "home", group: "Navigation",
+    links: [{ label: "Home", to: "/" }],
+    en: article("See what needs you on Home", "Home shows the work and events that matter most to you now.", [
+      "The calendar marks each day with a dot for an event and a ring for a task due. Select a day to see its events and tasks. Select it again to return to your upcoming events.",
+      "Under Needs your attention, find your overdue tasks and any requests or approvals you can act on. Select a row to open it.",
+      "Under My tasks, see your next tasks by due date. Select the title My tasks for the complete list.",
+      "Upcoming events shows your next events from Google Calendar, if Calendar is on. Select its title to add or edit an event.",
+    ], "Home updates when you return to the page. An item leaves the list when the work is done.", "Sections depend on your access. If a section does not load, select Try again."),
+    nb: article("Se hva som trenger deg på Hjem", "Hjem viser arbeidet og avtalene som er viktigst for deg nå.", [
+      "Kalenderen markerer dagene med en prikk for avtaler og en ring for oppgavefrister. Velg en dag for å se avtalene og oppgavene. Velg den igjen for å gå tilbake til kommende avtaler.",
+      "Under Trenger oppfølging finner du forfalte oppgaver og forespørsler eller godkjenninger du kan behandle. Velg en rad for å åpne den.",
+      "Under Mine oppgaver ser du de neste oppgavene etter frist. Velg tittelen Mine oppgaver for å se hele listen.",
+      "Kommende avtaler viser de neste avtalene dine fra Google Kalender hvis Kalender er slått på. Velg tittelen for å legge til eller endre en avtale.",
+    ], "Hjem oppdateres når du kommer tilbake til siden. Et punkt forsvinner når arbeidet er gjort.", "Hvilke deler du ser, avhenger av tilgangen din. Velg Prøv igjen hvis en del ikke lastes inn."),
+  },
+  {
     id: "chats", group: "Navigation",
-    en: article("Start or reopen a chat", "Members can start a conversation from Home and return to it later.", [
+    links: [{ label: "New chat", to: "/chats" }],
+    en: article("Start or reopen a chat", "Members can start a conversation from any page and return to it later.", [
       "Select New chat in the sidebar. Try a prompt such as “Draft a team update” and send it.",
       "Under Chats, select the saved conversation to read the messages or reply.",
       "Open Chat options to rename the thread. Delete chat permanently removes the thread and its messages after confirmation.",
     ], "Sending the first message adds the chat to the sidebar.", "If a message fails to save, check your connection and retry in the same thread."),
-    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale på startsiden og fortsette senere.", [
+    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale fra alle sider og fortsette senere.", [
       "Velg Ny samtale i sidepanelet. Prøv for eksempel å sende «Lag en oppdatering til teamet».",
       "Velg en lagret samtale under Samtaler for å lese meldingene eller svare.",
       "Åpne Samtalevalg for å endre navnet. Slett samtale fjerner samtalen og meldingene permanent når du bekrefter.",

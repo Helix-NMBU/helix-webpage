@@ -18,6 +18,19 @@ function Rows({ columns = 4, rows = 4 }: { columns?: number; rows?: number }) {
 function Board() {
   return <div className="flex gap-3 overflow-hidden" aria-hidden="true">{[0, 1, 2].map(column => <div key={column} className="w-[22rem] flex-none space-y-3 rounded-xl bg-muted/60 p-3 dark:bg-black/20"><Skeleton className="h-4 w-24" />{[0, 1, 2].map(card => <div key={card} className="space-y-3 rounded-lg border bg-card p-4"><Skeleton className="h-4 w-4/5" /><Skeleton className="h-3 w-2/3" /><div className="flex justify-between"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="size-6 rounded-full" /></div></div>)}</div>)}</div>;
 }
+export function HomeRowsSkeleton({ label }: { label: string }) {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t(label)} className="space-y-4">
+    {[0, 1, 2].map(row => <div key={row} className="flex justify-between gap-4" aria-hidden="true"><div className="w-3/5 space-y-2"><Skeleton className="h-3.5 w-4/5" /><Skeleton className="h-3 w-1/2" /></div><Skeleton className="h-3 w-20" /></div>)}
+  </div>;
+}
+export function HomeSkeleton() {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t("Loading Home")} className="mx-auto flex w-full max-w-4xl flex-col gap-4 lg:min-h-[31rem] lg:flex-1 lg:[@media(min-height:50rem)]:pt-8">
+    <Skeleton className="mt-1 h-8 w-64 max-w-full" />
+    <div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-60 rounded-xl lg:col-span-2" /><Skeleton className="h-68 rounded-xl" /><Skeleton className="h-68 rounded-xl" /></div>
+  </div>;
+}
 export function TaskListSkeleton({ label = "Loading tasks", title = "Tasks", board = false, personal = false, moduleTitle, department = false }: { label?: string; title?: string; board?: boolean; personal?: boolean; moduleTitle?: string; department?: boolean }) {
   return <section role="status" aria-label={label} className={`space-y-4 ${personal ? "mx-auto w-full max-w-7xl py-5" : "min-w-0"}`}>
     {moduleTitle ? (
@@ -97,7 +110,8 @@ export function MemberRouteSkeleton() {
   const financePage = pathname.split("/")[2];
   const page: FinancePageId = financePage === "purchases" || financePage === "budgets" || financePage === "financing" ? financePage : "overview";
   let content = <section className="mx-auto flex w-full max-w-3xl flex-col justify-center gap-8 px-2 py-12 sm:px-6"><div className="space-y-4"><Skeleton className="h-4 w-28" /><Skeleton className="h-10 w-96 max-w-full" /><Skeleton className="h-4 w-56" /></div><div className="flex flex-wrap gap-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-9 w-44" />)}</div><div className="space-y-6 rounded-xl border p-4"><Skeleton className="h-4 w-2/3" /><div className="h-14" /><div className="flex justify-between"><Skeleton className="h-8 w-32" /><Skeleton className="size-9 rounded-full" /></div></div></section>;
-  if (/^\/season-overview\/?$/.test(pathname)) content = <SeasonOverviewSkeleton />;
+  if (pathname === "/") content = <HomeSkeleton />;
+  else if (/^\/season-overview\/?$/.test(pathname)) content = <SeasonOverviewSkeleton />;
   else if (/^\/tasks\/[^/]+/.test(pathname)) content = <TaskDetailSkeleton />;
   else if (scope || pathname === "/tasks" || /\/tasks\/?$/.test(pathname)) {
     const moduleTitle = scope ? t(taskScopes[scope].title) : undefined;

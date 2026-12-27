@@ -37,11 +37,12 @@ import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAcces
 import { FinanceAccessProvider, FinanceGate } from "./FinanceAccess";
 import { taskScopeKeys, taskScopes } from "../ProjectManagement/task-scopes";
 import { financeRoutes } from "../Finance/routes";
+import { HomePage } from "../MemberHome/HomePage";
 import { WorkspaceProvider } from "../Workspace/WorkspaceContext";
 import {
+  ChatPage,
   MemberSettingsPreview,
   TeamWorkspacePreview,
-  WorkspaceHomePreview,
 } from "./WorkspacePreview";
 import "@fontsource-variable/geist";
 import "./member-platform.css";
@@ -223,8 +224,9 @@ export default function MemberPlatform() {
             <Route path="/login" element={<CVBankLogin />} />
             <Route path="/" element={<MemberAccess />}>
               <Route element={<MemberShell />}>
-                <Route index element={<WorkspaceHomePreview />} />
-                <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
+                <Route index element={<HomePage />} />
+                <Route path="chats" element={<ChatPage />} />
+                <Route path="chats/:chatId" element={<ChatPage />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="calendar" element={<RequireEnabledFeature feature="calendar"><CalendarPage /></RequireEnabledFeature>} />
                 <Route path="recruiting" element={<LegacyMemberRedirect to="/recruiting/applications" />} />

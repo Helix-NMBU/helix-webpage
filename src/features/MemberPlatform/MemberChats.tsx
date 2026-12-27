@@ -110,7 +110,7 @@ function useChatHistory() {
           href: null,
           action: { label: "Try again", onClick: () => navigate(`/chats/${chatId}`) },
         });
-        navigate("/", { replace: true });
+        navigate("/chats", { replace: true });
       });
     return () => {
       active = false;
@@ -155,7 +155,7 @@ function useChatHistory() {
         await repo.remove(chat.id);
         setHistory((rows) => rows.filter((row) => row.id !== chat.id));
         setCurrent((previous) => (previous?.id === chat.id ? null : previous));
-        if (page.current === location) navigate("/", { replace: true });
+        if (page.current === location) navigate("/chats", { replace: true });
       } else {
         await repo.rename(chat.id, title);
         setHistory((rows) => rows.map((row) => (row.id === chat.id ? { ...row, title } : row)));
