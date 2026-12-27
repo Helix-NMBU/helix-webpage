@@ -15,7 +15,7 @@ import { ScenarioList } from "./budget-summary";
 import { Badge } from "@libs/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
-import { formatOre, parseNokToOre } from "./money";
+import { formatNok, parseNokToOre } from "./money";
 import { similarIncomeField } from "./income-receipts";
 import { FinanceRequestError } from "./repository";
 import {
@@ -30,6 +30,7 @@ import {
   statusDeleteHasOtherChanges,
 } from "./funding";
 import type { FinanceFieldError, FundingPartRecord, FundingRecord, FundingStatus, FundingType } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type FundingValues = {
   sourceName: string;
@@ -125,7 +126,7 @@ export function FinancingPage() {
     && (statusFilter === "all" || record.status === statusFilter)
     && [record.sourceName, record.ownerName, record.publicRef, fundingTypeLabel(record.fundingType)].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
   const selectedRecord = records.find(record => record.id === selectedId);
-  const totalFor = (statuses: FundingStatus[]) => `${formatOre(active.filter(record => statuses.includes(record.status)).reduce((sum, record) => sum + (parseNokToOre(record.amountNok) ?? 0n), 0n))} NOK`;
+  const totalFor = (statuses: FundingStatus[]) => formatNok(active.filter(record => statuses.includes(record.status)).reduce((sum, record) => sum + (parseNokToOre(record.amountNok) ?? 0n), 0n));
   function rememberFocus(target: HTMLElement) { returnFocus.current = target; }
   const partsFor = (fundingId: string) => session.financing?.parts.filter((part) => part.fundingId === fundingId) ?? [];
 
@@ -316,8 +317,8 @@ export function FinancingPage() {
           </TableRow></TableHeader><TableBody>{visible.map(record => <TableRow key={record.id}>
             <TableCell className="py-4 pl-4"><div className="font-medium">{record.sourceName}</div><div className="mt-1 text-xs text-muted-foreground">{fundingTypeLabel(record.fundingType)} · {record.publicRef}</div></TableCell>
             <TableCell><Badge variant={record.status === "received" ? "default" : record.status === "rejected" || record.status === "deleted" ? "outline" : "secondary"}>{fundingStatusLabel(record.status)}</Badge></TableCell>
-            <TableCell className="text-right tabular-nums">{record.amountNok} NOK</TableCell><TableCell className="hidden text-right tabular-nums lg:table-cell">{record.earmarkedNok} NOK</TableCell>
-            <TableCell className="hidden text-muted-foreground md:table-cell">{record.receivedDate ?? record.expectedDate ?? "No date set"}</TableCell><TableCell className="hidden lg:table-cell">{record.ownerName}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatNok(record.amountNok)}</TableCell><TableCell className="hidden text-right tabular-nums lg:table-cell">{formatNok(record.earmarkedNok)}</TableCell>
+            <TableCell className="hidden text-muted-foreground md:table-cell">{record.receivedDate || record.expectedDate ? dateLabel((record.receivedDate ?? record.expectedDate)!) : "No date set"}</TableCell><TableCell className="hidden lg:table-cell">{record.ownerName}</TableCell>
             <TableCell className="text-right"><Button type="button" size="sm" variant="ghost" aria-label={`View funding from ${record.sourceName}`} onClick={event => { rememberFocus(event.currentTarget); setSelectedId(record.id); }}>View funding</Button></TableCell>
           </TableRow>)}</TableBody></Table>
           <p className="border-t px-4 py-3 text-xs text-muted-foreground">{visible.length} {visible.length === 1 ? "source" : "sources"}</p>
@@ -495,14 +496,14 @@ function FundingCard({ record, parts, canEdit, onEdit, onAddPart, onEditPart, on
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <dl className="grid gap-3 sm:grid-cols-2">
-          <div><dt className="text-muted-foreground">Amount</dt><dd>{record.amountNok} NOK</dd></div>
-          <div><dt className="text-muted-foreground">Earmarked</dt><dd>{record.earmarkedNok} NOK</dd></div>
-          <div><dt className="text-muted-foreground">Unrestricted remainder</dt><dd>{record.unrestrictedNok} NOK{negative ? ". Unrestricted remainder is negative." : ""}</dd></div>
+          <div><dt className="text-muted-foreground">Amount</dt><dd>{formatNok(record.amountNok)}</dd></div>
+          <div><dt className="text-muted-foreground">Earmarked</dt><dd>{formatNok(record.earmarkedNok)}</dd></div>
+          <div><dt className="text-muted-foreground">Unrestricted remainder</dt><dd>{formatNok(record.unrestrictedNok)}{negative ? ". Unrestricted remainder is negative." : ""}</dd></div>
           <div><dt className="text-muted-foreground">Owner</dt><dd>{record.ownerName}{record.ownerEmail ? ` · ${record.ownerEmail}` : ""}</dd></div>
           <div><dt className="text-muted-foreground">Confidence</dt><dd>{record.confidence ? fundingStatusLabel(record.confidence) : "None"}</dd></div>
           <div><dt className="text-muted-foreground">Reporting required</dt><dd>{record.reportingRequired ? "Yes" : "No"}</dd></div>
-          <div><dt className="text-muted-foreground">Expected date</dt><dd>{record.expectedDate ?? "None"}</dd></div>
-          <div><dt className="text-muted-foreground">Received date</dt><dd>{record.receivedDate ?? "None"}</dd></div>
+          <div><dt className="text-muted-foreground">Expected date</dt><dd>{record.expectedDate ? dateLabel(record.expectedDate) : "None"}</dd></div>
+          <div><dt className="text-muted-foreground">Received date</dt><dd>{record.receivedDate ? dateLabel(record.receivedDate) : "None"}</dd></div>
         </dl>
         {record.agreementLink ? <p><a className="underline" href={record.agreementLink}>Agreement</a></p> : null}
         {record.note ? <p>{record.note}</p> : null}
@@ -512,8 +513,8 @@ function FundingCard({ record, parts, canEdit, onEdit, onAddPart, onEditPart, on
           {parts.length === 0 ? <p className="text-muted-foreground">No earmarked parts yet.</p> : parts.map((part) => (
             <div key={part.id} className="space-y-1 border-t pt-3">
               <p className="font-medium">{part.purpose}</p>
-              <p className="text-muted-foreground">{part.publicRef} · {part.amountNok} NOK · Used {part.usedNok} · Left {part.leftNok}</p>
-              <p>{part.systemName ? `System ${part.systemName}` : "Unassigned"}{part.spendBy ? ` · Spend by ${part.spendBy}` : ""}{part.overdue ? ` · Must return ${part.mustReturnNok} NOK` : ""}</p>
+              <p className="text-muted-foreground">{part.publicRef} · {formatNok(part.amountNok)} · Used {formatNok(part.usedNok)} · Left {formatNok(part.leftNok)}</p>
+              <p>{part.systemName ? `System ${part.systemName}` : "Unassigned"}{part.spendBy ? ` · Spend by ${dateLabel(part.spendBy)}` : ""}{part.overdue ? ` · Must return ${formatNok(part.mustReturnNok)}` : ""}</p>
               {part.conditions ? <p>Conditions: {part.conditions}</p> : null}
               {part.linkedItems.length > 0 ? (
                 <ul className="list-disc pl-5">

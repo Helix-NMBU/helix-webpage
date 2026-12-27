@@ -76,7 +76,7 @@ it("sends one summary and one authorized detail per visible refresh, with no set
       "/api/finance?action=projectBudgets&projectId=project",
       "/api/finance?action=projectBudget&projectBudgetId=budget",
     ]);
-    expect(container.textContent).toContain("NOK 12,000.00");
+    expect(container.textContent).toContain("NOK 12\u00a0000,00");
     expect(session.notify).not.toHaveBeenCalled();
   }
   for (const key of ["helix-member-view-preferences:member:/projects/existing", "helix-app-visits:member:gmail",
@@ -99,7 +99,7 @@ it("clears both views and supersedes a pending read on grant loss, even if the o
     .mockResolvedValueOnce(Response.json({ error: "Revoked" }, { status: 403 }));
   vi.stubGlobal("fetch", fetcher);
   await renderPair();
-  expect(container.textContent).toContain("NOK 12,000.00");
+  expect(container.textContent).toContain("NOK 12\u00a0000,00");
   await act(async () => window.dispatchEvent(new Event("focus")));
   await act(async () => window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)));
   expect(fetcher.mock.calls[2][1].signal.aborted).toBe(true);

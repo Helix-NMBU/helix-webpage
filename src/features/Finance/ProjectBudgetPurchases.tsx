@@ -43,7 +43,7 @@ import {
   MAX_PURCHASE_FILE_BYTES,
   MAX_PURCHASE_FILES,
 } from "./purchase-domain";
-import { osloToday } from "./money";
+import { formatNok, osloToday } from "./money";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Please try again.";
@@ -741,7 +741,7 @@ export function ProjectBudgetPurchases({
                     : "Partial"}
               </Badge>
               <span className="ml-2 text-muted-foreground">
-                NOK {entry.actualNok} purchased
+                {formatNok(entry.actualNok)} purchased
               </span>
             </div>
             <Button

@@ -151,12 +151,12 @@ describe("FIN-09-A04 overview", () => {
     await renderOverview();
     expect(container.textContent).toContain("Approved budget · 2026-10-01");
     expect(container.textContent).toContain("Zebra workshop");
-    expect(container.textContent).toContain("Planned 20.00");
-    expect(container.textContent).toContain("Actual 19.00");
-    expect(container.textContent).toContain("Difference 1.00");
+    expect(container.textContent).toContain("Planned NOK 20,00");
+    expect(container.textContent).toContain("Actual NOK 19,00");
+    expect(container.textContent).toContain("Difference NOK 1,00");
     expect(container.textContent).toContain("Budget use 0.9500");
-    expect(container.textContent).toContain("Open commitments 2.00");
-    expect(container.textContent).toContain("Unbudgeted 6.00");
+    expect(container.textContent).toContain("Open commitments NOK 2,00");
+    expect(container.textContent).toContain("Unbudgeted NOK 6,00");
     expect(container.textContent).toContain("Unassigned");
     expect(container.textContent).toContain("Loose bracket");
     expect(container.textContent).not.toMatch(/\bbank\b/i);
@@ -218,7 +218,7 @@ describe("FIN-09-A05 public overview", () => {
     expect(container.textContent).not.toContain("Optimistic");
     expect(container.textContent).not.toContain("Synthetic source");
     expect(container.textContent).not.toContain("Internal condition");
-    expect(container.textContent).not.toContain("Unrestricted remainder -150.00");
+    expect(container.textContent).not.toContain("Unrestricted remainder NOK -150,00");
     expect(container.textContent).not.toMatch(/\bbank\b/i);
   });
 });
@@ -261,7 +261,7 @@ describe("FIN-09-A06 freshness", () => {
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(router.state.location.pathname).toBe("/finance");
     expect(button("Hide systems")?.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("Actual 21.00");
+    expect(container.textContent).toContain("Actual NOK 21,00");
     expect(container.textContent).toContain("Beta · Inactive");
     expect(document.querySelector<HTMLDivElement>("[data-finance-overview]")?.scrollTop).toBe(48);
     expect(session.expanded["mechanical-production"]).toBe(true);
@@ -395,11 +395,11 @@ describe("FIN-09-A06 freshness", () => {
     expect(session.expanded).toEqual({});
     expect(session.overview).toBeNull();
     await act(async () => resolveLate(overview("99.00", 3)));
-    expect(container.textContent).not.toContain("Actual 99.00");
+    expect(container.textContent).not.toContain("Actual NOK 99,00");
     expect(session.overview).toBeNull();
     await act(async () => resolveNext(overview("19.00", 8)));
-    expect(container.textContent).toContain("Actual 19.00");
-    expect(container.textContent).not.toContain("Actual 99.00");
+    expect(container.textContent).toContain("Actual NOK 19,00");
+    expect(container.textContent).not.toContain("Actual NOK 99,00");
     expect(session.viewVersion).toBe(8);
     expect(session.expanded).toEqual({});
   });
@@ -434,7 +434,7 @@ describe("FIN-09-A06 freshness", () => {
     }
     const router = createMemoryRouter([{ path: "/finance", element: <Harness /> }], { initialEntries: ["/finance"] });
     await act(async () => root.render(<RouterProvider router={router} />));
-    expect(container.textContent).toContain("Actual 19.00");
+    expect(container.textContent).toContain("Actual NOK 19,00");
     await act(async () => { await session.loadPage("budgets"); });
     expect(session.budgets?.viewVersion).toBe(1);
     expect(session.budgets?.approvedOn).toBe("2026-10-01");
@@ -450,7 +450,7 @@ describe("FIN-09-A06 freshness", () => {
       expect(calls[calls.length - 1]?.[0]).toMatchObject({ action });
     }
     expect(api.overview.mock.calls.length).toBe(overviewCalls + actions.length);
-    expect(container.textContent).toContain("Actual 7.00");
+    expect(container.textContent).toContain("Actual NOK 7,00");
     expect(session.budgets?.viewVersion).toBe(1);
     expect(router.state.location.pathname).toBe("/finance");
     api.budgets.mockResolvedValue({
@@ -464,7 +464,7 @@ describe("FIN-09-A06 freshness", () => {
     });
     await act(async () => button("Open budgets")!.click());
     expect(container.textContent).toContain("Updated department allocation");
-    expect(container.textContent).toContain("NOK 7.00");
+    expect(container.textContent).toContain("NOK 7,00");
     expect(session.budgets?.approvedOn).toBe("2026-10-27");
     expect(session.budgets?.viewVersion).toBe(version);
     expect(session.overview?.viewVersion).toBe(version);
@@ -508,11 +508,11 @@ it("automatically reloads visible Finance figures after a remote version change 
   vi.useFakeTimers();
   try {
     await renderOverview();
-    expect(container.textContent).toContain("Actual 19.00");
+    expect(container.textContent).toContain("Actual NOK 19,00");
     api.capabilities.mockResolvedValue({ ...member, viewVersion: 2 });
     api.overview.mockResolvedValue(overview("27.00", 2));
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    expect(container.textContent).toContain("Actual 27.00");
-    expect(container.textContent).not.toContain("Actual 19.00");
+    expect(container.textContent).toContain("Actual NOK 27,00");
+    expect(container.textContent).not.toContain("Actual NOK 19,00");
   } finally { vi.useRealTimers(); }
 });

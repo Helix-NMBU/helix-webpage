@@ -73,6 +73,7 @@ import {
   setCachedGmailMessage,
   updateCachedGmailUnread,
 } from "./gmail-session-cache";
+import { dateLabel, dateTimeLabel, shortDateLabel, timeLabel } from "./dates";
 
 type MailFolder = {
   id: string;
@@ -379,18 +380,14 @@ function formatMessageDate(value: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  const sameDay = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(undefined, sameDay ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" }).format(date);
+  return dateLabel(value) === dateLabel(new Date().toISOString()) ? timeLabel(value) : shortDateLabel(value);
 }
 
 function formatMessageDetailDate(value: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value.replace(/\s*\+\d{4}\s*$/, "");
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+  return dateTimeLabel(value);
 }
 
 function displaySender(from: string): string {

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@libs/components/ui/textarea';
 import { useMemberAccount } from '../MemberPlatform/MemberAccountContext';
 import { useNotify } from '../MemberPlatform/MemberNotifications';
-import { formatOre, osloToday, parseNokToOre } from './money';
+import { formatNok, osloToday, parseNokToOre } from "./money";
 import { normalizePurchaseInput } from './purchase-domain';
 import { allocatePurchaseLines, type PurchaseLineDraft } from './purchase-allocation';
 import { ProjectBudgetEntries } from './ProjectBudgetEntries';
@@ -228,7 +228,7 @@ export function RegisterPurchaseDialog({ children, repository: supplied }: { chi
           </fieldset>
         </div>
         <DialogFooter className="shrink-0 flex-row items-center justify-between border-t bg-muted/20 px-6 py-3 sm:justify-between">
-          <div className="min-w-0 text-xs text-muted-foreground">Total including VAT<output aria-label="Purchase total" className="mt-0.5 block text-sm font-medium tabular-nums text-foreground">{total === null ? 'NOK —' : `NOK ${formatOre(total)}`}</output></div>
+          <div className="min-w-0 text-xs text-muted-foreground">Total including VAT<output aria-label="Purchase total" className="mt-0.5 block text-sm font-medium tabular-nums text-foreground">{total === null ? 'NOK —' : formatNok(total)}</output></div>
           <div className="flex gap-2"><Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving || !choices || files.length === 0 || uploading}>{saving ? 'Registering…' : uploading ? 'Uploading…' : 'Register purchase'}</Button></div>
         </DialogFooter>
       </form>

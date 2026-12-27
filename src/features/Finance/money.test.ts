@@ -7,6 +7,7 @@ import {
   budgetReference,
   documentReference,
   earmarkReference,
+  formatNok,
   formatOre,
   formatOreNb,
   fundingReference,
@@ -39,6 +40,10 @@ describe("finance money and dates", () => {
     expect(formatOre(-50n)).toBe("-0.50");
     expect(formatOreNb(123450n)).toBe("1\u00a0234,50");
     expect(formatOreNb(-123450n)).toBe("-1\u00a0234,50");
+    expect(formatNok(186000000n)).toBe("NOK 1\u00a0860\u00a0000,00");
+    expect(formatNok("997300.00")).toBe("NOK 997\u00a0300,00");
+    expect(formatNok("-0.50")).toBe("NOK -0,50");
+    expect(formatNok("90071992547409931.25")).toBe("NOK 90\u00a0071\u00a0992\u00a0547\u00a0409\u00a0931,25");
   });
 
   it("rejects amounts that would silently change and rounds half away from zero", () => {

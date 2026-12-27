@@ -1,3 +1,4 @@
+import { formatNok } from "./money";
 import type { FundingScenario } from "./types";
 
 export function BudgetSummary({
@@ -15,10 +16,10 @@ export function BudgetSummary({
   commitmentNok: string;
   unbudgetedNok: string;
 }) {
-  const difference = differenceNok.startsWith("-") ? `${differenceNok} Over plan` : differenceNok;
+  const difference = differenceNok.startsWith("-") ? `${formatNok(differenceNok)} Over plan` : formatNok(differenceNok);
   return (
     <p className="text-sm text-muted-foreground">
-      Planned {plannedNok} · Actual {actualNok} · Difference {difference} · Budget use {usedFraction ?? "Undefined"} · Open commitments {commitmentNok} · Unbudgeted {unbudgetedNok}
+      Planned {formatNok(plannedNok)} · Actual {formatNok(actualNok)} · Difference {difference} · Budget use {usedFraction ?? "Undefined"} · Open commitments {formatNok(commitmentNok)} · Unbudgeted {formatNok(unbudgetedNok)}
     </p>
   );
 }
@@ -26,7 +27,7 @@ export function BudgetSummary({
 export function CommitmentUse({ commitmentNok, usedFraction }: { commitmentNok?: string; usedFraction?: string | null }) {
   if (commitmentNok === undefined && usedFraction === undefined) return null;
   const parts = [
-    commitmentNok !== undefined ? `Open commitments ${commitmentNok}` : null,
+    commitmentNok !== undefined ? `Open commitments ${formatNok(commitmentNok)}` : null,
     usedFraction !== undefined ? `Budget use ${usedFraction ?? "Undefined"}` : null,
   ].filter((part) => part !== null);
   return <p className="text-sm text-muted-foreground">{parts.join(" · ")}</p>;
@@ -41,7 +42,7 @@ export function ScenarioList({ scenarios }: { scenarios: readonly FundingScenari
         <article key={scenario.key} className="space-y-1">
           <h2 className="text-lg font-medium">{scenario.label}</h2>
           <p className="text-sm text-muted-foreground">
-            Eligible funding {scenario.eligibleFundingNok} · Earmarked {scenario.earmarkedNok} · Unrestricted remainder {scenario.unrestrictedNok} · Need {scenario.needNok} · Restricted cover {scenario.restrictedCoverNok} · General need {scenario.generalNeedNok} · Shortfall {scenario.shortfallNok}
+            Eligible funding {formatNok(scenario.eligibleFundingNok)} · Earmarked {formatNok(scenario.earmarkedNok)} · Unrestricted remainder {formatNok(scenario.unrestrictedNok)} · Need {formatNok(scenario.needNok)} · Restricted cover {formatNok(scenario.restrictedCoverNok)} · General need {formatNok(scenario.generalNeedNok)} · Shortfall {formatNok(scenario.shortfallNok)}
           </p>
         </article>
       ))}

@@ -367,7 +367,7 @@ describe.skipIf(!url)(
         });
         expect(preview.warnings).toContainEqual({
           message:
-            "Line totals exceed the plan for one budget item by 30.00 NOK.",
+            "Line totals exceed the plan for one budget item by NOK 30,00.",
         });
         const client = await pool.connect(),
           held = service(database(client));
@@ -556,7 +556,7 @@ describe.skipIf(!url)(
       });
       expect(advisory.warnings).toContainEqual({
         message:
-          "Line totals exceed the plan for one budget item by 30.00 NOK.",
+          "Line totals exceed the plan for one budget item by NOK 30,00.",
       });
       const before = await documentSnapshot([earlier.id!]),
         client = await pool.connect(),
