@@ -6,6 +6,19 @@ const entry = (page: Page) => page.getByRole("button", { name: /^Get started/ })
 const next = (page: Page) => panel(page).getByRole("button", { name: "Next" }).click();
 const target = (page: Page, name: string) => page.locator(`[data-tour-current][data-tour-target="${name}"]`);
 
+// The bubble must sit beside the highlighted control, point at it and never cover it.
+async function expectAttached(page: Page, name: string) {
+  await expect.poll(async () => {
+    const bubble = await panel(page).boundingBox();
+    const control = await target(page, name).boundingBox();
+    if (!bubble || !control) return "missing";
+    const x = Math.max(control.x - bubble.x - bubble.width, bubble.x - control.x - control.width);
+    const y = Math.max(control.y - bubble.y - bubble.height, bubble.y - control.y - control.height);
+    const gap = Math.max(x, y);
+    return gap >= 0 && gap <= 30 && Math.min(x, y) < 0 ? "attached" : `gap ${x}, ${y}`;
+  }).toBe("attached");
+}
+
 test.beforeEach(async ({ page, baseURL }) => {
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -25,9 +38,11 @@ test("offers once, resumes with the same member, visits live controls and hides 
   await expect(panel(page)).toHaveCount(0);
   await entry(page).press("Enter");
   await expect(target(page, "home")).toBeInViewport();
+  await expectAttached(page, "home");
   await expect(panel(page).getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
   await next(page);
   await expect(target(page, "calendar")).toBeInViewport();
+  await expectAttached(page, "calendar");
   await panel(page).getByRole("button", { name: "Back" }).click();
   await expect(target(page, "home")).toBeInViewport();
   await next(page);
@@ -41,6 +56,7 @@ test("offers once, resumes with the same member, visits live controls and hides 
   for (const name of ["tasks", "projects", "bom", "members", "account", "feedback", "guide"]) {
     await next(page);
     await expect(target(page, name)).toBeInViewport();
+    await expectAttached(page, name);
     await expect(panel(page)).toBeInViewport({ ratio: 1 });
     if (name === "tasks") {
       await panel(page).getByRole("button", { name: "Pause tour" }).click();
