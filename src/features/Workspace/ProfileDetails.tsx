@@ -19,6 +19,7 @@ import { taskGroups, type Fields } from "./profile-view";
 import type { WorkspaceMember, WorkspaceProject } from "./types";
 import type { Task, TaskPriority } from "../ProjectManagement/types";
 import type { Change } from "./ProfileControls";
+import { dateTimeLabel, timeLabel } from "../MemberPlatform/dates";
 
 function relative(value: string, now: number) {
   const seconds = (Date.parse(value) - now) / 1000;
@@ -133,11 +134,7 @@ export function ProfileDetails({
         )}
         <dt>Oslo time</dt>
         <dd>
-          {new Intl.DateTimeFormat("en-US", {
-            timeZone: "Europe/Oslo",
-            hour: "numeric",
-            minute: "2-digit",
-          }).format(now)}
+          {timeLabel(new Date(now).toISOString())}
         </dd>
         {member.helixRole && (
           <>
@@ -146,7 +143,7 @@ export function ProfileDetails({
           </>
         )}
         <dt>Joined</dt>
-        <dd title={member.joinedAt ? new Date(member.joinedAt).toLocaleString() : undefined}>
+        <dd title={member.joinedAt ? dateTimeLabel(member.joinedAt) : undefined}>
           {member.joinedAt ? relative(member.joinedAt, now) : "—"}
         </dd>
         {projects.length > 0 && (

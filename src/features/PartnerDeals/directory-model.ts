@@ -1,4 +1,4 @@
-import { formatOreNb } from "../Finance/money";
+import { formatNok } from "../Finance/money";
 import {
   sponsorLevelLabels,
   type Deal,
@@ -15,7 +15,7 @@ export const dealUrl = (deal: Deal) =>
   (deal.stage === "won" ? "/partner-deals" : "/sponsor-pipeline") + "?deal=" + encodeURIComponent(deal.id);
 export const recordUrl = (type: Kind, id: string) =>
   (type === "contact" ? "/contacts" : "/companies") + "?record=" + encodeURIComponent(id);
-export const money = (value: bigint) => "NOK " + formatOreNb(value).replace(/,00$/, "");
+export const money = (value: bigint) => formatNok(value);
 
 function groupBy<T>(items: T[], key: (item: T) => string | null | undefined) {
   const groups = new Map<string, T[]>();

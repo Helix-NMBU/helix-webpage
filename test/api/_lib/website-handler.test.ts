@@ -32,6 +32,11 @@ describe("website HTTP boundaries", () => {
     expect(r.result).toMatchObject({ positions: [{ tasks: ["Build"], applyUrl: "", about: "Join", achieve: [], contact: { name: "Recruiter", email: "test@example.test" } }] });
     expect(f.services.session).not.toHaveBeenCalled();
   });
+  it("never lets a missing asset inherit the permanent asset cache", async () => {
+    const f = fixture(); const r = await call(createWebsiteHandler(f.get), { query: { action: "missing-asset" } });
+    expect(r.status).toBe(404); expect(r.headers["Cache-Control"]).toBe("no-store");
+    expect(f.get).not.toHaveBeenCalled();
+  });
   it("passes a keyed digest of Vercel's client IP to anonymous application submissions", async () => {
     const f = fixture();
     const previous = process.env.DATABASE_URL;

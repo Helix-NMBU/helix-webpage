@@ -1,6 +1,6 @@
 import { parseCsvRecords } from "../Finance/budget-import";
 import { csvLine } from "../Finance/export-text";
-import { formatOre, parseNokToOre } from "../Finance/money";
+import { formatNok, formatOre, parseNokToOre } from "../Finance/money";
 import { cashValue, pipelineSeasonId } from "./deal-presentation";
 import {
   stageLabels,
@@ -105,7 +105,7 @@ export function importLeads(source: string, kind: OpportunityKind, data: Pipelin
     };
     return {
       input,
-      summary: [company.name, season.code, value !== null ? "NOK " + formatOre(value) : ""]
+      summary: [company.name, season.code, value !== null ? formatNok(value) : ""]
         .filter(Boolean)
         .join(" · "),
     };

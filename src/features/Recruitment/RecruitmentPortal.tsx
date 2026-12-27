@@ -12,7 +12,7 @@ import { NoResults } from "../Workspace/DirectoryComponents";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { RecruitmentPageSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useRecruitmentDialogFocus } from "./use-recruitment-dialog-focus";
-import { RecruitmentDirectory } from "./RecruitmentDirectory";
+import { RecordDirectory } from "../Workspace/RecordDirectory";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { currentSeason } from "../../libs/lib/season";
 import { PositionsPanel } from "./PositionsPanel";
@@ -95,9 +95,10 @@ export default function RecruitmentPortal() {
     if (!titles.has(id)) titles.set(id, row.position_title);
   }
   return (
-    <RecruitmentDirectory
+    <RecordDirectory
       headingRef={heading}
       title="Applications"
+      labels={{ all: "All applications", search: "Search applications", filter: "Filter applications", display: "Application display settings" }}
       rows={applications}
       initialFilters={{ season: currentSeason() }}
       filters={[
@@ -201,6 +202,6 @@ export default function RecruitmentPortal() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </RecruitmentDirectory>
+    </RecordDirectory>
   );
 }

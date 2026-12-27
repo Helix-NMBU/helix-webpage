@@ -16,13 +16,15 @@ import { AgreementChanges, type AgreementChange } from "./AgreementChanges";
 import { ManualFundingReview } from "./ManualFundingReview";
 import { Badge } from "@libs/components/ui/badge";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
-import { AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { AgreementDetailSkeleton, AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { NoResults, Search } from "../Workspace/DirectoryComponents";
 import "../Workspace/people-directory.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { AgreementDeliverables } from "./AgreementDeliverables";
 import { missingTierDeliverables, tierDeliverables } from "./tier-deliverables";
+import { formatNok } from "../Finance/money";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type Contribution = { id: string; seasonId?: string; seasonCode: string; seasonName: string; kind: "cash" | "product" | "service"; description: string; amountOre: string | null; invoiceDate: string | null; fundingStatus?:string|null; fundingNeedsReview?:boolean; manualHandling?:boolean; manualFinanceReviewed?:boolean; manualReviewNote?:string|null; manualReviewToken?:string|null; retiredAt?:string|null };
 type Deliverable = { id: string; title: string; description: string; dueDate: string | null; retiredAt?:string|null };
@@ -31,8 +33,7 @@ type SharedResult = { deals: WonDeal[]; canManage?:boolean; canViewFinance?:bool
 const statusNames: Record<string, string> = { backlog: "Backlog", todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done", cancelled: "Cancelled" };
 function amount(value: string | null) {
   if (!value || !/^\d+$/.test(value)) return "Not specified";
-  const ore = BigInt(value);
-  return `${(ore / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")},${String(ore % 100n).padStart(2, "0")} NOK`;
+  return formatNok(BigInt(value));
 }
 function contributionTotal(contributions: Contribution[], cash: boolean) {
   const items = contributions.filter(c => !c.retiredAt && (cash ? c.kind === "cash" : c.kind !== "cash"));
@@ -140,7 +141,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   }
 
   if (!deals && !failed) return selected
-    ? <p role="status">{t("Loading agreements")}</p>
+    ? <AgreementDetailSkeleton />
     : <AgreementsSkeleton />;
   if (!deal) return (
     <section className="people-directory" aria-label={t("Agreements")}>
@@ -218,7 +219,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
         </TabsList>
         <TabsContent value="deliverables"><AgreementDeliverables key={deal.id} deal={deal} templates={templates} onManage={canManage ? () => setDetailTab("changes") : undefined} /></TabsContent>
         <TabsContent value="contributions"><Card><CardContent>
-        <div><h2 className="font-semibold">Contributions</h2>{deal.contributions.length ? <ul className="mt-2 space-y-2">{deal.contributions.map(c => <li key={c.id} className="rounded-md border p-3"><span>{c.seasonName} ({c.seasonCode}) · {c.kind === "cash" ? "Cash" : c.kind === "product" ? "Product" : "Service"}</span><p>{c.description}</p><p>{c.kind === "cash" ? amount(c.amountOre) : `Estimated value: ${amount(c.amountOre)}`}</p>{c.retiredAt&&<p>Retired; historical records retained.</p>}{c.invoiceDate ? <p>Invoice sent: {c.invoiceDate}</p> : null}{c.manualHandling&&<p>Changes to this contribution were handled manually; the original financial record was preserved at that time.</p>}{c.manualReviewNote&&<p>Manual funding review: {c.manualReviewNote}</p>}{c.fundingStatus&&<p>Funding status: {c.fundingStatus}</p>}{c.fundingNeedsReview&&<p>Funding needs review. {canViewFinance?<Link to="/finance/financing" className="underline">Open Financing</Link>:"Ask Finance to review the funding record."}</p>}{canManage&&!deal.cancelledAt&&c.manualHandling&&c.fundingNeedsReview&&c.manualFinanceReviewed&&c.manualReviewToken&&<ManualFundingReview dealId={deal.id} revision={deal.revision??0} contributionId={c.id} reviewToken={c.manualReviewToken} onReload={()=>void load()}/>}</li>)}</ul> : <p>No contributions recorded.</p>}</div>
+        <div><h2 className="font-semibold">Contributions</h2>{deal.contributions.length ? <ul className="mt-2 space-y-2">{deal.contributions.map(c => <li key={c.id} className="rounded-md border p-3"><span>{c.seasonName} ({c.seasonCode}) · {c.kind === "cash" ? "Cash" : c.kind === "product" ? "Product" : "Service"}</span><p>{c.description}</p><p>{c.kind === "cash" ? amount(c.amountOre) : `Estimated value: ${amount(c.amountOre)}`}</p>{c.retiredAt&&<p>Retired; historical records retained.</p>}{c.invoiceDate ? <p>Invoice sent: {dateLabel(c.invoiceDate)}</p> : null}{c.manualHandling&&<p>Changes to this contribution were handled manually; the original financial record was preserved at that time.</p>}{c.manualReviewNote&&<p>Manual funding review: {c.manualReviewNote}</p>}{c.fundingStatus&&<p>Funding status: {c.fundingStatus}</p>}{c.fundingNeedsReview&&<p>Funding needs review. {canViewFinance?<Link to="/finance/financing" className="underline">Open Financing</Link>:"Ask Finance to review the funding record."}</p>}{canManage&&!deal.cancelledAt&&c.manualHandling&&c.fundingNeedsReview&&c.manualFinanceReviewed&&c.manualReviewToken&&<ManualFundingReview dealId={deal.id} revision={deal.revision??0} contributionId={c.id} reviewToken={c.manualReviewToken} onReload={()=>void load()}/>}</li>)}</ul> : <p>No contributions recorded.</p>}</div>
         </CardContent></Card></TabsContent>
         <TabsContent value="tasks"><Card><CardContent>
         <div><h2 className="font-semibold">Tasks</h2>{deal.tasks.length || (deal.opportunityKind!=="grant" && deal.contributions.some(c => c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id))) ? <ul className="mt-2 space-y-2">{deal.tasks.map(t => <li key={t.id} className="rounded-md border p-3">{t.canOpen ? <Link to={`/tasks/${t.id}`} className="underline">{t.title}</Link> : <span>{t.title}</span>}<span> · {statusNames[t.status] ?? t.status}</span></li>)}{deal.contributions.filter(c => deal.opportunityKind!=="grant" && c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id)).map(c => <li key={`planned-${c.id}`} className="rounded-md border p-3"><p>Invoice {deal.organizationName} · {c.seasonName}</p><p>{c.manualHandling?"Handled manually":deal.cancelledAt||deal.changes?.some(change=>change.status==="pending")?"Paused":"Planned"} · {amount(c.amountOre)}</p></li>)}</ul> : <p>No tasks recorded.</p>}</div>

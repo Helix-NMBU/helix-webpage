@@ -4,6 +4,7 @@ import { useMemberLanguage } from "./MemberLanguage";
 import { Skeleton } from "@libs/components/ui/skeleton";
 import { useLocation } from "react-router-dom";
 import type { FinancePageId } from "../Finance/routes";
+import { vehicleCatalogPath } from "../VehicleCatalog/access";
 
 function Rows({ columns = 4, rows = 4 }: { columns?: number; rows?: number }) {
   return <div className="overflow-hidden rounded-xl border bg-card">
@@ -87,6 +88,125 @@ export function AgreementsSkeleton() {
     <Rows columns={8} />
   </section>;
 }
+export function RowsSkeleton({ label, columns, rows }: { label: string; columns?: number; rows?: number }) {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t(label)}><Rows columns={columns} rows={rows} /></div>;
+}
+export function TextSkeleton({ label, lines = 3, className = "" }: { label: string; lines?: number; className?: string }) {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t(label)} className={`space-y-3 ${className}`}>
+    {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className={`h-4 ${i % 3 === 0 ? "w-4/5" : i % 3 === 1 ? "w-3/5" : "w-2/3"}`} />)}
+  </div>;
+}
+export function PartnerDirectorySkeleton({ title }: { title: "Companies" | "Contacts" }) {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t(title) })} className="-m-4 min-w-0 overflow-hidden">
+    <h1 className="sr-only">{t(title)}</h1>
+    <div className="divide-y divide-border/70 border-b border-border/70">
+      <div className="flex gap-3 px-3 py-2.5"><Skeleton className="h-7 w-32" /><Skeleton className="h-7 w-32" /><Skeleton className="ml-auto h-7 w-28" /></div>
+      <div className="flex gap-2 px-3 py-2.5"><Skeleton className="h-7 w-24" /><Skeleton className="h-7 w-20" /></div>
+    </div>
+    <div className="divide-y" aria-hidden="true">{Array.from({ length: 10 }, (_, row) => <div key={row} className="grid grid-cols-[2fr_repeat(5,minmax(0,1fr))] gap-6 px-4 py-3">
+      {[0, 1, 2, 3, 4, 5].map(column => <Skeleton key={column} className={`h-4 ${column ? "w-2/3" : "w-4/5"}`} />)}
+    </div>)}</div>
+  </section>;
+}
+export function PipelineSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Pipeline") })} className="-m-4 min-w-0 overflow-hidden">
+    <h1 className="sr-only">{t("Pipeline")}</h1>
+    <div className="divide-y divide-border/70 border-b border-border/70">
+      <div className="flex gap-3 px-3 py-2.5"><Skeleton className="h-7 w-32" /><Skeleton className="h-7 w-32" /><Skeleton className="ml-auto h-7 w-28" /></div>
+      <div className="flex gap-2 px-3 py-2.5"><Skeleton className="h-7 w-24" /><Skeleton className="h-7 w-20" /></div>
+    </div>
+    <div className="m-3 flex gap-3 overflow-hidden" aria-hidden="true">{[3, 2, 2, 1, 1, 1].map((cards, column) => <div key={column} className="min-h-[60vh] w-80 shrink-0 rounded-lg bg-muted/60 p-3">
+      <Skeleton className="mb-4 h-5 w-28" />
+      <div className="space-y-3">{Array.from({ length: cards }, (_, card) => <div key={card} className="space-y-3 rounded-lg border bg-card p-3"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" /><Skeleton className="h-3 w-1/3" /></div>)}</div>
+    </div>)}</div>
+  </section>;
+}
+export function AgreementDetailSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading agreement")} className="mx-auto w-full max-w-5xl space-y-6 p-2">
+    <Skeleton className="h-8 w-36" />
+    <div className="space-y-2"><Skeleton className="h-9 w-64 max-w-full" /><Skeleton className="h-4 w-44" /></div>
+    <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map(i => <div key={i} className="space-y-3 rounded-xl border bg-card p-5"><Skeleton className="h-4 w-28" /><Skeleton className="h-6 w-24" /></div>)}</div>
+    <div className="flex gap-6 border-b pb-3">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-5 w-24" />)}</div>
+    <Rows columns={3} />
+  </section>;
+}
+export function BomSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Bill of materials") })} className="min-w-0 space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div className="space-y-2"><Skeleton className="h-3 w-32" /><Skeleton className="h-9 w-72 max-w-full" /></div><Skeleton className="h-8 w-28" /></div>
+    <Skeleton className="h-9 w-full max-w-xl" />
+    <Rows columns={5} />
+  </section>;
+}
+export function VehicleSystemsSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Vehicle systems") })} className="space-y-4">
+    <div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="size-9" /></div>
+    <div className="grid gap-4 md:grid-cols-2">{[0, 1, 2, 3, 4, 5].map(i => <div key={i} className="space-y-4 rounded-xl border bg-card p-4"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-1/2" /></div>)}</div>
+  </section>;
+}
+export function MemberDetailSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading member")} className="min-w-0 flex-1">
+    <div className="people-directory-heading flex h-member-header items-center gap-2 border-b px-3"><Skeleton className="size-5 rounded-full" /><Skeleton className="h-4 w-36" /></div>
+    <div className="flex h-11 items-center gap-1.5 px-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-7 w-20 rounded-full" />)}</div>
+    <div className="divide-y px-2">{[0, 1, 2, 3, 4, 5].map(i => <div key={i} className="flex items-center gap-3 px-3 py-3"><Skeleton className="size-4" /><Skeleton className="h-4 w-1/2" /><Skeleton className="ml-auto h-4 w-16" /></div>)}</div>
+  </section>;
+}
+function UserGuideSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t("User Guide") })} className="mx-auto w-full max-w-3xl space-y-6 px-2 py-6 sm:px-6">
+    <Skeleton className="h-9 w-full" />
+    {[0, 1, 2].map(i => <div key={i} className="space-y-3"><Skeleton className="h-4 w-32" /><div className="grid gap-x-8 gap-y-5 border-t pt-4 sm:grid-cols-2">{[0, 1, 2, 3].map(j => <div key={j} className="space-y-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-1/2" /></div>)}</div></div>)}
+  </section>;
+}
+function ChatSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading chat")} className="mx-auto flex min-h-[70vh] w-full max-w-3xl flex-col gap-6 px-2 py-6 sm:px-6">
+    <Skeleton className="ml-auto h-10 w-1/2 rounded-xl" />
+    <div className="space-y-3"><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-3/5" /></div>
+    <Skeleton className="mt-auto h-24 w-full rounded-xl" />
+  </section>;
+}
+function PartnerRequestsSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Partner requests") })} className="space-y-6">
+    <Skeleton className="h-4 w-80 max-w-full" />
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <div className="space-y-5 rounded-xl border bg-card p-6"><Skeleton className="h-5 w-24" /><Skeleton className="h-9 w-full" />{[0, 1, 2].map(i => <div key={i} className="space-y-2"><Skeleton className="h-4 w-4/5" /><Skeleton className="h-3 w-1/2" /></div>)}</div>
+      <div className="rounded-xl border bg-card p-6"><Skeleton className="h-4 w-2/3" /></div>
+    </div>
+  </section>;
+}
+export function ReviewCardsSkeleton({ label }: { label: string }) {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t(label)} className="space-y-5">
+    {[0, 1].map(i => <div key={i} className="space-y-4 rounded-xl border bg-card p-6"><Skeleton className="h-5 w-56 max-w-full" /><Skeleton className="h-4 w-40" /><Skeleton className="h-8 w-32" /></div>)}
+  </div>;
+}
+export function CalendarSkeleton() {
+  const { t } = useMemberLanguage();
+  return <section role="status" aria-label={t("Loading calendar")} className="min-w-0 px-1 py-2">
+    <h1 className="sr-only">{t("Calendar")}</h1>
+    <div className="mb-4 flex items-center gap-2"><Skeleton className="h-6 w-36" /><Skeleton className="h-8 w-16" /><Skeleton className="ml-auto h-8 w-24" /></div>
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="overflow-hidden rounded-xl border" aria-hidden="true">
+        <div className="h-9 bg-muted/40" />
+        <div className="grid grid-cols-7">{Array.from({ length: 42 }, (_, i) => <div key={i} className="h-[clamp(5rem,11vh,9rem)] border-t border-l p-2 [&:nth-child(7n+1)]:border-l-0"><Skeleton className="size-4" /></div>)}</div>
+      </div>
+      <div className="space-y-3"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-24" /><Skeleton className="h-16 w-full rounded-xl" /></div>
+    </div>
+  </section>;
+}
+export function MailConnectionSkeleton() {
+  const { t } = useMemberLanguage();
+  return <div role="status" aria-label={t("Loading inbox")} className="flex w-full"><MailShellSkeleton /></div>;
+}
 export function MemberRouteSkeleton() {
   const { t } = useMemberLanguage();
   const { pathname, search } = useLocation();
@@ -98,6 +218,17 @@ export function MemberRouteSkeleton() {
   const page: FinancePageId = financePage === "purchases" || financePage === "budgets" || financePage === "financing" ? financePage : "overview";
   let content = <section className="mx-auto flex w-full max-w-3xl flex-col justify-center gap-8 px-2 py-12 sm:px-6"><div className="space-y-4"><Skeleton className="h-4 w-28" /><Skeleton className="h-10 w-96 max-w-full" /><Skeleton className="h-4 w-56" /></div><div className="flex flex-wrap gap-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-9 w-44" />)}</div><div className="space-y-6 rounded-xl border p-4"><Skeleton className="h-4 w-2/3" /><div className="h-14" /><div className="flex justify-between"><Skeleton className="h-8 w-32" /><Skeleton className="size-9 rounded-full" /></div></div></section>;
   if (/^\/season-overview\/?$/.test(pathname)) content = <SeasonOverviewSkeleton />;
+  else if (/^\/companies\/?$/.test(pathname)) content = <PartnerDirectorySkeleton title="Companies" />;
+  else if (/^\/contacts\/?$/.test(pathname)) content = <PartnerDirectorySkeleton title="Contacts" />;
+  else if (/^\/sponsor-pipeline\/?$/.test(pathname)) content = <PipelineSkeleton />;
+  else if (/^\/partner-requests\/?$/.test(pathname)) content = <PartnerRequestsSkeleton />;
+  else if (/^\/production\/bom\/?$/.test(pathname)) content = <BomSkeleton />;
+  else if (pathname.replace(/\/$/, "") === vehicleCatalogPath) content = <VehicleSystemsSkeleton />;
+  else if (/^\/members\/[^/]+/.test(pathname)) content = <MemberDetailSkeleton />;
+  else if (/^\/user-guide\/?$/.test(pathname)) content = <UserGuideSkeleton />;
+  else if (/^\/chats\/[^/]+/.test(pathname)) content = <ChatSkeleton />;
+  else if (/^\/finance\/funding-applications\/?$/.test(pathname)) content = <div className="mx-auto w-full max-w-6xl space-y-6 px-2 py-8 sm:px-6"><Skeleton className="ml-auto size-9" /><RowsSkeleton label="Loading funding applications" /></div>;
+  else if (/^\/finance\/sponsor-reviews\/?$/.test(pathname)) content = <div className="mx-auto w-full max-w-4xl"><ReviewCardsSkeleton label="Loading funding reviews" /></div>;
   else if (/^\/tasks\/[^/]+/.test(pathname)) content = <TaskDetailSkeleton />;
   else if (scope || pathname === "/tasks" || /\/tasks\/?$/.test(pathname)) {
     const moduleTitle = scope ? t(taskScopes[scope].title) : undefined;
@@ -107,7 +238,7 @@ export function MemberRouteSkeleton() {
   else if (pathname.startsWith("/finance")) content = <FinancePageSkeleton page={page} />;
   else if (pathname.startsWith("/recruiting")) content = <RecruitmentPageSkeleton />;
   else if (/^\/projects\/[^/]+/.test(pathname)) content = <ProjectDetailSkeleton tab={params.get("tab")} board={board} />;
-  else if (/^\/partner-deals\/?$/.test(pathname) && !params.get("deal")) content = <AgreementsSkeleton />;
+  else if (/^\/partner-deals\/?$/.test(pathname)) content = params.get("deal") ? <AgreementDetailSkeleton /> : <AgreementsSkeleton />;
   else if (/\/(projects|members|departments)\/?$/.test(pathname)) {
     const title = pathname === "/departments" ? "Departments" : pathname === "/members" ? "Members"
       : pathname.startsWith("/production/") ? "Production projects" : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
@@ -121,7 +252,7 @@ export function MemberRouteSkeleton() {
   else if (pathname === "/profile") content = <div className="space-y-5"><h1 className="sr-only">Profile</h1><ProfileContentSkeleton /></div>;
   else if (pathname === "/mail") content = <MailShellSkeleton />;
   else if (pathname === "/settings") content = <SettingsPageSkeleton />;
-  else if (pathname === "/calendar") content = <section aria-label="Calendar" className="space-y-4"><Skeleton className="h-8 w-52" /><Skeleton className="h-[65vh] w-full rounded-xl" /></section>;
+  else if (pathname === "/calendar") content = <CalendarSkeleton />;
   else if (pathname.startsWith("/teams/")) content = <TeamPageSkeleton />;
   return content;
 }
@@ -154,7 +285,7 @@ export function TeamPageSkeleton() {
 }
 
 function MailShellSkeleton() {
-  return <div className="grid min-h-[65vh] overflow-hidden rounded-xl border md:grid-cols-[20rem_minmax(0,1fr)]"><div className="border-b md:border-b-0 md:border-r"><div className="space-y-4 p-4"><div className="flex justify-between"><Skeleton className="h-6 w-28" /><Skeleton className="size-8" /></div><Skeleton className="h-9 w-full" /></div><div className="divide-y">{[0, 1, 2, 3].map(i => <div key={i} className="space-y-2 p-4"><div className="flex justify-between"><Skeleton className="h-4 w-28" /><Skeleton className="h-3 w-12" /></div><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-4/5" /></div>)}</div></div><div className="hidden space-y-6 p-6 md:block"><Skeleton className="h-6 w-2/3" /><div className="space-y-2"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /></div><div className="space-y-2 border-t pt-6">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-3 w-4/5" />)}</div></div></div>;
+  return <div className="grid h-full min-h-[65vh] w-full overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]"><div className="border-b md:border-b-0 md:border-r"><div className="space-y-4 p-4"><div className="flex justify-between"><Skeleton className="h-6 w-28" /><Skeleton className="size-8" /></div><Skeleton className="h-9 w-full" /></div><div className="divide-y">{[0, 1, 2, 3].map(i => <div key={i} className="space-y-2 p-4"><div className="flex justify-between"><Skeleton className="h-4 w-28" /><Skeleton className="h-3 w-12" /></div><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-4/5" /></div>)}</div></div><div className="hidden space-y-6 p-6 md:block"><Skeleton className="h-6 w-2/3" /><div className="space-y-2"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-32" /></div><div className="space-y-2 border-t pt-6">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-3 w-4/5" />)}</div></div></div>;
 }
 function SettingsPageSkeleton() {
   return <section className="mx-auto w-full max-w-3xl space-y-8 px-2 py-8 sm:px-6"><h1 className="sr-only">Settings</h1><div className="space-y-4 rounded-xl border p-6"><h2 className="font-medium">App connections</h2><Skeleton className="h-4 w-72 max-w-full" />{[0, 1].map(i => <div key={i} className="flex items-center gap-3 border-t py-3"><Skeleton className="size-8" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-32" /></div><Skeleton className="h-8 w-24" /></div>)}</div><div className="space-y-4 rounded-xl border p-6"><Skeleton className="h-5 w-32" /><SignatureSkeleton /></div></section>;

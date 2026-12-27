@@ -1,3 +1,4 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { useDealFollowUps } from "./useDealFollowUps";
 import { TaskTypeLabel } from "./TaskFields";
@@ -201,7 +202,7 @@ export function PersonalTasks({
         }
       >
         {followUps.loading && !groups.length && !assigned.length ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">{t("Loading tasks")}</p>
+          <TextSkeleton label="Loading tasks" className="p-4" />
         ) : options.view === "board" ? (
           <TaskBoard
             recovery={recovery}

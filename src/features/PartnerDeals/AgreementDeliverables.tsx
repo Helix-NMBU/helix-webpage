@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@libs
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { missingTierDeliverables } from "./tier-deliverables";
 import type { WonDeal } from "./WonDeals";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type Work = WonDeal["tasks"][number];
 export const taskStatusNames: Record<string, string> = { backlog: "Backlog", todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done", cancelled: "Cancelled" };
@@ -38,7 +39,7 @@ export function AgreementDeliverables({ deal, templates, onManage }: { deal: Won
     <CardContent className="space-y-0">
       {!rows.length ? <div className="py-8 text-center"><p className="font-medium">No deliverables recorded.</p><p className="mt-1 text-sm text-muted-foreground">Record the agreed commitments to track delivery here.</p></div> : !visible.length ? <p className="py-8 text-center text-muted-foreground">No deliverables match this filter.</p> : <ul className="divide-y">{visible.map(item => <li key={item.id} className="flex flex-wrap items-start justify-between gap-4 py-5 first:pt-0 last:pb-0">
         <div className="min-w-0 flex-1 basis-64"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{item.title}</h3><Badge variant={item.status === "Blocked" ? "destructive" : item.status === "Done" ? "default" : "secondary"}>{item.status}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{item.dueDate ? `Due ${item.dueDate}` : "No due date"}{item.status === "Not recorded" ? " · Included in the tier; add to the agreement to track delivery." : ""}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{item.dueDate ? `Due ${dateLabel(item.dueDate)}` : "No due date"}{item.status === "Not recorded" ? " · Included in the tier; add to the agreement to track delivery." : ""}</p>
           {item.tasks.filter(task => !task.canOpen).map(task => <p key={task.id} className="mt-2 text-sm text-muted-foreground">{task.title} · {taskStatusNames[task.status] ?? task.status}</p>)}
         </div>
         {item.tasks.filter(task => task.canOpen).map(task => <Button key={task.id} variant="outline" size="sm" asChild><Link to={`/tasks/${task.id}`} aria-label={`Open task: ${task.title}`}>Open task</Link></Button>)}

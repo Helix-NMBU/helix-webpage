@@ -6,32 +6,36 @@ import { Table, TableBody, TableCell, TableRow } from "@libs/components/ui/table
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup } from "../ProjectManagement/ListGroup";
 import { Choice, Field } from "../ProjectManagement/TaskFields";
-import { Search } from "../Workspace/DirectoryComponents";
+import { Search } from "./DirectoryComponents";
 import {
   DirectoryDisplayMenu,
   DirectoryFilterMenu,
   type DirectoryFilter,
-} from "../Workspace/DirectoryViewControls";
-import "../Workspace/people-directory.css";
+} from "./DirectoryViewControls";
+import "./people-directory.css";
 
-type Filter<Row> = DirectoryFilter & { value: (row: Row) => string };
+type Filter<Row> = DirectoryFilter & { value: (row: Row) => string | readonly string[] };
 
 type Props<Row> = {
-  title: "Applications" | "Positions";
-  headingRef: Ref<HTMLHeadingElement>;
+  title: string;
+  labels: { all: string; search: string; filter: string; display: string };
+  headingRef?: Ref<HTMLHeadingElement>;
   action?: ReactNode;
   rows: Row[];
   filters: Filter<Row>[];
   initialFilters?: Record<string, string>;
   matches: (row: Row, query: string) => boolean;
   columns: ReactNode;
+  columnCount?: number;
   renderRow: (row: Row) => ReactNode;
   empty: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 };
 
-export function RecruitmentDirectory<Row>({
+/** A searchable, filterable and groupable table of records. Callers own the rows, columns and sorting. */
+export function RecordDirectory<Row>({
   title,
+  labels,
   headingRef,
   action,
   rows,
@@ -39,12 +43,12 @@ export function RecruitmentDirectory<Row>({
   initialFilters = {},
   matches,
   columns,
+  columnCount = 5,
   renderRow,
   empty,
   children,
 }: Props<Row>) {
   const { t } = useMemberLanguage();
-  const applications = title === "Applications";
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(initialFilters);
   const [group, setGroup] = useState("none");
@@ -54,15 +58,16 @@ export function RecruitmentDirectory<Row>({
   const query = search.trim().toLowerCase();
   const filtered = rows.filter(
     (row) =>
-      active.every((filter) => filter.value(row) === options[filter.key]) && (!query || matches(row, query)),
+      active.every((filter) => [filter.value(row)].flat().includes(options[filter.key])) && (!query || matches(row, query)),
   );
   const grouping = filters.find((filter) => filter.key === group);
   const groups = new Map<string, Row[]>();
   for (const row of filtered) {
-    const key = grouping?.value(row) ?? "all";
-    const entries = groups.get(key);
-    if (entries) entries.push(row);
-    else groups.set(key, [row]);
+    for (const key of [grouping?.value(row) ?? "all"].flat()) {
+      const entries = groups.get(key);
+      if (entries) entries.push(row);
+      else groups.set(key, [row]);
+    }
   }
   const disclosure = {
     isOpen: (id: string) => !collapsed.includes(id),
@@ -90,7 +95,7 @@ export function RecruitmentDirectory<Row>({
           className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
           onClick={() => setSelected({})}
         >
-          {t(applications ? "All applications" : "All positions")}
+          {t(labels.all)}
         </Button>
         {active.map(({ key, choices, label }) => {
           const value = choices.find((choice) => choice.value === options[key])?.label ?? label;
@@ -112,13 +117,13 @@ export function RecruitmentDirectory<Row>({
           <div className="w-44">
             <Search
               outside
-              label={t(applications ? "Search applications" : "Search positions")}
+              label={t(labels.search)}
               value={search}
               onChange={setSearch}
             />
           </div>
           <DirectoryFilterMenu
-            label={applications ? "Filter applications" : "Filter positions"}
+            label={labels.filter}
             filters={filters}
             options={options}
             onChange={changeFilter}
@@ -126,14 +131,14 @@ export function RecruitmentDirectory<Row>({
             alignOffset={-34}
           />
           <DirectoryDisplayMenu
-            label={applications ? "Application display settings" : "Position display settings"}
+            label={labels.display}
             customized={!!grouping}
             onReset={() => changeGrouping("none")}
           >
             <div className="project-settings grid gap-2 px-4 py-3">
-              <Field id="recruitment-group" label={t("Grouping")}>
+              <Field id="record-group" label={t("Grouping")}>
                 <Choice
-                  id="recruitment-group"
+                  id="record-group"
                   value={group}
                   onChange={changeGrouping}
                   options={[
@@ -157,7 +162,7 @@ export function RecruitmentDirectory<Row>({
               return (
                 <TableBody key={value}>
                   <TableRow className="project-group-row">
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={columnCount}>
                       <div className="flex items-center rounded-lg bg-sidebar pr-1 transition-colors hover:bg-muted dark:bg-card">
                         <ListGroup variant="bar" id={value} groups={disclosure} count={entries.length}>
                           <span className="truncate">{label}</span>

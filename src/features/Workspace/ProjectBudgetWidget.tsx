@@ -8,6 +8,7 @@ import { createProjectBudgetRepository, type ProjectBudgetRepository, type Proje
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { PropertyWidget } from "../MemberPlatform/PropertyWidget";
+import { formatNok } from "../Finance/money";
 
 type Allocation = { approved: boolean; planned: string; actual: string; canDraft: boolean; hasBudget: boolean };
 function allocation(workspace: ProjectBudgetWorkspaceView, projectId: string): Allocation {
@@ -20,10 +21,6 @@ function allocation(workspace: ProjectBudgetWorkspaceView, projectId: string): A
     canDraft: budget?.capabilities.canDraft ?? scope?.capabilities.canDraft ?? false,
     hasBudget: !!budget,
   };
-}
-function money(value: string) {
-  const [whole, fraction = "00"] = value.split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction}`;
 }
 
 /** Uses only the existing scoped workspace summary, never private entry/evidence reads. */
@@ -106,7 +103,7 @@ export function ProjectBudgetWidget({ projectId, viewerId, repository: supplied 
   return <PropertyWidget title="Budget and spending"><section aria-label="Project budget and spending" aria-busy={loading} className="space-y-4">
     {loading && !value ? <Skeleton aria-label="Loading project budget" className="h-40 w-full" /> : value?.approved ? <>
       <div className="flex justify-center"><BudgetRing planned={value.planned} actual={value.actual} /></div>
-      <dl className="grid grid-cols-2 gap-3 text-center"><div className="min-w-0"><dt className="text-xs text-muted-foreground">Allocated budget</dt><dd className="mt-1 break-words text-sm font-medium tabular-nums">{money(value.planned)}</dd></div><div className="min-w-0"><dt className="text-xs text-muted-foreground">Recorded spending</dt><dd className="mt-1 break-words text-sm font-medium tabular-nums">{money(value.actual)}</dd></div></dl>
+      <dl className="grid grid-cols-2 gap-3 text-center"><div className="min-w-0"><dt className="text-xs text-muted-foreground">Allocated budget</dt><dd className="mt-1 break-words text-sm font-medium tabular-nums">{formatNok(value.planned)}</dd></div><div className="min-w-0"><dt className="text-xs text-muted-foreground">Recorded spending</dt><dd className="mt-1 break-words text-sm font-medium tabular-nums">{formatNok(value.actual)}</dd></div></dl>
       <p className="sr-only">Approved project allocation. Recorded spending includes unpaid invoices.</p>
     </> : value ? <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">{value.canDraft ? value.hasBudget ? "Your budget has not been approved yet." : "Draft a budget to plan this project's costs." : "The allocated budget will appear after Finance approves it."}</p>

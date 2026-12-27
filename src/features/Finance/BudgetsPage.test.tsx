@@ -223,7 +223,7 @@ describe("season budget page", () => {
     await render();
     expect(container.textContent).toContain("Public tube");
     expect(container.textContent).toContain("Frame work");
-    expect(container.textContent).toContain("80.00");
+    expect(container.textContent).toContain("NOK 80,00");
     expect(container.textContent).toContain("Prospect tube");
     expect(container.textContent).not.toContain("Prospect work");
     expect(container.textContent).not.toContain("null");
@@ -233,8 +233,8 @@ describe("season budget page", () => {
     await render();
     expect(container.textContent).toContain("Frame tube");
     expect(container.textContent).toContain("BI-S27-FR-UNALLOC");
-    expect(container.textContent).toContain("Unbudgeted spending 9.00");
-    expect(container.textContent).toContain("-9.00 Over plan");
+    expect(container.textContent).toContain("Unbudgeted spending NOK 9,00");
+    expect(container.textContent).toContain("NOK -9,00 Over plan");
     expect(container.textContent).toContain(
       "Totals include spending on cancelled items",
     );
@@ -247,8 +247,8 @@ describe("season budget page", () => {
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(container.textContent).toContain("Old bracket");
-    expect(container.textContent).toContain("Stored plan 50.00");
-    expect(container.textContent).toContain("Effective plan 0.00");
+    expect(container.textContent).toContain("Stored plan NOK 50,00");
+    expect(container.textContent).toContain("Effective plan NOK 0,00");
   });
 
   it.each(["absent", "draft", "approved"] as const)(
