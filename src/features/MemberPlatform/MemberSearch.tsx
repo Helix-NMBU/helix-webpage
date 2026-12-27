@@ -81,6 +81,9 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
   const [attempt, setAttempt] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  // Changing the language must not repeat the request.
+  const text = useRef(t);
+  text.current = t;
 
   function change(next: boolean) {
     if (next) {
@@ -123,14 +126,13 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
       const people = directory.status === "fulfilled" ? directory.value ?? undefined : undefined;
       setRecords({ tasks: Array.isArray(found) ? found : undefined, directory: Array.isArray(people?.organizations) ? people : undefined });
       if ((tasks && !Array.isArray(found)) || (companies && !Array.isArray(people?.organizations))) {
-        notify(t("Some results could not be loaded"), t("Try again."), {
+        notify(text.current("Some results could not be loaded"), text.current("Try again."), {
           id: "member-search", variant: "error", href: null,
-          action: { label: t("Try again"), onClick: () => setAttempt(count => count + 1) },
+          action: { label: text.current("Try again"), onClick: () => setAttempt(count => count + 1) },
         });
       }
     });
     return () => { active = false; setLoading(false); };
-    // Translation changes must not repeat the request.
   }, [searching, tasks, companies, attempt, notify]);
 
   const groups = useMemo(() => !open ? [] : searchItems([
