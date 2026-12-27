@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
+import { returningMember } from "./returning-member";
 
 test.beforeEach(async ({ page, baseURL }) => {
+  await returningMember(page);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== baseURL) return route.abort();

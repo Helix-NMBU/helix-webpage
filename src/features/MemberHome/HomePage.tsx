@@ -159,7 +159,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
     ? [{ id: task.id, title: task.title, detail: taskPlace(task), to: taskLink(task), deadline: task.deadline }] : []);
 
   return (
-    <div data-tour-target="home" className="mx-auto flex w-full max-w-4xl flex-col gap-4 lg:min-h-[31rem] lg:flex-1 lg:[@media(min-height:50rem)]:pt-8">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 lg:min-h-[31rem] lg:flex-1 lg:[@media(min-height:50rem)]:pt-8">
       <header className={cn("flex shrink-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-1 pt-1", enter)}>
         <h1 className="text-2xl font-normal tracking-tight wrap-anywhere">
           {firstName ? t(`${hello}, {name}`, { name: firstName }) : t(hello)}
