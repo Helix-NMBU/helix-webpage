@@ -1,17 +1,59 @@
 import { createHash } from 'node:crypto';
 import { normalizePurchaseInput } from '../../src/features/Finance/purchase-domain.js';
-import type { ManagementPurchaseChoices } from '../../src/features/Finance/management-purchase-types.js';
+import type { ManagementPurchaseChoices, ManagementPurchaseDetails } from '../../src/features/Finance/management-purchase-types.js';
 import type { CvDatabase, WorkspaceIdentity } from './member-cv-service.js';
-import type { FinanceMutationResult, PurchaseInput } from './finance-types.js';
+import type { DocumentKind, FinanceMutationResult, PaymentMethod, PurchaseInput } from './finance-types.js';
 import { FinanceError } from './finance-error.js';
 import { EMPTY_CAPABILITIES } from '../../src/features/Finance/access.js';
 import { osloToday } from './finance-money.js';
 import { mapBudgetError } from './finance-budgets.js';
+import { loadPurchaseInvoiceReferences } from './finance-invoices.js';
 import { performPurchaseMutation, verifyPurchaseEvidence } from './finance-purchases.js';
 import type { FinanceObjectStorage } from './finance-storage.js';
 
 export const MANAGEMENT_PURCHASE_ACTIONS = new Set(['registerManagementPurchase','managementAuthorizeUpload','managementFinalizeUpload','linkManagementPurchase']);
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+type DetailsRow = {
+  id: string;
+  payment_method: PaymentMethod;
+  document_kind: DocumentKind;
+  document_number: string | null;
+  unpaid: boolean;
+  due_date: string | null;
+  invoice_paid_on: string | null;
+  reimbursement: boolean;
+  reimbursed_on: string | null;
+};
+
+/** Only for purchases the choices query already returned to this member. Files keep their own access check. */
+async function loadDetails(db:CvDatabase,actor:WorkspaceIdentity,purchaseIds:string[]):Promise<ManagementPurchaseDetails[]> {
+  if(!purchaseIds.length)return [];
+  const [{rows},invoices]=await Promise.all([
+    db.query<DetailsRow>(`select p.id::text,p.payment_method,p.document_kind,p.document_number,
+      finance.purchase_has_unsettled_obligation(p.id) as unpaid,
+      i.due_date::text as due_date,i.paid_on::text as invoice_paid_on,
+      o.purchase_id is not null as reimbursement,o.paid_on::text as reimbursed_on
+      from finance.purchases p
+      left join finance.invoice_obligations i on i.purchase_id=p.id
+      left join finance.outlay_reimbursements o on o.purchase_id=p.id
+      where p.id=any($1::uuid[])`,[purchaseIds]),
+    loadPurchaseInvoiceReferences(db,actor,purchaseIds),
+  ]);
+  const files=[...invoices.values()];
+  return rows.map(row=>({
+    purchaseId:row.id,
+    paymentMethod:row.payment_method,
+    documentKind:row.document_kind,
+    documentNumber:row.document_number,
+    payment:{
+      status:row.unpaid?'unpaid':row.reimbursement?'reimbursed':'paid',
+      dueDate:row.due_date,
+      paidOn:row.unpaid?null:row.reimbursement?row.reimbursed_on:row.invoice_paid_on,
+    },
+    invoices:files.filter(file=>file.purchaseId===row.id),
+  }));
+}
 
 export function createManagementPurchaseServices(deps: {db:CvDatabase;authenticate(token:string):Promise<WorkspaceIdentity>;storage:FinanceObjectStorage|null}) {
   async function actorFor(token:string) {
@@ -29,7 +71,14 @@ export function createManagementPurchaseServices(deps: {db:CvDatabase;authentica
     return result.rows[0].value;
   }
   return {
-    async load(token:string) {try{return await read(await actorFor(token));}catch(error){throw mapBudgetError(error);}},
+    async load(token:string):Promise<ManagementPurchaseChoices> {
+      try {
+        const actor=await actorFor(token);
+        const choices=await read(actor);
+        const purchaseIds=[...new Set(choices.purchases.map(line=>line.purchaseId))];
+        return {...choices,details:await loadDetails(deps.db,actor,purchaseIds)};
+      } catch(error) {throw mapBudgetError(error);}
+    },
     async mutate(token:string,body:Record<string,unknown>):Promise<FinanceMutationResult> {
       try {
         const actor=await actorFor(token);

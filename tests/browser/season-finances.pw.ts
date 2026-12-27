@@ -11,11 +11,11 @@ test("a dated zero balance and the season totals survive navigation", async ({ p
   await page.getByLabel("As of date").fill("2026-10-05");
   await page.getByRole("button", { name: "Save balance" }).click();
   await expect(edit).toBeVisible();
-  await expect(page.getByText(/As of 2026-10-05/)).toBeVisible();
+  await expect(page.getByText(/As of 5 Oct 2026/)).toBeVisible();
   await page.goto("/season-overview");
-  await expect(page.getByText("Manually entered · As of 5. Oct 2026")).toBeVisible();
+  await expect(page.getByText("Manually entered · As of 5 Oct 2026")).toBeVisible();
   await expect(page.getByText("Bank balance", { exact: true }).locator("..").locator("..")).toContainText("NOK 0,00");
-  await expect(page.getByRole("group", { name: "Income and Spend" }).getByRole("button", { name: /Sponsor cash received/ })).toHaveCount(11);
+  await expect(page.getByRole("group", { name: "Income and Spend" }).getByRole("button", { name: /Income received/ })).toHaveCount(11);
   const systems = page.getByRole("button", { name: "Management systems" });
   await systems.press("Enter");
   await expect(systems).toHaveAttribute("aria-expanded", "true");

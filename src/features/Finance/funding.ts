@@ -1,5 +1,5 @@
 import type { FinanceFieldError, FinanceWarning, FundingConfidence, FundingStatus, FundingType } from "./types.js";
-import { formatOre, parseIsoDate, parseNokToOre } from "./money.js";
+import { formatNok, parseIsoDate, parseNokToOre } from "./money.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -333,7 +333,7 @@ export function statusDeleteHasOtherChanges(baseline: ComparableFunding, current
 
 export function fundingWarnings(excessOre: bigint, linkedItemCount: number): FinanceWarning[] {
   const warnings: FinanceWarning[] = [];
-  if (excessOre > 0n) warnings.push({ message: `Earmarked parts exceed this funding by ${formatOre(excessOre)} NOK.` });
+  if (excessOre > 0n) warnings.push({ message: `Earmarked parts exceed this funding by ${formatNok(excessOre)}.` });
   if (linkedItemCount > 0) {
     const noun = linkedItemCount === 1 ? "budget item that is not cancelled" : "budget items that are not cancelled";
     warnings.push({ message: `This funding still pays for ${linkedItemCount} ${noun}.` });

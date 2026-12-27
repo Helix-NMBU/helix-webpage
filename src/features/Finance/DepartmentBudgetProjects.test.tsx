@@ -26,7 +26,7 @@ it("lists every project, highlights only requested projects and expands all entr
   const changed = trigger("Vehicle electronics");
   expect(changed.textContent).toContain("Requested change"); expect(changed.textContent).toContain("1 new · 1 changed · 1 removed");
   expect(trigger("Electrical validation").textContent).not.toContain("Requested change");
-  expect(changed.textContent).toContain("Requested changeNOK 0.00");
+  expect(changed.textContent).toContain("Requested changeNOK 0,00");
   expect(changed.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
   expect(changed.querySelector('[data-slot="badge"]')?.className).toContain("bg-[var(--warning)]");
   expect(changed.textContent).not.toContain("Requested NOK");
@@ -37,9 +37,9 @@ it("lists every project, highlights only requested projects and expands all entr
   await act(async () => changed.click());
   expect(changed.getAttribute("aria-expanded")).toBe("true");
   expect(container.querySelectorAll("tbody tr")).toHaveLength(4);
-  expect(container.querySelector("tfoot tr")?.children[1].textContent).toBe("NOK 0.00");
-  expect(container.querySelector('[data-change="changed"]')?.children[3].textContent).toBe("NOK 100.00");
-  expect(container.querySelector('[data-change="changed"]')?.children[4].textContent).toBe("+ NOK 20.00");
+  expect(container.querySelector("tfoot tr")?.children[1].textContent).toBe("NOK 0,00");
+  expect(container.querySelector('[data-change="changed"]')?.children[3].textContent).toBe("NOK 100,00");
+  expect(container.querySelector('[data-change="changed"]')?.children[4].textContent).toBe("+ NOK 20,00");
   expect(container.querySelector('[data-change="changed"]')?.textContent).not.toContain("Requested:");
   expect(container.querySelector('[data-change="removed"]')?.textContent).toContain("Removed control");
   expect(container.querySelector('[data-change="added"]')?.textContent).toContain("New control");
@@ -55,22 +55,22 @@ it("uses the fixed submitted package rather than a mutable candidate and keeps c
   const entries = props.entries.map(row => ({ ...row, invoices: [{ documentId: row.id, purchaseId: "purchase", purchaseRef: "R1", originalName: "Current invoice.pdf", backend: "private_storage" as const, transferStatus: "stored" as const, viewerUrl: null }] }));
   await act(async () => root.render(<DepartmentBudgetProjects {...props} entries={entries} details={[detail]} pendingPackage={packet} />));
   await act(async () => trigger("Vehicle electronics").click());
-  expect(container.textContent).not.toContain("999.00"); expect(container.textContent).not.toContain("Unsubmitted replacement");
-  expect(container.textContent).toContain("Current invoice.pdf"); expect(container.textContent).toContain("NOK 7.00");
+  expect(container.textContent).not.toContain("NOK 999,00"); expect(container.textContent).not.toContain("Unsubmitted replacement");
+  expect(container.textContent).toContain("Current invoice.pdf"); expect(container.textContent).toContain("NOK 7,00");
 });
 it("shows candidate changes awaiting department approval and keeps draft candidates neutral", async () => {
   const detail = { id: "budget", projectId: "p1", projectName: "Vehicle electronics", responsibleDepartmentId: "dep", seasonCode: "S27", pendingStage: "department_pending", approvedVersion: before, pendingVersion: after } as ProjectBudgetDetail;
   await act(async () => root.render(<DepartmentBudgetProjects {...props} details={[detail]} summaries={[detail]} />));
   expect(trigger("Vehicle electronics").textContent).toContain("Requested change");
   await act(async () => trigger("Vehicle electronics").click());
-  expect(trigger("Vehicle electronics").textContent).toContain("Requested changeNOK 0.00");
+  expect(trigger("Vehicle electronics").textContent).toContain("Requested changeNOK 0,00");
   expect(container.textContent).not.toContain("Last approved");
   expect(container.textContent).not.toContain("Requested budget");
   await act(async () => root.render(<DepartmentBudgetProjects {...props} details={[{ ...detail, pendingStage: "draft" }]} summaries={[{ ...detail, pendingStage: "draft" }]} />));
-  expect(container.textContent).not.toContain("Requested change"); expect(trigger("Vehicle electronics").textContent).toContain("Draft NOK 300.00");
+  expect(container.textContent).not.toContain("Requested change"); expect(trigger("Vehicle electronics").textContent).toContain("Draft NOK 300,00");
 });
 
-it.each([{ total: "320.00", changedAmount: "140.00", net: "+ NOK 20.00" }, { total: "280.00", changedAmount: "100.00", net: "− NOK 20.00" }])("shows a signed $net net change before expanding a project", async ({ total, changedAmount, net }) => {
+it.each([{ total: "320.00", changedAmount: "140.00", net: "+ NOK 20,00" }, { total: "280.00", changedAmount: "100.00", net: "− NOK 20,00" }])("shows a signed $net net change before expanding a project", async ({ total, changedAmount, net }) => {
   const proposed = version([entry("Changed control", changedAmount), entry("New control", "80.00"), entry("Unchanged control")], total);
   const pendingPackage = { ...packet, snapshot: { ...packet.snapshot, projects: [{ ...packet.snapshot.projects[0], proposedVersion: proposed, proposedTotalNok: total }] } };
   await act(async () => root.render(<DepartmentBudgetProjects {...props} pendingPackage={pendingPackage} />));

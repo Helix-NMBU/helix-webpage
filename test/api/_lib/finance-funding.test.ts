@@ -300,7 +300,7 @@ describe("financing and earmarked funding", () => {
     });
     expect(part.status).toBe(200);
     expect(part.body).toMatchObject({
-      warnings: [{ message: "Earmarked parts exceed this funding by 500.50 NOK." }],
+      warnings: [{ message: "Earmarked parts exceed this funding by NOK 500,50." }],
     });
     expect(await version()).toBe(beforePart + 1);
     const partId = (part.body as { id: string; revision: number }).id;
@@ -319,7 +319,7 @@ describe("financing and earmarked funding", () => {
     });
     expect(reduced.status).toBe(200);
     expect(reduced.body).toMatchObject({
-      warnings: [{ message: "Earmarked parts exceed this funding by 1400.50 NOK." }],
+      warnings: [{ message: "Earmarked parts exceed this funding by NOK 1\u00a0400,50." }],
     });
     expect(await version()).toBe(beforeEdit + 1);
 

@@ -10,8 +10,7 @@ import { useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { INCOME_CATEGORIES, INCOME_METHODS, INCOME_REASON_MAX, type IncomeReceipt } from "./income-receipts";
 import { projectBudgetMoney } from "./project-budget-diff";
-
-const receiptDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+import { dateLabel } from "../MemberPlatform/dates";
 
 const incomeHeadingId = (receipt: IncomeReceipt) => `income-source-${receipt.id}`;
 
@@ -121,7 +120,7 @@ export function IncomeReceiptList({ records, seasonCode }: { records: IncomeRece
             {record.voidReason !== null && <Badge variant="outline">Voided</Badge>}
           </div>
           <p className="text-xs text-muted-foreground">
-            <time dateTime={record.receivedOn}>{receiptDate.format(new Date(`${record.receivedOn}T12:00:00Z`))}</time>
+            <time dateTime={record.receivedOn}>{dateLabel(record.receivedOn)}</time>
             {" · "}{INCOME_METHODS[record.method]}
           </p>
           {record.reference && <p className="break-words text-xs text-muted-foreground">ID {record.reference}</p>}

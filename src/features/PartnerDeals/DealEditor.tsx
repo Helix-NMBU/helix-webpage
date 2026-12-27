@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@libs/components/ui/input";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
-import { formatOre, parseNokToOre } from "../Finance/money";
+import { formatNok, formatOre, parseNokToOre } from "../Finance/money";
 import type { Contribution, Deal, DealInput, Deliverable, PipelineData, OpportunityKind } from "./types";
 import { confidenceLabels, confidenceValues, dealConfidence, dealConfidences, type DealConfidence } from "./confidence";
 import { editableDeal, sponsorLevels, sponsorLevelLabels } from "./types";
@@ -56,6 +56,6 @@ function ConflictSummary({title,value,stage,data,members}:{title:string;value:Dr
  const member=(id:string|null)=>id?(members.find(m=>m.id===id)?.name??"Member not available"):"Unassigned";
  return <section className="space-y-2 rounded-md border p-3 text-sm"><h3 className="font-semibold">{title}</h3>
  <p>Type: {value.opportunityKind==="grant"?"Grant":"Deal"}</p><p>Deal: {value.title}</p><p>Partner: {data.organizations.find(o=>o.id===value.organizationId)?.name??"Not selected"}</p><p>Stage: {stage??value.stage}</p><p>Helix owner: {member(value.ownerMemberId)}</p><p>Sponsor level: {value.sponsorLevel?sponsorLevelLabels[value.sponsorLevel]??value.sponsorLevel:"Not set"}</p><p>Contact: {[value.contactName,value.contactEmail].filter(Boolean).join(" · ")||"Not specified"}</p><p>Agreement: {value.agreementLink||"Not specified"}</p><p>Dates: {value.startsOn??"Not specified"} to {value.endsOn??"Not specified"}</p><p>Negotiation notes: {value.negotiationNotes||"None"}</p>
- <p className="font-medium">Contributions</p>{value.contributions.length?<ul>{value.contributions.map((c,i)=><li key={c.id??i}>{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"} · {c.kind} · {c.amount||"Not specified"} NOK · {c.description||"No description"}</li>)}</ul>:<p>None</p>}
+ <p className="font-medium">Contributions</p>{value.contributions.length?<ul>{value.contributions.map((c,i)=><li key={c.id??i}>{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"} · {c.kind} · {c.amount?formatNok(c.amount):"Not specified"} · {c.description||"No description"}</li>)}</ul>:<p>None</p>}
  <p className="font-medium">Deliverables</p>{value.deliverables.length?<ul>{value.deliverables.map((d,i)=><li key={d.id??i}>{d.title} · {d.description||"No description"} · {member(d.ownerMemberId)} · {d.dueDate??"No due date"}</li>)}</ul>:<p>None</p>}</section>;
 }

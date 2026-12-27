@@ -513,7 +513,7 @@ describe("project budget controls", () => {
       },
     });
     await render();
-    expect(container.textContent).toContain("NOK 999,999,999,999,999.99");
+    expect(container.textContent).toContain("NOK 999\u00a0999\u00a0999\u00a0999\u00a0999,99");
   });
   it("uses plain English for backend audit actions", async () => {
     const detail = repo.detail;
@@ -647,7 +647,7 @@ describe("project budget controls", () => {
     expect(
       container.querySelector('[aria-label="Removed entries"]'),
     ).toBeNull();
-    expect(container.textContent).toContain("NOK 10,100.00");
+    expect(container.textContent).toContain("NOK 10\u00a0100,00");
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(container.querySelector("h2")),
     );

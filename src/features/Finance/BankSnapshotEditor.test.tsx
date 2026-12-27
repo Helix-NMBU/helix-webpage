@@ -38,7 +38,7 @@ it("keeps input after a failed save and provides recovery", async () => {
   session.bankSnapshot.mockResolvedValueOnce(snapshot("199.00", 2));
   const recovery = notify.mock.calls.find(([title]) => title === "Could not save bank balance")!;
   await act(async () => { recovery[2].action.onClick(); });
-  expect(container.textContent).toContain("NOK 199.00");
+  expect(container.textContent).toContain("NOK 199,00");
   expect(amount.value).toBe("123.45");
   expect(date.value).toBe("2026-10-29");
   expect(session.mutate).toHaveBeenCalledTimes(1);
@@ -69,10 +69,10 @@ it("ignores older responses and responses after unmount", async () => {
   session.viewVersion++;
   await act(async () => { root?.render(<BankSnapshotEditor />); });
   await act(async () => { newer.resolve(snapshot("200.00", 2)); await newer.promise; });
-  expect(container.textContent).toContain("200.00");
+  expect(container.textContent).toContain("NOK 200,00");
   await act(async () => { older.resolve(snapshot("100.00", 1)); await older.promise; });
-  expect(container.textContent).toContain("200.00");
-  expect(container.textContent).not.toContain("100.00");
+  expect(container.textContent).toContain("NOK 200,00");
+  expect(container.textContent).not.toContain("NOK 100,00");
   const later = deferred<ReturnType<typeof snapshot> | null>();
   session.bankSnapshot.mockImplementationOnce(() => later.promise);
   session.viewVersion++;
@@ -103,7 +103,7 @@ it("marks a failed refresh stale, retains unsaved input, and recovers after retr
   session.bankSnapshot.mockResolvedValueOnce(snapshot("120.00", 2));
   await act(async () => { call?.[2].action.onClick(); });
   expect(container.textContent).not.toContain("may be out of date");
-  expect(container.textContent).toContain("120.00");
+  expect(container.textContent).toContain("NOK 120,00");
   expect(amount.value).toBe("150");
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
   container.remove();
@@ -150,7 +150,7 @@ it("can recover a failed balance read after cancelling the conflicting edit", as
   expect(container.querySelector("button")!.disabled).toBe(true);
   await act(async () => { retry("Could not load bank balance"); });
   expect(container.querySelector("button")!.disabled).toBe(false);
-  expect(container.textContent).toContain("120.00");
+  expect(container.textContent).toContain("NOK 120,00");
   expect(session.mutate).toHaveBeenCalledOnce();
   container.remove();
 });

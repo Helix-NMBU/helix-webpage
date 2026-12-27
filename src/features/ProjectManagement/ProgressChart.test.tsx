@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ProgressChart } from "./OverviewProgress";
+import { MemoryRouter } from "react-router-dom";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
+import { OverviewProgress, ProgressChart } from "./OverviewProgress";
 import { initialLocalWorkspace } from "./local-repository";
 import { addDays, osloDate } from "./model";
 import { chartDay, progressChartRange, progressLabelLayout, seasonChartRange } from "./progress-chart";
@@ -13,6 +15,21 @@ function render(deadline: string | null, bounds: { startDate?: string | null; en
   container.innerHTML = renderToStaticMarkup(<ProgressChart workspace={workspace} deadline={deadline} compact={false} {...bounds} />);
   return container;
 }
+
+it("counts every project task, including those outside a milestone", () => {
+  const workspace = initialLocalWorkspace();
+  const project = workspace.projects[0];
+  const task = { ...workspace.tasks.find(item => item.kind === "task")!, projectId: project.id, category: project.category, season: project.season, milestoneId: null };
+  const tasks = (["done", "todo", "todo", "todo", "cancelled"] as const).map((status, index) => ({ ...task, id: `loose-${index}`, status }));
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(<MemoryRouter><TooltipProvider>
+    <OverviewProgress workspace={{ ...workspace, projects: [project], tasks }} busy={false} projectColumns={["tasks", "progress"]} onToggleProjectColumn={() => {}} onSelectProject={() => {}} />
+  </TooltipProvider></MemoryRouter>);
+  const row = container.querySelector('table[aria-label="Season projects"] tbody tr')!;
+  expect(row.children[1].textContent).toBe("4");
+  expect(row.textContent).toContain("25%");
+  expect(container.textContent).toContain("All projects this season, nearest target date first.");
+});
 
 describe("deadline progress charts", () => {
   it("spaces nearby diagonal labels while leaving isolated dates on their markers", () => {

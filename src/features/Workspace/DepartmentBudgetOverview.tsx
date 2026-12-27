@@ -6,11 +6,7 @@ import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import type { DepartmentHomeBudget } from "../Finance/department-budget-types";
 import { createDepartmentBudgetHomeRepository, DepartmentBudgetHomeError, type DepartmentBudgetHomeRepository } from "./department-budget-home-repository";
-
-function amount(value: string): string {
-  const [whole, fraction] = value.split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction}`;
-}
+import { formatNok } from "../Finance/money";
 
 function status(error: unknown): number | null {
   return error && typeof error === "object" && "status" in error ? Number(error.status) : null;
@@ -102,7 +98,7 @@ export function DepartmentBudgetOverview({ departmentId, viewerId, repository: s
     </div>
     <div className="space-y-2 rounded-xl border bg-card p-5">
       <p className="text-sm text-muted-foreground">Allocated budget</p>
-      {loading && !data ? <Skeleton className="h-9 w-40" aria-label="Loading allocated budget" /> : <p className="break-words text-3xl font-medium tabular-nums">{data ? amount(data.approvedTotalNok) : "—"}</p>}
+      {loading && !data ? <Skeleton className="h-9 w-40" aria-label="Loading allocated budget" /> : <p className="break-words text-3xl font-medium tabular-nums">{data ? formatNok(data.approvedTotalNok) : "—"}</p>}
       <p className="text-xs text-muted-foreground">{data ? `${state.stale ? "Last loaded approved allocation" : "Approved allocation"} · ${data.seasonCode}` : "Approved department allocation by project."}</p>
     </div>
     {data && <>
@@ -110,10 +106,10 @@ export function DepartmentBudgetOverview({ departmentId, viewerId, repository: s
         <TableHeader><TableRow><TableHead>Project</TableHead><TableHead className="text-right">Allocated budget</TableHead></TableRow></TableHeader>
         <TableBody>{data.projects.map(project => <TableRow key={project.projectId}>
           <TableCell className="font-medium"><Link className="underline-offset-4 hover:underline focus-visible:underline" to={`/projects/${encodeURIComponent(project.projectId)}`}>{project.projectName}</Link></TableCell>
-          <TableCell className="text-right tabular-nums">{amount(project.approvedTotalNok)}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatNok(project.approvedTotalNok)}</TableCell>
         </TableRow>)}</TableBody>
       </Table> : <p className="text-sm text-muted-foreground">No approved project budgets yet.</p>}
-      {data.legacyTotalNok !== "0.00" && <div className="flex flex-wrap justify-between gap-3 border-t pt-4 text-sm"><p className="text-muted-foreground">Unmapped legacy budget</p><p className="tabular-nums">{amount(data.legacyTotalNok)}</p></div>}
+      {data.legacyTotalNok !== "0.00" && <div className="flex flex-wrap justify-between gap-3 border-t pt-4 text-sm"><p className="text-muted-foreground">Unmapped legacy budget</p><p className="tabular-nums">{formatNok(data.legacyTotalNok)}</p></div>}
     </>}
   </section>;
 }

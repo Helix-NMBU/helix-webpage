@@ -14,8 +14,9 @@ import {
 import { useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { CommitmentUse } from "./budget-summary";
 import type { PublicSystemBudget } from "./types";
+import { formatNok } from "./money";
 const moneyText = (value: string) =>
-  value.startsWith("-") ? `${value} Over plan` : value;
+  value.startsWith("-") ? `${formatNok(value)} Over plan` : formatNok(value);
 export function BudgetsBoard() {
   const session = useFinanceAccess();
   const {budgets}=session;
@@ -107,8 +108,8 @@ function AmountLine({
 }) {
   return (
     <p className="text-sm text-muted-foreground">
-      Planned {planned} · Actual {actual} · Difference {moneyText(difference)}
-      {unbudgeted !== "0.00" ? ` · Unbudgeted ${unbudgeted}` : ""}
+      Planned {formatNok(planned)} · Actual {formatNok(actual)} · Difference {moneyText(difference)}
+      {unbudgeted !== "0.00" ? ` · Unbudgeted ${formatNok(unbudgeted)}` : ""}
     </p>
   );
 }
@@ -146,7 +147,7 @@ function SystemBudget({
           usedFraction={system.usedFraction}
         />
         <p className="text-sm text-muted-foreground">
-          Unbudgeted spending {system.unbudgetedNok}
+          Unbudgeted spending {formatNok(system.unbudgetedNok)}
           {system.unbudgetedPublicRef ? ` · ${system.unbudgetedPublicRef}` : ""}
         </p>
         {system.unallocated?.note ? (
@@ -175,21 +176,21 @@ function SystemBudget({
                 <span className="text-muted-foreground">
                   {item.publicRef} · {item.priority}
                   {item.earmarkPurpose ? ` · ${item.earmarkPurpose}` : ""}
-                  {item.earmarkAmountNok ? ` · ${item.earmarkAmountNok}` : ""}
+                  {item.earmarkAmountNok ? ` · ${formatNok(item.earmarkAmountNok)}` : ""}
                 </span>
                 {item.projectName ? <span className="block text-muted-foreground">{item.projectName} · {item.approvedVersionId ? "Approved project plan" : "Legacy plan awaiting project approval"}</span> : item.source==="legacy" ? <span className="block text-muted-foreground">Unmapped legacy plan</span> : null}
                 {item.invoices?.length ? <ul className="mt-2 space-y-2">{item.invoices.map(invoice=><li key={invoice.documentId}><InvoiceEvidence invoice={invoice} onChanged={onEvidenceChanged} onAccessEnded={onAccessEnded}/></li>)}</ul> : null}
                 {item.status === "cancelled" ? (
                   <span className="block">
-                    Stored plan {item.plannedNok}. Effective plan{" "}
-                    {item.effectivePlanNok}.
+                    Stored plan {formatNok(item.plannedNok)}. Effective plan{" "}
+                    {formatNok(item.effectivePlanNok)}.
                   </span>
                 ) : null}
                 {item.note ? <span className="block">{item.note}</span> : null}
               </TableCell>
-              <TableCell>{item.plannedNok}</TableCell>
-              <TableCell>{item.effectivePlanNok}</TableCell>
-              <TableCell>{item.actualNok}</TableCell>
+              <TableCell>{formatNok(item.plannedNok)}</TableCell>
+              <TableCell>{formatNok(item.effectivePlanNok)}</TableCell>
+              <TableCell>{formatNok(item.actualNok)}</TableCell>
               <TableCell>{moneyText(item.differenceNok)}</TableCell>
               <TableCell>{item.status}</TableCell>
               <TableCell>{item.completion==="complete"?"Complete":item.completion==="partial"?"Partially purchased":item.completion==="not_purchased"?"Not purchased":"Fulfillment not recorded"}</TableCell>

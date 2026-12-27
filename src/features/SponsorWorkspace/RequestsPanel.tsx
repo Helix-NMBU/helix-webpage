@@ -18,11 +18,11 @@ import {
   REQUEST_BODY_LIMIT, REQUEST_TITLE_LIMIT, REQUEST_TYPES, REQUEST_TYPE_LABELS, REQUEST_STATUSES, REQUEST_STATUS_LABELS,
   assertRequestTransition, isTerminalRequest, validateRequestDraft, validateRequestReply, type RequestStatus, type RequestType,
 } from "./requests";
+import { dateTimeLabel } from "../MemberPlatform/dates";
 
 type Transport = <T>(action: string, options?: RequestInit & { query?: Record<string, string> }) => Promise<T>;
 export type RequestsPanelProps = { context: SponsorContext; request: Transport; heading?: string };
 function message(error: unknown) { return error instanceof Error ? error.message : "Could not load requests. Try again."; }
-function date(value: string) { return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); }
 type Translate = ReturnType<typeof useMemberLanguage>["t"];
 function historyText(event: RequestHistory, t: Translate): string {
   if (event.kind === "created") return t("Submitted the request");
@@ -35,7 +35,8 @@ function allowedStatuses(current: RequestStatus): RequestStatus[] {
 }
 
 export default function RequestsPanel({ context, request, heading = "Collaboration requests" }: RequestsPanelProps) {
-  const { t } = useMemberLanguage();
+  const { language, t } = useMemberLanguage();
+  const date = (value: string) => dateTimeLabel(value, language);
   const [requests, setRequests] = useState<RequestSummary[]>([]);
   const [administrators, setAdministrators] = useState<RequestAdmin[]>([]);
   const [detail, setDetail] = useState<RequestDetail | null>(null);

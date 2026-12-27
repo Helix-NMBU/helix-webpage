@@ -1,4 +1,4 @@
-import { formatOre, osloToday, parseIsoDate, parseNokToOre } from "./money.js";
+import { formatNok, osloToday, parseIsoDate, parseNokToOre } from "./money.js";
 import type { FinanceFieldError, FinanceWarning, PaymentMethod, PurchaseInput, PurchaseLineInput } from "./types.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -252,7 +252,7 @@ export async function validatePurchaseRelationships(
     if (planned === 0n && pendingOre > 0n) {
       warnings.push({ message: "One or more lines spend against an unallocated item." });
     } else if (after > planned) {
-      warnings.push({ message: `Line totals exceed the plan for one budget item by ${formatOre(after - planned)} NOK.` });
+      warnings.push({ message: `Line totals exceed the plan for one budget item by ${formatNok(after - planned)}.` });
     }
   }
   return { errors, warnings };

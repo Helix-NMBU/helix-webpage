@@ -1,4 +1,4 @@
-import { formatOreNb } from "../Finance/money";
+import { formatNok } from "../Finance/money";
 import { confidenceLabels, dealConfidence } from "./confidence";
 import {
   sponsorLevelLabels,
@@ -66,7 +66,7 @@ export function DealReviewSummary({
             {data.seasons.find((season) => season.id === item.seasonId)?.code} ·{" "}
             {item.kind} ·{" "}
             {item.amountOre
-              ? `NOK ${formatOreNb(BigInt(item.amountOre))}`
+              ? formatNok(BigInt(item.amountOre))
               : "Not estimated"}{" "}
             · {item.description}
           </p>

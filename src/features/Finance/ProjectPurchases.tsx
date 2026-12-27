@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useNotify } from '../MemberPlatform/MemberNotifications';
 import { managementPurchaseRepository, type ManagementPurchaseRepository } from './management-purchase-repository';
 import type { ManagementPurchaseChoices } from './management-purchase-types';
+import { formatNok } from "./money";
 
 export function ProjectPurchases({projectId,repository:supplied}:{projectId:string;repository?:ManagementPurchaseRepository}) {
   const repository=useMemo(()=>supplied??managementPurchaseRepository(),[supplied]);
@@ -37,13 +38,13 @@ export function ProjectPurchases({projectId,repository:supplied}:{projectId:stri
     <div className="flex items-center justify-between gap-4"><h3 id={`project-purchases-${projectId}`} className="font-medium">Purchases</h3>
       <Dialog open={open} onOpenChange={value=>{if(!pending.current)setOpen(value);}}><DialogTrigger asChild><Button type="button" variant="outline" size="sm" disabled={!project||candidates.length===0}>Link a purchase</Button></DialogTrigger>
         <DialogContent onEscapeKeyDown={event=>{if(pending.current)event.preventDefault();}} onInteractOutside={event=>{if(pending.current)event.preventDefault();}}><DialogHeader><DialogTitle>Link a purchase</DialogTitle><DialogDescription>Link an existing expense to {project?.name}. Its amount, receipt and registration history stay intact.</DialogDescription></DialogHeader>
-          <form className="space-y-4" onSubmit={event=>void submit(event)}><div className="space-y-2"><Label htmlFor={`purchase-line-${projectId}`}>Purchase</Label><Select value={selected} disabled={saving} onValueChange={setSelected}><SelectTrigger id={`purchase-line-${projectId}`}><SelectValue placeholder="Choose a registered purchase"/></SelectTrigger><SelectContent>{candidates.map(line=><SelectItem key={line.id} value={line.id}>{line.publicRef} · {line.description} · NOK {line.amountNok}</SelectItem>)}</SelectContent></Select></div>
+          <form className="space-y-4" onSubmit={event=>void submit(event)}><div className="space-y-2"><Label htmlFor={`purchase-line-${projectId}`}>Purchase</Label><Select value={selected} disabled={saving} onValueChange={setSelected}><SelectTrigger id={`purchase-line-${projectId}`}><SelectValue placeholder="Choose a registered purchase"/></SelectTrigger><SelectContent>{candidates.map(line=><SelectItem key={line.id} value={line.id}>{line.publicRef} · {line.description} · {formatNok(line.amountNok)}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label htmlFor={`purchase-entry-${projectId}`}>Budget entry</Label><Select value={entry} disabled={saving} onValueChange={setEntry}><SelectTrigger id={`purchase-entry-${projectId}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="unbudgeted">Outside an approved budget</SelectItem>{data?.items.filter(item=>item.projectId===projectId).map(item=><SelectItem key={item.id} value={item.id}>{item.publicRef} · {item.description}</SelectItem>)}</SelectContent></Select></div>
             <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={()=>setOpen(false)}>Cancel</Button><Button type="submit" disabled={saving||!selected}>{saving?'Linking…':'Link purchase'}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
     </div>
-    {lines.length?<Table><TableHeader><TableRow><TableHead>Reference</TableHead><TableHead>Description</TableHead><TableHead className="text-right">Amount (NOK)</TableHead></TableRow></TableHeader><TableBody>{lines.map(line=><TableRow key={line.id}><TableCell>{line.publicRef}</TableCell><TableCell>{line.description}</TableCell><TableCell className="text-right">{line.amountNok}</TableCell></TableRow>)}</TableBody></Table>:<p className="text-sm text-muted-foreground">No purchases linked to this project.</p>}
+    {lines.length?<Table><TableHeader><TableRow><TableHead>Reference</TableHead><TableHead>Description</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader><TableBody>{lines.map(line=><TableRow key={line.id}><TableCell>{line.publicRef}</TableCell><TableCell>{line.description}</TableCell><TableCell className="text-right tabular-nums">{formatNok(line.amountNok)}</TableCell></TableRow>)}</TableBody></Table>:<p className="text-sm text-muted-foreground">No purchases linked to this project.</p>}
   </section>;
 }
