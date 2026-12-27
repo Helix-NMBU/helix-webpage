@@ -29,8 +29,8 @@ it("erases data left by earlier withdrawals and by later ones, but keeps drafts 
     const current = migration("001_member_cv.sql");
     const earlier = current
       .replace(/alter table cv\.(publications|directory_entries) alter column \w+ drop not null;/g, "")
-      .replace(/    update cv\.publications set snapshot = null, path = null where member_id = p_member_id;\n/, "")
-      .replace(/      full_name = null, contact_email = null, phone = null, linkedin = null,\n.*\n.*updated_at = now\(\)/, "      contact_email = null, phone = null, cv_path = null, updated_at = now()");
+      .replace(/ {4}update cv\.publications set snapshot = null, path = null where member_id = p_member_id;\n/, "")
+      .replace(/ {6}full_name = null, contact_email = null, phone = null, linkedin = null,\n.*\n.*updated_at = now\(\)/, "      contact_email = null, phone = null, cv_path = null, updated_at = now()");
     expect(earlier).not.toBe(current);
     await db.exec(earlier);
     for (const id of ids) {
