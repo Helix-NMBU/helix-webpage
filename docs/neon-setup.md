@@ -74,34 +74,36 @@ In Neon Console → main branch → Settings → Better Auth, enable **Sign-up w
 
 Configure a dedicated production email provider in the same settings. Neon's shared email server is for development; do not treat a successful UI test as production delivery verification. See [Neon email OTP documentation](https://neon.com/docs/auth/guides/plugins/email-otp).
 
-An administrator must create a real organization and explicitly approve each contact email using the database owner. The UI cannot self-grant membership. No organizations, contacts, or recruiters are seeded by migrations.
+Partner administrators approve organizations and contacts under **Business & Marketing → Partnerships → Partner access** (`/partner-access`). The page requires migration `115_partner_access.sql` and the grant described under [Partner administrators](#partner-administrators). Adding a contact does not send an invitation. No organizations, contacts, or recruiters are seeded by migrations.
 
-Example using `psql` variables supplied by the operator:
+The agreement tier and dates apply to the whole organization. Access starts on the first day and lasts through the last day in Oslo time. Bronze includes Engagement Requests. Silver, Gold, Platinum and Main sponsor also include Talent Directory. Partner and Service include no portal pages. An organization approved before migration 115 has no dates, so its access does not end until an administrator adds them. Every change is recorded in `partner.access_audit`.
+
+The database owner can still approve access directly. Set a tier, or the contact can sign in without seeing any portal pages:
 
 ```sql
--- Set organization_name and partner_email to the approved organization/contact.
-insert into partner.organizations (name, active)
-values (:'organization_name', true)
+-- Set organization_name, agreement_tier, first_day, last_day and partner_email.
+insert into partner.organizations (name, active, agreement_tier, agreement_starts_on, agreement_ends_on)
+values (:'organization_name', true, :'agreement_tier', :'first_day'::date, :'last_day'::date)
 returning id as organization_id \gset
 
 insert into partner.memberships (organization_id, invited_email, status, approved_at)
 values (:'organization_id'::uuid, lower(btrim(:'partner_email')), 'active', now());
 ```
 
-A membership can optionally bind `auth_user_id` after verifying the contact's Neon identity. Both the organization and membership must remain active, unrevoked, and unexpired. To revoke access, update that membership to `status = 'revoked', revoked_at = now()`. Authorization is repeated on session reads, directory listing, and downloads.
+A membership can optionally bind `auth_user_id` after verifying the contact's Neon identity. The organization, its agreement, and the membership must all remain active, unrevoked, and unexpired. To revoke access without the page, update that membership to `status = 'revoked', revoked_at = now()`. Authorization is repeated on session reads, directory listing, and downloads.
 
 OTP requests use a generic response so they do not reveal which emails are invited. Requesting a code does not grant access. The directory reads current published CVs and respects each member's sharing settings; private drafts are never shown.
 
-## Partner request administrators
+## Partner administrators
 
-Partner portal requests reach Helix members who have an explicit grant. No administrator is seeded. Using the database owner, add the member's `@helixnmbu.no` address in lowercase:
+Partner requests and Partner access are available to Helix members who have an explicit grant. No administrator is seeded. Using the database owner, add the member's `@helixnmbu.no` address in lowercase:
 
 ```sql
 insert into sponsor.staff (email, role) values (:'member_email', 'admin')
 on conflict (email) do update set role = 'admin', active = true;
 ```
 
-Partner requests then appears under **Business & Marketing → Partnerships** the next time the member returns to the platform. Other administrators can assign requests to them after they open the page once. Set `active = false` to remove access.
+Partner requests and Partner access then appear under **Business & Marketing → Partnerships** the next time the member returns to the platform. Other administrators can assign requests to them after they open the page once. Set `active = false` to remove access.
 
 ## Recruitment roles
 

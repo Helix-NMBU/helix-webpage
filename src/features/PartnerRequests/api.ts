@@ -7,6 +7,7 @@ import { SponsorRequestError } from "../SponsorWorkspace/session";
 export function partnerRequestsTransport(userId: string | null, onDenied: () => void): RequestsPanelProps["request"] {
   return async <T,>(action: string, options: RequestInit & { query?: Record<string, string> } = {}) => {
     if (import.meta.env.DEV && isLocalMemberMode()) {
+      if (action === "partner-access") return (await import("../PartnerAccess/local-fixture")).localPartnerAccess(options) as T;
       return (await import("./local-fixture")).localPartnerRequest(action, options) as T;
     }
     const { query = {}, ...init } = options;
@@ -17,7 +18,7 @@ export function partnerRequestsTransport(userId: string | null, onDenied: () => 
         ...init, credentials: "include", cache: "no-store",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       });
-    } catch { throw new SponsorRequestError("Could not reach partner requests. Try again.", 503); }
+    } catch { throw new SponsorRequestError("Could not reach the server. Try again.", 503); }
     const result = await response.json().catch(() => null) as { error?: string } | null;
     if (response.status === 403) onDenied();
     if (!response.ok) throw new SponsorRequestError(result?.error ?? "Could not complete this request.", response.status);

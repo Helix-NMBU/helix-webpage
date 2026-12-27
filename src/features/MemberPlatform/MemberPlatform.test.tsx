@@ -369,7 +369,7 @@ describe("internal member platform", () => {
     await act(async () => access(Response.json({ ...selfAccess, sponsorPages: { requests: true } })));
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => [link.textContent, link.getAttribute("href")]))
-      .toEqual([["Partner requests", "/partner-requests"]]);
+      .toEqual([["Partner requests", "/partner-requests"], ["Partner access", "/partner-access"]]);
   });
 
   it("gates each module on authorized projects or separate capabilities, and clears stale module links", async () => {
@@ -953,7 +953,7 @@ describe("internal member platform", () => {
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
     "/production/bom", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
-    "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/partner-requests", "/companies", "/contacts",
+    "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/partner-requests", "/partner-access", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",
   ])("preserves %s and its query and fragment through both sign-in paths", pathname => {
