@@ -32,6 +32,7 @@ import {
   type ProjectView,
 } from "./project-view";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
+import { dateLabel, shortDateLabel } from "../MemberPlatform/dates";
 
 function ProjectName({ project, milestone }: { project: WorkspaceProject; milestone: boolean }) {
   const target = `/projects/${project.id}`;
@@ -61,11 +62,6 @@ function ProjectName({ project, milestone }: { project: WorkspaceProject; milest
   );
 }
 
-const compactDate = {
-  en: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
-  nb: new Intl.DateTimeFormat("nb-NO", { month: "short", day: "numeric", timeZone: "UTC" }),
-};
-
 function ProjectDate({ date, overdue }: { date?: string | null; overdue?: boolean }) {
   const { language, t } = useMemberLanguage();
   const Calendar = overdue ? IconCalendarX : IconCalendar;
@@ -73,12 +69,12 @@ function ProjectDate({ date, overdue }: { date?: string | null; overdue?: boolea
   return (
     <time
       dateTime={date}
-      title={date}
+      title={dateLabel(date, language)}
       className={`inline-flex items-center gap-1.5 ${overdue ? "text-destructive" : ""}`}
     >
       {overdue && <span className="sr-only">{t("Overdue")}</span>}
       <Calendar className="size-4" aria-hidden="true" />
-      {compactDate[language].format(Date.parse(date))}
+      {shortDateLabel(date, language)}
     </time>
   );
 }

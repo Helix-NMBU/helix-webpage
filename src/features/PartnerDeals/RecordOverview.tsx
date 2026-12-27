@@ -24,12 +24,13 @@ import { taskStatusNames } from "./AgreementDeliverables";
 import { DealComments } from "./DealComments";
 import { attributeIcons } from "./DirectoryControls";
 import type { DirectoryActions } from "./DirectoryProperty";
-import { Relation, dateLabel } from "./DirectoryRecord";
+import { Relation } from "./DirectoryRecord";
 import { RecordIcon } from "./RecordIcon";
 import { dealLabel } from "./deal-presentation";
 import { dealUrl, money, recordUrl } from "./directory-model";
 import { callLink, mailLink, type RecordModel } from "./record-model";
 import type { Deal } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 const row =
   "flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-[13px] hover:bg-muted/55 focus-visible:ring-inset";

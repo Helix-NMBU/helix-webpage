@@ -42,6 +42,9 @@ beforeAll(async () => {
   for (const file of ["011_finance_core.sql", "012_finance_season_budgets.sql", "013_finance_funding.sql", "014_finance_register_purchases.sql", "015_finance_requests.sql", "016_finance_fulfillment.sql", "024_financials_member_role.sql", "034_finance_bank_snapshot.sql"]) {
     await pg.exec(readFileSync(new URL(`../../../db/migrations/${file}`, import.meta.url), "utf8"));
   }
+  // The rest of 085 patches partner funding functions this schema does not install.
+  const receipts = readFileSync(new URL("../../../db/migrations/085_finance_income_receipts.sql", import.meta.url), "utf8");
+  await pg.exec(receipts.match(/create table finance\.income_receipts \([\s\S]*?\n\);/)![0]);
   await bootstrapFinanceFeature(pg);
   db = { query: async <T>(text: string, params?: unknown[]) => {
     const rows = (await pg.query<T>(text, params)).rows;

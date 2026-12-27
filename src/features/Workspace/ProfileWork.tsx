@@ -44,10 +44,8 @@ import {
 import { PERSONAL_TASK_COLUMNS } from "../ProjectManagement/personal-task-view";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 import { taskGroups, priorityRank, type Fields } from "./profile-view";
+import { dateTimeLabel, shortDateLabel } from "../MemberPlatform/dates";
 
-function shortDate(value: string) {
-  return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 export function ProfileProjects({
   projects,
   columns,
@@ -308,10 +306,10 @@ export function ProfileIssues({
               <time
                 key={name}
                 dateTime={date}
-                title={name + " " + new Date(date).toLocaleString()}
+                title={name + " " + dateTimeLabel(date)}
                 className="profile-date ml-1 text-xs"
               >
-                {shortDate(date)}
+                {shortDateLabel(date)}
               </time>
             )
           );

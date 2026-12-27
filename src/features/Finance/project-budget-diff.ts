@@ -1,4 +1,4 @@
-import { formatOre } from "./money.js";
+import { formatNok, formatOre } from "./money.js";
 import type { DepartmentBudgetPlanEntry } from "./department-budget-types.js";
 import type {
   ProjectBudgetEntry,
@@ -45,8 +45,7 @@ export function canonicalNokOre(value: string): bigint {
   return (BigInt(whole) * 100n + BigInt(fraction)) * (negative ? -1n : 1n);
 }
 export function projectBudgetMoney(value: string): string {
-  const [whole, fraction] = formatOre(canonicalNokOre(value)).split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction}`;
+  return formatNok(canonicalNokOre(value));
 }
 export function compareProjectBudgetEntries(
   before: DepartmentBudgetPlanEntry | null,

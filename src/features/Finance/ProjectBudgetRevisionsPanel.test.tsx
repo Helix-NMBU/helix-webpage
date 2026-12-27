@@ -157,7 +157,7 @@ describe("reviewing revisions and CSV changes", () => {
     expect((await repo.detail(id)).approvedTotalNok).toBe("10000.00");
     await click("Import into Draft");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.textContent).toContain("NOK 2,550.25");
+    expect(container.textContent).toContain("NOK 2\u00a0550,25");
     expect(
       container.querySelector('[aria-label="Changes from approved budget"]')
         ?.textContent,
@@ -179,14 +179,14 @@ describe("reviewing revisions and CSV changes", () => {
     expect(container.textContent).not.toContain("Approve budget");
     role("head_of_finance");
     await render();
-    expect(container.textContent).toContain("NOK 2,550.25");
+    expect(container.textContent).toContain("NOK 2\u00a0550,25");
     expect(container.textContent).not.toContain("Approve budget");
     await approvePendingLocalDepartmentPackage(departmentId);
     await render();
     expect((await repo.detail(id)).approvedTotalNok).toBe("12550.25");
     await chooseVersion("Earlier approved version 1");
     expect(document.getElementById("project-budget-version")?.textContent).toBe("Earlier approved version 1");
-    expect(container.querySelector("table")?.textContent).toContain("NOK 10,000.00");
+    expect(container.querySelector("table")?.textContent).toContain("NOK 10\u00a0000,00");
     expect(container.querySelector("table")?.textContent).not.toContain("Motor");
     expect(container.textContent).not.toContain("Import CSV");
   });
@@ -331,9 +331,9 @@ describe("reviewing revisions and CSV changes", () => {
       "System: Mechanical & Production (SYS-2)",
     );
     expect(preview?.textContent).not.toContain(systemId);
-    expect(preview?.textContent).toContain("Planned amount: NOK 10,000.00");
+    expect(preview?.textContent).toContain("Planned amount: NOK 10\u00a0000,00");
     expect(preview?.textContent).toContain(
-      "Planned amount: NOK 999,999,999,999,999.99",
+      "Planned amount: NOK 999\u00a0999\u00a0999\u00a0999\u00a0999,99",
     );
   });
 });

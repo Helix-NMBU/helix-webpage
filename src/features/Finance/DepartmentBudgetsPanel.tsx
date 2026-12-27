@@ -52,6 +52,7 @@ import type {
   ProjectBudgetEntry,
   ProjectBudgetSystemChoice,
 } from "./project-budget-types";
+import { dateTimeLabel } from "../MemberPlatform/dates";
 
 const errorStatus = (error: unknown) =>
   error && typeof error === "object" && "status" in error
@@ -840,7 +841,7 @@ export function DepartmentBudgetsPanel({
                 <TableRow key={packet.id}>
                   <TableCell>{packet.snapshot.departmentName}</TableCell>
                   <TableCell>
-                    {new Date(packet.submittedAt).toLocaleString("en-GB")}
+                    {dateTimeLabel(packet.submittedAt)}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">
@@ -895,7 +896,7 @@ export function DepartmentBudgetsPanel({
                 {detail.snapshot.departmentName} · {detail.snapshot.seasonCode}
               </h3> : null}
               <p className="mt-1 text-sm text-muted-foreground">
-                Submitted {new Date(detail.submittedAt).toLocaleString("en-GB")}{" "}
+                Submitted {dateTimeLabel(detail.submittedAt)}{" "}
                 · {statusLabel[detail.status]}
               </p>
               {!reviewPackageId ? <p className="mt-1 text-sm text-muted-foreground">
@@ -987,7 +988,7 @@ export function DepartmentBudgetsPanel({
                         : decision.action === "returnDepartmentBudgetPackage"
                           ? "Returned"
                           : "Withdrawn"}{" "}
-                    · {new Date(decision.createdAt).toLocaleString("en-GB")} ·{" "}
+                    · {dateTimeLabel(decision.createdAt)} ·{" "}
                     {decision.actorMemberId}
                     {decision.reason ? ` · ${decision.reason}` : ""}
                   </li>

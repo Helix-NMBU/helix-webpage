@@ -35,6 +35,7 @@ import {
 } from "./FundingApplicationAction";
 import { useFundingApplicationWrite } from "./useFundingApplicationWrite";
 import { projectBudgetMoney } from "./project-budget-diff";
+import { dateTimeLabel } from "../MemberPlatform/dates";
 export const FUNDING_PROPOSAL_LABELS = {
   needs_project_lead: "Needs project lead",
   awaiting_budget_approval: "Awaiting both budget approvals",
@@ -304,7 +305,7 @@ export function FundingApplications({
           {detail.award ? (
             <p className="text-sm">
               Awarded {detail.award.date} · {detail.award.reference} · Recorded{" "}
-              {new Date(detail.award.recordedAt).toLocaleString("en-GB")}
+              {dateTimeLabel(detail.award.recordedAt)}
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -349,7 +350,7 @@ export function FundingApplications({
                     </TableCell>
                     <TableCell className="max-w-sm whitespace-normal">
                       {link.release ? (
-                        `${link.release.reason} · ${new Date(link.release.recordedAt).toLocaleString("en-GB")}`
+                        `${link.release.reason} · ${dateTimeLabel(link.release.recordedAt)}`
                       ) : (
                         <Button
                           variant="outline"

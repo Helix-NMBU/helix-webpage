@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@libs/components/ui/select";
-import { formatOreNb, parseNokToOre } from "../Finance/money";
+import { formatNok, parseNokToOre } from "../Finance/money";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { dealBudgetLinksRepository } from "./deal-budget-links-repository";
 import type {
@@ -360,7 +360,7 @@ export function LinkedPurchases({
                         </span>
                       </span>
                       <span className="shrink-0 text-right text-xs tabular-nums">
-                        NOK {formatOreNb(parseNokToOre(entry.plannedNok) ?? 0n)}
+                        {formatNok(parseNokToOre(entry.plannedNok) ?? 0n)}
                       </span>
                       <Badge variant="outline" className="shrink-0">
                         {entry.priority}

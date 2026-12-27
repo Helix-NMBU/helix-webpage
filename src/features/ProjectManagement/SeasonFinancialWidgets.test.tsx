@@ -27,17 +27,17 @@ async function render(load: (owner: { current: string | null }) => Promise<Seaso
 
 it("shows exact amounts, a dated manual balance, and accessible department spending bars", async () => {
   await render(async () => summary);
-  expect(container.textContent).toContain("NOK 1 000,00");
-  expect(container.textContent).toContain("NOK 1 250,50");
-  expect(container.textContent).toContain("NOK 9 876,54");
-  expect(container.textContent).toContain("Manually entered · As of 28. Oct 2026");
+  expect(container.textContent).toContain("NOK 1\u00a0000,00");
+  expect(container.textContent).toContain("NOK 1\u00a0250,50");
+  expect(container.textContent).toContain("NOK 9\u00a0876,54");
+  expect(container.textContent).toContain("Manually entered · As of 28 Oct 2026");
   expect(container.textContent).toContain("Includes unpaid invoices");
   expect(container.querySelector('[role="img"][aria-label*="over budget"]')).not.toBeNull();
   expect(container.textContent).not.toContain("Spending by department");
-  expect(container.textContent).toContain("NOK 1 250,50 / NOK 1 000,00");
+  expect(container.textContent).toContain("NOK 1\u00a0250,50 / NOK 1\u00a0000,00");
   expect(container.querySelector('a[href="/finance"]')).not.toBeNull();
   const bar = container.querySelector('[role="progressbar"][aria-label*="Mechanical"]');
-  expect(bar?.getAttribute("aria-valuetext")).toContain("NOK 1 250,50 spent of NOK 1 000,00 allocated, over budget, NOK 100,00 unbudgeted");
+  expect(bar?.getAttribute("aria-valuetext")).toContain("NOK 1\u00a0250,50 spent of NOK 1\u00a0000,00 allocated, over budget, NOK 100,00 unbudgeted");
   expect(bar?.getAttribute("aria-valuenow")).toBe("100");
 });
 
@@ -66,10 +66,10 @@ it("reveals exact spending for a department's systems and preserves keyboard foc
   expect(panel.contains(systemBar())).toBe(true);
   expect(panel.textContent).toContain("Frame");
   expect(panel.textContent).toContain("Inactive");
-  expect(panel.textContent).toContain("NOK 1 250,50 / NOK 1 000,00");
+  expect(panel.textContent).toContain("NOK 1\u00a0250,50 / NOK 1\u00a0000,00");
   expect(panel.textContent).toContain("Over budget");
   expect(panel.textContent).toContain("Unbudgeted NOK 100,00");
-  expect(systemBar()?.getAttribute("aria-valuetext")).toBe("NOK 1 250,50 spent of NOK 1 000,00 allocated, over budget, NOK 100,00 unbudgeted");
+  expect(systemBar()?.getAttribute("aria-valuetext")).toBe("NOK 1\u00a0250,50 spent of NOK 1\u00a0000,00 allocated, over budget, NOK 100,00 unbudgeted");
   expect(document.activeElement).toBe(trigger);
 
   await act(async () => trigger.click());
@@ -89,8 +89,8 @@ it("distinguishes a zero snapshot from an absent budget and hides restricted Fin
 it("does not combine mismatched seasons and does not hide a separate bank snapshot", async () => {
   await render(async () => summary, "S28");
   expect(container.textContent).toContain("Finance is set to S27, not S28");
-  expect(container.textContent).not.toContain("NOK 1 250,50");
-  expect(container.textContent).toContain("NOK 9 876,54");
+  expect(container.textContent).not.toContain("NOK 1\u00a0250,50");
+  expect(container.textContent).toContain("NOK 9\u00a0876,54");
 });
 
 it("reports failed refreshes through notifications and removes revoked amounts", async () => {
@@ -102,8 +102,8 @@ it("reports failed refreshes through notifications and removes revoked amounts",
   expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load financial overview");
   expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
   await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(container.textContent).not.toContain("NOK 9 876,54");
-  expect(container.textContent).not.toContain("NOK 1 250,50");
+  expect(container.textContent).not.toContain("NOK 9\u00a0876,54");
+  expect(container.textContent).not.toContain("NOK 1\u00a0250,50");
 });
 
 it("ignores late responses from an earlier account", async () => {
@@ -114,7 +114,7 @@ it("ignores late responses from an earlier account", async () => {
   await render(load, "S27", "two");
   await act(async () => resolve(summary));
   expect(container.textContent).toContain("NOK 9,00");
-  expect(container.textContent).not.toContain("NOK 9 876,54");
+  expect(container.textContent).not.toContain("NOK 9\u00a0876,54");
 });
 
 it("does not show a hidden draft or fabricate an unavailable bank balance", async () => {
@@ -124,7 +124,7 @@ it("does not show a hidden draft or fabricate an unavailable bank balance", asyn
   await act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1); else await new Promise(resolve => setTimeout(resolve, 0)); });
   expect(container.querySelector("[data-sonner-toaster]")?.textContent).toContain("Could not load bank balance");
   expect(container.querySelector("[data-sonner-toaster] [data-button]")?.textContent).toBe("Try again");
-  expect(container.textContent).not.toContain("NOK 1 000,00");
+  expect(container.textContent).not.toContain("NOK 1\u00a0000,00");
   expect(container.textContent).not.toContain("NOK 0,00");
 });
 
@@ -231,11 +231,11 @@ function flowCard() { return container.querySelector<HTMLElement>('[role="group"
 
 it("shows agreed sponsor cash separately from actual receipts", async () => {
   await render(async () => ({ ...summary, moneyFlow: { status: "available", months: [{ month: "2026-09", moneyInNok: "120.00", moneyOutNok: "20.00" }], otherInNok: "0.00", otherOutNok: "0.00", agreedSponsorCashNok: "111737.00", moneyInNok: "68737.33", moneyOutNok: "40350.31" } }));
-  expect(flowCard().querySelector("dd")?.textContent).toBe("NOK 68 737,33");
-  expect(flowCard().textContent).toContain("Agreed sponsor cash: NOK 111 737,00");
-  expect(flowCard().textContent).toContain("NOK 40 350,31");
-  expect(flowCard().querySelector('button[aria-label="Sep 2026: Sponsor cash received NOK 120,00, Money out NOK 20,00"]')).not.toBeNull();
-  expect(flowCard().textContent).toContain("Money in uses the date each sponsor payment was received.");
+  expect(flowCard().querySelector("dd")?.textContent).toBe("NOK 68\u00a0737,33");
+  expect(flowCard().textContent).toContain("Agreed sponsor cash: NOK 111\u00a0737,00");
+  expect(flowCard().textContent).toContain("NOK 40\u00a0350,31");
+  expect(flowCard().querySelector('button[aria-label="Sep 2026: Income received NOK 120,00, Money out NOK 20,00"]')).not.toBeNull();
+  expect(flowCard().textContent).toContain("Money in counts all received income on the date it arrived.");
 });
 
 it("shows actual zero flow, and does not fabricate it when there is no season", async () => {
@@ -249,7 +249,7 @@ it("shows actual zero flow, and does not fabricate it when there is no season", 
 it("suppresses mismatched seasons and reports unavailable flows with retry", async () => {
   await render(async () => ({ ...summary, moneyFlow: { status: "available", months: [{ month: "2026-09", moneyInNok: "120.00", moneyOutNok: "20.00" }], otherInNok: "0.00", otherOutNok: "0.00", moneyInNok: "12345.00", moneyOutNok: "678.00" } }), "S28");
   expect(flowCard().textContent).toContain("Finance is set to S27, not S28");
-  expect(flowCard().textContent).not.toContain("NOK 12 345,00");
+  expect(flowCard().textContent).not.toContain("NOK 12\u00a0345,00");
   await render(async () => ({ ...summary, moneyFlow: { status: "unavailable" } }));
   expect(flowCard().textContent).toContain("Income and Spend unavailable");
   expect(flowCard().textContent).not.toContain("NOK 0,00");
@@ -276,10 +276,10 @@ it("shows genuinely approved project totals while the compatibility season draft
   await render(async () => ({ ...summary, budgetStatus: "draft-hidden", approvedPresence: { legacyBudget: false, projectBudgets: true }, hasRecordedActuals: true, canOpenFinancials: false }));
   expect(container.textContent).toContain("Approved project plans");
   expect(container.textContent).not.toContain("Draft budget is restricted");
-  expect(container.textContent).toContain("NOK 1 000,00");
-  expect(container.textContent).toContain("NOK 1 250,50");
+  expect(container.textContent).toContain("NOK 1\u00a0000,00");
+  expect(container.textContent).toContain("NOK 1\u00a0250,50");
   expect(container.querySelector('a[href="/finance"]')).toBeNull();
-  expect(container.textContent).toContain("Manually entered · As of 28. Oct 2026");
+  expect(container.textContent).toContain("Manually entered · As of 28 Oct 2026");
 });
 
 it("keeps incurred actual costs visible before an approved plan exists", async () => {
@@ -297,8 +297,8 @@ it("labels retained project totals as stale and clears them after access is revo
   await render(load);
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("Last loaded values.");
-  expect(container.textContent).toContain("NOK 1 250,50");
+  expect(container.textContent).toContain("NOK 1\u00a0250,50");
   await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(container.textContent).not.toContain("NOK 1 250,50");
+  expect(container.textContent).not.toContain("NOK 1\u00a0250,50");
   expect(container.textContent).not.toContain("Approved project plans");
 });

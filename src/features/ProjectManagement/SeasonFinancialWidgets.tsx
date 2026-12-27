@@ -15,25 +15,15 @@ import { hasVisibleApprovedFinances, nokToOre } from "../Finance/finance-calcula
 import { budgetPlanLabel } from "../Finance/budget-plan-label";
 import { loadSeasonFinancialSummary, SeasonFinancialRequestError } from "./season-financials-repository";
 import type { SeasonFinancialDepartment, SeasonFinancialSummary, SeasonFinancialSystem, SeasonMoneyFlow } from "./season-financials-types";
-
-// Format canonical decimal strings without converting large values to a floating-point number.
-function money(value: string): string {
-  const [whole, fraction = "00"] = value.split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, " ")},${fraction.padEnd(2, "0")}`;
-}
-
-function snapshotDate(value: string): string {
-  const date = new Date(`${value}T12:00:00Z`);
-  const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).formatToParts(date);
-  return `${parts.find(part => part.type === "day")?.value}. ${parts.find(part => part.type === "month")?.value} ${date.getUTCFullYear()}`;
-}
+import { dateLabel } from "../MemberPlatform/dates";
+import { formatNok } from "../Finance/money";
 
 function SpendingComparison({ item }: { item: SeasonFinancialDepartment | SeasonFinancialSystem }) {
-  const spent = money(item.actualNok);
-  const allocated = money(item.plannedNok);
+  const spent = formatNok(item.actualNok);
+  const allocated = formatNok(item.plannedNok);
   const percent = budgetUsage(item.actualNok, item.plannedNok);
   const over = nokToOre(item.actualNok) > nokToOre(item.plannedNok);
-  const unbudgeted = nokToOre(item.unbudgetedNok) > 0n ? money(item.unbudgetedNok) : null;
+  const unbudgeted = nokToOre(item.unbudgetedNok) > 0n ? formatNok(item.unbudgetedNok) : null;
   const value = `${spent} spent of ${allocated} allocated${over ? ", over budget" : ""}${unbudgeted ? `, ${unbudgeted} unbudgeted` : ""}`;
 
   return <div className="min-w-0 space-y-1 text-right text-xs tabular-nums [overflow-wrap:anywhere]">
@@ -89,12 +79,12 @@ function MonthlyMoneyChart({ flow }: { flow: Extract<SeasonMoneyFlow, { status: 
       {flow.months.map(item => {
         const date = new Date(`${item.month}-01T12:00:00Z`);
         const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(date);
-        const label = `${month} ${item.month.slice(0, 4)}: Sponsor cash received ${money(item.moneyInNok)}, Money out ${money(item.moneyOutNok)}`;
+        const label = `${month} ${item.month.slice(0, 4)}: Income received ${formatNok(item.moneyInNok)}, Money out ${formatNok(item.moneyOutNok)}`;
         const height = (value: string) => maximum === 0n ? 0 : Number(nokToOre(value) * 10000n / maximum) / 100;
-        return <Tooltip key={item.month}><TooltipTrigger asChild><button type="button" aria-label={label} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"><span className="flex w-full flex-1 items-end justify-center gap-0.5" aria-hidden="true"><span className="w-2 max-w-[38%] rounded-t-sm bg-primary sm:w-3" style={{ height: `${height(item.moneyInNok)}%` }} /><span className="w-2 max-w-[38%] rounded-t-sm bg-muted-foreground sm:w-3" style={{ height: `${height(item.moneyOutNok)}%` }} /></span><span className="text-[10px] text-muted-foreground sm:text-xs">{month}</span></button></TooltipTrigger><TooltipContent><div><p className="font-medium">{month} {item.month.slice(0, 4)}</p><p>Sponsor cash received: {money(item.moneyInNok)}</p><p>Money out: {money(item.moneyOutNok)}</p></div></TooltipContent></Tooltip>;
+        return <Tooltip key={item.month}><TooltipTrigger asChild><button type="button" aria-label={label} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"><span className="flex w-full flex-1 items-end justify-center gap-0.5" aria-hidden="true"><span className="w-2 max-w-[38%] rounded-t-sm bg-primary sm:w-3" style={{ height: `${height(item.moneyInNok)}%` }} /><span className="w-2 max-w-[38%] rounded-t-sm bg-muted-foreground sm:w-3" style={{ height: `${height(item.moneyOutNok)}%` }} /></span><span className="text-[10px] text-muted-foreground sm:text-xs">{month}</span></button></TooltipTrigger><TooltipContent><div><p className="font-medium">{month} {item.month.slice(0, 4)}</p><p>Income received: {formatNok(item.moneyInNok)}</p><p>Money out: {formatNok(item.moneyOutNok)}</p></div></TooltipContent></Tooltip>;
       })}
     </div>
-    {(nokToOre(flow.otherInNok) > 0n || nokToOre(flow.otherOutNok) > 0n) && <p className="text-xs text-muted-foreground">Outside September–July or undated: {money(flow.otherInNok)} received and {money(flow.otherOutNok)} out.</p>}
+    {(nokToOre(flow.otherInNok) > 0n || nokToOre(flow.otherOutNok) > 0n) && <p className="text-xs text-muted-foreground">Outside September–July or undated: {formatNok(flow.otherInNok)} in and {formatNok(flow.otherOutNok)} out.</p>}
   </div></TooltipProvider>;
 }
 
@@ -165,17 +155,17 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
     <div className="grid gap-3 @3xl:grid-cols-2">
       <Card role="group" aria-label="Income and Spend" className="gap-2 py-5"><div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5"><CardHeader className="min-w-40 flex-1 px-0"><CardTitle className="text-base font-medium">Income and Spend</CardTitle><CardDescription>{flowNote}</CardDescription></CardHeader>
         <dl className="ml-auto grid justify-end gap-1 tabular-nums">
-          <div className="flex flex-wrap items-baseline justify-end gap-x-3"><dt className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-primary" />In</dt><dd className="text-2xl font-medium sm:text-3xl">{loading && !summary ? <Skeleton className="h-9 w-32" /> : flowVisible ? money(flow.moneyInNok) : "—"}</dd></div>
-          <div className="flex flex-wrap items-baseline justify-end gap-x-3"><dt className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground" />Out</dt><dd className="text-2xl font-medium sm:text-3xl">{loading && !summary ? <Skeleton className="h-9 w-32" /> : flowVisible ? money(flow.moneyOutNok) : "—"}</dd></div>
+          <div className="flex flex-wrap items-baseline justify-end gap-x-3"><dt className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-primary" />In</dt><dd className="text-2xl font-medium sm:text-3xl">{loading && !summary ? <Skeleton className="h-9 w-32" /> : flowVisible ? formatNok(flow.moneyInNok) : "—"}</dd></div>
+          <div className="flex flex-wrap items-baseline justify-end gap-x-3"><dt className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground" />Out</dt><dd className="text-2xl font-medium sm:text-3xl">{loading && !summary ? <Skeleton className="h-9 w-32" /> : flowVisible ? formatNok(flow.moneyOutNok) : "—"}</dd></div>
         </dl></div><CardContent className="space-y-3 px-5">
         {flowVisible && <>
-          {flow.agreedSponsorCashNok !== undefined && <p className="text-sm text-muted-foreground">Agreed sponsor cash: <span className="tabular-nums">{money(flow.agreedSponsorCashNok)}</span></p>}
+          {flow.agreedSponsorCashNok !== undefined && <p className="text-sm text-muted-foreground">Agreed sponsor cash: <span className="tabular-nums">{formatNok(flow.agreedSponsorCashNok)}</span></p>}
           <MonthlyMoneyChart flow={flow} />
         </>}
-        <p className="text-xs text-muted-foreground">Money in uses the date each sponsor payment was received. Money out uses the date of each registered purchase.</p>
+        <p className="text-xs text-muted-foreground">Money in counts all received income on the date it arrived. Money out uses the date of each registered purchase.</p>
       </CardContent></Card>
-      <Card className="min-h-56 gap-2 py-5"><CardHeader className="px-5"><CardTitle className="text-base font-medium">Bank balance</CardTitle><CardDescription>{snapshot ? <span>Manually entered · As of <time dateTime={snapshot.asOfDate}>{snapshotDate(snapshot.asOfDate)}</time>{stale ? " · Last loaded value" : ""}</span> : bank?.status === "available" ? stale ? "Last checked: no balance entered." : "No balance entered yet." : "Balance unavailable."}</CardDescription></CardHeader><CardContent className="flex flex-1 flex-col justify-end px-5">
-        <CardTitle className="self-end break-words text-right text-[clamp(1.5rem,3vw,3rem)] font-medium tabular-nums">{loading && !summary ? <Skeleton className="h-12 w-48" /> : snapshot ? money(snapshot.amountNok) : "—"}</CardTitle>
+      <Card className="min-h-56 gap-2 py-5"><CardHeader className="px-5"><CardTitle className="text-base font-medium">Bank balance</CardTitle><CardDescription>{snapshot ? <span>Manually entered · As of <time dateTime={snapshot.asOfDate}>{dateLabel(snapshot.asOfDate)}</time>{stale ? " · Last loaded value" : ""}</span> : bank?.status === "available" ? stale ? "Last checked: no balance entered." : "No balance entered yet." : "Balance unavailable."}</CardDescription></CardHeader><CardContent className="flex flex-1 flex-col justify-end px-5">
+        <CardTitle className="self-end break-words text-right text-[clamp(1.5rem,3vw,3rem)] font-medium tabular-nums">{loading && !summary ? <Skeleton className="h-12 w-48" /> : snapshot ? formatNok(snapshot.amountNok) : "—"}</CardTitle>
       </CardContent></Card>
       <Card className="gap-4 py-5 @3xl:col-span-2"><CardContent className="space-y-4 px-5">
         <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] @3xl:gap-8">
@@ -185,7 +175,7 @@ export function SeasonFinancialWidgets({ season, userId, load = loadSeasonFinanc
             <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
               <div className="flex flex-col items-center gap-5">
                 {visible && summary.plannedNok !== null && summary.actualNok !== null && <BudgetRing planned={summary.plannedNok} actual={summary.actualNok} />}
-                <dl className="grid grid-cols-2 gap-x-8 gap-y-3 tabular-nums"><div><dt className="text-sm text-muted-foreground">Season budget</dt><dd className="text-xl font-medium">{loading && !summary ? <Skeleton className="h-7 w-24" /> : visible && summary.plannedNok !== null ? money(summary.plannedNok) : "—"}</dd></div><div><dt className="text-sm text-muted-foreground">Recorded spending</dt><dd className="text-xl font-medium">{loading && !summary ? <Skeleton className="h-7 w-24" /> : visible && summary.actualNok !== null ? money(summary.actualNok) : "—"}</dd></div></dl>
+                <dl className="grid grid-cols-2 gap-x-8 gap-y-3 tabular-nums"><div><dt className="text-sm text-muted-foreground">Season budget</dt><dd className="text-xl font-medium">{loading && !summary ? <Skeleton className="h-7 w-24" /> : visible && summary.plannedNok !== null ? formatNok(summary.plannedNok) : "—"}</dd></div><div><dt className="text-sm text-muted-foreground">Recorded spending</dt><dd className="text-xl font-medium">{loading && !summary ? <Skeleton className="h-7 w-24" /> : visible && summary.actualNok !== null ? formatNok(summary.actualNok) : "—"}</dd></div></dl>
               </div>
               {visible && summary.plannedNok !== null && summary.actualNok !== null && nokToOre(summary.actualNok) > nokToOre(summary.plannedNok) && <p className="text-xs text-destructive">Over budget</p>}
               <p className="text-xs text-muted-foreground">Includes unpaid invoices.</p>

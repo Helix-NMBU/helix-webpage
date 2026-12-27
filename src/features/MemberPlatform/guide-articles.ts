@@ -292,12 +292,14 @@ export const articles: readonly GuideTopic[] = [
       "Select the payment method. For Unpaid invoice, enter the due date. If you choose I paid personally, enter your reimbursement details.",
       "Choose Attach receipt or invoice and wait for the upload to finish. The Project and budget section is optional. You can link the purchase later.",
       "Check the amount and choose Register purchase.",
+      "Search or filter the list to find a purchase later. Select it to see its project, payment status and files.",
     ], "Keep the purchase reference from the confirmation.", "If the budget entry is missing, check the project and ask the lead whether the budget has been approved."),
     nb: article("Registrer et kjøp eller en ubetalt faktura", "Medlemmer av Management kan registrere innkjøp med bilag.", [
       "Åpne Innkjøp under Økonomi og velg Registrer et kjøp. Oppgi hva du kjøpte, totalbeløp i NOK inkludert merverdiavgift, leverandør, kjøpsdato og formål.",
       "Velg betalingsmåte. For Unpaid invoice oppgir du forfallsdato. Velger du I paid personally, fyller du inn opplysningene for refusjon.",
       "Velg Attach receipt or invoice og vent til bilaget er lastet opp. Det er valgfritt å fylle ut Project and budget. Du kan knytte kjøpet til et prosjekt og en budsjettpost senere.",
       "Sjekk beløpet og velg Register purchase.",
+      "Søk eller filtrer i listen for å finne kjøpet igjen. Velg det for å se prosjekt, betalingsstatus og filer.",
     ], "Ta vare på kjøpsreferansen i bekreftelsen.", "Hvis du savner en budsjettpost, sjekk prosjektet og spør lederen om budsjettet er godkjent."),
   },
   {

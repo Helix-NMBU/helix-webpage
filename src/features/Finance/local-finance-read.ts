@@ -312,9 +312,12 @@ function localMoneyFlow({ purchases, financing }: ReturnType<typeof projectLocal
   const totals = { end_year: 2000 + Number(season.slice(1)), agreed_ore: String(agreed) };
   const rows: MoneyFlowRow[] = [{ ...totals, month: null, direction: null, amount_ore: null }];
   for (const source of financing.funding) {
-    if (source.status === "received" && source.fundingType === "sponsor_cash" && source.receivedDate) {
-      rows.push({ ...totals, month: source.receivedDate.slice(0, 7), direction: "in", amount_ore: String(nokToOre(source.amountNok)) });
+    if (source.status === "received") {
+      rows.push({ ...totals, month: source.receivedDate?.slice(0, 7) ?? null, direction: "in", amount_ore: String(nokToOre(source.amountNok)) });
     }
+  }
+  for (const receipt of loadLocalIncomeReceipts(season, false).receivedByDate) {
+    rows.push({ ...totals, month: receipt.receivedDate.slice(0, 7), direction: "in", amount_ore: String(nokToOre(receipt.amountNok)) });
   }
   for (const purchase of purchases.register) {
     if (purchase.status === "registered") {

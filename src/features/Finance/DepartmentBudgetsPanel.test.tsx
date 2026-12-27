@@ -269,14 +269,14 @@ describe("department package interface", () => {
       "Not started project",
       "No budget",
       "Changes included",
-      "Project subtotal NOK 120.00",
+      "Project subtotal NOK 120,00",
       "Changed",
-      "NOK 100.00",
-      "NOK 120.00",
+      "NOK 100,00",
+      "NOK 120,00",
       "Previous amount",
       "Amount change",
-      "+ NOK 20.00",
-      "NOK 60.00",
+      "+ NOK 20,00",
+      "NOK 60,00",
       "Invoice.pdf",
     ])
       expect(container.textContent).toContain(text);
@@ -400,7 +400,7 @@ describe("department package interface", () => {
         ) as HTMLTextAreaElement
       ).value,
     ).toBe("Keep this supplier explanation");
-    expect(container.textContent).toContain("NOK 85.00");
+    expect(container.textContent).toContain("NOK 85,00");
     expect(container.textContent).not.toContain("9,999");
     vi.mocked(repo.mutate).mockRejectedValue(
       Object.assign(new Error("Load latest package"), { status: 409 }),

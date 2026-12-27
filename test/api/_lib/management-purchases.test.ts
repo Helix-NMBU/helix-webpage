@@ -69,6 +69,28 @@ it('registers an incurred purchase without a project, approved budget or broad F
  const exported=await buildPurchaseExport(db,'S27');
  expect(exported.csv).toContain('UNASSIGNED');expect(exported.csv).toContain('Steel plates');
  await expect(service(0).mutate('test',{...command,purchase:{...purchase,supplierName:'Other'}})).rejects.toMatchObject({status:409});
+ expect(choices.details).toEqual([{purchaseId:result.id,paymentMethod:'team_account',documentKind:'receipt',documentNumber:null,payment:{status:'paid',dueDate:null,paidOn:null},
+  invoices:[expect.objectContaining({purchaseId:result.id,originalName:'receipt.pdf'})]}]);
+});
+it('reports what is still owed and never describes a purchase the member cannot see',async()=>{
+ const supplier=(paymentMethod:string,description:string,extra={})=>({buyerName:'Manager',supplierName:'Parts supplier',purchaseDate:'2026-11-01',justification:'Parts already purchased',paymentMethod,documentKind:'receipt',lines:[{systemId:'',projectId:null,budgetItemId:null,unbudgeted:true,description,quantity:'1',amountNok:'10.00'}],...extra});
+ await db.exec('begin');
+ try {
+  const register=async(purchase:object)=>(await service(0).mutate('test',{action:'registerManagementPurchase',requestId:crypto.randomUUID(),purchase:{...purchase,uploadIds:[await evidence()]}})).id!;
+  const outlay=await register(supplier('outlay','Bolts',{refundAccount:'12345678903'}));
+  const invoice=await register(supplier('invoice','Nuts',{documentKind:'invoice',documentNumber:'INV-7',invoiceDueDate:'2026-12-01'}));
+  const payment=async(id:string)=>(await service(0).load('test')).details?.find(item=>item.purchaseId===id)?.payment;
+  expect(await payment(outlay)).toEqual({status:'unpaid',dueDate:null,paidOn:null});
+  expect(await payment(invoice)).toEqual({status:'unpaid',dueDate:'2026-12-01',paidOn:null});
+  await db.query("update finance.outlay_reimbursements set paid=true,paid_on='2026-11-20',paid_by_member_id=$2 where purchase_id=$1",[outlay,id(2)]);
+  await db.query("update finance.invoice_obligations set paid=true,paid_on='2026-11-21',paid_by_member_id=$2 where purchase_id=$1",[invoice,id(2)]);
+  expect(await payment(outlay)).toEqual({status:'reimbursed',dueDate:null,paidOn:'2026-11-20'});
+  expect(await payment(invoice)).toEqual({status:'paid',dueDate:'2026-12-01',paidOn:'2026-11-21'});
+  await db.query('update finance.purchases set requester_member_id=$2 where id=$1',[outlay,id(2)]);
+  const {purchases,details}=await service(0).load('test');
+  expect(details?.map(item=>item.purchaseId).sort()).toEqual([...new Set(purchases.map(line=>line.purchaseId))].sort());
+  expect(details?.some(item=>item.purchaseId===outlay)).toBe(false);
+ } finally {await db.exec('rollback');}
 });
 it('links the same expense to a led project later and rejects forged assignments',async()=>{
  await db.query("insert into project_management.projects(id,season,name,description,category,departments,lead_ids) values($1,'S27','Fabrication','','production',array['Mechanical & Production'],array[$2::uuid]),($3,'S27','Other project','','production',array['Mechanical & Production'],array[$4::uuid])",[id(400),id(1),id(401),id(2)]);
