@@ -3,6 +3,7 @@ import { Button } from "../../libs/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../libs/components/ui/card";
 import { Input } from "../../libs/components/ui/input";
 import { Label } from "../../libs/components/ui/label";
+import { getWebsiteUrl } from "../../libs/lib/app-hosts";
 import { requestSponsorLogin } from "./session";
 
 export default function SponsorLogin() {
@@ -18,7 +19,7 @@ export default function SponsorLogin() {
   }
   return <main className="relative min-h-screen bg-background text-foreground flex items-center justify-center p-4">
     <Button asChild variant="outline" className="absolute right-4 top-4 sm:right-6 sm:top-6">
-      <a href="https://www.helixnmbu.no">Go back to the webpage</a>
+      <a href={getWebsiteUrl(window.location.hostname)}>Go back to the webpage</a>
     </Button>
     <Card className="w-full max-w-md">
       <CardHeader><CardTitle>Sponsor portal</CardTitle><CardDescription>Sign in with the email address Helix invited.</CardDescription></CardHeader>

@@ -342,6 +342,7 @@ describe("FIN-10 local delivery policy", () => {
     expect(localDeliveryDecision({ HELIX_ENVIRONMENT: "local", WEBSITE_EMAIL_ENABLED: "true", RESEND_API_KEY: "test-only", WEBSITE_EMAIL_TEST_RECIPIENTS: "other@example.test" }, "finance.user@example.test")).toEqual({ deliver: false, safeError: "recipient_not_allowlisted" });
     expect(localDeliveryDecision(env, "finance.user@example.test")).toEqual({ deliver: true });
     expect(localDeliveryDecision({ ...env, WEBSITE_EMAIL_ENABLED: "false" }, "finance.user@example.test")).toEqual({ deliver: false, safeError: "delivery_disabled" });
+    expect(localDeliveryDecision({ HELIX_ENVIRONMENT: "staging", WEBSITE_EMAIL_ENABLED: "true", RESEND_API_KEY: "test-only", WEBSITE_EMAIL_TEST_RECIPIENTS: "other@example.test" }, "finance.user@example.test")).toEqual({ deliver: false, safeError: "recipient_not_allowlisted" });
     expect(localDeliveryDecision({ HELIX_ENVIRONMENT: "production", WEBSITE_EMAIL_ENABLED: "false" }, "finance.user@example.test").deliver).toBe(false);
   });
 });

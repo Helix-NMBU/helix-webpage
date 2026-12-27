@@ -4,6 +4,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { CvDatabase } from "./member-cv-service.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
 import { isValidEmail } from "./email.js";
+import { mayEmail } from "./email-environment.js";
 
 type Contact = { name: string; email: string; subject: string; message: string };
 type Sender = (input: Contact) => Promise<void>;
@@ -46,10 +47,7 @@ export function createContactHandler(options: { database: () => CvDatabase; send
 }
 
 export function contactEmailEnabled(env: NodeJS.ProcessEnv): boolean {
-  const recipient = env.CONTACT_TO_EMAIL;
-  const allowed = (env.WEBSITE_EMAIL_TEST_RECIPIENTS ?? "").split(",").map(value => value.trim().toLowerCase());
-  return env.WEBSITE_EMAIL_ENABLED === "true" && Boolean(env.RESEND_API_KEY) && Boolean(recipient)
-    && (env.HELIX_ENVIRONMENT === "production" || (env.HELIX_ENVIRONMENT === "local" && allowed.includes(recipient!.toLowerCase())));
+  return mayEmail(env, env.CONTACT_TO_EMAIL);
 }
 
 export function neonContactHandler(env: NodeJS.ProcessEnv = process.env) {
