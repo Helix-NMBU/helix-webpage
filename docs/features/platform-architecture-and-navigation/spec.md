@@ -62,7 +62,7 @@ Account
 
 | Destination | Route and visibility |
 | --- | --- |
-| Personal, chats and help | Keep Home, New chat, chat history, profile and settings. Inbox stays in the header at `/mail`. Calendar stays at `/calendar`. Preserve the independent Inbox, Calendar and feedback toggles. My tasks is the existing assigned view at `/tasks`. |
+| Personal, chats and help | Home (`/`) shows a month calendar with the next events above work that needs the member and their next tasks. It fits a desktop window without page scrolling. New chat opens `/chats` and saved chats stay at `/chats/:chatId`. Keep chat history, profile and settings. Inbox stays in the header at `/mail`. Calendar stays at `/calendar`. Preserve the independent Inbox, Calendar and feedback toggles. My tasks is the existing assigned view at `/tasks`. |
 | Workspace | Keep the current Projects directory at `/projects`. Season Overview at `/season-overview` requires existing project access. Retain its schedule, milestones, progress history and financial widgets. |
 | Module work | Use `/production/projects`, `/production/tasks`, `/business/projects` and `/business/tasks`. Show both links for a module when the viewer has project access and at least one authorized matching project, before personal filters. A project with no tasks still qualifies. A permitted direct visit with no matches shows an empty view. |
 | Vehicle systems | Keep `/departments/management/vehicle-systems` and its existing management check. An authorized catalogue manager can see it without a Production project. Activate Production on this path, ahead of generic department matching. |

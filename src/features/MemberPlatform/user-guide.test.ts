@@ -19,7 +19,8 @@ describe("User Guide without a browser", () => {
 
   // Active MemberPlatform routes. Redirects, sign-in and inactive previews have no workflow.
   const coverage: Record<string, string[]> = {
-    "/": ["chats", "sidebar", "feedback", "feature-toggles"],
+    "/": ["home", "sidebar", "feedback", "feature-toggles"],
+    "/chats": ["chats"],
     "/chats/:chatId": ["chats"],
     "/calendar": ["calendar"],
     "/mail": ["inbox"],

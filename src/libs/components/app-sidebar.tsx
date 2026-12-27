@@ -180,8 +180,9 @@ export function AppSidebar({
             icon={IconEdit}
             label="New chat"
             className="size-7 rounded-full border-sidebar-border bg-background text-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent"
+            aria-current={/^\/chats\/?$/.test(location.pathname) ? "page" : undefined}
             disabled={disabled}
-            onClick={event => onNavigate("/", event.currentTarget)}
+            onClick={event => onNavigate("/chats", event.currentTarget)}
           />
         </div>
       </SidebarHeader>

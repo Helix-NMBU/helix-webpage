@@ -85,6 +85,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(button("Recruiting")).toBeVisible();
   await expect(button("Finance")).toBeVisible();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization"]);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Team updates", exact: true }).click();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization", "Chats"]);
   await content.getByRole("link", { name: "Home", exact: true }).click();
