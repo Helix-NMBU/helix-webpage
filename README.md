@@ -1,5 +1,22 @@
 # Helix Webpage
 
+## Working with coding agents
+
+Type `/start` with the outcome you want, check the evidence, then type `/ship` to open a pull request. Merging stays a separate decision.
+
+| Skill | Use it to |
+|---|---|
+| `/start` | Take a bug, feature or refactor to a proven result |
+| `/verify` | See a change working in the running app |
+| `/ship` | Check, review and open a pull request |
+| `/clarify` | Hear your goal restated before work begins |
+| `/impact` | Find what a change could break |
+| `/catch-up` | See what changed and what needs your decision |
+| `/prevent` | Turn a repeated mistake into an automatic check |
+| `/update-verify` | Keep `/verify` accurate as the app changes |
+
+The skills are in [.agents/skills](.agents/skills), with links in `.claude/skills` for Claude Code.
+
 ## Local sponsor portal
 
 Run `npm run dev:sponsor`, then open http://127.0.0.1:5192/sponsor?account=sponsor. Use `?account=admin` for administration and request follow-up. Bronze, expired, developer and unentitled fixture accounts are documented in [the pilot checklist](docs/features/sponsor-portal-mvp/pilot.md).
