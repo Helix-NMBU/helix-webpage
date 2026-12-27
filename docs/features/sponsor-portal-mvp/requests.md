@@ -22,7 +22,7 @@ Authorized Helix administrators can read the request queue. A new request can st
 
 The assigned administrator owns follow-up. Other authorized administrators may reassign a request before replying or changing status. A developer account does not receive administrator powers unless it has an explicit administrator grant.
 
-Administrators work in the member platform under **Business & Marketing → Partnerships → Partner requests** (`/partner-requests`). The page appears only for a member whose verified email has an active `sponsor.staff` row with the `admin` role. The Platform administrator role does not grant it. `/api/sponsor` checks the same grant on every call. See [Neon setup](../../neon-setup.md#partner-request-administrators) to add or remove an administrator.
+Administrators work in the member platform under **Business & Marketing → Partnerships → Partner requests** (`/partner-requests`). The page appears only for a member whose verified email has an active `sponsor.staff` row with the `admin` role. The Platform administrator role does not grant it. `/api/sponsor` checks the same grant on every call. See [Neon setup](../../neon-setup.md#partner-administrators) to add or remove an administrator.
 
 The portal has shared replies and shared history only. There are no private administrator notes. Authors and timestamps appear with replies. The initial message and replies are immutable. There is no reply-edit or reply-delete flow in this MVP.
 

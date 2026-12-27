@@ -74,6 +74,7 @@ describe("partner membership and publication authorization against SQL", () => {
     await db.exec(readFileSync(new URL("../../../db/migrations/004_sponsor_requests.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../../../db/migrations/008_partner_agreement_terms.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../../../db/migrations/009_partner_engagement_requests.sql", import.meta.url), "utf8"));
+    await db.exec(readFileSync(new URL("../../../db/migrations/115_partner_access.sql", import.meta.url), "utf8"));
     member = (await db.query<{ id: string }>("select identity.onboard_member($1, 'google-member', 'member@helixnmbu.no', 'Member', $2::jsonb, $3::jsonb) as id",
       [memberAuth, JSON.stringify(profile), JSON.stringify(sharing)])).rows[0].id;
     path = `${member}/30000000-0000-4000-8000-000000000001.pdf`;

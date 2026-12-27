@@ -49,6 +49,7 @@ describe("User Guide without a browser", () => {
     "/sponsor-pipeline": ["pipeline"],
     "/partner-deals": ["agreements"],
     "/partner-requests": ["partner-requests"],
+    "/partner-access": ["partner-access"],
     "/recruiting/applications": ["recruiting"],
     "/recruiting/positions": ["recruiting"],
     "/finance/purchases": ["purchases"],
@@ -164,7 +165,7 @@ describe("User Guide without a browser", () => {
     const guide = guideCatalog(language, restricted);
     expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/production/projects", "/production/tasks"]);
     expect(guide.find("business-work")?.links.map(link => link.to)).toEqual(["/business/projects", "/business/tasks"]);
-    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "finance"]) {
+    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "partner-access", "finance"]) {
       expect(guide.find(id)).toBeUndefined();
     }
     expect(guide.search("Pipeline")).toEqual([]);
