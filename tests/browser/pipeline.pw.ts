@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { returningMember } from "./returning-member";
+
+test.beforeEach(({ page }) => returningMember(page));
 
 test("contact and nested company dialogs blur the layer behind them", async ({ page }) => {
   test.setTimeout(120_000);
