@@ -39,6 +39,7 @@ test("offers once, resumes with the same member, visits live controls and hides 
   await entry(page).press("Enter");
   await expect(target(page, "home")).toBeInViewport();
   await expectAttached(page, "home");
+  await expect(panel(page)).toBeInViewport({ ratio: 1 });
   await expect(panel(page).getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
   await next(page);
   await expect(target(page, "calendar")).toBeInViewport();

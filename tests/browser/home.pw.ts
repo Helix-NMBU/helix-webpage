@@ -70,7 +70,7 @@ test("Home shows a new calendar event and fits a tablet in Bokmål", async ({ pa
     await page.evaluate(theme => localStorage.setItem("helix-member-theme", theme), colorScheme);
     await page.reload();
     await expect(events.getByText("Designgjennomgang")).toBeVisible();
-    const result = await new AxeBuilder({ page }).include('[data-tour-target="home"]').analyze();
+    const result = await new AxeBuilder({ page }).include('[data-slot="member-page-content"]').analyze();
     expect(result.violations.map(violation => violation.id)).toEqual([]);
   }
 });
