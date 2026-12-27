@@ -17,6 +17,8 @@
 
 ## Local validation and delivery
 
+- Use the [verify skill](.agents/skills/verify/SKILL.md) before calling a visible change done. It runs `npm run verify:quick`, opens the affected screen with `npm run verify:screen`, and shows the evidence.
+- `eslint-suppressions.json` records findings that predate TypeScript linting. Fix new findings instead of adding them.
 - Validate changes locally using an untracked `.env` or `.env.local` file. Hosted staging is no longer part of the delivery workflow.
 - Keep Hobby deployments below Vercel's 12-function cap: target at most 11 functions and consolidate API entrypoints before adding another. `scripts/check-vercel-functions.mjs` enforces this budget against both source routes and generated deployment functions.
 - Use Neon for application data, authentication, and object storage. Do not add Supabase dependencies or import legacy Supabase records.

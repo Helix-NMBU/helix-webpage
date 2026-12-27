@@ -1,0 +1,27 @@
+# Feature map
+
+Paths open with `npm run verify:screen -- --path <path>`. Browser tests are in `tests/browser/` and show working selectors and setup for each area.
+
+| Area | Paths | Shown when it works | Restricted `member` | Browser tests |
+|---|---|---|---|---|
+| Purchases | `/finance/purchases` | Table "Purchases"; search, filters and a detail panel | Redirected to Home | `purchases`, `finance-access` |
+| Income & Spend | `/finance` | "Register income" and "Update balance" | Redirected to Home | `season-finances`, `finance-access` |
+| Budgets | `/finance/budgets` | Region "Department budgets" with each department | Redirected to Home | `finance-access` |
+| Bill of materials | `/production/bom` | Region "Bill of materials"; "New build" | Can browse, without "New build" | `bom`, `bom-edits`, `bom-stock`, `bom-supply`, `bom-costing`, `bom-weight`, `bom-projects`, `bom-testing` |
+| Projects | `/projects`, `/production/projects`, `/business/projects` | Table "Projects list"; "Find projects" | Can browse, without "+ New project" | `member-work`, `module-projects`, `module-return` |
+| Tasks | `/tasks`, `/production/tasks?view=board`, `/business/tasks` | List or board with counted columns | Sees permitted tasks | `member-work`, `module-tasks`, `manufacturing`, `task-types` |
+| Pipeline | `/sponsor-pipeline`, `/companies`, `/contacts` | Region "Pipeline board" with a column for each stage | Stays on the page with "Try again" and no records | `pipeline`, `deal-follow-ups` |
+| Partner requests | `/partner-requests` | Requests to assign, answer and complete | Redirected to Home | `partner-requests`, `partner-agreement` |
+| Recruiting | `/recruiting/applications`, `/recruiting/positions` | Applications and positions | Redirected to Home | `platform` |
+| Members | `/members`, `/departments` | Directory with search | Can browse | `member-directory-access` |
+| Inbox and calendar | `/mail`, `/calendar` | Synthetic messages and events | Same local fixtures | `member-loading`, `member-work` |
+| Onboarding and help | `/`, `/user-guide` | "Get started" tour and guide topics | Shows only permitted topics | `get-started`, `get-started-focus`, `member-help` |
+
+## Things to know
+
+- A fresh browser shows the "Welcome to Helix" banner above every page. Click "Not now" first when checking page height or full-page layout.
+- `verify:screen` prints "Redirected" when the page opened somewhere else. That is right for a denied role and wrong otherwise.
+- Budget roles can be narrowed with `budgetRole=project_lead`, `department_lead`, `finance` or `head_of_finance`, added to the path.
+- Local changes are kept in browser storage. They last through reloads within a run and disappear afterwards.
+
+Update this file in the same change when a path, main control or access rule changes.

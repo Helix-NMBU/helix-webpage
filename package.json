@@ -16,7 +16,7 @@
     "dev:member": "vite --mode member-local --host 127.0.0.1 --port 5190 --strictPort",
     "dev:sponsor": "vite --mode sponsor-local --host 127.0.0.1 --port 5192 --strictPort",
     "build": "npm run build:email-sanitizer && vite build && node scripts/check-deployment-size.mjs && node scripts/check-vercel-functions.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . --pass-on-unpruned-suppressions",
     "test": "vitest run --maxWorkers=2 --exclude scripts/deployment-guards.test.mjs && node --test scripts/deployment-guards.test.mjs",
     "typecheck": "tsc --noEmit",
     "typecheck:api": "tsc --project tsconfig.api.json",
@@ -26,6 +26,8 @@
     "neon:setup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/neon-setup.mjs",
     "typecheck:ui": "tsc --project tsconfig.ui.json",
     "verify:ui": "npm run typecheck:ui && playwright test",
+    "verify:quick": "node scripts/verify-quick.mjs",
+    "verify:screen": "node scripts/verify-screen.mjs",
     "verify": "npm run typecheck && npm run typecheck:api && npm run typecheck:api:runtime && npm run lint && npm test && npm run build"
   },
   "dependencies": {
@@ -109,6 +111,7 @@
     "shadcn": "^4.22.1",
     "tailwindcss": "^4.1.12",
     "typescript": "^5.9.2",
+    "typescript-eslint": "^8.77.0",
     "vercel": "65.2.0",
     "vite": "^7.1.2",
     "vitest": "^5.0.5"
