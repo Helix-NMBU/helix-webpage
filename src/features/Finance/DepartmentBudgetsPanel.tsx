@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { IconRefresh } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -775,7 +776,7 @@ export function DepartmentBudgetsPanel({
               systems={systems}
             />
           ) : (
-            <p>Loading submission preview…</p>
+            <RowsSkeleton label="Loading submission preview" />
           )}
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={closePreview}>
@@ -811,9 +812,7 @@ export function DepartmentBudgetsPanel({
         </DialogContent>
       </Dialog>
       {loading && !queue ? (
-        <p className="text-sm text-muted-foreground">
-          Loading department submissions…
-        </p>
+        <RowsSkeleton label="Loading department submissions" columns={5} />
       ) : null}
       {queue ? (
         <Table>
@@ -884,7 +883,7 @@ export function DepartmentBudgetsPanel({
             : "No department submissions yet."}
         </p>
       ) : null}
-      </> : loading && !detail ? <p className="text-sm text-muted-foreground">Loading budget decision…</p> : null}
+      </> : loading && !detail ? <RowsSkeleton label="Loading budget decision" /> : null}
       {detail ? (
         <section
           aria-label="Fixed department package"

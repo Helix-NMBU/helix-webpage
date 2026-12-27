@@ -1,3 +1,4 @@
+import { CalendarSkeleton, TextSkeleton } from "./LoadingSkeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CvRequestError } from "../MemberCV/repository";
 import { useSearchParams } from "react-router-dom";
@@ -133,6 +134,7 @@ export default function CalendarPage() {
     setDay(localDate(date).slice(0, 10));
   }
 
+  if (connected === undefined && loading) return <CalendarSkeleton />;
   if (!connected)
     return (
       <section className="m-auto max-w-sm space-y-3 py-12 text-center">
@@ -143,7 +145,7 @@ export default function CalendarPage() {
           </p>
         )}
         <Button disabled={loading} onClick={connected === false ? connect : load}>
-          {loading ? "Loading…" : connected === false ? "Connect Google Calendar" : "Try again"}
+          {connected === false ? "Connect Google Calendar" : "Try again"}
         </Button>
       </section>
     );
@@ -243,11 +245,13 @@ export default function CalendarPage() {
             <p className="text-xs text-muted-foreground">
               {Intl.DateTimeFormat().resolvedOptions().timeZone}
             </p>
-            {!agenda.length && (
+            {!agenda.length && (loading ? (
+              <TextSkeleton label="Loading events" lines={2} className="rounded-xl border p-3" />
+            ) : (
               <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-                {loading ? "Loading…" : "No events"}
+                No events
               </p>
-            )}
+            ))}
             {agenda.map((event) => (
               <button
                 type="button"

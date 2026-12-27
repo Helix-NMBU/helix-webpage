@@ -1,3 +1,4 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconArrowUp, IconTrash } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -91,7 +92,7 @@ export function DealComments({
             Retry loading comments
           </Button>
         ) : !thread ? (
-          <p className="text-sm text-muted-foreground">Loading comments…</p>
+          <TextSkeleton label="Loading comments" />
         ) : (
           !thread.length && <p className="text-sm text-muted-foreground">No comments yet.</p>
         )}

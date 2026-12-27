@@ -16,7 +16,7 @@ import { AgreementChanges, type AgreementChange } from "./AgreementChanges";
 import { ManualFundingReview } from "./ManualFundingReview";
 import { Badge } from "@libs/components/ui/badge";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
-import { AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { AgreementDetailSkeleton, AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { NoResults, Search } from "../Workspace/DirectoryComponents";
 import "../Workspace/people-directory.css";
@@ -140,7 +140,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   }
 
   if (!deals && !failed) return selected
-    ? <p role="status">{t("Loading agreements")}</p>
+    ? <AgreementDetailSkeleton />
     : <AgreementsSkeleton />;
   if (!deal) return (
     <section className="people-directory" aria-label={t("Agreements")}>

@@ -1,3 +1,4 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge } from "../../libs/components/ui/badge";
 import { Button } from "../../libs/components/ui/button";
@@ -140,13 +141,13 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
       <Card className="min-w-0"><CardHeader><CardTitle>{t("Requests")}</CardTitle><Label htmlFor="request-status-filter">{t("Status")}</Label>
         <Select value={filter} onValueChange={setFilter}><SelectTrigger id="request-status-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t("All statuses")}</SelectItem>{REQUEST_STATUSES.map(status => <SelectItem key={status} value={status}>{t(REQUEST_STATUS_LABELS[status])}</SelectItem>)}</SelectContent></Select>
       </CardHeader><CardContent>
-        {loading && !requests.length ? <p role="status" className="text-sm text-muted-foreground">{t("Loading requests...")}</p> : failed && !requests.length ? <Button variant="outline" onClick={() => { void load(); }}>{t("Try again")}</Button> : visible.length ? <ul className="space-y-2">{visible.map(item => <li key={item.id}>
+        {loading && !requests.length ? <TextSkeleton label="Loading requests..." /> : failed && !requests.length ? <Button variant="outline" onClick={() => { void load(); }}>{t("Try again")}</Button> : visible.length ? <ul className="space-y-2">{visible.map(item => <li key={item.id}>
           <Button variant={detail?.id === item.id ? "secondary" : "ghost"} className="h-auto w-full items-start justify-start whitespace-normal px-3 py-3 text-left" disabled={busy || opening || loading} onClick={() => { void open(item.id); }}>
             <span className="min-w-0 space-y-2"><span className="block break-words font-medium">{item.title}</span>{admin && <span className="block text-xs text-muted-foreground">{item.organizationName}</span>}<Badge variant="outline">{t(REQUEST_STATUS_LABELS[item.status])}</Badge><span className="block text-xs text-muted-foreground">{date(item.updatedAt)}</span></span>
           </Button>
         </li>)}</ul> : <p className="text-sm text-muted-foreground">{t(requests.length ? "No requests match this status." : admin ? "No partner requests yet." : "You have no requests yet. Create one to start a conversation with Helix.")}</p>}
       </CardContent></Card>
-      <Card className="min-w-0">{opening ? <CardContent><p role="status">{t("Loading conversation...")}</p></CardContent> : detail ? <>
+      <Card className="min-w-0">{opening ? <CardContent><TextSkeleton label="Loading conversation..." lines={5} /></CardContent> : detail ? <>
         <CardHeader><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{t(REQUEST_STATUS_LABELS[detail.status])}</Badge><span className="text-xs text-muted-foreground">{t(REQUEST_TYPE_LABELS[detail.type])}</span></div><CardTitle className="break-words text-xl">{detail.title}</CardTitle><CardDescription>{detail.organizationName} · {t("Submitted {date}", { date: date(detail.createdAt) })}</CardDescription></CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-1"><p className="text-sm font-medium">{detail.authorEmail}</p><p className="whitespace-pre-wrap break-words text-sm">{detail.body}</p></div>
