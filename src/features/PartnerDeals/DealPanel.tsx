@@ -33,6 +33,7 @@ import {
   type PipelineData,
   type PipelineRepository,
 } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type Props = {
   initialView: DealView;
@@ -244,7 +245,7 @@ export function DealPanel({
                 return (
                   <div key={item.id ?? item.seasonId}>
                     <dt className="text-xs text-muted-foreground">Invoice sent{season && ` · ${season}`}</dt>
-                    <dd><time dateTime={item.invoiceDate}>{item.invoiceDate}</time></dd>
+                    <dd><time dateTime={item.invoiceDate}>{dateLabel(item.invoiceDate)}</time></dd>
                   </div>
                 );
               })}

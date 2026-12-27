@@ -50,8 +50,8 @@ import {
   Relation,
   Domain,
   Seasons,
-  dateLabel,
 } from "./DirectoryRecord";
+import { dateLabel } from "../MemberPlatform/dates";
 import {
   entries,
   recordId,

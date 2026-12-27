@@ -16,7 +16,7 @@ import { Button } from "@libs/components/ui/button";
 import { SearchableSelect } from "@libs/components/ui/searchable-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
-import { formatOreNb } from "../Finance/money";
+import { formatNok } from "../Finance/money";
 import {
   confidenceLabels,
   confidenceValues,
@@ -101,7 +101,7 @@ export function InlineDealFields({
     goods = live.filter((c) => c.kind !== "cash"),
     valued = goods.filter((c) => c.amountOre !== null);
   const money = (items: Contribution[]) =>
-    `NOK ${formatOreNb(items.reduce((sum, c) => sum + BigInt(c.amountOre ?? "0"), 0n))}`;
+    formatNok(items.reduce((sum, c) => sum + BigInt(c.amountOre ?? "0"), 0n));
   const codes = [
     ...new Set(
       live

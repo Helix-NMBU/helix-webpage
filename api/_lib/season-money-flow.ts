@@ -16,7 +16,11 @@ export const seasonMoneyFlowSql = `
       events as (
         select to_char(f.received_date, 'YYYY-MM') as month, 'in' as direction, f.amount_ore
         from finance.funding f join season s on s.id=f.season_id
-        where f.funding_type='sponsor_cash' and f.status='received' and f.received_date is not null
+        where f.status='received'
+        union all
+        select to_char(r.received_on, 'YYYY-MM'), 'in', r.amount_ore
+        from finance.income_receipts r join season s on s.id=r.season_id
+        where r.voided_at is null
         union all
         select to_char(p.purchase_date, 'YYYY-MM'), 'out', l.amount_ore
         from finance.purchases p join season s on s.id=p.season_id

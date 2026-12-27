@@ -15,6 +15,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import type { DealComment, PipelineRepository, CommentAction } from "./types";
+import { dateTimeLabel } from "../MemberPlatform/dates";
 
 export function DealComments({
   dealId,
@@ -101,10 +102,7 @@ export function DealComments({
             id: comment.authorId,
             name: "Inactive member",
           };
-          const date = new Date(comment.createdAt).toLocaleString("en-GB", {
-            dateStyle: "medium",
-            timeStyle: "short",
-          });
+          const date = dateTimeLabel(comment.createdAt);
           return (
             <article key={comment.id} className="flex items-start gap-3">
               <MemberAvatar member={member} />

@@ -20,13 +20,13 @@ it("shows agreed contributions and work, but only links authorized tasks",async(
  expect(el.querySelector(".people-directory-heading")?.textContent).toBe("Agreements1");
  const button=el.querySelector<HTMLAnchorElement>('a[aria-label="View agreement for Acme: Partnership"]')!;
  await act(async()=>button.click());
- expect(el.textContent).toContain('1 250,00 NOK');
+ expect(el.textContent).toContain('NOK 1\u00a0250,00');
 
  expect(el.textContent).toContain('Logo on car');
  expect(el.querySelector('a[href="/tasks/visible"]')).not.toBeNull();
  expect(el.querySelector('a[href="/tasks/private"]')).toBeNull();
  await section(el, "contributions");
- expect(el.textContent).toContain('Estimated value: 20,00 NOK');
+ expect(el.textContent).toContain('Estimated value: NOK 20,00');
  await section(el, "tasks");
  expect(el.textContent).toContain('Invoice task');
  expect(el.querySelector('a[href="/tasks/private"]')).toBeNull();
@@ -50,7 +50,7 @@ it("shows a planned invoice for a later season only when no task exists",async()
  await act(async()=>{root.render(<MemoryRouter initialEntries={["/partner-deals?deal=deal"]}><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>)});
  await section(el, "tasks");
  expect(el.textContent).toContain("Invoice Partner · S28");
- expect(el.textContent).toContain("Planned · 200,00 NOK");
+ expect(el.textContent).toContain("Planned · NOK 200,00");
  expect(el.textContent).not.toContain("Invoice Partner · S27");
  await act(async()=>root.unmount());el.remove();
 });
@@ -100,7 +100,7 @@ it("summarizes current contributions across seasons and preserves unvalued items
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
  await act(async()=>root.render(<MemoryRouter><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>));
  const table=el.querySelector('table[aria-label="Partner agreements"]')!;
- expect(table.textContent).toContain("S27, S28");expect(table.textContent).toContain("Silver");expect(table.textContent).toContain("300,00 NOK");expect(table.textContent).toContain("50,00 NOK + unvalued");expect(table.textContent).not.toContain("S26");
+ expect(table.textContent).toContain("S27, S28");expect(table.textContent).toContain("Silver");expect(table.textContent).toContain("NOK 300,00");expect(table.textContent).toContain("NOK 50,00 + unvalued");expect(table.textContent).not.toContain("S26");
  await act(async()=>root.unmount());el.remove();
 });
 

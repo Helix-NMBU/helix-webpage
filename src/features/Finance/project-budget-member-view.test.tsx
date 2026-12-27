@@ -102,7 +102,7 @@ it("renders allocated entries without any request, review, evidence, funding or 
   const { repo, id } = await plan(); await revision(id); member();
   await render(repo);
   expect(container!.textContent).toContain("Allocated frame material");
-  expect(container!.textContent).toContain("NOK 100.25");
+  expect(container!.textContent).toContain("NOK 100,25");
   expect(container!.textContent).not.toMatch(/Request changes|More actions|Add entry|Private|Review changes|Budget version|Approval history/);
   expect(container!.querySelector('[aria-label="Private purchase reason"]')).toBeNull();
 });

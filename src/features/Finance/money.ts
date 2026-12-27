@@ -23,6 +23,15 @@ export function formatOreNb(ore: bigint): string {
   return `${negative ? "-" : ""}${grouped},${fraction}`;
 }
 
+/** The one way to show an amount: NOK 1 860 000,00. Takes ore or a canonical decimal string. */
+export function formatNok(value: bigint | string): string {
+  if (typeof value === "bigint") return `NOK ${formatOreNb(value)}`;
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value);
+  if (!match) return `NOK ${value}`;
+  const ore = BigInt(match[2]) * 100n + BigInt((match[3] ?? "").padEnd(2, "0"));
+  return `NOK ${formatOreNb(match[1] ? -ore : ore)}`;
+}
+
 export function parseNokToOre(input: string): bigint | null {
   const trimmed = input.trim();
   if (!trimmed) return null;

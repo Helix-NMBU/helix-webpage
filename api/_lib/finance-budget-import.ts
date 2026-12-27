@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseBudgetCsv, normalizeImportDescription, parseImportAmount, MAX_IMPORT_ROWS, type BudgetCsvResult } from "../../src/features/Finance/budget-import.js";
-import { formatOre } from "./finance-money.js";
+import { formatNok, formatOre } from "./finance-money.js";
 import { FinanceError } from "./finance-error.js";
 import { mapBudgetError, type BudgetCaller } from "./finance-budgets.js";
 import type { CvDatabase } from "./member-cv-service.js";
@@ -130,11 +130,11 @@ function preview(source: string, department: string, data: Snapshot, parsed: Bud
     const actual = BigInt(row.actualNok.replace(".", ""));
     const label = `${row.after?.description ?? row.before?.description ?? "Item"} (${row.systemCode})`;
     if (row.kind === "removed") {
-      return actual > 0n ? [`${label} will be cancelled but retains ${row.actualNok} NOK of spending.`] : [];
+      return actual > 0n ? [`${label} will be cancelled but retains ${formatNok(row.actualNok)} of spending.`] : [];
     }
     const planned = row.after?.planned_nok ? BigInt(row.after.planned_nok.replace(".", "")) : null;
     if (planned === null || actual <= planned) return [];
-    return [`Line ${row.line}: ${label} has ${row.actualNok} NOK of spending, exceeding the imported plan of ${formatOre(planned)} NOK by ${formatOre(actual - planned)} NOK.`];
+    return [`Line ${row.line}: ${label} has ${formatNok(row.actualNok)} of spending, exceeding the imported plan of ${formatNok(planned)} by ${formatNok(actual - planned)}.`];
   });
   warnings.unshift("Descriptions identify imported items. Changing a description can add a new item and cancel the old one.");
   const subtotals = [...totals.values()].map((entry) => ({ systemCode: entry.systemCode, systemName: entry.systemName, plannedNok: formatOre(entry.amount) }));

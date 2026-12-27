@@ -7,6 +7,8 @@ import { compareNb } from "./budget-domain";
 import { BudgetSummary } from "./budget-summary";
 import { financeRoutes } from "./routes";
 import type { PublicEarmarkSummary } from "./types";
+import { formatNok } from "./money";
+import { dateLabel } from "../MemberPlatform/dates";
 
 
 function earmarkGroups(earmarks: readonly PublicEarmarkSummary[]) {
@@ -109,9 +111,9 @@ export function OverviewBoard() {
               <h3 className="text-base font-medium">{systemName}</h3>
               {earmarks.map((earmark) => (
                 <p key={earmark.id} className="text-sm text-muted-foreground">
-                  {earmark.purpose} · {earmark.amountNok} · Used {earmark.usedNok} · Left {earmark.leftNok}
-                  {earmark.spendBy ? ` · Deadline ${earmark.spendBy}` : ""}
-                  {` · Must return ${earmark.mustReturnNok}`}
+                  {earmark.purpose} · {formatNok(earmark.amountNok)} · Used {formatNok(earmark.usedNok)} · Left {formatNok(earmark.leftNok)}
+                  {earmark.spendBy ? ` · Deadline ${dateLabel(earmark.spendBy)}` : ""}
+                  {` · Must return ${formatNok(earmark.mustReturnNok)}`}
                 </p>
               ))}
             </div>

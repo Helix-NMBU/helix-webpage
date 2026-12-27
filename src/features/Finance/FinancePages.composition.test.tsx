@@ -58,7 +58,7 @@ it.each([false, true])("shows financing on Income & Spend only with financing ac
   expect(summary.previousElementSibling).toBe(container.querySelector("h1"));
   const spend=summary.querySelector('[aria-labelledby="season-spend-summary-title"]')!;
   expect([...spend.querySelectorAll("dt")].map(row=>row.firstChild?.textContent)).toEqual(["Paid","Unpaid","Total"]);
-  expect([...spend.querySelectorAll("dd")].map(row=>row.textContent)).toEqual(["NOK 100.25","NOK 250.50","NOK 350.75"]);
+  expect([...spend.querySelectorAll("dd")].map(row=>row.textContent)).toEqual(["NOK 100,25","NOK 250,50","NOK 350,75"]);
   expect(Boolean(summary.querySelector('[aria-labelledby="season-income-summary-title"]'))).toBe(financing);
   expect(Boolean(summary.querySelector('[aria-label="Loading season income totals"]'))).toBe(financing);
 });
@@ -70,7 +70,7 @@ it("shows Season Income for an authorized income-only reader without requesting 
   await act(async()=>root.render(<MemoryRouter><FinanceEntry page="overview"/></MemoryRouter>));
   const summary=container.querySelector('[aria-label="Season income and spend"]')!;
   expect(summary.textContent).toContain("Season Income");
-  expect([...summary.querySelectorAll("dd")].map(row=>row.textContent)).toEqual(["NOK 900.25","NOK 0.00","NOK 900.25"]);
+  expect([...summary.querySelectorAll("dd")].map(row=>row.textContent)).toEqual(["NOK 900,25","NOK 0,00","NOK 900,25"]);
   expect(summary.textContent).not.toContain("Season Spend");
   expect(container.textContent).not.toContain("Registered purchase cards");
   expect(mocks.loadPage).not.toHaveBeenCalledWith("purchases");
@@ -90,7 +90,7 @@ it.each([false, true])("limits the income register and source details to Finance
     loadPage: mocks.loadPage,
   };
   await act(async () => root.render(<MemoryRouter><FinanceEntry page="overview" /></MemoryRouter>));
-  expect(container.querySelector('[aria-labelledby="season-income-summary-title"]')?.textContent).toContain("NOK 120.00");
+  expect(container.querySelector('[aria-labelledby="season-income-summary-title"]')?.textContent).toContain("NOK 120,00");
   expect(container.textContent?.includes("Member payment batch")).toBe(purchaseRegister);
   expect([...container.querySelectorAll("button")].some(button => button.textContent === "Register income")).toBe(purchaseRegister);
 });
@@ -113,7 +113,7 @@ it("restricts bank editing to the mutation capability and removes an open draft 
   expect(bankSnapshot).not.toHaveBeenCalled();
   expect(container.textContent).not.toContain("Update balance");
   await render(true);
-  expect(container.textContent).toContain("NOK 0.00");
+  expect(container.textContent).toContain("NOK 0,00");
   await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Update balance")!.click());
   expect(container.querySelector("#bank-amount")).toBe(document.activeElement);
   await render(false);

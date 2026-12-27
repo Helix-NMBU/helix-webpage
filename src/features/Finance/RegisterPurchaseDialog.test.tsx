@@ -127,7 +127,7 @@ it('registers one payment and receipt across several checked budget entries', as
   await open(); await ready(); await act(async () => button('Project and budget').click()); await choose('Project for item 1', 'Fabrication');
   await act(async () => button('BI-S27-001 · Steel plates').click()); await act(async () => button('BI-S27-002 · Fasteners').click());
   await fill('Amount for BI-S27-001 (NOK)', '5000.00'); await fill('Amount for BI-S27-002 (NOK)', '1000.01');
-  expect(document.querySelector('output')?.textContent).toBe('NOK 6000.01');
+  expect(document.querySelector('output')?.textContent).toBe('NOK 6\u00a0000,01');
   await act(async () => button('Project and budget').click()); await submit();
   expect(repository.register).toHaveBeenCalledTimes(1);
   expect(repository.register).toHaveBeenCalledWith(expect.objectContaining({ uploadIds: [uploadId], lines: [
@@ -140,7 +140,7 @@ it.each(['999.99', '1000.02'])('keeps the draft and prevents saving when the ent
   await act(async () => button('BI-S27-001 · Steel plates').click()); await act(async () => button('BI-S27-002 · Fasteners').click());
   await fill('Amount for BI-S27-001 (NOK)', '5000.00'); await fill('Amount for BI-S27-002 (NOK)', secondAmount); await submit();
   expect(repository.register).not.toHaveBeenCalled(); expect(input('Supplier').value).toBe('Parts supplier');
-  expect(notify).toHaveBeenCalledWith('Check the budget amounts', expect.stringContaining('must add up to NOK 6000.01'), expect.any(Object));
+  expect(notify).toHaveBeenCalledWith('Check the budget amounts', expect.stringContaining('must add up to NOK 6\u00a0000,01'), expect.any(Object));
 });
 it('clears checked entries when changing projects', async () => {
   await open(); await ready(); await act(async () => button('Project and budget').click()); await choose('Project for item 1', 'Fabrication');
@@ -152,7 +152,7 @@ it('clears checked entries when changing projects', async () => {
 it('supports itemization and sums line amounts without multiplying by quantity', async () => {
   await open(); await ready(); await act(async () => button('More details').click()); await fill('Quantity', '2'); await act(async () => button('Split into items').click());
   await fill('Description for item 2', 'Fasteners'); await fill('Amount for item 2 (NOK)', '99.99');
-  expect(document.querySelector('output')?.textContent).toBe('NOK 6100.00'); await submit();
+  expect(document.querySelector('output')?.textContent).toBe('NOK 6\u00a0100,00'); await submit();
   expect(repository.register).toHaveBeenCalledWith(expect.objectContaining({ lines: [expect.objectContaining({ description: 'Steel plates', amountNok: '6000.01', quantity: '2' }), expect.objectContaining({ description: 'Fasteners', amountNok: '99.99', quantity: '1' })] }), expect.any(String));
 });
 it('prevents registration while an attachment is uploading and handles its removal', async () => {

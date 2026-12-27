@@ -5,6 +5,7 @@ import { Skeleton } from "@libs/components/ui/skeleton";
 import { projectBudgetMoney } from "./project-budget-diff";
 import { financingIncomeRows, type IncomeStatus } from "./financing-income-model";
 import type { FinancingView } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 const labels: Record<IncomeStatus, string> = {
   received: "Received",
@@ -18,13 +19,6 @@ const statusColors: Partial<Record<IncomeStatus, string>> = {
   waiting_on_payment: "bg-[var(--warning)] text-[var(--warning-foreground)]",
   awaiting_payment: "bg-[var(--warning)] text-[var(--warning-foreground)]",
 };
-
-const receivedDate = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 export function FinancingIncome({ financing }: { financing: FinancingView | null }) {
   const rows = financing ? financingIncomeRows(financing) : [];
@@ -47,7 +41,7 @@ export function FinancingIncome({ financing }: { financing: FinancingView | null
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary" className={statusColors[row.status]}>{labels[row.status]}</Badge>
               {row.receivedDate && <time className="text-xs text-muted-foreground" dateTime={row.receivedDate}>
-                {receivedDate.format(new Date(`${row.receivedDate}T12:00:00Z`))}
+                {dateLabel(row.receivedDate)}
               </time>}
             </div>
           </CardContent>
