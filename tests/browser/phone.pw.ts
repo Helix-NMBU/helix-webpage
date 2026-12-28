@@ -76,6 +76,10 @@ for (const { width, height, lang } of [
     await page.getByRole("button", { name: nb ? "Ny oppgave" : "New task", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await check("New task");
+    await page.getByRole("combobox", { name: nb ? "Tilknyttet prosjekt" : "Related project" }).click();
+    await expect(page.getByRole("option").first()).toBeVisible();
+    await check("Project choices");
+    await page.keyboard.press("Escape");
     await page.getByRole("dialog").getByRole("button", { name: nb ? "Avbryt" : "Cancel" }).click();
 
     await page.locator("[data-record-open]").first().click();
@@ -160,6 +164,24 @@ test("a member blocks, comments on, describes and finishes a task on a phone", a
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/tasks");
   await expect(page.getByRole("button", { name: "Change status for Measure the uprights" })).toHaveAttribute("title", "Done");
+});
+
+test("a phone opens the files attached to a task but does not change them", async ({ page }) => {
+  await addTask(page, "Measure the uprights");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Measure the uprights", exact: true }).click();
+  await page.getByRole("button", { name: "Attach file" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Google Drive link").fill("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view");
+  await dialog.getByLabel("Name", { exact: true }).fill("Upright drawing.pdf");
+  await dialog.getByRole("button", { name: "Attach file" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  const files = page.getByRole("region", { name: "Files" });
+  await expect(files.getByRole("link", { name: "Upright drawing.pdf" })).toHaveAttribute("href", /^https:\/\/drive\.google\.com\/file\/d\//);
+  await expect(files.getByRole("button")).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
 });
 
 test("other addresses show the desktop message without loading their page", async ({ page }) => {

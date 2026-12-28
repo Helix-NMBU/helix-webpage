@@ -236,7 +236,7 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
 [data-member-layout="phone"] {
   -webkit-text-size-adjust: 100%;
 }
-[data-member-layout="phone"] :is(button, input, select, [role="combobox"], [role^="menuitem"]):not([role="switch"], [role="checkbox"], [data-close-button]) {
+[data-member-layout="phone"] :is(button, input, select, [role="combobox"], [role="option"], [role^="menuitem"]):not([role="switch"], [role="checkbox"], [data-close-button]) {
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
