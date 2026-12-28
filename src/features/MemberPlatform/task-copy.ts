@@ -145,6 +145,7 @@ export const taskNorwegian: Record<string, string> = {
   "Open the invoice task and record both the invoice sent date and payment received date before marking it done.": "Åpne fakturaoppgaven og registrer når fakturaen ble sendt og betalingen mottatt før du markerer oppgaven som ferdig.",
   "Only Leads for this project or department can edit or assign tasks. Members can add tasks for themselves.": "Bare ledere for prosjektet eller avdelingen kan endre eller tildele oppgaver. Medlemmer kan legge til oppgaver for seg selv.",
   "Only project or department Leads can assign tasks to others.": "Bare prosjekt- eller avdelingsledere kan tildele oppgaver til andre.",
+  "Tasks you add from My tasks are assigned to you.": "Oppgaver du legger til fra Mine oppgaver, tildeles deg.",
   "Assigned members can update the description, status and blocked reason.": "Ansvarlige medlemmer kan endre beskrivelsen, statusen og årsaken til blokkeringen.",
   "Comments": "Kommentarer",
   "No comments yet.": "Ingen kommentarer ennå.",
