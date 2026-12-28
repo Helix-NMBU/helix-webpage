@@ -33,6 +33,7 @@ import { validateTask } from "./model";
 import { dropTaskDraft, keepTaskDraft, restoreTaskDraft } from "./task-draft";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
+import { useMemberViewport, WideOnly } from "../MemberPlatform/MemberViewport";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 
 export function TaskComposer({
@@ -68,6 +69,7 @@ export function TaskComposer({
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useMemberLanguage();
+  const { compact } = useMemberViewport();
   const addable = workspace.projects.filter(
     (project) => (!category || project.category === category) && canAddTask(project, workspace),
   );
@@ -155,7 +157,7 @@ export function TaskComposer({
       });
       if (!saved) return;
       dropTaskDraft(draftKey, id);
-      if (createMore) {
+      if (createMore && !compact) {
         setId(crypto.randomUUID());
         setDraft((previous) => ({ ...previous, title: "", description: "" }));
       } else onClose();
@@ -195,11 +197,11 @@ export function TaskComposer({
               {t(draft.kind === "milestone" ? "New milestone" : "New task")}
             </DialogTitle>
             {draft.kind === "task" && (
-              <EmailTaskDraft
+              <WideOnly className="ml-auto"><EmailTaskDraft
                 draft={draft}
                 disabled={busy}
                 onApply={text => setDraft(previous => ({ ...previous, ...text }))}
-              />
+              /></WideOnly>
             )}
           </div>
           <DialogDescription className="sr-only">
@@ -208,7 +210,7 @@ export function TaskComposer({
             })}
           </DialogDescription>
         </DialogHeader>
-        <Button
+        {!compact && <Button
           type="button"
           variant="ghost"
           size="icon-sm"
@@ -225,12 +227,12 @@ export function TaskComposer({
           ) : (
             <IconArrowsMaximize aria-hidden="true" className="size-4" />
           )}
-        </Button>
+        </Button>}
         <form
           onSubmit={(event) => void submit(event)}
-          className="flex min-h-0 flex-1 flex-col"
+          className={compact ? "flex shrink-0 flex-col" : "flex min-h-0 flex-1 flex-col"}
         >
-          <fieldset disabled={busy} className="flex min-h-0 flex-1 flex-col">
+          <fieldset disabled={busy} className={compact ? "flex min-w-0 flex-col" : "flex min-h-0 flex-1 flex-col"}>
             <div className="flex-1 space-y-4 px-6 pb-3 pt-4">
               <Label htmlFor="new-task-title" className="sr-only">
                 {t("Task title")}
@@ -245,7 +247,7 @@ export function TaskComposer({
                 placeholder={
                   t(draft.kind === "milestone" ? "Milestone title" : "Task title")
                 }
-                className="min-h-10 resize-none border-0 bg-transparent p-0 text-xl font-medium shadow-none focus-visible:ring-0 md:text-xl dark:bg-transparent"
+                className={`${compact ? "min-h-11 pt-2" : "min-h-10"} resize-none border-0 bg-transparent p-0 text-xl font-medium shadow-none focus-visible:ring-0 md:text-xl dark:bg-transparent`}
                 value={draft.title}
                 onChange={(event) => change("title", event.target.value)}
               />
@@ -347,8 +349,8 @@ export function TaskComposer({
               onDetails={() => setDetails((value) => !value)}
               onChange={change}
             />
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 px-6 pb-5 pt-4">
-              <div className="mr-1 flex items-center gap-2 whitespace-nowrap">
+            <div className={`flex shrink-0 flex-wrap items-center justify-end gap-3 px-6 ${compact ? "sticky bottom-0 z-10 border-t bg-card py-3" : "pb-5 pt-4"}`}>
+              {!compact && <div className="mr-1 flex items-center gap-2 whitespace-nowrap">
                 <Switch
                   id="create-another-task"
                   checked={createMore}
@@ -362,7 +364,7 @@ export function TaskComposer({
                 >
                   {t("Create more")}
                 </Label>
-              </div>
+              </div>}
               <Button
                 type="button"
                 variant="ghost"

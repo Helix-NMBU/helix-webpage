@@ -62,7 +62,7 @@ function useBubblePop(anchor: HTMLElement | null, waiting: boolean) {
   return bubble;
 }
 
-export function useGetStarted(go: Go, disabled: boolean, breadcrumb?: string) {
+export function useGetStarted(go: Go, disabled: boolean, breadcrumb?: string, hidden = false) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const location = useLocation();
@@ -80,7 +80,8 @@ export function useGetStarted(go: Go, disabled: boolean, breadcrumb?: string) {
   const here = location.pathname + location.search + location.hash;
   const progress = { ...directory?.getStarted, ...saved };
   const steps = member && directory?.getStarted ? tourSteps(member.featureToggles, directory) : [];
-  const visible = steps.length > 0 && !progress.finished;
+  // The tour points at sidebar controls that phones do not have.
+  const visible = !hidden && steps.length > 0 && !progress.finished;
   const { index, done, resume, next } = tourPosition(steps, progress, current);
   const step = visible && current ? steps[index] : undefined;
   function isOnPage(target: typeof steps[number]) {

@@ -11,6 +11,7 @@ import { HomeRowsSkeleton, HomeSkeleton } from "../MemberPlatform/LoadingSkeleto
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { useMemberFeatureAccess, type MemberFeatureState } from "../MemberPlatform/MemberFeatureAccess";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { agreementsToRenew } from "../PartnerDeals/agreement-stage";
 import { useDaysLeftLabel } from "../PartnerDeals/AgreementStageBadge";
 import { partnerRequestsTransport } from "../PartnerRequests/api";
@@ -102,9 +103,12 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const finance = useFinanceAccess();
   const { projectAccess, viewerId } = directory;
   const season = directory.season ?? "";
-  const pages = member.sponsorPages;
-  const showEvents = member.featureToggles.calendar;
-  const approvesBudgets = finance.access === "allowed" && finance.capabilities?.approveBudget === true;
+  // Phones show the member's own tasks. The calendar, partner and Finance pages behind the rest do not open there.
+  const { compact } = useMemberViewport();
+  const allPages = member.sponsorPages;
+  const pages = compact ? { ...allPages, agreements: false, requests: false, financeReviews: false } : allPages;
+  const showEvents = !compact && member.featureToggles.calendar;
+  const approvesBudgets = !compact && finance.access === "allowed" && finance.capabilities?.approveBudget === true;
   // Agreement access also covers Finance and others who do not renew agreements.
   const renewsAgreements = pages.agreements && (pages.pipeline || (directory.departments ?? [])
     .some(team => canonicalDepartment(team.name) === "Business & Marketing" && team.memberIds.includes(viewerId)));
@@ -133,7 +137,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
     tasks: [...projects.data?.tasks ?? [], ...followUps.tasks],
   }, today);
   const projectNames = new Map(projects.data?.projects.map(project => [project.id, project.name]));
-  const taskLink = (task: Task) => task.followUpDealId ? `/sponsor-pipeline?deal=${encodeURIComponent(task.followUpDealId)}` : `/tasks/${task.id}`;
+  const taskLink = (task: Task) => task.followUpDealId ? compact ? "/tasks" : `/sponsor-pipeline?deal=${encodeURIComponent(task.followUpDealId)}` : `/tasks/${task.id}`;
   const taskPlace = (task: Task) => task.followUpDealId ? t("Pipeline") : projectNames.get(task.projectId ?? "") ?? t("No project");
   const shortDay = (day: string) => day === today ? t("Today") : day === addDays(today, 1) ? t("Tomorrow")
     : day <= addDays(today, 6) ? new Date(day + "T12:00").toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
@@ -162,6 +166,8 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const attention = groups.flatMap(group => group.rows.slice(0, HOME_LIMIT));
   const total = groups.reduce((sum, group) => sum + group.rows.length, 0);
   const sources = [projects, agreements, requests, reviews, budgets];
+  // Without work to list there, a phone would say that nothing waits when only a wider screen can tell.
+  const attentionPanel = compact ? attention.length > 0 : showAttention;
   const loading = followUps.loading || sources.some(source => source.loading);
   const failed = sources.filter(source => source.failed);
   const retry = (items: { reload: () => void }[]) => (
@@ -185,7 +191,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
       {/* The calendar spans the top. The work panels share a row below it, as tall as the longer list until the window is full. */}
       <div className={cn("grid min-h-0 flex-1 content-start gap-4 lg:auto-rows-[minmax(0,auto)]", showEvents && "lg:grid-rows-[auto]", showTasks && "lg:grid-cols-2")}>
         {showEvents && <HomeCalendar tasks={calendarTasks} className={cn(enter, showTasks && "lg:col-span-2")} />}
-        {showAttention && <HomeSection id="home-attention" title="Needs your attention" count={total > attention.length ? total : undefined} className="motion-safe:delay-75">
+        {attentionPanel && <HomeSection id="home-attention" title="Needs your attention" count={total > attention.length ? total : undefined} className="motion-safe:delay-75">
           <div className="space-y-1">
             {attention.length > 0 && <ul>{attention}</ul>}
             {groups.filter(group => group.rows.length > HOME_LIMIT).map(({ to, rows }) => (

@@ -8,6 +8,7 @@ import { Label } from "@libs/components/ui/label";
 import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
   DRIVE_TITLE_LIMIT, driveFileTitle, driveFolderLink, driveLink,
@@ -33,6 +34,9 @@ const linkStyle = "rounded underline underline-offset-4 focus-visible:outline-no
 /** Give this a key from its project or task, so one record never shows another's files. */
 export function DriveFilesSection({ target, repository = driveFiles }: { target: DriveFileTarget; repository?: DriveFilesRepository }) {
   const { t } = useMemberLanguage();
+  // Phones open the files. Attaching, removing and choosing a folder stay on wider screens.
+  const { compact } = useMemberViewport();
+  const phoneTarget = compact ? " inline-flex min-h-11 items-center" : "";
   const notify = useNotify();
   const projectId = "projectId" in target ? target.projectId : undefined;
   const taskId = "taskId" in target ? target.taskId : undefined;
@@ -102,7 +106,7 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
     <section aria-label={t("Files")} aria-busy={busy} className="max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Heading className={projectId ? "text-xl font-medium" : "text-base font-medium"}>{t("Files")}</Heading>
-        <Button ref={attachButton} type="button" size="sm" variant="outline" disabled={!data || busy} onClick={() => show("attach")}>{t("Attach file")}</Button>
+        {!compact && <Button ref={attachButton} type="button" size="sm" variant="outline" disabled={!data || busy} onClick={() => show("attach")}>{t("Attach file")}</Button>}
       </div>
       {failed && !data ? (
         <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button>
@@ -111,10 +115,10 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
           <img src="/integrations/google-drive.svg" alt="" className="size-5 shrink-0" />
           <div className="min-w-0 flex-1 basis-32">
             {folderUrl
-              ? <a href={folderUrl} {...external} className={linkStyle}>{t("Open the project’s Drive folder")}</a>
+              ? <a href={folderUrl} {...external} className={linkStyle + phoneTarget}>{t("Open the project’s Drive folder")}</a>
               : <span className="text-muted-foreground">{t("This project has no Drive folder yet.")}</span>}
           </div>
-          {projectId
+          {compact ? null : projectId
             ? folderUrl
               ? <MemberIconButton icon={IconPencil} label="Change the project’s Drive folder" disabled={busy} onClick={() => show("folder")} />
               : <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => show("folder")}>{t("Choose folder")}</Button>
@@ -127,8 +131,8 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
               return (
                 <li key={file.id} className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-sm">
                   <DriveFileIcon kind={kind} label={t(kindNames[kind])} className="size-5 shrink-0" />
-                  <a href={file.url} {...external} className="min-w-0 flex-1 break-words rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{file.title}</a>
-                  <MemberIconButton icon={IconX} label="Remove {name}" values={{ name: file.title }} disabled={busy} onClick={() => show(file)} />
+                  <a href={file.url} {...external} className={`min-w-0 flex-1 break-words rounded${phoneTarget} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>{file.title}</a>
+                  {!compact && <MemberIconButton icon={IconX} label="Remove {name}" values={{ name: file.title }} disabled={busy} onClick={() => show(file)} />}
                 </li>
               );
             })}

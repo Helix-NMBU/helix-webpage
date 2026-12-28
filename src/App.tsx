@@ -6,7 +6,7 @@ import { getApplicationUrl, isPermanentEnvironment, resolveAppHost } from "@libs
 import { claimNeonAuthSession, NEON_AUTH_SESSION_VERIFIER_PARAM, preloadMemberLanding } from "./features/MemberCV/session";
 import { MemberPageBoundary } from "./features/MemberPlatform/MemberPageBoundary";
 import { WorkspaceShellSkeleton } from "./features/MemberPlatform/LoadingSkeletons";
-import { isPhoneDevice, MIN_MEMBER_VIEWPORT_WIDTH } from "./features/MemberPlatform/MemberViewportGate";
+import { canOpenMemberRoute } from "./features/MemberPlatform/MemberViewportGate";
 import { isMemberPlatform } from "./features/MemberPlatform/routes";
 import { trackMemberPath } from "./features/MemberPlatform/performance";
 
@@ -16,7 +16,7 @@ function loadMemberPlatform() {
   const params = new URLSearchParams(search);
   // Login and OAuth callbacks own their session exchange. Ordinary member
   // routes can start verifying the account while the platform code downloads.
-  if (document.visibilityState === "visible" && window.innerWidth >= MIN_MEMBER_VIEWPORT_WIDTH && !isPhoneDevice()
+  if (document.visibilityState === "visible" && canOpenMemberRoute(pathname)
     && !/^\/login\/*$/i.test(pathname) && !params.has("error") && !params.has(NEON_AUTH_SESSION_VERIFIER_PARAM)) {
     preloadMemberLanding();
   }

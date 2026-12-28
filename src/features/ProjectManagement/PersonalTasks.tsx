@@ -32,6 +32,8 @@ import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type
 import { TaskComposer } from "./TaskComposer";
 import { canAddTask, canManageTask } from "./permissions";
 import { MilestoneDateControl, MilestonePriorityControl } from "./MilestoneTableControls";
+import { PhoneTaskList } from "./PhoneTaskList";
+import { useMemberViewport, WideOnly } from "../MemberPlatform/MemberViewport";
 import { PersonalTaskViewMenu } from "./PersonalTaskViewMenu";
 import {
   assignedTasks,
@@ -65,6 +67,9 @@ export function PersonalTasks({
 }) {
   const { params, latestParams, updateParams: replaceParams } = useLatestSearchParams();
   const { t, language } = useMemberLanguage();
+  const { compact } = useMemberViewport();
+  // The phone layout is fully translated. The wide layout keeps its current wording.
+  const text = (value: string) => compact ? t(value) : value;
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
     if (!task.followUpDealId) return saveProjectStatus(task, status, reason);
@@ -95,7 +100,7 @@ export function PersonalTasks({
   };
   const groups = personalTaskGroups(
     workspace,
-    options.view === "board" ? { ...options, group: "status" } : options,
+    options.view === "board" && !compact ? { ...options, group: "status" } : options,
     today,
   );
   const projects = new Map(
@@ -154,15 +159,15 @@ export function PersonalTasks({
     <section
       ref={region}
       tabIndex={-1}
-      className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
+      className={compact ? "flex w-full min-w-0 flex-col" : `mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading || followUps.loading}
     >
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <h1 id="my-tasks-title" className="sr-only">
-          My tasks
+        <h1 id="my-tasks-title" className={compact ? "text-xl font-medium" : "sr-only"}>
+          {text("My tasks")}
         </h1>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" aria-label={t("Active task filters")}>
+        <div className={`min-w-0 flex-wrap items-center gap-1.5 ${compact ? activeFilters.length ? "order-last flex basis-full" : "hidden" : "flex flex-1"}`} aria-label={t("Active task filters")}>
           {activeFilters.map(filter => <Button key={filter.key} variant="secondary" size="sm" className="h-7 max-w-64 rounded-full"
             aria-label={t("Remove {label} filter", { label: filter.label })}
             onClick={() => {
@@ -179,17 +184,17 @@ export function PersonalTasks({
         <div className="ml-auto flex items-center gap-2">
           {addable.length > 0 && (
             <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating("todo")}>
-              New task
+              {text("New task")}
             </Button>
           )}
-          <PersonalTaskViewMenu
+          {!compact && <PersonalTaskViewMenu
             workspace={workspace}
             assigned={assigned}
             options={options}
             onChange={change}
             onReset={resetView}
             triggerRef={filterTrigger}
-          />
+          />}
           <MemberIconButton
             icon={IconRefresh}
             label="Refresh tasks"
@@ -215,21 +220,23 @@ export function PersonalTasks({
       {!addable.length && !assigned.length && (
         <p className="mb-4 text-sm text-muted-foreground">
           {workspace.canManage
-            ? "Create a project before adding tasks."
-            : "Ask your department lead or a project manager to create and assign tasks."}
+            ? text("Create a project before adding tasks.")
+            : text("Ask your department lead or a project manager to create and assign tasks.")}
         </p>
       )}
       <div
         className={
-          options.view === "board"
+          compact
+            ? "overflow-hidden rounded-xl border bg-background"
+            : options.view === "board"
             ? "flex min-h-0 min-w-0 flex-1 flex-col"
             : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
         {followUps.loading && !groups.length && !assigned.length ? (
           <TextSkeleton label="Loading tasks" className="p-4" />
-        ) : options.view === "board" ? (
-          <TaskBoard
+        ) : <>
+          {options.view === "board" && <WideOnly className="flex min-h-0 min-w-0 flex-1 flex-col"><TaskBoard
             recovery={recovery}
             onCreate={addable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
@@ -240,11 +247,11 @@ export function PersonalTasks({
             onStatusChange={onStatusChange}
             onSaveAssignees={onSaveAssignees}
             onSaveProperties={onSaveProperties}
-          />
-        ) : (
-          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
+          /></WideOnly>}
+          {(options.view !== "board" || compact) && <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
             tasks={groups.flatMap(group => !group.label || disclosure.isOpen(group.id) ? group.tasks : [])}>
-          {groups.length ? <Table>
+          {groups.length ? compact ? <PhoneTaskList groups={groups} disclosure={disclosure} workspace={workspace}
+            busy={busy || loading} today={today} onOpen={onOpen} onStatusChange={onStatusChange} /> : <Table>
             <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
                 <TableHead className="min-w-64 px-4">Task</TableHead>
@@ -382,19 +389,19 @@ export function PersonalTasks({
             <EmptyHeader>
               <EmptyTitle>
                 {assigned.length
-                  ? "No matching tasks"
-                  : "No tasks assigned to you"}
+                  ? text("No matching tasks")
+                  : text("No tasks assigned to you")}
               </EmptyTitle>
               <EmptyDescription>
                 {assigned.length
-                  ? "Adjust the filters or view settings."
-                  : "Tasks assigned to you will appear here."}
+                  ? text(compact ? "Clear the filters to see all your tasks." : "Adjust the filters or view settings.")
+                  : text("Tasks assigned to you will appear here.")}
               </EmptyDescription>
             </EmptyHeader>
             {activeFilters.length > 0 && <Button variant="outline" onClick={clearFilters}>{t("Clear filters")}</Button>}
           </Empty>)}
-          </InlineTaskDrafts>
-        )}
+          </InlineTaskDrafts>}
+        </>}
       </div>
     </section>
   );

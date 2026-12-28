@@ -10,6 +10,13 @@ export const platformNorwegian: Record<string, string> = {
   "Task filters and view": "Oppgavefiltre og visning",
   "Refresh tasks": "Oppdater oppgaver",
   "Hidden": "Skjult",
+  "Main navigation": "Hovednavigasjon",
+  "Helix member": "Helix-medlem",
+  "System": "System",
+  "Use a desktop computer": "Bruk en datamaskin",
+  "Open the member platform on a desktop or laptop to continue.": "Åpne medlemsplattformen på en datamaskin for å fortsette.",
+  "Increase your window size": "Gjør vinduet større",
+  "Make this window wider to continue, or open the member platform on a desktop or laptop.": "Gjør vinduet bredere for å fortsette, eller åpne medlemsplattformen på en datamaskin.",
 
   ...norwegianCopy,
   ...costingNorwegian,
