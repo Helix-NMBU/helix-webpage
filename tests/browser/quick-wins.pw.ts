@@ -101,6 +101,23 @@ test("Members remembers display choices through navigation and reload", async ({
   await expect(page.getByRole("columnheader", { name: "Joined" })).toHaveAttribute("aria-sort", "descending");
 });
 
+test("Members keeps display choices when the member returns before the next page appears", async ({ page }) => {
+  await page.goto("/members?memberRole=platform_tester&testData=full");
+  await page.getByRole("button", { name: "Order by Joined", exact: true }).click();
+  const joined = page.getByRole("columnheader", { name: "Joined" });
+  await expect(joined).toHaveAttribute("aria-sort", "ascending");
+  const sidebar = page.locator('[data-slot="sidebar"]');
+  const home = await sidebar.getByRole("link", { name: "Home", exact: true }).elementHandle();
+  await sidebar.getByRole("link", { name: "Members", exact: true }).evaluate((members: HTMLElement, link) => {
+    // Both clicks land before React can render Home.
+    (link as HTMLElement).click();
+    members.click();
+  }, home);
+  await expect(page).toHaveURL(/sort=joined/);
+  await page.reload();
+  await expect(joined).toHaveAttribute("aria-sort", "ascending");
+});
+
 test("search restores fresh results and updates after a company edit", async ({ page }) => {
   await page.goto("/companies?memberRole=platform_tester&testData=full");
   const search = page.getByRole("button", { name: "Search", exact: true });

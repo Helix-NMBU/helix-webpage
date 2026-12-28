@@ -144,7 +144,12 @@ function Workspace({ children }: { children?: ReactNode }) {
     if (navigation?.editor) navigation.editor.navigate(to, opener);
     else {
       const source = from && sidebarDestination(to.split(/[?#]/, 1)[0], from, directory, finance.access === "allowed").breadcrumb?.href;
-      navigate(to, { replace, state: source && source === from ? { from } : undefined });
+      // The browser address is current even when React has not rendered the page yet.
+      const arriving = to.split(/[?#]/, 1)[0] !== window.location.pathname;
+      navigate(to, { replace, state: {
+        ...(source && source === from ? { from } : {}),
+        ...(arriving ? { visit: crypto.randomUUID() } : {}),
+      } });
       window.scrollTo({ top: 0 });
     }
   }

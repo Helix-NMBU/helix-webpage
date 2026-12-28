@@ -122,3 +122,16 @@ it("remembers Members display choices without persisting searches or record filt
   expect(params.has("roles")).toBe(false);
   expect(params.has("favorites")).toBe(false);
 });
+
+it("restores display choices when a quick return hides the page in between", async () => {
+  const key = "helix-member-view-preferences:member:/members";
+  const router = await open("/members?sort=joined&group=department");
+  // The router only renders the latest location, so the visit to another page never shows.
+  await act(async () => router.navigate("/members", { state: { visit: "return" } }));
+  expect(router.state.location.search).toBe("?sort=joined&group=department");
+  expect(localStorage.getItem(key)).toBe("sort=joined&group=department");
+  // Restoring keeps the state. A later reset must still clear the saved choices.
+  await act(async () => router.navigate("/members", { replace: true, state: router.state.location.state }));
+  expect(router.state.location.search).toBe("");
+  expect(localStorage.getItem(key)).toBeNull();
+});
