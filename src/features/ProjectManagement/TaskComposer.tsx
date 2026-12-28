@@ -47,6 +47,7 @@ export function TaskComposer({
   initialStatus = "todo",
   initialPriority = "normal",
   allowMilestones = true,
+  personal = false,
   initialKind = "task",
   initialMilestoneId = null,
 }: {
@@ -58,6 +59,8 @@ export function TaskComposer({
   initialStatus?: TaskInput["status"];
   initialPriority?: TaskInput["priority"];
   allowMilestones?: boolean;
+  /** Opened from My tasks, where everyone, Leads included, adds tasks only for themselves. */
+  personal?: boolean;
   initialKind?: TaskInput["kind"];
   initialMilestoneId?: string | null;
   onSave: (mutation: ProjectMutation) => Promise<boolean>;
@@ -109,7 +112,7 @@ export function TaskComposer({
   const [kept] = useState(() => restoreTaskDraft(draftKey, opened, workspace));
   const [id, setId] = useState(() => kept?.id ?? crypto.randomUUID());
   const [entered, setDraft] = useState<TaskInput>(kept?.draft ?? opened);
-  const ownOnly = entered.projectId ? !managed.some(project => project.id === entered.projectId) : !managed.length;
+  const ownOnly = personal || (entered.projectId ? !managed.some(project => project.id === entered.projectId) : !managed.length);
   // Derived, so choosing a project they lead brings back the assignees they picked.
   const draft: TaskInput = ownOnly ? { ...entered, kind: "task", assigneeIds: [workspace.viewerId] } : entered;
   const projects = projectsFor(draft.kind);
@@ -338,6 +341,7 @@ export function TaskComposer({
               workspace={workspace}
               projects={projects}
               ownOnly={ownOnly}
+              personal={personal}
               busy={busy}
               details={details}
               onDetails={() => setDetails((value) => !value)}

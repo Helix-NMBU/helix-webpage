@@ -201,6 +201,7 @@ export function PersonalTasks({
       </div>
       {creating && addable.length > 0 && (
         <TaskComposer
+          personal
           workspace={projectWorkspace}
           projectId={selected?.id ?? null}
           initialStatus={creating}

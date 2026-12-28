@@ -51,3 +51,27 @@ test("a member adds their own task, describes it and comments on it", async ({ p
   await expect(comments.getByRole("article")).toHaveCount(0);
   await expect(input).toBeFocused();
 });
+
+test("a lead adds tasks only for themselves from My tasks and assigns others from the project", async ({ page }) => {
+  await page.goto("/tasks?memberRole=platform_tester&testData=full");
+  const opener = page.getByRole("button", { name: "New task", exact: true });
+  const dialog = page.getByRole("dialog");
+  const assignee = dialog.locator("#new-task-assignee");
+  await opener.press("Enter");
+  await dialog.getByLabel("Task title", { exact: true }).fill("Check the lead bolts");
+  await dialog.getByRole("combobox", { name: "Related project" }).click();
+  await page.getByRole("option", { name: "Chassis & assembly", exact: true }).click();
+  await expect(assignee).toBeDisabled();
+  await dialog.getByRole("button", { name: "More details" }).press("Enter");
+  await expect(dialog.getByLabel("Task type", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Work item", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Create task", exact: true }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Check the lead bolts", exact: true })).toBeVisible();
+
+  await page.goto("/projects/00000000-0000-4000-8000-000000000100?tab=tasks");
+  await opener.press("Enter");
+  await expect(assignee).toBeEnabled();
+});
