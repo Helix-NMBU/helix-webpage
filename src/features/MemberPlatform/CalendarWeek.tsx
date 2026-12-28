@@ -12,18 +12,21 @@ const top = (minutes: number) => (minutes / 60) * HOUR_HEIGHT;
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const eventClass =
-  "cursor-pointer overflow-hidden rounded border border-background text-left text-[11px] leading-tight font-medium text-foreground outline-none focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring";
+  "cursor-pointer overflow-hidden rounded-[5px] text-left text-[11px] leading-tight font-medium text-foreground outline-none focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring";
+
+/** The event being written. It is a preview of the editor, so it takes no input of its own. */
+export const isDraft = (event: CalendarEvent) => event.id === "draft";
+export const draftProps = (event: CalendarEvent) => isDraft(event) ? { "aria-hidden": true, tabIndex: -1, disabled: true } : {};
+export const draftClass = "pointer-events-none bg-primary text-primary-foreground";
 
 export type NewEventAt = { day: string; time?: string; allDay?: boolean };
 
-export function CalendarWeek({ first, day, events, locale, draft, onSelect, onCreate, onOpen }: {
+export function CalendarWeek({ first, day, events, locale, onSelect, onCreate, onOpen }: {
   /** The Monday to start on. */
   first: string;
   day: string;
   events: CalendarEvent[];
   locale: string;
-  /** Where a new event is being written. */
-  draft?: NewEventAt;
   onSelect: (day: string) => void;
   /** The popover opens beside the anchor. Focus returns to the day, since empty hours take no focus. */
   onCreate: (at: NewEventAt, anchor: HTMLElement, returnFocus: HTMLElement | null) => void;
@@ -91,7 +94,7 @@ export function CalendarWeek({ first, day, events, locale, draft, onSelect, onCr
             <div
               key={date}
               data-all-day={date}
-              className={cn("min-h-7 min-w-0 space-y-0.5 border-l p-0.5 select-none hover:bg-muted/50", draft?.day === date && draft.allDay && "bg-primary/10")}
+              className={cn("min-h-7 min-w-0 space-y-0.5 border-l p-0.5 select-none hover:bg-muted/50")}
               onClick={() => onSelect(date)}
               onDoubleClick={(e) => create({ day: date, allDay: true }, e.currentTarget)}
             >
@@ -99,7 +102,8 @@ export function CalendarWeek({ first, day, events, locale, draft, onSelect, onCr
                 <button
                   type="button"
                   key={event.id}
-                  className={cn(eventClass, "block w-full truncate bg-primary/10 px-1.5 py-0.5 hover:bg-primary/20")}
+                  {...draftProps(event)}
+                  className={cn(eventClass, "block w-full truncate bg-primary/15 px-1.5 py-0.5 hover:bg-primary/25", isDraft(event) && draftClass)}
                   onClick={(e) => { e.stopPropagation(); onOpen(date, event, e.currentTarget); }}
                   onDoubleClick={(e) => e.stopPropagation()}
                 >
@@ -127,7 +131,6 @@ export function CalendarWeek({ first, day, events, locale, draft, onSelect, onCr
                   className={cn(
                     "select-none hover:bg-muted/60",
                     index % 2 === 0 && index > 0 && "border-t",
-                    draft?.day === date && draft.time === time && "bg-primary/10",
                   )}
                   style={{ height: top(SLOT_MINUTES) }}
                   onClick={() => onSelect(date)}
@@ -139,7 +142,12 @@ export function CalendarWeek({ first, day, events, locale, draft, onSelect, onCr
               <button
                 type="button"
                 key={event.id}
-                className={cn(eventClass, "absolute z-10 flex flex-col bg-[color-mix(in_oklab,var(--primary)_15%,var(--background))] px-1.5 py-1 hover:bg-[color-mix(in_oklab,var(--primary)_25%,var(--background))]")}
+                {...draftProps(event)}
+                className={cn(
+                  eventClass,
+                  "absolute z-10 flex flex-col border-l-3 border-primary bg-[color-mix(in_oklab,var(--primary)_14%,var(--background))] px-1.5 py-1 shadow-[0_0_0_1px_var(--background)] hover:bg-[color-mix(in_oklab,var(--primary)_22%,var(--background))]",
+                  isDraft(event) && draftClass,
+                )}
                 style={{ top: top(start) + 1, height: top(end - start) - 2, left: `${(column / count) * 100}%`, width: `calc(${100 / count}% - 2px)` }}
                 onClick={(e) => onOpen(date, event, e.currentTarget)}
               >

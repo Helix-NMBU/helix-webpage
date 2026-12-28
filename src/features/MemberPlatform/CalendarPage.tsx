@@ -13,14 +13,15 @@ import {
   CalendarWeeks,
 } from "@ui-sdk/react/calendar";
 import { Button } from "@libs/components/ui/button";
-import { ButtonGroup } from "@libs/components/ui/button-group";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
+import { cn } from "@libs/lib/utils";
 import { MemberIconButton } from "./MemberIconButton";
 import { useMemberLanguage } from "./MemberLanguage";
 import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
 import { CalendarEventPopover } from "./CalendarEventPopover";
-import { CalendarWeek, type NewEventAt } from "./CalendarWeek";
+import { CalendarWeek, draftClass, draftProps, isDraft, type NewEventAt } from "./CalendarWeek";
 import { weekLabel, weekNumber, weekStart } from "./calendar-week";
 import {
   calendarRequest,
@@ -59,6 +60,7 @@ export default function CalendarPage() {
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState(() => day.slice(0, 7));
   const [editor, setEditor] = useState<Editor>();
+  const [draft, setDraft] = useState<CalendarEvent>();
   const dirty = useRef(false);
   const week = params.get("view") === "week";
   const first = week ? weekStart(day) : monthGridStart(month);
@@ -159,7 +161,9 @@ export default function CalendarPage() {
   }
   function openEditor(next: Editor) {
     // Never replace an event the member is still typing.
-    if (!dirty.current) setEditor(next);
+    if (dirty.current) return;
+    setDraft(undefined);
+    setEditor(next);
   }
   function showView(next: "month" | "week") {
     setMonth(day.slice(0, 7));
@@ -193,8 +197,10 @@ export default function CalendarPage() {
       </section>
     );
 
-  const eventsFor = (date: string) =>
-    events
+  // The event being written shows in the calendar, but not yet in the schedule.
+  const shownEvents = editor && !editor.event && draft ? [draft, ...events] : events;
+  const eventsFor = (date: string, source = events) =>
+    source
       .filter((event) => occursOn(event, date))
       .sort((a, b) =>
         a.start.dateTime && b.start.dateTime
@@ -205,6 +211,7 @@ export default function CalendarPage() {
   const knownGuests = [...new Set(events.flatMap((event) => guestsOf(event).map(({ email }) => email!.toLowerCase())))].sort();
   return (
     <section aria-label={t("Calendar")} className="min-w-0 px-1 py-2">
+      <Tabs value={week ? "week" : "month"} onValueChange={(next) => showView(next === "week" ? "week" : "month")} className="block">
       <Calendar
         locale={locale}
         weekStartsOn={1}
@@ -218,43 +225,40 @@ export default function CalendarPage() {
         }}
       >
         <header className="mb-4 flex flex-wrap items-center gap-1">
+          <Button size="sm" variant="outline" className="mr-1" onClick={() => { setDay(today()); setMonth(today().slice(0, 7)); }}>
+            {t("Today")}
+          </Button>
+          <MemberIconButton icon={IconChevronLeft} label={week ? "Previous week" : "Previous month"} onClick={() => navigate(-1)} />
+          <MemberIconButton icon={IconChevronRight} label={week ? "Next week" : "Next month"} onClick={() => navigate(1)} />
           {week ? (
-            <h2 className="mr-2 flex min-w-36 items-baseline gap-2 text-base font-medium">
+            <h2 className="ml-1.5 flex items-baseline gap-2 text-base font-semibold">
               {weekLabel(first, locale)}
               <span className="text-xs font-normal text-muted-foreground">{t("Week {number}", { number: weekNumber(first) })}</span>
             </h2>
-          ) : <CalendarHeading className="mr-2 min-w-36 text-base font-medium first-letter:uppercase" />}
-          <MemberIconButton icon={IconChevronLeft} label={week ? "Previous week" : "Previous month"} onClick={() => navigate(-1)} />
-          <MemberIconButton icon={IconChevronRight} label={week ? "Next week" : "Next month"} onClick={() => navigate(1)} />
-          <Button size="sm" variant="outline" className="ml-2" onClick={() => { setDay(today()); setMonth(today().slice(0, 7)); }}>
-            {t("Today")}
-          </Button>
-          <ButtonGroup aria-label={t("Calendar view")} className="ml-auto">
-            {(["month", "week"] as const).map((view) => (
-              <Button key={view} size="sm" variant="outline" aria-pressed={week === (view === "week")}
-                className="text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => showView(view)}>
-                {t(view === "week" ? "Week" : "Month")}
-              </Button>
-            ))}
-          </ButtonGroup>
-          <MemberIconButton
-            className="mx-1"
-            label="Refresh calendar"
-            icon={IconRefresh}
-            disabled={loading}
-            onClick={load}
-          />
-          <Button size="sm" onClick={(e) => openEditor({ day, anchor: e.currentTarget })}>
-            {t("New event")}
-          </Button>
+          ) : <CalendarHeading className="ml-1.5 text-base font-semibold first-letter:uppercase" />}
+          <div className="ml-auto flex items-center gap-1">
+            <MemberIconButton
+              label="Refresh calendar"
+              icon={IconRefresh}
+              disabled={loading}
+              onClick={load}
+            />
+            <TabsList aria-label={t("Calendar view")} className="mx-1 group-data-horizontal/tabs:h-8">
+              <TabsTrigger value="week" className="min-w-16 px-3 text-[13px]">{t("Week")}</TabsTrigger>
+              <TabsTrigger value="month" className="min-w-16 px-3 text-[13px]">{t("Month")}</TabsTrigger>
+            </TabsList>
+            <Button size="sm" onClick={(e) => openEditor({ day, anchor: e.currentTarget })}>
+              {t("New event")}
+            </Button>
+          </div>
         </header>
+        <TabsContent value={week ? "week" : "month"} tabIndex={-1}>
         {week ? (
           <CalendarWeek
             first={first}
             day={day}
-            events={events}
+            events={shownEvents}
             locale={locale}
-            draft={editor && !editor.event ? editor : undefined}
             onSelect={setDay}
             onCreate={(at, anchor, returnFocus) => {
               setDay(at.day);
@@ -278,7 +282,7 @@ export default function CalendarPage() {
               </CalendarWeekdays>
               <CalendarWeeks>
                 {(cell) => {
-                  const items = eventsFor(cell.date);
+                  const items = eventsFor(cell.date, shownEvents).sort((a, b) => Number(isDraft(b)) - Number(isDraft(a)));
                   return (
                     <CalendarDay
                       value={cell.date}
@@ -311,7 +315,12 @@ export default function CalendarPage() {
                               type="button"
                               tabIndex={-1}
                               key={event.id}
-                              className="block w-full cursor-pointer truncate rounded bg-primary/10 px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+                              {...draftProps(event)}
+                              className={cn(
+                                "flex w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                event.start.date ? "bg-primary/15 hover:bg-primary/25" : "hover:bg-foreground/10",
+                                isDraft(event) && draftClass,
+                              )}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setDay(cell.date);
@@ -320,14 +329,15 @@ export default function CalendarPage() {
                               onDoubleClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => e.stopPropagation()}
                             >
+                              {!event.start.date && <span aria-hidden="true" className={cn("h-3 w-[3px] shrink-0 rounded-full", isDraft(event) ? "bg-current" : "bg-primary")} />}
+                              <span className="min-w-0 flex-1 truncate">{event.summary || t("Untitled")}</span>
                               {startsOn(event, cell.date) && (
-                                <span className="mr-1 hidden font-normal tabular-nums lg:inline">{startsOn(event, cell.date)}</span>
+                                <span className={cn("hidden shrink-0 font-normal tabular-nums lg:inline", !isDraft(event) && "text-muted-foreground")}>{startsOn(event, cell.date)}</span>
                               )}
-                              {event.summary || t("Untitled")}
                             </button>
                           ))}
                           {items.length > 2 && (
-                            <span className="text-xs text-muted-foreground">{t("+{count} more", { count: items.length - 2 })}</span>
+                            <span className="block px-1.5 text-[11px] text-muted-foreground">{t("+{count} more", { count: items.length - 2 })}</span>
                           )}
                         </span>
                       )}
@@ -379,7 +389,9 @@ export default function CalendarPage() {
             })}
           </aside>
         </div>}
+        </TabsContent>
       </Calendar>
+      </Tabs>
       {editor && (
         <CalendarEventPopover
           key={editor.event?.id ?? `new-${editor.day}-${editor.time}-${editor.allDay}`}
@@ -389,6 +401,7 @@ export default function CalendarPage() {
           returnFocus={editor.returnFocus}
           dirty={dirty}
           knownGuests={knownGuests}
+          onPreview={setDraft}
           onClose={() => setEditor(undefined)}
           onSave={async (change) => {
             const { event } = await calendarRequest(owner, "", change);

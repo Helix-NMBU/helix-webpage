@@ -30,7 +30,7 @@ test("calendar supports keyboard navigation and event changes without inbox upda
   await page.reload();
   await entry.click();
   await dialog.getByLabel("Title").fill("Frame review");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: /All day.*Frame review/ }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete event" }).click();
@@ -51,13 +51,13 @@ test("double-clicking a day adds a Google Meet event with guests beside it", asy
   // A click elsewhere closes an untouched event, and Escape returns to the day.
   await cell("16").dblclick();
   await expect(title).toBeFocused();
-  await expect(editor.getByLabel("Start date")).toHaveValue("2026-12-16");
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("16 Dec");
   await page.keyboard.press("Escape");
   await expect(cell("16")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(title).toBeFocused();
   await cell("15").dblclick();
-  await expect(editor.getByLabel("Start date")).toHaveValue("2026-12-15");
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("15 Dec");
 
   // Typed work survives a stray click. Moving the start keeps the length.
   await title.fill("Sponsor call");
@@ -65,6 +65,19 @@ test("double-clicking a day adds a Google Meet event with guests beside it", asy
   await expect(title).toHaveValue("Sponsor call");
   await editor.getByLabel("Start time").fill("13:30");
   await expect(editor.getByLabel("End time")).toHaveValue("14:30");
+  // An end before the start runs past midnight, and typing on brings it back.
+  await editor.getByLabel("End time").fill("01:00");
+  await expect(editor.getByRole("button", { name: /^End date/ })).toContainText("16 Dec");
+  await editor.getByLabel("End time").fill("14:30");
+  await expect(editor.getByRole("button", { name: /^End date/ })).toHaveCount(0);
+  // The date picker closes on its own and keeps the event open.
+  for (const date of ["14 December", "15 December"]) {
+    await editor.getByRole("button", { name: /^Start date/ }).click();
+    await page.getByRole("dialog", { name: "Start date calendar" }).getByRole("gridcell", { name: new RegExp(date) }).click();
+    await expect(page.getByRole("dialog", { name: "Start date calendar" })).toHaveCount(0);
+    await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText(date.slice(0, 6));
+  }
+  await expect(title).toHaveValue("Sponsor call");
   await editor.getByRole("switch", { name: "Google Meet video call" }).click();
   const guests = editor.getByRole("combobox", { name: "Add guests by email" });
   await guests.fill("ada");
@@ -79,18 +92,18 @@ test("double-clicking a day adds a Google Meet event with guests beside it", asy
 
   // The event opens from the month, and its call can be removed.
   await page.reload();
-  await cell("15").getByRole("button", { name: /13:30\s*Sponsor call/ }).click();
+  await cell("15").getByRole("button", { name: /Sponsor call\s*13:30/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit event" });
   await expect(edit.getByRole("link", { name: "Join Google Meet" })).toBeVisible();
   await edit.getByRole("switch", { name: "Google Meet video call" }).click();
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toHaveCount(0);
   await expect(schedule.getByRole("button", { name: /Sponsor call/ })).toBeVisible();
   await expect(schedule.getByRole("link")).toHaveCount(0);
 
   // A neighboring month's day opens on that day without turning the page.
   await grid.getByRole("gridcell").last().dblclick();
-  await expect(editor.getByLabel("Start date")).toHaveValue("2027-01-10");
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("10 Jan 2027");
   await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
 });
 
@@ -98,7 +111,7 @@ test("the week view adds events at an hour, keeps the day between layouts and is
   await page.clock.setFixedTime(new Date("2026-12-16T10:20:00"));
   await page.goto("/calendar");
   page.setDefaultTimeout(10_000);
-  await page.getByRole("button", { name: "Week", exact: true }).click();
+  await page.getByRole("tab", { name: "Week" }).click();
   await expect(page).toHaveURL(/view=week/);
   await expect(page.getByRole("heading", { name: "14 – 20 December 2026 Week 51" })).toBeVisible();
   const week = page.getByRole("region", { name: "Week" });
@@ -115,7 +128,7 @@ test("the week view adds events at an hour, keeps the day between layouts and is
   await page.keyboard.press("Escape");
   await expect(thursday).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(editor.getByLabel("Start date")).toHaveValue("2026-12-17");
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("17 Dec");
   await page.keyboard.press("Escape");
   await slot("2026-12-17T13:30").dblclick();
   await editor.getByLabel("Title").fill("Frame review");
@@ -142,7 +155,7 @@ test("the week view adds events at an hour, keeps the day between layouts and is
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("heading", { name: "28 Dec 2026 – 3 Jan 2027 Week 53" })).toBeVisible();
   await page.getByRole("button", { name: "Today" }).click();
-  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await page.getByRole("tab", { name: "Month" }).click();
   await expect(page).not.toHaveURL(/view=/);
   await expect(page.getByRole("gridcell").getByRole("button", { name: /Frame review/ })).toBeVisible();
 });

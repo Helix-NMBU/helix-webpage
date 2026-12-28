@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { IconCheck, IconCopy, IconX } from "@tabler/icons-react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  IconAlignLeft, IconCheck, IconClock, IconCopy, IconExternalLink, IconMapPin, IconTrash, IconUsers, IconVideo, IconX, type TablerIcon,
+} from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
+import { DatePicker } from "@libs/components/ui/date-picker";
 import { Input } from "@libs/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@libs/components/ui/popover";
 import { Switch } from "@libs/components/ui/switch";
 import { Textarea } from "@libs/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@libs/components/ui/tooltip";
+import { cn } from "@libs/lib/utils";
 import { useMemberLanguage } from "./MemberLanguage";
 import { MemberIconButton } from "./MemberIconButton";
 import { useNotify } from "./MemberNotifications";
@@ -49,6 +54,35 @@ function moveStart(times: Times, change: Partial<Times>): Times {
   return { ...next, endDate: value.slice(0, 10), endTime: value.slice(11) };
 }
 
+/** An end before the start on the same day means that the event runs past midnight. */
+function moveEndTime(times: Times, endTime: string): Times {
+  const nextDay = offsetDay(times.startDate, 1);
+  const next = { ...times, endTime };
+  if (!endTime || !times.startTime) return next;
+  if (times.endDate === times.startDate && endTime <= times.startTime) return { ...next, endDate: nextDay };
+  // Undo it when the member keeps typing, such as 1 and then 15:00.
+  if (times.endDate === nextDay && times.endTime <= times.startTime && endTime > times.startTime) return { ...next, endDate: times.startDate };
+  return next;
+}
+function dayLabel(day: string, locale: string) {
+  const year = day.slice(0, 4) === localDate(new Date()).slice(0, 4) ? undefined : "numeric";
+  return new Date(day + "T12:00").toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", year });
+}
+
+// Quiet until used, so the card reads as an event rather than a form.
+const field =
+  "h-7 rounded-md border-transparent bg-transparent px-1.5 text-[13px] shadow-none hover:bg-foreground/5 focus-visible:border-transparent focus-visible:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring/60 md:text-[13px] dark:bg-transparent";
+
+/** The icon stands in for a field label. Each field also has its own accessible name. */
+function Row({ icon: Icon, children }: { icon: TablerIcon; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2">
+      <Icon aria-hidden="true" className="mt-1.5 size-4 text-muted-foreground" />
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
 export function CalendarEventPopover({
   at,
   event,
@@ -56,6 +90,7 @@ export function CalendarEventPopover({
   returnFocus,
   dirty,
   knownGuests,
+  onPreview,
   onSave,
   onClose,
 }: {
@@ -68,6 +103,8 @@ export function CalendarEventPopover({
   /** Tells the page that closing would lose typed changes. */
   dirty: RefObject<boolean>;
   knownGuests: string[];
+  /** Shows a new event in the calendar while it is written. */
+  onPreview: (event: CalendarEvent) => void;
   onSave: (change: CalendarChange) => Promise<void>;
   onClose: () => void;
 }) {
@@ -107,7 +144,7 @@ export function CalendarEventPopover({
         side="right"
         align="start"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-88 max-w-[calc(100vw-1.5rem)] gap-3 overflow-y-auto"
+        className="max-h-(--radix-popover-content-available-height) w-84 max-w-[calc(100vw-1.5rem)] gap-0 overflow-y-auto p-3 text-[13px] shadow-xl"
         onKeyDown={(e) => {
           // Search must not open over an event the member is typing.
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") e.preventDefault();
@@ -130,26 +167,27 @@ export function CalendarEventPopover({
       >
         {readOnly
           ? <EventDetails event={event} language={language} />
-          : <EventForm at={at} event={event} busy={busy} knownGuests={knownGuests} onSave={save} onClose={onClose}
+          : <EventForm at={at} event={event} busy={busy} knownGuests={knownGuests} onPreview={onPreview} onSave={save} onClose={onClose}
               onDirty={() => { dirty.current = true; }} />}
       </PopoverContent>
     </Popover>
   );
 }
 
+/** Joining is the main action once a call exists. */
 function CallLink({ event }: { event: CalendarEvent }) {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const [copied, setCopied] = useState(false);
   const call = videoCall(event);
-  if (!call) return meetPending(event)
-    ? <p className="text-xs text-muted-foreground">{t("Google is creating the Meet link.")}</p> : null;
+  if (!call) return null;
   return (
-    <div className="flex items-center gap-1">
-      <Button asChild size="sm" className="min-w-0 flex-1">
+    <span className="flex min-w-0 items-center gap-1">
+      <Button asChild size="sm" className="h-7 min-w-0 px-2.5 text-[13px]">
         <a href={call.url} target="_blank" rel="noreferrer"><span className="truncate">{t("Join {service}", { service: t(call.name) })}</span></a>
       </Button>
       <MemberIconButton
+        size="icon-xs"
         icon={copied ? IconCheck : IconCopy}
         label={copied ? "Copied" : "Copy meeting link"}
         onClick={() => {
@@ -157,17 +195,23 @@ function CallLink({ event }: { event: CalendarEvent }) {
             notify(t("Could not copy the link"), t("Try again."), { variant: "error" }));
         }}
       />
-    </div>
+    </span>
   );
 }
 
 function GoogleLink({ event }: { event?: CalendarEvent }) {
   const { t } = useMemberLanguage();
   if (!event?.htmlLink?.startsWith("https://")) return null;
+  const label = t("Open in Google Calendar");
   return (
-    <a href={event.htmlLink} target="_blank" rel="noreferrer" className="self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
-      {t("Open in Google Calendar")}
-    </a>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button asChild size="icon-sm" variant="ghost">
+          <a href={event.htmlLink} target="_blank" rel="noreferrer" aria-label={label}><IconExternalLink aria-hidden="true" /></a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -176,56 +220,67 @@ const guestLabel = (guest: CalendarGuest) => guest.displayName || guest.email;
 function EventDetails({ event, language }: { event: CalendarEvent; language: "en" | "nb" }) {
   const { t } = useMemberLanguage();
   const locale = language === "nb" ? "nb-NO" : "en-GB";
-  const date = (value: Date) => value.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
-  const time = (value: Date) => value.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-  const start = new Date(event.start.dateTime ?? event.start.date + "T12:00");
-  const end = new Date(event.end.dateTime ?? offsetDay(event.end.date!, -1) + "T12:00");
-  const sameDay = date(start) === date(end);
+  const start = localDate(new Date(event.start.dateTime ?? event.start.date + "T12:00"));
+  const end = localDate(new Date(event.end.dateTime ?? offsetDay(event.end.date!, -1) + "T12:00"));
+  const from = dayLabel(start.slice(0, 10), locale);
+  const to = dayLabel(end.slice(0, 10), locale);
   const when = event.start.dateTime
-    ? `${date(start)}, ${time(start)} – ${sameDay ? "" : date(end) + ", "}${time(end)}`
-    : sameDay ? date(start) : `${date(start)} – ${date(end)}`;
+    ? `${from}, ${start.slice(11)} – ${from === to ? "" : to + ", "}${end.slice(11)}`
+    : from === to ? from : `${from} – ${to}`;
   const organizer = event.organizer?.displayName || event.organizer?.email;
   const guests = guestsOf(event);
   const description = event.description && plainText(event.description);
   return (
-    <>
-      <div className="space-y-1">
-        <h2 className="text-base font-medium wrap-anywhere">{event.summary || t("Untitled")}</h2>
-        <p className="text-muted-foreground">{when}</p>
-        {event.location && <p className="wrap-anywhere">{event.location}</p>}
+    <div className="space-y-2 leading-7">
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="min-w-0 py-0.5 pl-1 text-base leading-6 font-semibold wrap-anywhere">{event.summary || t("Untitled")}</h2>
+        <GoogleLink event={event} />
       </div>
-      <CallLink event={event} />
-      {organizer && !event.organizer?.self && <p className="text-xs text-muted-foreground">{t("Organized by {name}", { name: organizer })}</p>}
-      {guests.length > 0 && (
-        <ul aria-label={t("Guests")} className="max-h-32 space-y-1 overflow-y-auto">
-          {guests.map((guest) => (
-            <li key={guest.email} className="flex justify-between gap-3">
-              <span className="truncate">{guestLabel(guest)}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{t(answers[guest.responseStatus ?? ""] ?? "No reply")}</span>
-            </li>
-          ))}
-        </ul>
+      <Row icon={IconClock}>{when}</Row>
+      {(videoCall(event) || meetPending(event)) && (
+        <Row icon={IconVideo}>{videoCall(event) ? <CallLink event={event} /> : t("Google is creating the Meet link.")}</Row>
       )}
-      {description && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">{description}</p>}
-      <GoogleLink event={event} />
-    </>
+      {event.location && <Row icon={IconMapPin}><p className="py-1 leading-5 wrap-anywhere">{event.location}</p></Row>}
+      {(guests.length > 0 || (organizer && !event.organizer?.self)) && (
+        <Row icon={IconUsers}>
+          {organizer && !event.organizer?.self && <p className="truncate text-muted-foreground">{t("Organized by {name}", { name: organizer })}</p>}
+          {guests.length > 0 && (
+            <ul aria-label={t("Guests")} className="max-h-28 overflow-y-auto">
+              {guests.map((guest) => (
+                <li key={guest.email} className="flex justify-between gap-3">
+                  <span className="truncate" title={guest.email}>{guestLabel(guest)}</span>
+                  <span className="shrink-0 text-xs leading-7 text-muted-foreground">{t(answers[guest.responseStatus ?? ""] ?? "No reply")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Row>
+      )}
+      {description && (
+        <Row icon={IconAlignLeft}><p className="max-h-40 overflow-y-auto py-1 leading-5 whitespace-pre-wrap wrap-anywhere">{description}</p></Row>
+      )}
+    </div>
   );
 }
 
-function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
+function EventForm({ at, event, busy, knownGuests, onDirty, onPreview, onSave, onClose }: {
   at: NewEventAt;
   event?: CalendarEvent;
   busy: boolean;
   knownGuests: string[];
   onDirty: () => void;
+  onPreview: (event: CalendarEvent) => void;
   onSave: (change: CalendarChange) => Promise<void>;
   onClose: () => void;
 }) {
-  const { t } = useMemberLanguage();
+  const { t, language } = useMemberLanguage();
+  const locale = language === "nb" ? "nb-NO" : "en-GB";
   const notify = useNotify();
   const [deleting, setDeleting] = useState(false);
+  const [title, setTitle] = useState(event?.summary ?? "");
   const [allDay, setAllDay] = useState(event ? Boolean(event.start.date) : at.allDay === true);
   const [times, setTimes] = useState(() => initialTimes(at, event));
+  const [endDateShown, setEndDateShown] = useState(false);
   const call = event && videoCall(event);
   const hadMeet = !!call?.meet || (!!event && meetPending(event));
   const [meet, setMeet] = useState(hadMeet);
@@ -234,6 +289,20 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
   const [guests, setGuests] = useState(invitedEmails);
   const [guestText, setGuestText] = useState("");
   const guestInput = useRef<HTMLInputElement>(null);
+  const isNew = !event;
+
+  useEffect(() => {
+    if (!isNew) return;
+    const { startDate, startTime, endDate, endTime } = times;
+    const start = Date.parse(`${startDate}T${allDay ? "00:00" : startTime}`);
+    const end = Date.parse(`${allDay ? offsetDay(endDate, 1) : endDate}T${allDay ? "00:00" : endTime}`);
+    if (!(end > start)) return;
+    onPreview({
+      id: "draft", etag: "", summary: title.trim() || t("New event"),
+      start: allDay ? { date: startDate } : { dateTime: new Date(start).toISOString() },
+      end: allDay ? { date: offsetDay(endDate, 1) } : { dateTime: new Date(end).toISOString() },
+    });
+  }, [allDay, isNew, onPreview, t, times, title]);
 
   /** Turns typed addresses into guests. Returns null when one is not an email address. */
   function addGuests() {
@@ -251,9 +320,9 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
 
   if (deleting)
     return (
-      <>
+      <div className="space-y-3 p-1">
         <div className="space-y-1">
-          <h2 className="font-medium">{t("Delete this event?")}</h2>
+          <h2 className="text-sm font-medium">{t("Delete this event?")}</h2>
           <p className="text-muted-foreground wrap-anywhere">{event?.summary || t("Untitled")}</p>
           {event?.recurringEventId && <p className="text-xs text-muted-foreground">{t("This occurrence only")}</p>}
           {invited.length > 0 && <p className="text-xs text-muted-foreground">{t("Google will tell guests that it is cancelled.")}</p>}
@@ -262,14 +331,23 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
           <Button autoFocus size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(false)}>{t("Cancel")}</Button>
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => void onSave({ operation: "delete" })}>{t("Delete event")}</Button>
         </div>
-      </>
+      </div>
     );
 
-  const move = (change: Partial<Times>) => { onDirty(); setTimes((current) => moveStart(current, change)); };
-  const setEnd = (change: Partial<Times>) => { onDirty(); setTimes((current) => ({ ...current, ...change })); };
+  const change = (update: (current: Times) => Times) => { onDirty(); setTimes(update); };
+  const sameDay = times.startDate === times.endDate;
+  const date = (label: string, value: string, set: (value: string) => void) => (
+    <DatePicker label={t(label)} value={value} locale={locale} text={t} clearable={false} disabled={busy}
+      format={(day) => dayLabel(day, locale)} className="h-7 min-h-7 px-1.5 text-[13px] first-letter:uppercase"
+      onChange={(next) => { if (next) set(next); }} />
+  );
+  const time = (label: string, value: string, set: (value: string) => void) => (
+    <Input type="time" required aria-label={t(label)} value={value} onChange={(e) => set(e.target.value)}
+      className={cn(field, "w-auto tabular-nums [&::-webkit-calendar-picker-indicator]:hidden")} />
+  );
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-col"
       onInput={onDirty}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -292,7 +370,7 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
         const guestsChanged = people.length !== invitedEmails.length || people.some((email) => !invitedEmails.includes(email));
         void onSave({
           operation: event ? "update" : "create",
-          summary: String(data.get("summary")),
+          summary: title,
           allDay,
           start,
           end,
@@ -303,52 +381,63 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
         });
       }}
     >
-      {event && <CallLink event={event} />}
-      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-1.5">
         <Input
           autoFocus
-          name="summary"
           required
           maxLength={1024}
           aria-label={t("Title")}
-          placeholder={t("Title")}
+          placeholder={t("Add title")}
           autoComplete="off"
-          defaultValue={event?.summary}
-          className="font-medium"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className={cn(field, "mb-0.5 h-9 text-base font-semibold placeholder:font-medium md:text-base")}
         />
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5">
-          <span aria-hidden="true" className="text-muted-foreground">{t("Starts")}</span>
-          <Input type="date" required aria-label={t("Start date")} value={times.startDate} className={allDay ? "col-span-2 h-8" : "h-8"}
-            onChange={(e) => move({ startDate: e.target.value })} />
-          {!allDay && <Input type="time" required aria-label={t("Start time")} value={times.startTime} className="h-8 w-auto"
-            onChange={(e) => move({ startTime: e.target.value })} />}
-          <span aria-hidden="true" className="text-muted-foreground">{t("Ends")}</span>
-          <Input type="date" required aria-label={t("End date")} value={times.endDate} className={allDay ? "col-span-2 h-8" : "h-8"}
-            onChange={(e) => setEnd({ endDate: e.target.value })} />
-          {!allDay && <Input type="time" required aria-label={t("End time")} value={times.endTime} className="h-8 w-auto"
-            onChange={(e) => setEnd({ endTime: e.target.value })} />}
-        </div>
-        <label className="flex items-center gap-2">
-          <Checkbox checked={allDay} onCheckedChange={(value) => { onDirty(); setAllDay(value === true); }} />
-          {t("All day")}
-        </label>
-        {(!call || call.meet) && (
-          <label className="flex items-center justify-between gap-2">
-            {t("Google Meet video call")}
-            <Switch checked={meet} onCheckedChange={(value) => { onDirty(); setMeet(value); }} />
-          </label>
-        )}
-        <div className="space-y-1.5">
+        <Row icon={IconClock}>
+          <div className="flex flex-wrap items-center gap-x-0.5">
+            {date("Start date", times.startDate, (startDate) => change((current) => moveStart(current, { startDate })))}
+            {!allDay && time("Start time", times.startTime, (startTime) => change((current) => moveStart(current, { startTime })))}
+            <span aria-hidden="true" className="text-muted-foreground">–</span>
+            {(allDay || endDateShown || !sameDay) &&
+              <span data-end-date="">{date("End date", times.endDate, (endDate) => change((current) => ({ ...current, endDate })))}</span>}
+            {!allDay && time("End time", times.endTime, (endTime) => change((current) => moveEndTime(current, endTime)))}
+          </div>
+          <div className="flex h-7 items-center justify-between gap-2 pl-1.5">
+            <label className="flex items-center gap-2">
+              <Checkbox checked={allDay} onCheckedChange={(value) => { onDirty(); setAllDay(value === true); }} />
+              {t("All day")}
+            </label>
+            {!allDay && !endDateShown && sameDay && (
+              <Button type="button" variant="ghost" size="xs" className="font-normal text-muted-foreground" onClick={(e) => {
+                const row = e.currentTarget.closest("form");
+                setEndDateShown(true);
+                requestAnimationFrame(() => row?.querySelector<HTMLElement>("[data-end-date] button")?.focus());
+              }}>
+                {t("Ends another day")}
+              </Button>
+            )}
+          </div>
+        </Row>
+        <Row icon={IconVideo}>
+          <div className="flex min-h-7 items-center justify-between gap-2 pl-1.5">
+            {call && (meet || !call.meet) ? <span className="-ml-1.5 min-w-0"><CallLink event={event} /></span>
+              : <span id="calendar-meet">{t("Google Meet")}{meet && event && meetPending(event) && <span className="block text-xs text-muted-foreground">{t("Google is creating the Meet link.")}</span>}</span>}
+            {(!call || call.meet) && (
+              <Switch aria-label={t("Google Meet video call")} checked={meet} onCheckedChange={(value) => { onDirty(); setMeet(value); }} />
+            )}
+          </div>
+        </Row>
+        <Row icon={IconUsers}>
           {guests.length > 0 && (
-            <ul aria-label={t("Guests")} className="max-h-28 space-y-0.5 overflow-y-auto">
+            <ul aria-label={t("Guests")} className="max-h-28 overflow-y-auto">
               {guests.map((email) => {
                 const guest = invited.find((item) => item.email!.toLowerCase() === email) ?? { email };
                 const answer = answers[guest.responseStatus ?? ""];
                 return (
-                  <li key={email} className="flex items-center gap-2">
+                  <li key={email} className="group/guest flex h-7 items-center gap-2 rounded-md pl-1.5 hover:bg-muted">
                     <span className="min-w-0 flex-1 truncate" title={email}>{guestLabel(guest)}</span>
                     {answer && <span className="text-xs text-muted-foreground">{t(answer)}</span>}
-                    <MemberIconButton icon={IconX} size="icon-xs" label="Remove {name}" values={{ name: email }} onClick={() => {
+                    <MemberIconButton icon={IconX} size="icon-xs" label="Remove {name}" values={{ name: email }} className="text-muted-foreground" onClick={() => {
                       onDirty();
                       setGuests(guests.filter((item) => item !== email));
                       guestInput.current?.focus();
@@ -366,7 +455,7 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
             aria-label={t("Add guests by email")}
             placeholder={t("Add guests by email")}
             value={guestText}
-            className="h-8"
+            className={cn(field, "[&::-webkit-calendar-picker-indicator]:hidden!")}
             onChange={(e) => setGuestText(e.target.value)}
             onKeyDown={(e) => {
               if (!guestText.trim() || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== ",")) return;
@@ -374,22 +463,27 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
               addGuests();
             }}
           />
+          <datalist id="calendar-known-guests">
+            {knownGuests.filter((email) => !guests.includes(email)).map((email) => <option key={email} value={email} />)}
+          </datalist>
           {(guests.length > 0 || invited.length > 0) && (
-            <p className="text-xs text-muted-foreground">{t(event ? "Google emails guests about your changes." : "Google emails guests an invitation.")}</p>
+            <p className="pt-0.5 pl-1.5 text-xs text-muted-foreground">{t(event ? "Google emails guests about your changes." : "Google emails guests an invitation.")}</p>
           )}
-        </div>
-        <datalist id="calendar-known-guests">
-          {knownGuests.filter((email) => !guests.includes(email)).map((email) => <option key={email} value={email} />)}
-        </datalist>
-        <Input name="location" maxLength={1024} aria-label={t("Location")} placeholder={t("Location")} autoComplete="off" defaultValue={event?.location} className="h-8" />
-        <Textarea name="description" maxLength={8192} aria-label={t("Description")} placeholder={t("Description")} defaultValue={event?.description} className="max-h-40 min-h-14" />
+        </Row>
+        <Row icon={IconMapPin}>
+          <Input name="location" maxLength={1024} aria-label={t("Location")} placeholder={t("Add location")} autoComplete="off" defaultValue={event?.location} className={field} />
+        </Row>
+        <Row icon={IconAlignLeft}>
+          <Textarea name="description" maxLength={8192} rows={1} aria-label={t("Description")} placeholder={t("Add description")} defaultValue={event?.description}
+            className={cn(field, "h-auto max-h-32 min-h-7 resize-none py-1 leading-5")} />
+        </Row>
       </fieldset>
-      {event?.recurringEventId && <p className="text-xs text-muted-foreground">{t("This occurrence only")}</p>}
-      <GoogleLink event={event} />
-      <div className="flex items-center gap-2">
-        {event && <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => setDeleting(true)}>{t("Delete")}</Button>}
-        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" size="sm" disabled={busy}>{t(event ? "Save changes" : "Create event")}</Button>
+      <div className="mt-2.5 flex items-center gap-1">
+        {event && <MemberIconButton icon={IconTrash} label="Delete event" className="text-muted-foreground hover:text-destructive" disabled={busy} onClick={() => setDeleting(true)} />}
+        <GoogleLink event={event} />
+        {event?.recurringEventId && <span className="min-w-0 text-xs text-muted-foreground">{t("This occurrence only")}</span>}
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={busy} onClick={onClose}>{t("Cancel")}</Button>
+        <Button type="submit" size="sm" disabled={busy}>{t(event ? "Save" : "Create event")}</Button>
       </div>
     </form>
   );
