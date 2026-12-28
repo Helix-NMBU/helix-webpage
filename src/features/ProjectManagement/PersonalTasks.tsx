@@ -4,8 +4,9 @@ import { useDealFollowUps } from "./useDealFollowUps";
 import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { IconCube, IconRefresh, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -62,14 +63,7 @@ export function PersonalTasks({
   onSaveAssignees: SaveBoardAssignees;
   onSaveProperties: SaveTaskProperties;
 }) {
-  const [params, setParams] = useSearchParams();
-  // Each click must see the preceding change even before the router renders it.
-  const latestParams = useRef(params);
-  useLayoutEffect(() => { latestParams.current = params; }, [params]);
-  function replaceParams(next: URLSearchParams) {
-    latestParams.current = next;
-    setParams(next, { replace: true });
-  }
+  const { params, latestParams, updateParams: replaceParams } = useLatestSearchParams();
   const { t, language } = useMemberLanguage();
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
