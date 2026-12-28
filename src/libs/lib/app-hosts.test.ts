@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { getApplicationOrigin, getApplicationUrl, resolveAppHost } from "./app-hosts";
+import { getApplicationOrigin, getApplicationUrl, getWebsiteUrl, isPermanentEnvironment, resolveAppHost } from "./app-hosts";
 
 const domains = [
   ["helixnmbu.no", "public", "production"],
   ["internal.helixnmbu.no", "member", "production"],
   ["partner.helixnmbu.no", "partner", "production"],
+  ["staging.helixnmbu.no", "public", "staging"],
+  ["internal.staging.helixnmbu.no", "member", "staging"],
+  ["partner.staging.helixnmbu.no", "partner", "staging"],
 ] as const;
 
 describe("application hosts", () => {
@@ -19,6 +22,7 @@ describe("application hosts", () => {
   it.each([
     "internal.helixnmbu.no.evil.invalid",
     "evilinternal.helixnmbu.no", "internal-helixnmbu.no", "foo.internal.helixnmbu.no",
+    "www.staging.helixnmbu.no", "staging.internal.helixnmbu.no", "internal-staging.helixnmbu.no", "evilstaging.helixnmbu.no", "staging.helixnmbu.no.evil.invalid",
     "internal.helixnmbu.no.", "www.helixnmbu.no.evil.invalid", "custom.example", "localhost.example",
     "192.168.1.2", "preview.vercel.app.evil.invalid", "evilvercel.app", "vercel.app",
     ".vercel.app", "bad..vercel.app", "internal.helixnmbu.no@evil.invalid",
@@ -68,8 +72,8 @@ describe("application URLs", () => {
     );
   });
 
-  it.each(domains)("links from %s to production applications", (hostname) => {
-    for (const [destination, application] of domains) {
+  it.each(domains)("links from %s only within its own environment", (hostname, _application, environment) => {
+    for (const [destination, application] of domains.filter((domain) => domain[2] === environment)) {
       expect(getApplicationUrl(application, `https://${hostname}`, "/login?from=profile#form")).toBe(
         `https://${destination}/login?from=profile#form`,
       );
@@ -93,13 +97,16 @@ describe("application URLs", () => {
     expect(getApplicationUrl("public", "https://feature-123.vercel.app")).toBe("https://feature-123.vercel.app/");
   });
 
-  it("treats canceled permanent staging domains as unknown", () => {
-    for (const hostname of ["staging.helixnmbu.no", "internal.staging.helixnmbu.no", "partner.staging.helixnmbu.no"]) {
-      expect(resolveAppHost(hostname, { memberPlatformPreview: true })).toEqual({
-        application: null, environment: "unknown",
-      });
-      expect(() => getApplicationUrl("member", `https://${hostname}`)).toThrow("No application origin");
+  it("treats only production and staging as permanent", () => {
+    for (const [hostname, permanent] of [["www.helixnmbu.no", true], ["staging.helixnmbu.no", true],
+      ["feature-123.vercel.app", false], ["localhost", false], ["custom.example", false]] as const) {
+      expect(isPermanentEnvironment(resolveAppHost(hostname).environment)).toBe(permanent);
     }
+  });
+
+  it("returns staging partners to the staging website", () => {
+    expect(getWebsiteUrl("partner.staging.helixnmbu.no")).toBe("https://staging.helixnmbu.no");
+    for (const hostname of ["partner.helixnmbu.no", "localhost"]) expect(getWebsiteUrl(hostname)).toBe("https://www.helixnmbu.no");
   });
 
   it.each(["https://evil.invalid", "//evil.invalid", "/\\evil.invalid", "/\n/evil.invalid", "profile"])(

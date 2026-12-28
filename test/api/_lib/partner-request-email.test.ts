@@ -18,6 +18,17 @@ it("addresses the shared mailbox and lets Helix reply to the partner", () => {
   expect(message.text).toContain("https://internal.helixnmbu.no/partner-requests");
 });
 
+it("sends from staging only to a listed test recipient and links back to staging", async () => {
+  const send = vi.fn(async (_message: { text: string }) => {});
+  const staging = { ...live, HELIX_ENVIRONMENT: "staging" };
+  await createPartnerRequestNotifier(staging as NodeJS.ProcessEnv, send)(request, "created");
+  expect(send).not.toHaveBeenCalled();
+  await createPartnerRequestNotifier({ ...staging, WEBSITE_EMAIL_TEST_RECIPIENTS: "post@helixnmbu.no" } as NodeJS.ProcessEnv, send)(request, "created");
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0][0].text).toContain("https://internal.staging.helixnmbu.no/partner-requests");
+  expect(send.mock.calls[0][0].text).not.toContain("https://internal.helixnmbu.no");
+});
+
 it("sends the partner's latest reply from its own author", () => {
   const reply = (id: string, actor: "sponsor" | "admin", authorEmail: string, body: string) => ({ id, actor, authorEmail, body, createdAt: request.createdAt });
   const message = partnerRequestMessage({ ...request, replies: [
