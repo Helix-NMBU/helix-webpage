@@ -459,8 +459,9 @@ test("company notes can be written, kept and deleted beside earlier notes", asyn
   const remove = notes.getByRole("article").first().getByRole("button", { name: /^Delete note from/ });
   await remove.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Delete note?" });
-  // The dialog handles Escape only after it has opened and taken focus.
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // The delete button's tooltip takes Escape until it has finished closing.
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(remove).toBeFocused();
