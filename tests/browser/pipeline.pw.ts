@@ -144,10 +144,7 @@ test("directory deletion protects links, confirms the target and returns focus t
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/contacts");
-  await button("View settings").click();
-  await page.getByRole("menuitem", { name: "Search contacts" }).click();
-  await expect(page.getByRole("searchbox")).toBeFocused();
-  await page.getByRole("searchbox").fill("Rory Lee");
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("Rory Lee");
   await button("Rory Lee").click();
   const dialog = page.getByRole("dialog");
   await button("Delete contact").press("Enter");
@@ -337,6 +334,12 @@ test("company cells edit in place, cancel on Escape and filter together", async 
   await button("Add filter").press("Enter");
   await page.keyboard.press("Escape");
   await expect(button("Add filter")).toBeFocused();
+  await button("Filter 1 options").press("Enter");
+  await menu("Duplicate filter").press("Enter");
+  await button("Filter 2 options").press("Enter");
+  await menu("Delete filter").press("Enter");
+  await expect(button("Filter 2 options")).toHaveCount(0);
+  await expect(button("Add filter")).toBeFocused();
   await page.reload();
   await expect(button(name)).toBeVisible();
   await expect(button("Atlas mobility")).toHaveCount(0);
@@ -411,7 +414,8 @@ test("record pages share navigation, notes and task links across companies and c
   await tab("Notes").click();
   const add = page.getByRole("button", { name: "Add a deal note" });
   await add.focus();
-  await expect(page.getByRole("tooltip")).toHaveText("Add a deal note");
+  // The previous tooltip can still be fading out.
+  await expect(page.getByRole("tooltip", { name: "Add a deal note" })).toBeVisible();
   await add.press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Add a comment").fill("Follow up with Casey");
@@ -587,4 +591,35 @@ test("season and type filters drive pipeline creation and CSV actions", async ({
   expect((await download).suggestedFilename()).toBe("grants.csv");
   await button("Remove season filter").click();
   await expect(button("All seasons")).toBeVisible();
+});
+
+test("companies and contacts can be searched directly, and fast typing keeps every letter", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/companies?memberRole=platform_tester&testData=full");
+  const rows = (name: string) => page.getByRole("table", { name }).locator("button[data-record-id]");
+  const companies = page.getByRole("searchbox", { name: "Search companies" });
+  await companies.focus();
+  await page.keyboard.type("summit engineering");
+  await expect(companies).toHaveValue("summit engineering");
+  await expect(rows("Companies")).toHaveCount(1);
+  await page.reload();
+  await expect(companies).toHaveValue("summit engineering");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(companies).toHaveValue("");
+  await expect(companies).toBeFocused();
+  await expect(rows("Companies")).not.toHaveCount(1);
+
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("option", { name: "Name", exact: true }).click();
+  await page.getByRole("option", { name: "contains", exact: true }).click();
+  await expect(page.getByLabel("Value 1")).toBeFocused();
+  await page.keyboard.type("summit engineering");
+  await expect(page.getByLabel("Value 1")).toHaveValue("summit engineering");
+  await expect(rows("Companies")).toHaveCount(1);
+
+  await page.goto("/contacts");
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("summit");
+  await expect(rows("Contacts").first()).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("zzzz");
+  await expect(page.getByText("No matches")).toBeVisible();
 });
