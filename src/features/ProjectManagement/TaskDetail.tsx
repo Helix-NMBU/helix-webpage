@@ -32,6 +32,7 @@ import { Input } from "@libs/components/ui/input";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Label } from "@libs/components/ui/label";
 import { formatDate, osloDate } from "./model";
+import { DriveFilesSection } from "./DriveFilesSection";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { localTaskDealId } from "../PartnerDeals/local-fixture";
@@ -187,6 +188,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal, comments = 
       <article tabIndex={0} aria-label="Task content" className="min-w-0 space-y-7 px-2 pb-8 pt-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:px-6">
         <h1 className="max-w-4xl break-words text-2xl font-semibold tracking-tight">{canUpdate ? <button type="button" className="rounded text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Edit task details" onClick={() => setEditing(true)}>{task.title}</button> : task.title}</h1>
         <p className="max-w-4xl whitespace-pre-wrap break-words text-base leading-7 text-foreground/90">{task.description || "No description yet."}</p>
+        {project && !task.followUpDealId && <DriveFilesSection key={task.id} target={{ taskId: task.id }} />}
         <InvoiceTaskProgress taskId={task.id} />
         {project && !task.followUpDealId && canBrowseProjectBom(directory?.data, project.id) && project.season === task.season &&
           <ProjectBom key={project.id} projectId={project.id} taskId={task.id} taskRevision={task.revision}

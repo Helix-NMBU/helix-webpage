@@ -15,7 +15,6 @@ import {
   type FormEvent,
 } from "react";
 import {
-  IconBrandGoogleDrive,
   IconExternalLink,
   IconPencil,
   IconSettings,
@@ -186,10 +185,7 @@ function DriveResource({
       rel="noopener noreferrer"
     >
       <span className="flex items-center gap-3">
-        <IconBrandGoogleDrive
-          aria-hidden="true"
-          className="size-5 shrink-0 text-muted-foreground"
-        />
+        <img src="/integrations/google-drive.svg" alt="" className="size-5 shrink-0" />
         <span>
           <span className="block text-sm font-medium">{t("Shared Google Drive")}</span>
           <span className="mt-1 block text-xs text-muted-foreground">
@@ -533,7 +529,7 @@ export function DepartmentWorkspace({
                   variant="ghost"
                   onClick={() => selectTab("documents")}
                 >
-                  <IconBrandGoogleDrive aria-hidden="true" className="size-4" />
+                  <img src="/integrations/google-drive.svg" alt="" className="size-4 shrink-0" />
                   {t("Documents")}
                 </Button>
                 <Button
