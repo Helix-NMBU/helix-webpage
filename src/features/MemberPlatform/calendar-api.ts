@@ -1,12 +1,15 @@
+import type { CalendarPerson } from "./calendar-person";
 import { memberFeatureRequest } from "./member-access-api";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 
 type When = { date: string; dateTime?: never } | { dateTime: string; date?: never };
+export type CalendarResponse = "accepted" | "tentative" | "declined";
 export type CalendarGuest = {
   email?: string;
   displayName?: string;
   self?: boolean;
   organizer?: boolean;
+  optional?: boolean;
   resource?: boolean;
   responseStatus?: string;
 };
@@ -23,6 +26,9 @@ export type CalendarEvent = {
   recurringEventId?: string;
   organizer?: { self?: boolean; email?: string; displayName?: string };
   attendees?: CalendarGuest[];
+  /** Google left some guests out of a very large list. */
+  attendeesOmitted?: boolean;
+  guestsCanSeeOtherGuests?: boolean;
   conferenceData?: {
     createRequest?: { status?: { statusCode?: string } };
     entryPoints?: { entryPointType?: string; uri?: string }[];
@@ -32,7 +38,8 @@ export type CalendarEvent = {
   locked?: boolean;
 };
 export type CalendarChange = {
-  operation: "create" | "update" | "delete" | "disconnect";
+  operation: "create" | "update" | "delete" | "respond" | "disconnect";
+  response?: CalendarResponse;
   id?: string;
   etag?: string;
   summary?: string;
@@ -46,7 +53,7 @@ export type CalendarChange = {
   /** Add or remove Google Meet. Leave out to keep the call as it is. */
   meet?: boolean;
 };
-type Result = { connected?: boolean; events?: CalendarEvent[]; event?: CalendarEvent; url?: string; error?: string };
+type Result = { connected?: boolean; events?: CalendarEvent[]; people?: Record<string, CalendarPerson>; event?: CalendarEvent; url?: string; error?: string };
 export function localDate(value: Date) {
   return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
@@ -68,6 +75,17 @@ export function meetPending(event: CalendarEvent) {
 /** People the organizer invited, without the organizer and booked rooms. */
 export function guestsOf(event?: CalendarEvent) {
   return (event?.attendees ?? []).filter(({ email, self, organizer, resource }) => email && !self && !organizer && !resource);
+}
+/** The member's own answer, when they are invited. */
+export function ownResponse(event: CalendarEvent) {
+  const own = event.attendees?.find(({ self }) => self);
+  return own && (own.responseStatus ?? "needsAction");
+}
+export function withResponse(event: CalendarEvent, response: CalendarResponse): CalendarEvent {
+  return {
+    ...event,
+    attendees: event.attendees?.map((guest) => (guest.self ? { ...guest, responseStatus: response } : guest)),
+  };
 }
 export function readGuests(text: string) {
   const emails = text.split(/[\s,;]+/).map((part) => part.replace(/^<|>$/g, "").toLowerCase()).filter(Boolean);
@@ -103,8 +121,14 @@ function localCalendar(query: string, change?: CalendarChange): Result {
   if (change) {
     const index = events.findIndex((event) => event.id === change.id);
     if (change.id && events[index]?.etag !== change.etag)
-      throw new Error("Event changed. Refresh and try again.");
+      throw new CalendarError("Event changed. Refresh and try again.", 409);
     const previous = events[index];
+    if (change.operation === "respond" && change.response) {
+      event = { ...withResponse(previous, change.response), etag: crypto.randomUUID() };
+      events[index] = event;
+      localStorage.setItem(key, JSON.stringify(events));
+      return { connected: true, events, event };
+    }
     if (index !== -1) events.splice(index, 1);
     if (change.operation !== "delete") {
       const when = (value: string) => (change.allDay ? { date: value } : { dateTime: value });

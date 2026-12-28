@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { expect, it, vi } from "vitest";
+import { calendarPeople } from "../../../api/_lib/calendar-people.js";
 import { createCalendarHandler } from "../../../api/_lib/calendar-handler.js";
 import {
   CALENDAR_SCOPE,
@@ -33,13 +34,14 @@ function setup() {
   };
   const authenticate = vi.fn(async () => member);
   const google = vi.fn();
+  const findPeople = vi.fn(async () => ({}));
   const res = {
     setHeader: vi.fn(),
     status: vi.fn().mockReturnThis(),
     json: vi.fn(),
     redirect: vi.fn(),
   } as unknown as VercelResponse;
-  const handler = createCalendarHandler(authenticate, env, google, () => store);
+  const handler = createCalendarHandler(authenticate, env, google, () => store, findPeople);
   const request = (body?: unknown) =>
     ({
       method: body ? "POST" : "GET",
@@ -47,7 +49,7 @@ function setup() {
       headers: { authorization: "Bearer member" },
       query: { start: "2026-03-01T00:00:00.000Z", end: "2026-04-01T00:00:00.000Z" },
     }) as unknown as VercelRequest;
-  return { store, google, res, handler, request, authenticate };
+  return { store, google, res, handler, request, authenticate, findPeople };
 }
 
 it("requests only Calendar and identity scopes via the signed callback", async () => {
@@ -63,7 +65,7 @@ it("requests only Calendar and identity scopes via the signed callback", async (
   );
 });
 
-it.each(["status", "list", "create", "update", "delete"])("blocks Calendar %s before reading credentials when disabled", async (operation) => {
+it.each(["status", "list", "create", "update", "delete", "respond"])("blocks Calendar %s before reading credentials when disabled", async (operation) => {
   const { handler, request, res, store, google } = setup();
   const req = request(["list", "status"].includes(operation) ? undefined : { operation });
   if (operation === "status") req.query.status = "1";
@@ -114,7 +116,7 @@ it("expands recurring events, follows all pages and returns no credentials", asy
   expect(store.readCredentials).toHaveBeenCalledWith("one");
   expect(google.mock.calls[1][0]).toContain("singleEvents=true");
   expect(google.mock.calls[2][0]).toContain("pageToken=next");
-  expect(res.json).toHaveBeenCalledWith({ connected: true, events: [{ id: 1 }, { id: 2 }] });
+  expect(res.json).toHaveBeenCalledWith({ connected: true, events: [{ id: 1 }, { id: 2 }], people: {} });
 });
 
 it.each([
@@ -292,4 +294,92 @@ it.each([{ guests: ["not an email"] }, { guests: "ada@example.invalid" }, { meet
   await handler(request({ ...timed, operation: "create", ...extra }), res);
   expect(res.status).toHaveBeenCalledWith(400);
   expect(google).toHaveBeenCalledTimes(1);
+});
+
+const invited = [
+  { email: "lead@example.invalid", organizer: true, responseStatus: "accepted" },
+  { email: member.email, self: true, responseStatus: "needsAction", comment: "Running late" },
+  { email: "guest@example.invalid", responseStatus: "tentative" },
+];
+const reply = { operation: "respond", id: "meeting", etag: '"3"', response: "accepted" };
+
+it("changes only the member's own answer and keeps every other guest", async () => {
+  const { google, handler, request, res } = setup();
+  const saved = { id: "meeting", etag: '"4"' };
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ attendees: invited }))
+    .mockResolvedValueOnce(Response.json(saved));
+  await handler(request({ ...reply, attendees: [{ email: "injected@example.invalid" }], guests: ["injected@example.invalid"] }), res);
+  const [url, options] = google.mock.calls[2];
+  expect(url).toContain("/events/meeting?sendUpdates=all");
+  expect(options.method).toBe("PATCH");
+  expect(options.headers["If-Match"]).toBe('"3"');
+  expect(JSON.parse(options.body)).toEqual({
+    attendees: [invited[0], { ...invited[1], responseStatus: "accepted" }, invited[2]],
+  });
+  expect(res.json).toHaveBeenCalledWith({ ok: true, event: saved });
+});
+
+it("never overwrites a guest list that Google returned in part", async () => {
+  const { google, handler, request, res } = setup();
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ attendeesOmitted: true, attendees: [invited[1]] }))
+    .mockResolvedValueOnce(Response.json({ id: "meeting" }))
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(
+      Response.json({ attendeesOmitted: true, organizer: { self: true }, attendees: [invited[1]] }),
+    );
+  await handler(request(reply), res);
+  expect(JSON.parse(google.mock.calls[2][1].body)).toEqual({
+    attendeesOmitted: true,
+    attendees: [{ ...invited[1], responseStatus: "accepted" }],
+  });
+  await handler(request(reply), res);
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(google).toHaveBeenCalledTimes(5);
+});
+
+it("rejects unknown answers, uninvited members and changed invitations", async () => {
+  const { google, handler, request, res } = setup();
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ attendees: [invited[0]] }))
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ attendees: invited }))
+    .mockResolvedValueOnce(new Response(null, { status: 412 }));
+  await handler(request({ ...reply, response: "needsAction" }), res);
+  await handler(request(reply), res);
+  await handler(request(reply), res);
+  expect(vi.mocked(res.status).mock.calls).toEqual([[400], [400], [409]]);
+  expect(google).toHaveBeenCalledTimes(6);
+});
+
+it("adds photos and roles for guests, and still loads when that lookup fails", async () => {
+  const { google, handler, request, res, findPeople } = setup();
+  const people = { "guest@example.invalid": { id: "two", name: "Guest", avatarUrl: "https://example.invalid/a.png" } };
+  const events = [{ organizer: { email: "Lead@example.invalid" }, attendees: invited }];
+  for (let call = 0; call < 2; call++)
+    google
+      .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+      .mockResolvedValueOnce(Response.json({ items: events }));
+  findPeople.mockResolvedValueOnce(people).mockRejectedValueOnce(new Error("offline"));
+  await handler(request(), res);
+  expect(findPeople).toHaveBeenCalledWith(["lead@example.invalid", member.email, "guest@example.invalid"]);
+  expect(res.json).toHaveBeenLastCalledWith({ connected: true, events, people });
+  await handler(request(), res);
+  expect(res.json).toHaveBeenLastCalledWith({ connected: true, events, people: {} });
+});
+
+it("looks up only the requested emails under the member directory rules", async () => {
+  const query = vi.fn(async (_sql: string, _params?: unknown[]) => ({
+    rows: [{ email: member.email, id: "one", name: "Alex", avatarUrl: null }],
+  }));
+  await expect(calendarPeople([member.email], { query } as never)).resolves.toEqual({
+    [member.email]: { id: "one", name: "Alex", avatarUrl: null },
+  });
+  expect(query.mock.calls[0][1]).toEqual([[member.email]]);
+  expect(query.mock.calls[0][0]).toContain("u.banned is not true");
 });
