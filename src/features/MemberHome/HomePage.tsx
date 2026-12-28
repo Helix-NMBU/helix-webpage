@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { IconCheck, IconClockExclamation, IconMessages, IconReceipt, IconWallet, type TablerIcon } from "@tabler/icons-react";
+import { IconCheck, IconClockExclamation, IconFileText, IconMessages, IconReceipt, IconWallet, type TablerIcon } from "@tabler/icons-react";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@libs/components/ui/card";
@@ -11,7 +11,10 @@ import { HomeRowsSkeleton, HomeSkeleton } from "../MemberPlatform/LoadingSkeleto
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { useMemberFeatureAccess, type MemberFeatureState } from "../MemberPlatform/MemberFeatureAccess";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { agreementsToRenew } from "../PartnerDeals/agreement-stage";
+import { useDaysLeftLabel } from "../PartnerDeals/AgreementStageBadge";
 import { partnerRequestsTransport } from "../PartnerRequests/api";
+import { canonicalDepartment } from "../ProjectManagement/departments";
 import { addDays, osloDate } from "../ProjectManagement/model";
 import { projectDateLabel, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
 import { cachedProjectWorkspace, projectRepository } from "../ProjectManagement/repository";
@@ -85,6 +88,9 @@ function complete<T extends object>(data: T, ...lists: (keyof T)[]): T {
 async function loadProjects() {
   return complete(await (await projectRepository()).load(), "tasks", "projects");
 }
+async function loadAgreementPeriods() {
+  return complete(await (await import("../PartnerDeals/agreements-repository")).loadAgreementPeriods(), "agreements");
+}
 function greeting(hour: number) {
   return hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
 }
@@ -99,6 +105,9 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const pages = member.sponsorPages;
   const showEvents = member.featureToggles.calendar;
   const approvesBudgets = finance.access === "allowed" && finance.capabilities?.approveBudget === true;
+  // Agreement access also covers Finance and others who do not renew agreements.
+  const renewsAgreements = pages.agreements && (pages.pipeline || (directory.departments ?? [])
+    .some(team => canonicalDepartment(team.name) === "Business & Marketing" && team.memberIds.includes(viewerId)));
   const showReviews = finance.access === "allowed" && pages.financeReviews;
 
   const projects = useHomeSource<ProjectWorkspace>("tasks", projectAccess ? loadProjects : null, "Could not load tasks", cachedProjectWorkspace(viewerId));
@@ -110,11 +119,14 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const budgets = useHomeSource("budgets", useMemo(() => approvesBudgets
     ? async () => (await import("../Finance/department-budget-repository")).createDepartmentBudgetRepository().queue().then(queue => complete(queue, "packages")) : null, [approvesBudgets]), "Could not load budget changes");
 
+  const agreements = useHomeSource("agreements", renewsAgreements ? loadAgreementPeriods : null, "Could not load agreements");
+  const daysLeft = useDaysLeftLabel();
+
   const now = new Date();
   const today = osloDate(now);
   const locale = language === "nb" ? "nb-NO" : "en-GB";
   const showTasks = projectAccess || pages.pipeline;
-  const showAttention = showTasks || pages.requests || showReviews || approvesBudgets;
+  const showAttention = showTasks || renewsAgreements || pages.requests || showReviews || approvesBudgets;
 
   const { overdue, next } = homeTasks({
     viewerId, season, members: [], canManage: false, taskLeadCategories: [], departments: [], projects: [], progressEvents: [],
@@ -137,6 +149,9 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
         detail={taskPlace(task)}
         meta={<Badge variant="destructive" className="font-normal text-red-700 dark:text-red-300">{days === 1 ? t("1 day overdue") : t("{count} days overdue", { count: days })}</Badge>} />;
     }) },
+    { to: "/partner-deals", rows: agreementsToRenew(agreements.data?.agreements ?? [], today).map(({ agreement, stage }) => <Row key={agreement.id}
+      to={`/partner-deals?deal=${encodeURIComponent(agreement.id)}`} marker={<Marker icon={IconFileText} tone={stage === "expired" ? "late" : "neutral"} />}
+      title={agreement.organizationName} detail={t(stage === "expired" ? "Agreement expired" : "Agreement expiring")} meta={daysLeft(agreement.endsOn!, today)} />) },
     { to: "/partner-requests", rows: waiting.map(item => <Row key={item.id} to={`/partner-requests?request=${encodeURIComponent(item.id)}`} marker={<Marker icon={IconMessages} />}
       title={item.title} detail={`${t("Partner request")} · ${item.organizationName}`} meta={item.assignedAdminId ? undefined : <Badge variant="secondary" className="font-normal">{t("Unassigned")}</Badge>} />) },
     { to: "/finance/budgets", rows: pendingBudgets.map(({ id, snapshot }) => <Row key={id} to={departmentBudgetPath(snapshot.departmentName)}
@@ -146,7 +161,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   ];
   const attention = groups.flatMap(group => group.rows.slice(0, HOME_LIMIT));
   const total = groups.reduce((sum, group) => sum + group.rows.length, 0);
-  const sources = [projects, requests, reviews, budgets];
+  const sources = [projects, agreements, requests, reviews, budgets];
   const loading = followUps.loading || sources.some(source => source.loading);
   const failed = sources.filter(source => source.failed);
   const retry = (items: { reload: () => void }[]) => (
@@ -202,6 +217,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
 
 const moreLabels: Record<string, string> = {
   "/tasks": "{count} more overdue",
+  "/partner-deals": "{count} more agreements to renew",
   "/partner-requests": "{count} more partner requests",
   "/finance/budgets": "{count} more budget approvals",
   "/finance/sponsor-reviews": "{count} more funding reviews",

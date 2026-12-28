@@ -7,6 +7,9 @@ test("a won sponsor agreement exposes its contribution and linked work", async (
   const directory = page.locator(".people-directory");
   const search = directory.getByRole("textbox", { name: "Search agreements" });
   await expect(directory.getByRole("heading", { name: "Agreements", exact: true })).toBeVisible();
+  const row = directory.getByRole("row").filter({ has: agreement });
+  await expect(row).toContainText("Expiring soon");
+  await expect(row).toContainText("45 days left");
   await search.fill("no matching agreement");
   await expect(directory.getByText("No agreements match your search.")).toBeVisible();
   await search.fill("atlas");
@@ -26,4 +29,27 @@ test("a won sponsor agreement exposes its contribution and linked work", async (
   await back.press("Enter");
   await expect(agreement).toBeFocused();
   await expect(search).toHaveValue("atlas");
+});
+
+test("an expiring agreement is announced on Home and can be filtered by keyboard", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/?memberRole=platform_tester&testData=full");
+  await page.getByRole("region", { name: "Needs your attention" }).getByRole("link", { name: /Atlas mobility.*Agreement expiring.*45 days left/ }).click();
+  await expect(page.getByRole("heading", { name: "Atlas mobility" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to agreements" }).click();
+  const rows = page.getByRole("table", { name: "Partner agreements" }).locator("tbody tr");
+  await expect(rows.first()).toContainText("Atlas mobility");
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Filter agreements" }).press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Expiring");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/status=expiring/);
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("link").click();
+  await page.getByRole("button", { name: "Back to agreements" }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove filter for Expiring soon" }).click();
+  await expect(rows).toHaveCount(total);
 });

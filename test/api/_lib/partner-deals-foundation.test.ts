@@ -117,6 +117,11 @@ describe("partner deals access and persistence",()=>{
   await pg.query("update partner_deals.deals set stage='won',won_at=now(),won_by_member_id=$2 where id=$1",[dealId,business]);
   expect((await services.myFollowUps(business)).some(item => item.id === dealId)).toBe(false);
   const shared=await services.load(marketing,"shared"); expect(shared.deals).toHaveLength(1);
+  await expect(services.agreementPeriods("partner-otp")).rejects.toMatchObject({status:401});
+  await expect(services.agreementPeriods(admin)).rejects.toMatchObject({status:403});
+  const {startsOn,endsOn}=input();
+  // Only the signed agreement, and nothing beyond its partner and dates.
+  expect(await services.agreementPeriods(marketing)).toEqual({agreements:[{id:dealId,organizationId:orgId,organizationName:"Renamed partner",opportunityKind:"deal",startsOn,endsOn}]});
   expect(shared.deals[0]).toMatchObject({ contributions: expect.arrayContaining([
    expect.objectContaining({ seasonCode:"S27", seasonName:"S27" }),
    expect.objectContaining({ seasonCode:"S28", seasonName:"S28" }),

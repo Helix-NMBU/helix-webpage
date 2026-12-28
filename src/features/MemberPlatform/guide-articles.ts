@@ -10,13 +10,13 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Home", to: "/" }],
     en: article("See what needs you on Home", "Home shows the work and events that matter most to you now.", [
       "The calendar marks each day with a dot for an event and a ring for a task due. Select a day to see its events and tasks. Select it again to return to your upcoming events.",
-      "Under Needs your attention, find your overdue tasks and any requests or approvals you can act on. Select a row to open it.",
+      "Under Needs your attention, find your overdue tasks, partner agreements to renew and any requests or approvals you can act on. Select a row to open it.",
       "Under My tasks, see your next tasks by due date. Select the title My tasks for the complete list.",
       "Upcoming events shows your next events from Google Calendar, if Calendar is on. Select its title to add or edit an event.",
     ], "Home updates when you return to the page. An item leaves the list when the work is done.", "Sections depend on your access. If a section does not load, select Try again."),
     nb: article("Se hva som trenger deg på Hjem", "Hjem viser arbeidet og avtalene som er viktigst for deg nå.", [
       "Kalenderen markerer dagene med en prikk for avtaler og en ring for oppgavefrister. Velg en dag for å se avtalene og oppgavene. Velg den igjen for å gå tilbake til kommende avtaler.",
-      "Under Trenger oppfølging finner du forfalte oppgaver og forespørsler eller godkjenninger du kan behandle. Velg en rad for å åpne den.",
+      "Under Trenger oppfølging finner du forfalte oppgaver, partneravtaler som bør fornyes, og forespørsler eller godkjenninger du kan behandle. Velg en rad for å åpne den.",
       "Under Mine oppgaver ser du de neste oppgavene etter frist. Velg tittelen Mine oppgaver for å se hele listen.",
       "Kommende avtaler viser de neste avtalene dine fra Google Kalender hvis Kalender er slått på. Velg tittelen for å legge til eller endre en avtale.",
     ], "Hjem oppdateres når du kommer tilbake til siden. Et punkt forsvinner når arbeidet er gjort.", "Hvilke deler du ser, avhenger av tilgangen din. Velg Prøv igjen hvis en del ikke lastes inn."),
@@ -412,11 +412,13 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Agreements", to: "/partner-deals" }],
     en: article("Follow partner agreements and deliverables", "Members with agreement access can check commitments after signing.", [
       "Under Business & Marketing, open Partnerships, then Agreements. Select the partner and season. Review the agreed contributions.",
+      "Check Status to see when an agreement ends. Expiring soon means 90 days or less are left, so contact the partner about renewing. Use Filter agreements to see one status at a time.",
       "Open Deliverables and filter the tasks by status. If you can manage deliverables, update the responsible person and due date.",
       "Check the invoicing task for the dates the invoice was sent and paid.",
     ], "You can distinguish outstanding commitments from completed work.", "Check filters and the agreement season before creating another deliverable."),
     nb: article("Følg opp partneravtaler og leveranser", "Medlemmer med avtaletilgang kan sjekke forpliktelser etter signering.", [
       "Åpne Partnerskap under Forretning og markedsføring. Velg Avtaler og finn riktig partner og sesong. Se gjennom avtalte bidrag.",
+      "Se under Status når en avtale går ut. Utløper snart betyr at det er 90 dager eller mindre igjen, så ta kontakt med partneren om fornyelse. Bruk Filtrer avtaler for å se én status om gangen.",
       "Åpne Deliverables og filtrer oppgavene etter status. Har du redigeringstilgang, kan du oppdatere ansvarlig og frist.",
       "Sjekk faktureringsoppgaven for å se når fakturaen ble sendt og betalt.",
     ], "Du ser hvilke forpliktelser som gjenstår og hvilke som er oppfylt.", "Sjekk filtre og sesong før du oppretter en ny leveranse."),

@@ -20,7 +20,9 @@ export class FundingReviewNoMatchesError extends MemberCvError { readonly code =
 export type DealWorkspace = { canManage: boolean; canReviewFunding: boolean; canViewFinance: boolean; deals: unknown[]; contacts?: {id:string; organizationId:string; name:string; email:string; revision:number; phone?:string; jobTitle?:string}[]; organizations: unknown[]; seasons: unknown[] };
 export type FundingCandidate = { id: string; revision: number; reference: string; status: string; amountOre: string; expectedDate: string | null };
 export type FundingCandidates = { contributionId: string; amountOre: string; linkedFundingId: string | null; candidates: FundingCandidate[] };
+export type AgreementPeriodRow = { id: string; organizationId: string; organizationName: string; opportunityKind: "deal" | "grant"; startsOn: string | null; endsOn: string | null };
 export interface DealServices {
+  agreementPeriods(token: string): Promise<{ agreements: AgreementPeriodRow[] }>;
   myFollowUps(token: string): Promise<DealFollowUp[]>;
   comments(token:string, dealId:unknown): Promise<DealComment[]>;
   changeComment(token:string, body:Record<string,unknown>): Promise<{id:string}>;
@@ -207,6 +209,24 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
   }
 
   return {
+    // Home shows which agreements to renew. It needs dates, never contributions, contacts or notes.
+    async agreementPeriods(token) {
+      try {
+        const actor = await identity(token);
+        const result = await deps.db.query<{ agreements: AgreementPeriodRow[] }>(
+          `select coalesce((select jsonb_agg(jsonb_build_object(
+             'id', d.id, 'organizationId', d.organization_id, 'organizationName', o.name,
+             'opportunityKind', coalesce(to_jsonb(d)->>'opportunity_kind','deal'),
+             'startsOn', d.starts_on, 'endsOn', d.ends_on) order by d.ends_on, d.id)
+           from partner_deals.deals d join partner.organizations o on o.id=d.organization_id
+           where d.stage='won' and d.cancelled_at is null), '[]'::jsonb) as agreements
+           from partner_deals.capabilities($1::uuid,$2,$3) caps where caps.shared`,
+          [actor.userId, actor.googleSub, actor.email],
+        );
+        if (!result.rows[0]) throw new MemberCvError(403, "You do not have access to partner agreements.");
+        return result.rows[0];
+      } catch (error) { return errorFor(error); }
+    },
     async myFollowUps(token) {
       try {
         const actor = await identity(token);

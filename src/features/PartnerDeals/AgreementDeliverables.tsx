@@ -5,7 +5,7 @@ import { Button } from "@libs/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@libs/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { missingTierDeliverables } from "./tier-deliverables";
-import type { WonDeal } from "./WonDeals";
+import type { WonDeal } from "./agreements-repository";
 import { dateLabel } from "../MemberPlatform/dates";
 
 type Work = WonDeal["tasks"][number];

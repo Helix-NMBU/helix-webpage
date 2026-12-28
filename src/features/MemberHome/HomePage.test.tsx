@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addDays, osloDate } from "../ProjectManagement/model";
 
 const mocks = vi.hoisted(() => ({
-  notify: vi.fn(), reload: vi.fn(), refresh: vi.fn(), projects: vi.fn(), requests: vi.fn(), reviews: vi.fn(), budgets: vi.fn(), calendar: vi.fn(),
+  notify: vi.fn(), reload: vi.fn(), refresh: vi.fn(), projects: vi.fn(), requests: vi.fn(), reviews: vi.fn(), budgets: vi.fn(), agreements: vi.fn(), calendar: vi.fn(),
   followUps: { tasks: [] as unknown[], loading: false },
   access: { status: "ready", member: null as unknown, authUserId: "user" },
   workspace: { data: null as unknown, loading: false },
@@ -21,6 +21,7 @@ vi.mock("../ProjectManagement/repository", () => ({ cachedProjectWorkspace: () =
 vi.mock("../ProjectManagement/useDealFollowUps", () => ({ useDealFollowUps: () => mocks.followUps }));
 vi.mock("../PartnerRequests/api", () => ({ partnerRequestsTransport: () => mocks.requests }));
 vi.mock("../PartnerDeals/repository", () => ({ financeReviewRepository: () => ({ load: mocks.reviews }) }));
+vi.mock("../PartnerDeals/agreements-repository", () => ({ loadAgreementPeriods: mocks.agreements }));
 vi.mock("../Finance/department-budget-repository", () => ({ createDepartmentBudgetRepository: () => ({ queue: mocks.budgets }) }));
 vi.mock("../MemberPlatform/calendar-api", async original => ({ ...await original<typeof import("../MemberPlatform/calendar-api")>(), calendarRequest: mocks.calendar }));
 import { HomePage } from "./HomePage";
@@ -35,7 +36,7 @@ const member = (sponsorPages = {}, calendar = true) => ({
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  for (const mock of [mocks.notify, mocks.reload, mocks.refresh, mocks.requests, mocks.reviews, mocks.budgets]) mock.mockReset();
+  for (const mock of [mocks.notify, mocks.reload, mocks.refresh, mocks.requests, mocks.reviews, mocks.budgets, mocks.agreements]) mock.mockReset();
   mocks.projects.mockReset().mockResolvedValue({ tasks: [], projects: [{ id: "p", name: "Brakes" }] });
   mocks.calendar.mockReset().mockResolvedValue({ connected: true, events: [] });
   mocks.followUps = { tasks: [], loading: false };
@@ -144,6 +145,31 @@ it("reads requests, reviews and budgets only for members who can act on them", a
     ["/finance/budgets/finance", "FinanceBudget approval"],
     ["/finance/sponsor-reviews?review=f", "NordicFunding review · S26"],
   ]));
+});
+
+it("reminds Pipeline and Business & Marketing members to renew agreements, but not others with agreement access", async () => {
+  const agreement = (id: string, days: number) => ({ id, organizationId: id, organizationName: `Partner ${id}`, startsOn: "2020-01-01", endsOn: addDays(today, days) });
+  mocks.agreements.mockResolvedValue({ agreements: [agreement("active", 200), agreement("lapsed", -5), agreement("old", -200), agreement("soon", 45)] });
+  const expected = [
+    ["/partner-deals?deal=soon", "Partner soonAgreement expiring45 days left"],
+    ["/partner-deals?deal=lapsed", "Partner lapsedAgreement expiredEnded 5 days ago"],
+  ];
+  const team = (memberIds: string[]) => ({ data: { viewerId: "me", projectAccess: true, season: "S27", departments: [{ name: "Business & Marketing", memberIds }] }, loading: false });
+  const show = async (pages: object, memberIds: string[]) => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    mocks.access.member = member(pages);
+    mocks.workspace = team(memberIds);
+    await render();
+  };
+  await show({ agreements: true }, ["someone"]);
+  await show({ agreements: false }, ["me"]);
+  expect(mocks.agreements).not.toHaveBeenCalled();
+  expect(section("attention")!.textContent).toContain("Nothing needs your attention.");
+  await show({ agreements: true }, ["me"]);
+  await vi.waitFor(() => expect(links("attention")).toEqual(expected));
+  await show({ agreements: true, pipeline: true }, []);
+  await vi.waitFor(() => expect(links("attention")).toEqual(expected));
 });
 
 it("does not claim everything is done when a source fails, and recovers on retry", async () => {
