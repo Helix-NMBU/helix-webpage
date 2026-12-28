@@ -11,6 +11,14 @@ import {
   CommandItem,
   CommandList,
 } from "@libs/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@libs/components/ui/dialog";
 import { Label } from "@libs/components/ui/label";
 import {
   Popover,
@@ -29,6 +37,7 @@ import { canChangeTaskStatus } from "./task-status-permissions";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useInlineTaskDraft } from "./InlineTaskDrafts";
 import { taskControlKey } from "./useTaskRevisionReview";
+import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
   STATUS_LABELS,
@@ -103,6 +112,7 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
   const id = useId();
   const notify = useNotify();
   const { t } = useMemberLanguage();
+  const { compact } = useMemberViewport();
   const disabled = busy || pending || !allowed;
   const { value, change, clear, review, revealTrigger } = useInlineTaskDraft(task, "reason", disabled);
   const [open, setOpen] = useState(false);
@@ -157,46 +167,40 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
     }
     void save("blocked", reason.trim());
   }
-  return (
-    <Popover
-      open={open || value !== undefined}
-      onOpenChange={(next) => {
-        if (next && (disabled || saving.current)) return;
-        if (!next) return close();
-        setOpen(true);
-        review.begin();
-        setBlocking(false);
-      }}
-    >
-      <PopoverTrigger asChild>
+  function openChange(next: boolean) {
+    if (next && (disabled || saving.current)) return;
+    if (!next) return close();
+    setOpen(true);
+    review.begin();
+    setBlocking(false);
+  }
+  const trigger = (
         <Button
           ref={revealTrigger}
           type="button"
-          variant="ghost"
+          variant={compact && showLabel ? "outline" : "ghost"}
           size={showLabel ? "sm" : "icon-sm"}
           disabled={disabled}
-          aria-label={t("Change status for {title}", { title: task.title })}
+          aria-label={t("Change status for {title}", { title: task.title }) + (compact && showLabel ? `: ${t(STATUS_LABELS[task.status])}` : "")}
           aria-describedby={`${id}-current`}
           title={t(STATUS_LABELS[task.status])}
           className={
             showLabel
-              ? "-mx-2 h-8 justify-start px-2 font-normal"
+              ? compact ? "gap-2 px-3" : "-mx-2 h-8 justify-start px-2 font-normal"
               : "size-8 shrink-0"
           }
         >
           <TaskStatusIcon status={task.status} />
           {showLabel && t(STATUS_LABELS[task.status])}
         </Button>
-      </PopoverTrigger>
+  );
+  const current = (
       <span id={`${id}-current`} className="sr-only">
         {t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}
       </span>
-      <PopoverContent
-        align="start"
-        className="max-h-[var(--radix-popover-content-available-height)] w-56 gap-0 overflow-y-auto p-0"
-        onInteractOutside={allowToastAction}
-        aria-label={t("Status for {title}", { title: task.title })}
-      >
+  );
+  const editor = (
+    <>
         {review.control && <div className="space-y-2 border-b p-3 text-sm [overflow-wrap:anywhere]">
           <p className="font-medium">{task.title}</p>
           <p>{t("Current status: {status}", { status: t(STATUS_LABELS[task.status]) })}</p>
@@ -243,6 +247,17 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
               </Button>
             </div>
           </form>
+        ) : compact ? (
+          <div role="group" aria-label={t("Task status")} className="flex flex-col">
+            {TASK_WORKFLOW_STATUSES.map(status => (
+              <Button key={status} type="button" variant="ghost" disabled={cannotSave} aria-pressed={task.status === status}
+                className="justify-start gap-3 px-3 text-base font-normal" onClick={() => choose(status)}>
+                <TaskStatusIcon status={status} />
+                <span className="flex-1 text-left">{t(STATUS_LABELS[status])}</span>
+                {task.status === status && <IconCheck className="size-4" aria-hidden="true" />}
+              </Button>
+            ))}
+          </div>
         ) : (
           <Command defaultValue={t(STATUS_LABELS[task.status])}>
             <CommandInput
@@ -274,6 +289,33 @@ function StatusPopover({ task, busy, onSave, showLabel = false, allowed }: Statu
             </CommandList>
           </Command>
         )}
+    </>
+  );
+  // A menu beside the task would end up behind the on-screen keyboard.
+  if (compact) return (
+    <Dialog open={open || value !== undefined} onOpenChange={openChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {current}
+      <DialogContent data-task-dialog="" className="gap-2 p-3" closeLabel={t("Close")} showCloseButton={!pending} onInteractOutside={allowToastAction}>
+        <DialogHeader className="px-3 pt-2">
+          <DialogTitle>{t("Change status")}</DialogTitle>
+          <DialogDescription className="wrap-anywhere">{task.title}</DialogDescription>
+        </DialogHeader>
+        {editor}
+      </DialogContent>
+    </Dialog>
+  );
+  return (
+    <Popover open={open || value !== undefined} onOpenChange={openChange}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      {current}
+      <PopoverContent
+        align="start"
+        className="max-h-[var(--radix-popover-content-available-height)] w-56 gap-0 overflow-y-auto p-0"
+        onInteractOutside={allowToastAction}
+        aria-label={t("Status for {title}", { title: task.title })}
+      >
+        {editor}
       </PopoverContent>
     </Popover>
   );

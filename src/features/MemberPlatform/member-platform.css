@@ -231,3 +231,37 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
 .member-platform [data-sonner-toast][data-type="error"] [data-description] { color: inherit; }
 /* Radix disables outside pointer input while the draft stays open. */
 .member-platform:has([data-bom-dialog], [data-task-dialog]) [data-sonner-toast][data-type="error"] button { pointer-events: auto; }
+
+/* Phone layout. MemberViewportGate sets the attribute above the page and its portals. */
+[data-member-layout="phone"] {
+  -webkit-text-size-adjust: 100%;
+}
+[data-member-layout="phone"] :is(button, input, select, [role="combobox"], [role^="menuitem"]):not([role="switch"], [role="checkbox"], [data-close-button]) {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+[data-member-layout="phone"] [role="checkbox"] + label {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+/* iOS zooms the page when a focused field has smaller text. */
+[data-member-layout="phone"] :is(input, textarea, select) { font-size: 1rem; }
+[data-member-layout="phone"] [data-close-button]::after {
+  position: absolute;
+  inset: -0.75rem;
+  content: "";
+}
+[data-member-layout="phone"] .member-login-brand { min-height: 2.75rem; }
+[data-member-layout="phone"] .member-phone-page { padding-bottom: calc(1.5rem + var(--phone-keyboard, 0px)); }
+/* Centre dialogs in the part of the screen that the keyboard leaves free. */
+[data-member-layout="phone"] [data-slot="dialog-content"] {
+  top: calc(var(--phone-top, 0px) + var(--phone-height, 100dvh) / 2);
+  max-width: min(calc(100% - 1rem), 36rem);
+  max-height: calc(var(--phone-height, 100dvh) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 1rem 5rem;
+}
+[data-member-layout="phone"] [data-slot="dialog-close"] { top: 0.5rem; right: 0.5rem; }
+[data-member-layout="phone"] [data-slot="dialog-header"] { padding-right: 2.75rem; }

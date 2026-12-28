@@ -24,6 +24,7 @@ vi.mock("../PartnerDeals/repository", () => ({ financeReviewRepository: () => ({
 vi.mock("../PartnerDeals/agreements-repository", () => ({ loadAgreementPeriods: mocks.agreements }));
 vi.mock("../Finance/department-budget-repository", () => ({ createDepartmentBudgetRepository: () => ({ queue: mocks.budgets }) }));
 vi.mock("../MemberPlatform/calendar-api", async original => ({ ...await original<typeof import("../MemberPlatform/calendar-api")>(), calendarRequest: mocks.calendar }));
+import { MemberViewportContext } from "../MemberPlatform/MemberViewport";
 import { HomePage } from "./HomePage";
 
 const today = osloDate();
@@ -48,8 +49,10 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-async function render() {
-  await act(async () => root.render(<MemoryRouter><TooltipProvider><HomePage /></TooltipProvider></MemoryRouter>));
+async function render(compact = false) {
+  await act(async () => root.render(<MemberViewportContext.Provider value={{ compact, showPage: true }}>
+    <MemoryRouter><TooltipProvider><HomePage /></TooltipProvider></MemoryRouter>
+  </MemberViewportContext.Provider>));
   await act(async () => vi.dynamicImportSettled());
 }
 const section = (id: string) => container.querySelector<HTMLElement>(id === "events" ? 'section[aria-label="Calendar"]' : `section[aria-labelledby="home-${id}"]`);
@@ -241,4 +244,16 @@ it("does not repeat fresh Home data reads when focus returns", async () => {
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
   await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
   expect(mocks.projects).toHaveBeenCalledTimes(2);
+});
+
+it("shows only the member's tasks on phones and does not load pages that do not open there", async () => {
+  mocks.access.member = member({ agreements: true, pipeline: true, requests: true, financeReviews: true });
+  mocks.finance = { access: "allowed", capabilities: { approveBudget: true } };
+  mocks.followUps = { loading: false, tasks: [{ ...task("call", today), followUpDealId: "deal" }] };
+  mocks.projects.mockResolvedValue({ projects: [{ id: "p", name: "Brakes" }], tasks: [task("late", addDays(today, -1)), task("next", today)] });
+  await render(true);
+  expect(section("events")).toBeNull();
+  expect(links("attention").map(([href]) => href)).toEqual(["/tasks/late"]);
+  expect(links("tasks").map(([href]) => href).sort()).toEqual(["/tasks", "/tasks", "/tasks/next"]);
+  for (const source of [mocks.requests, mocks.reviews, mocks.budgets, mocks.agreements, mocks.calendar]) expect(source).not.toHaveBeenCalled();
 });
