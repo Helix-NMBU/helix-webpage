@@ -6,7 +6,7 @@ import { memberSessionToken } from "../MemberCV/session";
 import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { editableDeal } from "./types";
-import type { Deal, DealFollowUp, DealComment, DealInput, PipelineData, DirectoryRepository } from "./types";
+import type { CompanyNote, Deal, DealFollowUp, DealComment, DealInput, PipelineData, DirectoryRepository } from "./types";
 import { addLocalWonEffects, localPipelineData, linkLocalContact, readLocalPartnerState, writeLocalPartnerState } from "./local-fixture";
 export class PipelineError extends Error { constructor(message:string,public status:number,public code?:string){super(message);} }
 // Drafts display the current directory entry. Signed agreements keep the recorded terms.
@@ -32,6 +32,8 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
  myFollowUps:async()=>await call(undefined, "?view=myFollowUps") as DealFollowUp[],
  comments:async dealId=>await call(undefined, "?view=comments&dealId="+encodeURIComponent(dealId)) as DealComment[],
  changeComment:async (dealId,action)=>{await call({...action,dealId});},
+ companyNotes:async organizationId=>await call(undefined, "?view=companyNotes&organizationId="+encodeURIComponent(organizationId)) as CompanyNote[],
+ changeCompanyNote:async (organizationId,action)=>{await call({...action,organizationId});},
  deleteRecord:async input=>{
    const result=await call({...input,action:"deleteDirectoryRecord",confirmed:true}) as {ok?:boolean};
    if(!result?.ok)throw new PipelineError("Could not confirm deletion.",503);
@@ -70,6 +72,29 @@ const localRepository:DirectoryRepository={
    }
    writeLocalPartnerState(state);
  },
+ async companyNotes(organizationId){
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   return state.companyNotes?.[organizationId] ?? [];
+ },
+ async changeCompanyNote(organizationId,action){
+   const {createLocalProjectRepository}=await import("../ProjectManagement/local-repository");
+   const {viewerId}=await createLocalProjectRepository().load();
+   const state=readLocalPartnerState();
+   assertLocalPipeline();
+   if(!state.organizations.some(company=>company.id===organizationId))throw new PipelineError("This company is no longer available.",404);
+   const notes=(state.companyNotes??={})[organizationId]??=[];
+   if(action.action==="postCompanyNote"){
+     const body=action.body.trim();
+     if(!body||body.length>4000)throw new PipelineError("Enter a note of up to 4,000 characters.",400);
+     notes.unshift({id:crypto.randomUUID(),authorId:viewerId,body,createdAt:new Date().toISOString()});
+   }else{
+     const index=notes.findIndex(note=>note.id===action.noteId&&(!note.authorId||note.authorId===viewerId));
+     if(index<0)throw new PipelineError("This note is unavailable or belongs to another member.",404);
+     notes.splice(index,1);
+   }
+   writeLocalPartnerState(state);
+ },
  async deleteRecord({kind,organizationId,id,expectedRevision}){
    const state=readLocalPartnerState();
    assertLocalPipeline();
@@ -82,7 +107,7 @@ const localRepository:DirectoryRepository={
      ? state.contacts?.some(c=>c.organizationId===id) || state.deals.some(d=>d.organizationId===id || d.contributions.some(c=>c.fundingOrganizationId===id))
      : state.deals.some(d=>d.contactId===id);
    if(linked)throw new PipelineError("This record is still linked to other records.",409);
-   if(company)state.organizations=state.organizations.filter(o=>o.id!==id);
+   if(company){state.organizations=state.organizations.filter(o=>o.id!==id);delete state.companyNotes?.[id];}
    else state.contacts=state.contacts?.filter(c=>c.id!==id);
    writeLocalPartnerState(state);
  },

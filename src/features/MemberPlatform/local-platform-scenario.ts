@@ -88,6 +88,11 @@ async function seed() {
         if (stage === "won") addLocalWonEffects(pipeline, deal);
       }
     }
+    const notedCompany = pipeline.organizations.find((company) => company.name === "Atlas mobility");
+    if (notedCompany) (pipeline.companyNotes ??= {})[notedCompany.id] ??= [
+      {id: "fixture-company-note-s26", authorId: null, importedAuthor: "Robin Example", season: "S26", source: "Sponsor contact list S26", body: "Interested in a workshop visit. Asked us to return with a proposal after the summer.", createdAt: today + "T09:00:00.000Z"},
+      {id: "fixture-company-note-s25", authorId: null, importedAuthor: null, season: "S25", source: "Sponsor contact list S25", body: "No reply to the first email.", createdAt: today + "T09:00:00.000Z"},
+    ];
     writeLocalPartnerState(pipeline);
     prepareLocalRecruitmentFixtures();
     seedPlatformPurchases(seasonScenarioProjectIds);

@@ -22,6 +22,7 @@ import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { taskStatusNames } from "./AgreementDeliverables";
 import { DealComments } from "./DealComments";
+import { CompanyNotes, noteDate, useCompanyNotes, useNoteAuthor } from "./CompanyNotes";
 import { attributeIcons } from "./DirectoryControls";
 import type { DirectoryActions } from "./DirectoryProperty";
 import { Relation } from "./DirectoryRecord";
@@ -277,6 +278,33 @@ export function RecordOverview({ model, actions }: { model: RecordModel; actions
   }
   const members = useWorkspace()?.data?.members;
   const { activity, company, contact, people, emails, files, tasks, notes, deals } = model;
+  const [writing, setWriting] = useState(false);
+  const stopWriting = useCallback(() => setWriting(false), []);
+  const companyNotes = useCompanyNotes(actions.repo, contact ? undefined : company.id);
+  const noteAuthor = useNoteAuthor();
+  const dealNotes: Section = {
+    name: contact ? "Notes" : "Deal notes",
+    icon: IconNotes,
+    empty: "No deal notes yet.",
+    action: deals.length > 0 && (
+      <NoteSheet actions={actions} deals={deals}>
+        <MemberIconButton size="icon-xs" icon={IconPlus} label="Add a deal note" />
+      </NoteSheet>
+    ),
+    rows: notes.map((d) => (
+      <NoteSheet key={d.id} actions={actions} deals={[d]}>
+        <button type="button" className={row}>
+          <span className="max-w-[55%] truncate">{dealLabel(d)}</span>
+          <span className="truncate text-muted-foreground">{d.negotiationNotes}</span>
+          {!!d.commentCount && (
+            <span className={"ml-auto " + muted}>
+              {d.commentCount} {d.commentCount === 1 ? "comment" : "comments"}
+            </span>
+          )}
+        </button>
+      </NoteSheet>
+    )),
+  };
   const sections: Section[] = [
     {
       name: "Activity",
@@ -343,29 +371,34 @@ export function RecordOverview({ model, actions }: { model: RecordModel; actions
             </Link>
           )),
         },
-    {
-      name: "Notes",
-      icon: IconNotes,
-      empty: "No deal notes yet.",
-      action: deals.length > 0 && (
-        <NoteSheet actions={actions} deals={deals}>
-          <MemberIconButton size="icon-xs" icon={IconPlus} label="Add a deal note" />
-        </NoteSheet>
-      ),
-      rows: notes.map((d) => (
-        <NoteSheet key={d.id} actions={actions} deals={[d]}>
-          <button type="button" className={row}>
-            <span className="max-w-[55%] truncate">{dealLabel(d)}</span>
-            <span className="truncate text-muted-foreground">{d.negotiationNotes}</span>
-            {!!d.commentCount && (
-              <span className={"ml-auto " + muted}>
-                {d.commentCount} {d.commentCount === 1 ? "comment" : "comments"}
-              </span>
-            )}
-          </button>
-        </NoteSheet>
-      )),
-    },
+    contact
+      ? dealNotes
+      : {
+          name: "Notes",
+          icon: IconNotes,
+          empty: "No notes yet.",
+          action: (
+            <MemberIconButton
+              size="icon-xs"
+              icon={IconPlus}
+              label="Add a note"
+              onClick={() => {
+                setTab("Notes");
+                setWriting(true);
+              }}
+            />
+          ),
+          rows: [
+            ...(companyNotes.notes ?? []).map((note) => (
+              <button key={note.id} type="button" className={row} onClick={() => viewAll("Notes")}>
+                <span className="max-w-[35%] shrink-0 truncate">{noteAuthor(note).name}</span>
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{note.body}</span>
+                <span className={muted}>{noteDate(note)}</span>
+              </button>
+            )),
+            ...dealNotes.rows,
+          ],
+        },
     {
       name: "Tasks",
       icon: IconCheckbox,
@@ -437,7 +470,19 @@ export function RecordOverview({ model, actions }: { model: RecordModel; actions
       </TabsContent>
       {sections.map((s) => (
         <TabsContent key={s.name} value={s.name} className={panel}>
-          <SectionList section={s} />
+          {s.name === "Notes" && !contact ? (
+            <>
+              <CompanyNotes
+                key={company.id}
+                state={companyNotes}
+                writing={writing}
+                onWriting={stopWriting}
+              />
+              {deals.length > 0 && <SectionList section={dealNotes} />}
+            </>
+          ) : (
+            <SectionList section={s} />
+          )}
         </TabsContent>
       ))}
     </Tabs>
