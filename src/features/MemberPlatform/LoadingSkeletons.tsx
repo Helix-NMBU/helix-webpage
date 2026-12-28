@@ -98,7 +98,7 @@ export function AgreementsSkeleton() {
   return <section role="status" aria-label={t("Loading agreements")} className="-m-4">
     <DirectoryHeader title={t("Agreements")} />
     <Skeleton className="m-4 h-7 w-44" />
-    <Rows columns={8} />
+    <Rows columns={9} />
   </section>;
 }
 export function RowsSkeleton({ label, columns, rows }: { label: string; columns?: number; rows?: number }) {
