@@ -17,6 +17,12 @@ Type `/start` with the outcome you want, check the evidence, then type `/ship` t
 
 The skills are in [.agents/skills](.agents/skills), with links in `.claude/skills` for Claude Code.
 
+## Secret check
+
+`npm ci` turns on a pre-commit hook that stops a commit containing a credential. `npm run check:secrets` checks the whole branch history and your uncommitted changes to tracked files. CI runs the same check, and `verify` fails if it finds anything.
+
+The first run downloads a pinned [gitleaks](https://github.com/gitleaks/gitleaks) release and verifies its checksum. If a real credential is found, replace it at the provider, even if it was never pushed. Add a false positive to [.gitleaks.toml](.gitleaks.toml) as narrowly as possible.
+
 ## Local sponsor portal
 
 Run `npm run dev:sponsor`, then open http://127.0.0.1:5192/sponsor?account=sponsor. Use `?account=admin` for administration and request follow-up. Bronze, expired, developer and unentitled fixture accounts are documented in [the pilot checklist](docs/features/sponsor-portal-mvp/pilot.md).

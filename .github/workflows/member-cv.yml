@@ -15,10 +15,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The secret check reads every commit, including ones a later commit reverted.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: node scripts/check-secrets.mjs
       - run: npm install --global npm@11.17.0
       - run: node --version && npm --version
       - run: npm ci
