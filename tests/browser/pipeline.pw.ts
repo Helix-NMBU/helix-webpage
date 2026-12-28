@@ -433,6 +433,39 @@ test("record pages share navigation, notes and task links across companies and c
   await expect(record).toBeVisible();
 });
 
+test("company notes can be written, kept and deleted beside earlier notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/companies?memberRole=platform_tester&testData=full");
+  await page.getByRole("button", { name: "Atlas mobility", exact: true }).press("Enter");
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("Interested in a workshop visit.")).toBeVisible();
+  await panel.getByRole("button", { name: "Add a note", exact: true }).press("Enter");
+  const input = page.getByRole("textbox", { name: "Add a note" });
+  await expect(input).toBeFocused();
+  await input.fill("Called Casey.\nSend the proposal in January.");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const notes = page.getByRole("region", { name: "Company notes" });
+  await expect(notes.getByRole("article")).toHaveCount(3);
+  await expect(notes.getByRole("article").first()).toContainText("Send the proposal in January.");
+  await expect(input).toHaveValue("");
+  await page.reload();
+  await page.getByRole("tab", { name: /^Notes/ }).click();
+  await expect(notes.getByRole("article").first()).toContainText("Send the proposal in January.");
+  const remove = notes.getByRole("article").first().getByRole("button", { name: /^Delete note from/ });
+  await remove.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Delete note?" });
+  // The dialog handles Escape only after it has opened and taken focus.
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  await remove.press("Enter");
+  await dialog.getByRole("button", { name: "Delete note", exact: true }).click();
+  await expect(notes.getByRole("article")).toHaveCount(2);
+  await expect(input).toBeFocused();
+});
+
 test("contact phone editors share a searchable country picker and national formatting", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/contacts?memberRole=platform_tester&testData=full");
