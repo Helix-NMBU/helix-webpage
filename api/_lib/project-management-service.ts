@@ -34,7 +34,7 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
   coalesce((select jsonb_agg(jsonb_build_object('taskId',e.task_id,'recordedAt',e.recorded_at,
     'category',e.category,'kind',e.kind,'status',e.status) order by e.recorded_at,e.event_id)
     from project_management.task_progress_events e where e.season = project_management.current_season() and (project_management.is_department_manager(viewer.id) or project_management.can_access_task(viewer.id,e.task_id))),'[]'::jsonb) as "progressEvents",
-  coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',m.full_name,'avatarUrl',to_jsonb(u)->>'image') order by m.full_name,m.id)
+  coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',m.full_name,'avatarUrl',coalesce(to_jsonb(m)->>'photo_url',to_jsonb(u)->>'image')) order by m.full_name,m.id)
     from identity.members m left join project_management.access eligible on m.id=eligible.member_id
     left join neon_auth."user" u on u.id = m.auth_user_id
     where (eligible.active or exists(select 1 from project_management.department_members dm where dm.member_id=m.id)) and ((m.auth_user_id is null and m.google_sub is null) or (u.banned is not true and u."emailVerified" is true and lower(u.email) = m.email

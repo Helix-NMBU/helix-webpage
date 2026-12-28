@@ -6,6 +6,7 @@ import { emptyCv, privateSharing, sharedCvData } from "../../src/features/Member
 import { MemberCvError } from "./member-cv-error.js";
 import { assertFreshHelixGoogleAccount, assertLinkedHelixAccount } from "./helix-workspace.js";
 import { verifyGoogleIdToken, verifyNeonSession } from "./neon-session.js";
+import { syncMemberPhoto } from "./member-photo.js";
 import { createCvStorage, isOwnedPdfPath, type CvObjectStorage } from "./member-cv-storage.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
 import { withManagedHelixRole } from "../../src/features/MemberCV/helix-role.js";
@@ -31,7 +32,7 @@ export interface CvDatabase {
 }
 type AuthRow = { email: string; name: string; email_verified: boolean; banned: boolean; account_id: string; id_token: string | null };
 type MemberRow = { id: string; google_sub: string; email: string; full_name: string; helix_role?: string | null };
-type AuthWithMemberRow = AuthRow & { member: MemberRow | null; has_document?: boolean };
+type AuthWithMemberRow = AuthRow & { member: (MemberRow & { photo_url?: string | null }) | null; has_document?: boolean };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
 
 let pool: TimedPool | undefined;
@@ -89,7 +90,7 @@ export function createCvServices(deps: {
   db: CvDatabase;
   storage: CvObjectStorage;
   verifySession?: (token: string) => Promise<{ userId: string }>;
-  verifyGoogle?: (idToken: string) => Promise<{ email: string; emailVerified: boolean; hd?: string; googleSub: string } | null>;
+  verifyGoogle?: (idToken: string) => Promise<{ email: string; emailVerified: boolean; hd?: string; googleSub: string; picture?: string } | null>;
 } ): CvServices {
   const { db, storage } = deps;
   const verifySession = deps.verifySession ?? verifyNeonSession;
@@ -100,13 +101,15 @@ export function createCvServices(deps: {
       let auth: AuthRow | undefined;
       let member: MemberRow | undefined;
       let onboarded = false;
+      let storedPhoto: string | null | undefined;
       try {
         const row = (await db.query<AuthWithMemberRow>(
           `select lower(u.email) as email, u.name, u."emailVerified" as email_verified, coalesce(u.banned, false) as banned,
                   a."accountId" as account_id, a."idToken" as id_token,
                   case when m.id is null then null else jsonb_build_object(
                     'id', m.id, 'google_sub', m.google_sub, 'email', m.email,
-                    'full_name', m.full_name, 'helix_role', to_jsonb(m)->>'helix_role'
+                    'full_name', m.full_name, 'helix_role', to_jsonb(m)->>'helix_role',
+                    'photo_url', to_jsonb(m)->>'photo_url'
                   ) end as member,
                   exists(select 1 from cv.documents d where d.member_id = m.id) as has_document
            from neon_auth."user" u
@@ -120,10 +123,12 @@ export function createCvServices(deps: {
         auth = row;
         member = row?.member ?? undefined;
         onboarded = row?.has_document === true;
+        storedPhoto = row?.member?.photo_url;
       } catch {
         throw new MemberCvError(503, "Could not verify member access.");
       }
       if (!auth) throw new MemberCvError(403, "Log in with your verified Helix Google Workspace account.");
+      const photo = { userId: session.userId, googleSub: auth.account_id, idToken: auth.id_token, storedPhoto };
       const linked = Boolean(member && member.google_sub === auth.account_id && member.email === auth.email);
       if (!linked) {
         if (!auth.id_token) throw new MemberCvError(403, "Google Workspace could not be confirmed for this account. Sign in with Google again.");
@@ -149,7 +154,10 @@ export function createCvServices(deps: {
         });
         // The statement above already read the current profile. Onboarding again
         // would only write the same row on every API request.
-        if (onboarded) return workspaceIdentity(member, auth);
+        if (onboarded) {
+          await syncMemberPhoto(db, verifyGoogle, photo);
+          return workspaceIdentity(member, auth);
+        }
       }
       try {
         const saved = await db.query<{ onboard_member: string }>(
@@ -161,6 +169,7 @@ export function createCvServices(deps: {
         // Re-read after onboarding so concurrent admin assignments are reflected.
         const current = (await db.query<MemberRow>(memberIdentityQuery, [session.userId])).rows[0];
         if (!current || current.id !== memberId) throw new Error("missing member");
+        await syncMemberPhoto(db, verifyGoogle, photo);
         return workspaceIdentity(current, auth);
       } catch (error) {
         if (error instanceof MemberCvError) throw error;

@@ -2,7 +2,7 @@ import { memberDatabase, type CvDatabase } from "./member-cv-service.js";
 import type { CalendarPerson } from "../../src/features/MemberPlatform/calendar-person.js";
 
 // Same visibility as the member directory, limited to the people on the requested events.
-const peopleSql = `select m.id, m.email, m.full_name as name, to_jsonb(u)->>'image' as "avatarUrl", m.helix_role as "helixRole"
+const peopleSql = `select m.id, m.email, m.full_name as name, coalesce(to_jsonb(m)->>'photo_url',to_jsonb(u)->>'image') as "avatarUrl", m.helix_role as "helixRole"
   from identity.members m left join neon_auth."user" u on u.id=m.auth_user_id
   where m.email=any($1::text[]) and ((m.auth_user_id is null and m.google_sub is null) or
     (u."emailVerified" is true and u.banned is not true and lower(u.email)=m.email

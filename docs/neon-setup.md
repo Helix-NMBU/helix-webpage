@@ -80,6 +80,8 @@ Keep the existing Google OAuth provider. `GOOGLE_CLIENT_ID` must match that prov
 
 Neon trusted origins must include the public, internal, and partner HTTPS origins. Enable Neon Allow Localhost for local integration testing. Member login requests Google's account chooser. OTP sign-in does not create a recruiter or partner permission.
 
+Neon Auth copies the Google profile photo only when it creates a login. Migration `121_member_photo.sql` adds `identity.members.photo_url`, which the member API refreshes from the verified Google ID token after each sign-in. Views use it before the photo in `neon_auth."user"`. A failed refresh is logged as `Member photo sync failed.` and does not stop sign-in. Apply the migration before releasing the matching application code. A changed Google photo appears after the member signs out and in again.
+
 ## Partner OTP
 
 In Neon Console → main branch → Settings → Better Auth, enable **Sign-up with Email** and **Sign-in with Email**. The installed Neon SDK exposes `emailOtp.sendVerificationOtp` and `signIn.emailOtp` through Managed Better Auth. Password fields are not part of the partner interface.

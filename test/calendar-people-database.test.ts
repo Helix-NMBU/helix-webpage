@@ -26,6 +26,20 @@ beforeAll(async () => {
 }, 30_000);
 afterAll(() => db.close());
 
+it("prefers the photo from the latest sign-in and works before the photo migration", async () => {
+  const avatar = async () => (await calendarPeople(["member@helixnmbu.no"], db))["member@helixnmbu.no"].avatarUrl;
+  expect(await avatar()).toBe(photo);
+  const migration = readFileSync(new URL("../db/migrations/121_member_photo.sql", import.meta.url), "utf8");
+  await db.exec(migration);
+  await db.exec(migration);
+  expect(await avatar()).toBe(photo);
+  const latest = "https://lh3.googleusercontent.com/a/new";
+  await db.query("update identity.members set photo_url=$1 where id=$2", [latest, id(1)]);
+  expect(await avatar()).toBe(latest);
+  await db.query("update identity.members set photo_url=null");
+  await expect(db.query("update identity.members set photo_url='http://example.invalid/a'")).rejects.toThrow("members_photo_url_check");
+});
+
 it("returns photos and roles only for active members who were asked for", async () => {
   await expect(
     calendarPeople(["member@helixnmbu.no", "banned@helixnmbu.no", "guest@example.invalid"], db),
