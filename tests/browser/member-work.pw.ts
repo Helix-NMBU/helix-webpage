@@ -176,7 +176,7 @@ test("an invitation shows its details in Bokmål without editing controls", asyn
   await page.getByRole("gridcell").getByRole("button", { name: /Partnermøte/ }).click();
   const details = page.getByRole("dialog", { name: "Avtaledetaljer" });
   await expect(details).toContainText("Arrangert av Ada");
-  await expect(details.getByRole("list", { name: "Gjester" })).toContainText("Godtatt");
+  await expect(details.getByRole("list", { name: "Gjester" })).toContainText("Akseptert");
   await expect(details.getByRole("link", { name: "Bli med i Google Meet" })).toBeVisible();
   await expect(details.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("tooltip")).toHaveCount(0);

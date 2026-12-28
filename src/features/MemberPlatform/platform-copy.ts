@@ -1181,7 +1181,6 @@ export const platformNorwegian: Record<string, string> = {
   "Could not copy the link": "Kunne ikke kopiere lenken",
   "Open in Google Calendar": "Åpne i Google Kalender",
   "Organized by {name}": "Arrangert av {name}",
-  "Accepted": "Godtatt",
   "Maybe": "Kanskje",
   "No reply": "Ikke svart",
   "Remove {name}": "Fjern {name}",
