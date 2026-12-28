@@ -54,9 +54,12 @@ test("the board keeps filters and moves applications by keyboard and pointer", a
 
   const avery = card(page, "Avery Example");
   await avery.focus();
+  // The settings popover and its button's tooltip take Escape until they have finished closing.
+  await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0);
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Escape");
+  await expect(avery).not.toHaveAttribute("data-keyboard-moving");
   await expect(column(page, "New").getByRole("article", { name: "Avery Example" })).toBeVisible();
   await avery.focus();
   await page.keyboard.press("Space");
@@ -69,6 +72,7 @@ test("the board keeps filters and moves applications by keyboard and pointer", a
   await page.mouse.move(from.x + 40, from.y + 40);
   await page.mouse.down();
   await page.mouse.move(to.x + 100, to.y + 120, { steps: 12 });
+  await expect(column(page, "Interview")).toHaveAttribute("data-over", "");
   await page.mouse.up();
   await expect(column(page, "Interview").getByRole("article", { name: "Avery Example" })).toBeVisible();
   await page.reload();
