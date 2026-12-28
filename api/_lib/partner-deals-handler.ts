@@ -10,6 +10,7 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
    const token = bearer(req.headers.authorization); const service = getServices();
    if (req.method === "GET") {
     if (req.query.view === "myFollowUps") return res.status(200).json(await service.myFollowUps(token));
+    if (req.query.view === "agreementPeriods") return res.status(200).json(await service.agreementPeriods(token));
     if (req.query.view === "comments") return res.status(200).json(await service.comments(token,req.query.dealId));
     if (req.query.view === "companyNotes") return res.status(200).json(await service.companyNotes(token,req.query.organizationId));
     if (req.query.view === "budgetLinks") return res.status(200).json(await service.budgetLinks(token,req.query.dealId));
