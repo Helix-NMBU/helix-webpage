@@ -38,6 +38,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 function show() {
   return act(async () => root.render(<MemoryRouter><WorkspaceProvider><VisibleProjects /></WorkspaceProvider></MemoryRouter>));
@@ -51,6 +52,7 @@ it("discards an older directory read when access changes and clears the cached p
     .mockResolvedValueOnce({ ...previous, projects: [], projectAccess: false });
   await show();
   expect(container.textContent).toContain(previous.projects[0].name);
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
   expect(container.textContent).not.toContain(previous.projects[0].name);
@@ -64,6 +66,7 @@ it("drops directory and project data after a denied refresh and can recover on f
   api.load.mockResolvedValueOnce(previous).mockRejectedValueOnce(new WorkspaceRequestError("Denied", 403))
     .mockResolvedValueOnce(previous);
   await show();
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(container.textContent).toBe("No directory");
   expect(api.clear).toHaveBeenCalled();
@@ -138,4 +141,17 @@ it("does not restore a denied directory from a late sidebar preference save", as
   await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
   await act(async () => { finish(previous); await saving; });
   expect(container.textContent).toBe("No directory");
+});
+
+
+it("reuses fresh workspace data on focus and still invalidates explicit changes immediately", async () => {
+  const previous = directoryFixture();
+  api.load.mockResolvedValue(previous);
+  await show();
+  await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+  expect(api.load).toHaveBeenCalledTimes(1);
+  expect(api.clear).not.toHaveBeenCalled();
+  await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+  expect(api.load).toHaveBeenCalledTimes(2);
+  expect(api.clear).toHaveBeenCalled();
 });

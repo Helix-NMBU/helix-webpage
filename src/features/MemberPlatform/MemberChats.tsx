@@ -53,7 +53,7 @@ function useChatHistory() {
   const [current, setCurrent] = useState<Chat | null>(null);
   const [busy, setBusy] = useState(false);
   const { authUserId } = useMemberFeatureAccess();
-  const { open: expanded, toggle: setExpanded, reveal } = useSidebarExpansion(authUserId, "chats", chatId ?? null, true);
+  const { open: expanded, toggle: setExpanded, reveal } = useSidebarExpansion(authUserId, "chats", chatId ?? null, false);
   const page = useRef<typeof location | null>(location);
   const revision = useRef(0);
 
