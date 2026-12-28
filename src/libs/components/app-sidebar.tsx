@@ -192,9 +192,9 @@ export function AppSidebar({
   ]);
   return (
     <Sidebar className="member-sidebar" {...props}>
-      <SidebarHeader className="shrink-0 flex-row items-center gap-1 py-2">
+      <SidebarHeader className="shrink-0 flex-row items-center justify-between gap-3 py-2">
         <MemberSearch pages={searchPages} companies={!!sponsor?.pipeline && !!sponsor.directory} disabled={disabled} onNavigate={onNavigate} />
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {toggles?.inbox && <MemberIconButton
             icon={IconInbox}
             data-tour-target="inbox"
