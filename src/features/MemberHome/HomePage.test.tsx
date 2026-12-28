@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@libs/components/ui/tooltip";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { localDate } from "../MemberPlatform/calendar-api";
 import { addDays, osloDate } from "../ProjectManagement/model";
 
 const mocks = vi.hoisted(() => ({
@@ -67,8 +68,10 @@ it("separates overdue work from the next tasks and links each one", async () => 
 
 it("shows a selected day's events and tasks, then returns to the upcoming events", async () => {
   const day = (offset: number) => { const date = new Date(); date.setDate(date.getDate() + offset); date.setHours(12, 0, 0, 0); return date; };
+  // The calendar shows days in the browser's time zone, which can be a day behind Oslo after midnight.
+  const date = (offset: number) => localDate(day(offset)).slice(0, 10);
   const event = (id: string, offset: number) => ({ id, etag: id, summary: id, start: { dateTime: day(offset).toISOString() }, end: { dateTime: new Date(day(offset).getTime() + 3_600_000).toISOString() } });
-  mocks.projects.mockResolvedValue({ projects: [], tasks: [task("two", addDays(today, 2)), task("three", addDays(today, 3))] });
+  mocks.projects.mockResolvedValue({ projects: [], tasks: [task("two", date(2)), task("three", date(3))] });
   mocks.calendar.mockResolvedValue({ connected: true, events: [event("Review", 2), event("Dinner", 4)] });
   await render();
   const agenda = () => section("events")!.querySelector('[role="group"][aria-labelledby="home-events"]')!.textContent;
