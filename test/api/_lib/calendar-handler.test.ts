@@ -150,8 +150,8 @@ it.each([
       summary: "Review",
       description: "",
       location: "",
-      start: { date: "2026-03-01" },
-      end: { date: "2026-03-02" },
+      start: { date: "2026-03-01", ...(method === "PATCH" && { dateTime: null }) },
+      end: { date: "2026-03-02", ...(method === "PATCH" && { dateTime: null }) },
     });
   expect(res.json).toHaveBeenCalledWith({ ok: true });
 });
@@ -223,5 +223,73 @@ it("updates a timed occurrence with UTC dates and the revision shown to the memb
   const [url, options] = google.mock.calls[1];
   expect(url).toContain("/events/meeting_20260329T110000Z");
   expect(options.headers["If-Match"]).toBe('"2"');
-  expect(JSON.parse(options.body)).toMatchObject({ start: { dateTime: start }, end: { dateTime: end } });
+  expect(JSON.parse(options.body)).toMatchObject({ start: { dateTime: start, date: null }, end: { dateTime: end, date: null } });
+});
+
+const timed = { summary: "Review", description: "", location: "", start: "2026-03-02T11:00:00.000Z", end: "2026-03-02T12:00:00.000Z" };
+
+it("creates a Meet link with invitations and waits for Google to finish it", async () => {
+  const { google, handler, request, res } = setup();
+  const ready = { id: "new", hangoutLink: "https://meet.google.com/abc" };
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ id: "new", conferenceData: { createRequest: { status: { statusCode: "pending" } } } }))
+    .mockResolvedValueOnce(Response.json(ready));
+  await handler(request({ ...timed, operation: "create", meet: true, guests: ["Ada@example.invalid", "ada@example.invalid", member.email] }), res);
+  const url = new URL(google.mock.calls[1][0]);
+  expect(url.searchParams.get("conferenceDataVersion")).toBe("1");
+  expect(url.searchParams.get("sendUpdates")).toBe("all");
+  expect(JSON.parse(google.mock.calls[1][1].body)).toMatchObject({
+    attendees: [{ email: "ada@example.invalid" }],
+    conferenceData: { createRequest: { requestId: expect.stringMatching(/.{36}/), conferenceSolutionKey: { type: "hangoutsMeet" } } },
+  });
+  expect(google.mock.calls[2][0]).toContain("/events/new?");
+  expect(res.json).toHaveBeenCalledWith({ ok: true, event: ready });
+});
+
+it("reports a saved event even when its Meet link cannot be checked", async () => {
+  const { google, handler, request, res } = setup();
+  const pending = { id: "new", conferenceData: { createRequest: { status: { statusCode: "pending" } } } };
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json(pending))
+    .mockRejectedValueOnce(new Error("offline"));
+  await handler(request({ ...timed, operation: "create", meet: true }), res);
+  expect(res.json).toHaveBeenCalledWith({ ok: true, event: pending });
+});
+
+it("keeps answers and rooms when guests change, and removes Meet only when asked", async () => {
+  const { google, handler, request, res } = setup();
+  const self = { email: member.email, self: true, organizer: true, responseStatus: "accepted" };
+  const room = { email: "room@example.invalid", resource: true };
+  const ada = { email: "Ada@example.invalid", responseStatus: "accepted" };
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ attendees: [self, room, ada, { email: "gone@example.invalid" }] }))
+    .mockResolvedValueOnce(Response.json({ id: "id" }));
+  await handler(request({ ...timed, operation: "update", id: "id", etag: '"1"', meet: false, guests: ["ada@example.invalid", "bo@example.invalid"] }), res);
+  const [url, options] = google.mock.calls[2];
+  expect(url).toContain("conferenceDataVersion=1");
+  expect(options.headers["If-Match"]).toBe('"1"');
+  expect(JSON.parse(options.body)).toMatchObject({ conferenceData: null, attendees: [self, room, ada, { email: "bo@example.invalid" }] });
+});
+
+it("leaves the call and guests alone in an ordinary edit", async () => {
+  const { google, handler, request, res } = setup();
+  google
+    .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+    .mockResolvedValueOnce(Response.json({ id: "id" }));
+  await handler(request({ ...timed, operation: "update", id: "id", etag: '"1"' }), res);
+  expect(google.mock.calls[1][0]).not.toContain("conferenceDataVersion");
+  const body = JSON.parse(google.mock.calls[1][1].body);
+  expect(body).not.toHaveProperty("conferenceData");
+  expect(body).not.toHaveProperty("attendees");
+});
+
+it.each([{ guests: ["not an email"] }, { guests: "ada@example.invalid" }, { meet: "yes" }])("rejects %j before writing", async (extra) => {
+  const { google, handler, request, res } = setup();
+  google.mockResolvedValueOnce(Response.json({ access_token: "access" }));
+  await handler(request({ ...timed, operation: "create", ...extra }), res);
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(google).toHaveBeenCalledTimes(1);
 });
