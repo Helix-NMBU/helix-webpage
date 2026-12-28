@@ -1192,9 +1192,9 @@ describe("internal member platform", () => {
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("submit_member_feedback"))).toBe(false);
   });
 
-  it("keeps an open report scoped to the member viewport across a resize", async () => {
+  it.each([["/projects", true], ["/", false]])("keeps an open report on %s scoped to the member viewport across a resize", async (path, hidden) => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open(path);
     const { dialog, title, fill } = await reportDialog();
     await fill(title, "Still editing");
     const gate = dialog.closest("[data-member-viewport-content]")!;
@@ -1205,7 +1205,7 @@ describe("internal member platform", () => {
     });
     try {
       await resize(767);
-      expect(gate.hasAttribute("inert")).toBe(true);
+      expect(gate.hasAttribute("inert")).toBe(hidden);
       await resize(768);
       expect(gate.hasAttribute("inert")).toBe(false);
       expect(document.querySelector<HTMLInputElement>("#report-title")?.value).toBe("Still editing");

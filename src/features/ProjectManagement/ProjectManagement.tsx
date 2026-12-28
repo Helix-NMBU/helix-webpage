@@ -1,4 +1,5 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { canManageTask, canManageArea, canManageProject } from "./permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCube, IconDiamonds } from "@tabler/icons-react";
@@ -83,6 +84,7 @@ function PartnerDeliverables({ tasks, onSelect }: { tasks: Task[]; onSelect: (pa
 }
 
 export default function ProjectManagement({ personal = false, repository: supplied }: { personal?: boolean; repository?: ProjectRepository }) {
+  const { compact } = useMemberViewport();
   const { section = "overview" } = useParams();
   const valid = personal || PROJECT_SECTIONS.some(item => item.id === section);
   const category = TASK_CATEGORIES.includes(section as TaskCategory) ? section as TaskCategory : null;
@@ -209,7 +211,7 @@ export default function ProjectManagement({ personal = false, repository: suppli
   }
   const changeStatus: SaveTaskStatus = (task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason });
   if (!valid) return <Navigate to="/season-overview" replace />;
-  if (!workspace) return loading ? (personal ? <TaskListSkeleton label="Loading tasks" title="My tasks" personal board={searchParams.get("view") === "board"} /> : <SeasonOverviewSkeleton />) : <div className="py-8"><Button variant="outline" onClick={() => void load()}>Try again</Button></div>;
+  if (!workspace) return loading ? (personal ? <TaskListSkeleton label="Loading tasks" title="My tasks" personal board={!compact && searchParams.get("view") === "board"} /> : <SeasonOverviewSkeleton />) : <div className="py-8"><Button variant="outline" onClick={() => void load()}>Try again</Button></div>;
   const scope = workspace.tasks.filter(task => personal ? task.assigneeIds.includes(workspace.viewerId) : !category || task.category === category);
   const projects = workspace.projects.filter(project => !category || project.category === category);
   const stats = summarize(scope);
