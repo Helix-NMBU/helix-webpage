@@ -18,33 +18,43 @@ import { useMemberLanguage } from "./MemberLanguage";
 import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
-import { CalendarEventDialog } from "./CalendarEventDialog";
+import { CalendarEventPopover } from "./CalendarEventPopover";
 import {
   calendarRequest,
   CalendarError,
+  guestsOf,
   localDate,
   occursOn,
   offsetDay,
+  videoCall,
   type CalendarEvent,
 } from "./calendar-api";
+import { monthGridStart } from "../MemberHome/home-model";
 
 function today() {
   return localDate(new Date()).slice(0, 10);
 }
-function time(event: CalendarEvent) {
-  if (!event.start.dateTime || !event.end.dateTime) return "All day";
+function time(event: CalendarEvent, allDay: string) {
+  if (!event.start.dateTime || !event.end.dateTime) return allDay;
   return [event.start.dateTime, event.end.dateTime]
     .map((value) => localDate(new Date(value)).slice(11))
     .join(" – ");
 }
 
+/** The start time, on the first day of a timed event. */
+function startsOn(event: CalendarEvent, day: string) {
+  const start = event.start.dateTime && localDate(new Date(event.start.dateTime));
+  return start && start.startsWith(day) ? start.slice(11) : undefined;
+}
+
 export default function CalendarPage() {
   const notify = useNotify();
-  const { language } = useMemberLanguage();
+  const { language, t } = useMemberLanguage();
   const [params, setParams] = useSearchParams();
   const [day, setDay] = useState(today);
-  const month = day.slice(0, 7);
-  const [editor, setEditor] = useState<{ event?: CalendarEvent }>();
+  const [month, setMonth] = useState(() => day.slice(0, 7));
+  const [editor, setEditor] = useState<{ day: string; event?: CalendarEvent; anchor: HTMLElement }>();
+  const dirty = useRef(false);
   const [connected, setConnected] = useState<boolean>();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -60,18 +70,17 @@ export default function CalendarPage() {
     const failure = params.get("connection");
     if (!failure) return;
     notify(
-      "Could not connect Google Calendar",
-      failure === "account" ? "Choose your Helix Google account." : "Try again and allow calendar access.",
+      t("Could not connect Google Calendar"),
+      t(failure === "account" ? "Choose your Helix Google account." : "Try again and allow calendar access."),
       { id: "calendar-connect", variant: "error" },
     );
     setParams({}, { replace: true });
-  }, [notify, params, setParams]);
+  }, [notify, params, setParams, t]);
 
   const load = useCallback(async () => {
     const id = ++request.current;
     setLoading(true);
-    const first = month + "-01";
-    const start = offsetDay(first, -((new Date(first + "T12:00").getDay() + 6) % 7));
+    const start = monthGridStart(month);
     const instant = (value: string) => new Date(value + "T00:00").toISOString();
     try {
       const result = await calendarRequest(
@@ -92,14 +101,14 @@ export default function CalendarPage() {
         setEditor(undefined);
         setEvents([]);
       }
-      notify("Could not sync calendar", error instanceof Error ? error.message : "Try again.", {
+      notify(t("Could not sync calendar"), t(error instanceof Error ? error.message : "Try again."), {
         id: "calendar-sync",
         variant: "error",
       });
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [month, notify]);
+  }, [month, notify, t]);
 
   useEffect(() => {
     void load();
@@ -122,16 +131,30 @@ export default function CalendarPage() {
       if (url) window.location.assign(url);
       else await load();
     } catch (error) {
-      notify("Could not connect calendar", error instanceof Error ? error.message : "Try again.", {
+      notify(t("Could not connect calendar"), t(error instanceof Error ? error.message : "Try again."), {
         variant: "error",
       });
       setLoading(false);
     }
   }
+  function showMonth(next: string) {
+    setMonth(next);
+    setDay(next === today().slice(0, 7) ? today() : next + "-01");
+  }
+  /** Selects a day and turns the month only when the day is not on screen. */
+  function showDay(next: string) {
+    setDay(next);
+    const first = monthGridStart(month);
+    if (next < first || next > offsetDay(first, 41)) setMonth(next.slice(0, 7));
+  }
+  function openEditor(next: { day: string; event?: CalendarEvent; anchor: HTMLElement }) {
+    // Never replace an event the member is still typing.
+    if (!dirty.current) setEditor(next);
+  }
   function navigateMonth(delta: number) {
     const date = new Date(month + "-01T12:00");
     date.setMonth(date.getMonth() + delta);
-    setDay(localDate(date).slice(0, 10));
+    showMonth(localDate(date).slice(0, 7));
   }
 
   if (connected === undefined && loading) return <CalendarSkeleton />;
@@ -141,11 +164,11 @@ export default function CalendarPage() {
         <h1 className="text-lg font-medium">Google Calendar</h1>
         {connected === false && (
           <p className="text-sm text-muted-foreground">
-            Connect your Helix account to view and manage events on your primary calendar.
+            {t("Connect your Helix account to view and manage events on your primary calendar.")}
           </p>
         )}
         <Button disabled={loading} onClick={connected === false ? connect : load}>
-          {connected === false ? "Connect Google Calendar" : "Try again"}
+          {t(connected === false ? "Connect Google Calendar" : "Try again")}
         </Button>
       </section>
     );
@@ -159,8 +182,9 @@ export default function CalendarPage() {
           : Number(!!a.start.dateTime) - Number(!!b.start.dateTime),
       );
   const agenda = eventsFor(day);
+  const knownGuests = [...new Set(events.flatMap((event) => guestsOf(event).map(({ email }) => email!.toLowerCase())))].sort();
   return (
-    <section aria-label="Calendar" className="min-w-0 px-1 py-2">
+    <section aria-label={t("Calendar")} className="min-w-0 px-1 py-2">
       <Calendar
         locale={locale}
         weekStartsOn={1}
@@ -168,17 +192,17 @@ export default function CalendarPage() {
         weekdayFormat="short"
         value={day}
         month={month}
-        onMonthChange={(next) => setDay(next + "-01")}
+        onMonthChange={showMonth}
         onValueChange={(next) => {
           if (typeof next === "string") setDay(next);
         }}
       >
         <header className="mb-4 flex flex-wrap items-center gap-1">
-          <CalendarHeading className="mr-2 min-w-36 text-base font-medium" />
+          <CalendarHeading className="mr-2 min-w-36 text-base font-medium first-letter:uppercase" />
           <MemberIconButton icon={IconChevronLeft} label="Previous month" onClick={() => navigateMonth(-1)} />
           <MemberIconButton icon={IconChevronRight} label="Next month" onClick={() => navigateMonth(1)} />
-          <Button size="sm" variant="outline" className="ml-2" onClick={() => setDay(today())}>
-            Today
+          <Button size="sm" variant="outline" className="ml-2" onClick={() => { setDay(today()); setMonth(today().slice(0, 7)); }}>
+            {t("Today")}
           </Button>
           <MemberIconButton
             className="ml-auto mr-1"
@@ -187,8 +211,8 @@ export default function CalendarPage() {
             disabled={loading}
             onClick={load}
           />
-          <Button size="sm" onClick={() => setEditor({})}>
-            New event
+          <Button size="sm" onClick={(e) => openEditor({ day, anchor: e.currentTarget })}>
+            {t("New event")}
           </Button>
         </header>
         <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
@@ -208,7 +232,23 @@ export default function CalendarPage() {
                   return (
                     <CalendarDay
                       value={cell.date}
-                      className="group h-[clamp(5rem,11vh,9rem)] cursor-pointer border-t border-l p-1 align-top outline-none first:border-l-0 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[selected]:bg-foreground/5 data-outside:text-muted-foreground"
+                      onClick={(e) => {
+                        // The SDK turns the page for a neighboring month's day, which would move the
+                        // day away between the two clicks of a double-click.
+                        if (!cell.outside) return;
+                        e.preventDefault();
+                        setDay(cell.date);
+                      }}
+                      onDoubleClick={(e) => {
+                        setDay(cell.date);
+                        openEditor({ day: cell.date, anchor: e.currentTarget });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" || cell.date !== day || e.metaKey || e.ctrlKey || e.altKey) return;
+                        e.preventDefault();
+                        openEditor({ day: cell.date, anchor: e.currentTarget });
+                      }}
+                      className="group select-none h-[clamp(5rem,11vh,9rem)] cursor-pointer border-t border-l p-1 align-top outline-none first:border-l-0 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[selected]:bg-foreground/5 data-outside:text-muted-foreground"
                     >
                       {(state) => (
                         <span className="block space-y-1 overflow-hidden">
@@ -216,15 +256,28 @@ export default function CalendarPage() {
                             {state.label}
                           </span>
                           {items.slice(0, 2).map((event) => (
-                            <span
+                            // Keyboard users open the same event from the schedule.
+                            <button
+                              type="button"
+                              tabIndex={-1}
                               key={event.id}
-                              className="block truncate rounded bg-primary/10 px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground"
+                              className="block w-full cursor-pointer truncate rounded bg-primary/10 px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDay(cell.date);
+                                openEditor({ day: cell.date, event, anchor: e.currentTarget });
+                              }}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
                             >
-                              {event.summary || "Untitled"}
-                            </span>
+                              {startsOn(event, cell.date) && (
+                                <span className="mr-1 hidden font-normal tabular-nums lg:inline">{startsOn(event, cell.date)}</span>
+                              )}
+                              {event.summary || t("Untitled")}
+                            </button>
                           ))}
                           {items.length > 2 && (
-                            <span className="text-xs text-muted-foreground">+{items.length - 2} more</span>
+                            <span className="text-xs text-muted-foreground">{t("+{count} more", { count: items.length - 2 })}</span>
                           )}
                         </span>
                       )}
@@ -234,8 +287,8 @@ export default function CalendarPage() {
               </CalendarWeeks>
             </CalendarGrid>
           </div>
-          <aside aria-label="Schedule" className="min-w-0 space-y-3">
-            <h2 className="text-sm font-medium">
+          <aside aria-label={t("Schedule")} className="min-w-0 space-y-3">
+            <h2 className="text-sm font-medium first-letter:uppercase">
               {new Date(day + "T12:00").toLocaleDateString(locale, {
                 weekday: "long",
                 month: "long",
@@ -248,38 +301,54 @@ export default function CalendarPage() {
             {!agenda.length && (loading ? (
               <TextSkeleton label="Loading events" lines={2} className="rounded-xl border p-3" />
             ) : (
-              <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-                No events
-              </p>
+              <div className="space-y-1 rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
+                <p>{t("No events")}</p>
+                <p className="text-xs">{t("Double-click a day to add one.")}</p>
+              </div>
             ))}
-            {agenda.map((event) => (
+            {agenda.map((event) => {
+              const call = videoCall(event);
+              return <div key={event.id} className="flex items-center rounded-xl border bg-card text-sm">
               <button
                 type="button"
-                key={event.id}
-                className="block w-full space-y-1 rounded-xl border bg-card p-3 text-left text-sm hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setEditor({ event })}
+                className="block min-w-0 flex-1 space-y-1 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={(e) => openEditor({ day, event, anchor: e.currentTarget })}
               >
-                <span className="block text-xs tabular-nums text-muted-foreground">{time(event)}</span>
-                <span className="block font-medium wrap-anywhere">{event.summary || "Untitled"}</span>
+                <span className="block text-xs tabular-nums text-muted-foreground">{time(event, t("All day"))}</span>
+                <span className="block font-medium wrap-anywhere">{event.summary || t("Untitled")}</span>
                 {event.location && (
                   <span className="block truncate text-xs text-muted-foreground">{event.location}</span>
                 )}
               </button>
-            ))}
+              {call && (
+                <Button asChild size="sm" variant="outline" className="mx-2">
+                  <a href={call.url} target="_blank" rel="noreferrer" aria-label={t("Join {service} for {event}", { service: t(call.name), event: event.summary || t("Untitled") })}>{t("Join")}</a>
+                </Button>
+              )}
+              </div>;
+            })}
           </aside>
         </div>
       </Calendar>
       {editor && (
-        <CalendarEventDialog
-          day={day}
+        <CalendarEventPopover
+          key={editor.event?.id ?? "new-" + editor.day}
+          day={editor.day}
           event={editor.event}
+          anchor={editor.anchor}
+          dirty={dirty}
+          knownGuests={knownGuests}
           onClose={() => setEditor(undefined)}
           onSave={async (change) => {
-            await calendarRequest(owner, "", change);
+            const { event } = await calendarRequest(owner, "", change);
+            // Show the result at once. The refresh then brings it in line with Google.
+            setEvents((current) => [...current.filter(({ id }) => id !== change.id), ...(event ? [event] : [])]);
             const next =
               change.start && (change.allDay ? change.start : localDate(new Date(change.start)).slice(0, 10));
-            if (next) setDay(next);
-            if (!next || next.startsWith(month)) await load();
+            if (next) showDay(next);
+            void load();
+            if (change.meet && event?.conferenceData?.createRequest?.status?.statusCode === "failure")
+              notify(t("Could not add Google Meet"), t("The event is saved. Open it to try adding the call again."), { variant: "error" });
           }}
         />
       )}

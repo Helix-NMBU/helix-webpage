@@ -2,6 +2,14 @@ import { memberFeatureRequest } from "./member-access-api";
 import { isLocalMemberMode, localMemberSignedIn } from "./local-mode";
 
 type When = { date: string; dateTime?: never } | { dateTime: string; date?: never };
+export type CalendarGuest = {
+  email?: string;
+  displayName?: string;
+  self?: boolean;
+  organizer?: boolean;
+  resource?: boolean;
+  responseStatus?: string;
+};
 export type CalendarEvent = {
   id: string;
   etag: string;
@@ -13,7 +21,13 @@ export type CalendarEvent = {
   htmlLink?: string;
   hangoutLink?: string;
   recurringEventId?: string;
-  organizer?: { self?: boolean };
+  organizer?: { self?: boolean; email?: string; displayName?: string };
+  attendees?: CalendarGuest[];
+  conferenceData?: {
+    createRequest?: { status?: { statusCode?: string } };
+    entryPoints?: { entryPointType?: string; uri?: string }[];
+    conferenceSolution?: { name?: string };
+  };
   eventType?: string;
   locked?: boolean;
 };
@@ -27,10 +41,42 @@ export type CalendarChange = {
   start?: string;
   end?: string;
   allDay?: boolean;
+  /** Email addresses. Leave out to keep the guests as they are. */
+  guests?: string[];
+  /** Add or remove Google Meet. Leave out to keep the call as it is. */
+  meet?: boolean;
 };
-type Result = { connected?: boolean; events?: CalendarEvent[]; url?: string; error?: string };
+type Result = { connected?: boolean; events?: CalendarEvent[]; event?: CalendarEvent; url?: string; error?: string };
 export function localDate(value: Date) {
   return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+/** The link to join a call, from Google Meet or another service connected to Google Calendar. */
+export function videoCall(event: CalendarEvent) {
+  const isMeet = (url?: string) => url?.startsWith("https://meet.google.com/") === true;
+  const entry = event.conferenceData?.entryPoints?.find(
+    ({ entryPointType, uri }) => entryPointType === "video" && uri?.startsWith("https://"),
+  );
+  const url = isMeet(event.hangoutLink) ? event.hangoutLink : entry?.uri;
+  if (!url) return;
+  const meet = isMeet(url);
+  return { url, meet, name: meet ? "Google Meet" : (event.conferenceData?.conferenceSolution?.name ?? "video call") };
+}
+/** Google is still making the Meet link. */
+export function meetPending(event: CalendarEvent) {
+  return !videoCall(event) && event.conferenceData?.createRequest?.status?.statusCode === "pending";
+}
+/** People the organizer invited, without the organizer and booked rooms. */
+export function guestsOf(event?: CalendarEvent) {
+  return (event?.attendees ?? []).filter(({ email, self, organizer, resource }) => email && !self && !organizer && !resource);
+}
+export function readGuests(text: string) {
+  const emails = text.split(/[\s,;]+/).map((part) => part.replace(/^<|>$/g, "").toLowerCase()).filter(Boolean);
+  return { emails, valid: emails.every((email) => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email)) };
+}
+/** Start at the next full hour today, and at 09:00 on other days. */
+export function defaultStart(day: string, now = new Date()) {
+  if (day !== localDate(now).slice(0, 10)) return day + "T09:00";
+  return day + "T" + String(Math.min(now.getHours() + 1, 23)).padStart(2, "0") + ":00";
 }
 export function offsetDay(day: string, count: number) {
   const date = new Date(day + "T12:00");
@@ -53,14 +99,17 @@ function localCalendar(query: string, change?: CalendarChange): Result {
   if (change?.operation === "disconnect") localStorage.setItem(key + "-off", "1");
   if (localStorage.getItem(key + "-off")) return { connected: false };
   const events = JSON.parse(localStorage.getItem(key) ?? "[]") as CalendarEvent[];
+  let event: CalendarEvent | undefined;
   if (change) {
     const index = events.findIndex((event) => event.id === change.id);
     if (change.id && events[index]?.etag !== change.etag)
       throw new Error("Event changed. Refresh and try again.");
+    const previous = events[index];
     if (index !== -1) events.splice(index, 1);
     if (change.operation !== "delete") {
       const when = (value: string) => (change.allDay ? { date: value } : { dateTime: value });
-      events.push({
+      const guests = new Map((previous?.attendees ?? []).map((guest) => [guest.email, guest]));
+      event = {
         id: change.id ?? crypto.randomUUID(),
         etag: crypto.randomUUID(),
         organizer: { self: true },
@@ -69,11 +118,17 @@ function localCalendar(query: string, change?: CalendarChange): Result {
         description: change.description,
         start: when(change.start!),
         end: when(change.end!),
-      });
+        attendees: change.guests
+          ? change.guests.map((email) => guests.get(email) ?? { email, responseStatus: "needsAction" })
+          : previous?.attendees,
+        hangoutLink: change.meet === undefined ? previous?.hangoutLink
+          : change.meet ? "https://meet.google.com/abc-defg-hij" : undefined,
+      };
+      events.push(event);
     }
     localStorage.setItem(key, JSON.stringify(events));
   }
-  return { connected: true, events };
+  return { connected: true, events, event };
 }
 
 export class CalendarError extends Error {

@@ -53,7 +53,7 @@ test("search does not open over another dialog and fits a tablet in Bokmål", as
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.addInitScript(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
   await page.goto("/calendar");
-  await page.getByRole("button", { name: "New event" }).click();
+  await page.getByRole("button", { name: "Ny avtale" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog")).toHaveCount(1);
