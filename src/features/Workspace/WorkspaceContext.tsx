@@ -100,7 +100,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       const next = await (await getRepository()).load();
-      if (alive.current && current === generation.current) setData(next);
+      if (alive.current && current === generation.current) {
+        setData(next);
+      }
     } catch (error) {
       if (alive.current && current === generation.current) {
         if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
@@ -134,13 +136,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setData(null);
       updated();
     };
+    // Directory reads also revalidate permissions and the active season.
+    // Never apply the ordinary-record freshness window to this boundary.
+    const onFocus = () => { if (!document.hidden) updated(); };
     window.addEventListener("helix-workspace-updated", updated);
     window.addEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
-    window.addEventListener("focus", updated);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.removeEventListener("helix-workspace-updated", updated);
       window.removeEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
-      window.removeEventListener("focus", updated);
+      window.removeEventListener("focus", onFocus);
     };
   }, [refresh]);
   useEffect(() => {

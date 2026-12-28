@@ -100,6 +100,7 @@ describe("internal member platform", () => {
     gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
+    localStorage.removeItem(`helix-member-view-preferences:${encodeURIComponent(signedIn.account.email.toLowerCase())}:/members`);
     for (const section of ["production", "business", "partnerships", "marketing", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
       localStorage.removeItem("helix-member-navigation-v1:member:" + section);
     }
@@ -1292,7 +1293,9 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.modelProviders = { chatgpt: { connected: true, availableModels: [], monthlyUsagePercent } };
     await open("/");
-    const usage = container.querySelector<HTMLButtonElement>('[data-sidebar="footer"] button[aria-label^="Usage"]')!;
+    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Profile menu"]')!.click());
+    const usage = document.querySelector<HTMLButtonElement>('[aria-label="Account menu"] button[aria-label^="Usage"]')!;
     const valid = monthlyUsagePercent !== undefined && monthlyUsagePercent >= 0 && monthlyUsagePercent <= 100;
     expect(usage.textContent).toContain(valid ? `${monthlyUsagePercent}%` : "—");
     expect(usage.querySelector("circle[pathLength]") !== null).toBe(valid);
@@ -1567,7 +1570,7 @@ describe("internal member platform", () => {
     }
     await open("/chats");
     const picker = await openModelPicker();
-    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]') !== null).toBe(state === "empty");
+    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]')).toBeNull();
     expect(picker.textContent).toBe("Select model");
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
     const menu = document.querySelector('[role="menu"]')!;

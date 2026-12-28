@@ -6,7 +6,8 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { IconCube, IconRefresh } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { IconCube, IconRefresh, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import {
   Table,
@@ -36,7 +37,7 @@ import {
   personalTaskGroups,
   personalTaskView,
 } from "./personal-task-view";
-import { type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
+import { CATEGORY_LABELS, STATUS_LABELS, type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
 import { osloDate } from "./model";
 import { projectDateLabel } from "./ProjectIndicators";
 
@@ -94,7 +95,7 @@ export function PersonalTasks({
     tasks: assigned,
     clearFilters() {
       const next = new URLSearchParams(latestParams.current);
-      for (const key of ["status", "area", "project", "milestone", "completed", "collapsed"]) next.delete(key);
+      for (const key of ["status", "area", "project", "milestone", "completed"]) next.delete(key);
       replaceParams(next);
     },
   };
@@ -111,6 +112,23 @@ export function PersonalTasks({
       .filter((task) => task.kind === "milestone")
       .map((task) => [task.id, task]),
   );
+  const activeFilters = [
+    ...(options.area !== "all" ? [{ key: "area", label: t("Area"), value: options.area === "pipeline" ? t("Pipeline") : t(CATEGORY_LABELS[options.area as keyof typeof CATEGORY_LABELS] ?? options.area) }] : []),
+    ...(options.status !== "all" ? [{ key: "status", label: t("Status"), value: t(STATUS_LABELS[options.status as keyof typeof STATUS_LABELS]) }] : []),
+    ...(options.project !== "all" ? [{ key: "project", label: t("Project"), value: projects.get(options.project)?.name ?? t("No project") }] : []),
+    ...(options.milestone !== "all" ? [{ key: "milestone", label: t("Milestone"), value: milestones.get(options.milestone)?.title ?? t("No milestone") }] : []),
+    ...(!options.completed ? [{ key: "completed", label: t("Completed tasks"), value: t("Hidden") }] : []),
+  ];
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  function clearFilters() {
+    recovery.clearFilters();
+    filterTrigger.current?.focus();
+  }
+  function resetView() {
+    const next = new URLSearchParams(latestParams.current);
+    for (const key of ["view", "group", "sort", "columns", "collapsed"]) next.delete(key);
+    replaceParams(next);
+  }
   const location = useLocation();
   useEffect(() => {
     const next = new URLSearchParams(location.search);
@@ -146,11 +164,25 @@ export function PersonalTasks({
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading || followUps.loading}
     >
-      <div className="mb-5 flex shrink-0 items-center justify-end gap-3">
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 id="my-tasks-title" className="sr-only">
           My tasks
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" aria-label={t("Active task filters")}>
+          {activeFilters.map(filter => <Button key={filter.key} variant="secondary" size="sm" className="h-7 max-w-64 rounded-full"
+            aria-label={t("Remove {label} filter", { label: filter.label })}
+            onClick={() => {
+              const next = new URLSearchParams(latestParams.current);
+              next.delete(filter.key);
+              if (filter.key === "project") next.delete("milestone");
+              replaceParams(next);
+              filterTrigger.current?.focus();
+            }}>
+            <span className="truncate">{filter.label}: {filter.value}</span><IconX aria-hidden="true" />
+          </Button>)}
+          {activeFilters.length > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
           {manageable.length > 0 && (
             <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating("todo")}>
               New task
@@ -161,18 +193,16 @@ export function PersonalTasks({
             assigned={assigned}
             options={options}
             onChange={change}
-            onReset={() => replaceParams(new URLSearchParams())}
+            onReset={resetView}
+            triggerRef={filterTrigger}
           />
-          <Button
+          <MemberIconButton
+            icon={IconRefresh}
+            label="Refresh tasks"
             variant="outline"
-            size="icon-sm"
             disabled={busy || loading}
             onClick={() => { followUps.reload(); onRefresh(); }}
-            aria-label="Refresh tasks"
-            title="Refresh tasks"
-          >
-            <IconRefresh aria-hidden="true" className="size-4" />
-          </Button>
+          />
         </div>
       </div>
       {creating && manageable.length > 0 && (
@@ -187,7 +217,7 @@ export function PersonalTasks({
           onCloseAutoFocus={event => { event.preventDefault(); (boardOpener.current ?? trigger.current)?.focus(); boardOpener.current = null; }}
         />
       )}
-      {!manageable.length && (
+      {!manageable.length && !assigned.length && (
         <p className="mb-4 text-sm text-muted-foreground">
           {workspace.canManage
             ? "Create a project before adding tasks."
@@ -366,16 +396,11 @@ export function PersonalTasks({
                   : "Tasks assigned to you will appear here."}
               </EmptyDescription>
             </EmptyHeader>
+            {activeFilters.length > 0 && <Button variant="outline" onClick={clearFilters}>{t("Clear filters")}</Button>}
           </Empty>)}
           </InlineTaskDrafts>
         )}
       </div>
-      {options.view !== "board" && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t("Select a status icon to update a task for all its assignees.")}{" "}
-          {followUps.tasks.length > 0 && t("Open the Pipeline card to change or clear a follow-up.")}
-        </p>
-      )}
     </section>
   );
 }

@@ -78,7 +78,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
         directory: localMemberHasPartnerSpace("pipeline"),
         pipeline: localMemberHasPartnerSpace("pipeline"),
         agreements: localMemberHasPartnerSpace("partner-agreements"),
-        financeReviews: false,
+        financeReviews: isLocalPlatformTester(),
         requests: isLocalPlatformTester(),
       },
     };

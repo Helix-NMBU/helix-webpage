@@ -10,7 +10,10 @@ import type { PipelineData } from "../PartnerDeals/types";
 import { projectRepository } from "../ProjectManagement/repository";
 import type { ProjectWorkspace } from "../ProjectManagement/types";
 import { departmentPath, type WorkspaceDirectory } from "../Workspace/types";
-import { useWorkspace } from "../Workspace/WorkspaceContext";
+import { useWorkAccessKey, useWorkspace } from "../Workspace/WorkspaceContext";
+import { useMemberFeatureAccess } from "./MemberFeatureAccess";
+import { MEMBER_ACCESS_CHANGED } from "./member-access-api";
+import { createMemberDataCache } from "./member-data-cache";
 import { allowToastAction } from "./allowToastAction";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
@@ -18,6 +21,12 @@ import { searchItems, type SearchGroup, type SearchItem } from "./member-search"
 
 export type SearchPage = { title: string; url: string; icon?: TablerIcon; section?: string };
 type Records = { tasks?: ProjectWorkspace["tasks"]; directory?: Pick<PipelineData, "organizations" | "contacts"> };
+
+const emptyRecords: Records = {};
+
+class PartialSearchError extends Error {
+  constructor(readonly records: Records) { super("Some results could not be loaded"); }
+}
 
 const icons: Record<SearchGroup, TablerIcon> = {
   Pages: IconFile, Projects: IconCube, Tasks: IconCheckbox, Members: IconUser,
@@ -73,10 +82,17 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const workspace = useWorkspace()?.data;
+  const { authUserId } = useMemberFeatureAccess();
+  const workAccess = useWorkAccessKey("/tasks", workspace);
+  const tasks = !!workspace?.projectAccess;
+  const scope = JSON.stringify([authUserId, workspace?.viewerId, workspace?.season, workAccess, tasks, companies]);
+  const cache = useRef(createMemberDataCache<Records>());
+  const recordGeneration = useRef(0);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
-  const [records, setRecords] = useState<Records>({});
+  const [result, setResult] = useState<{ scope: string; records: Records }>({ scope, records: {} });
+  const records = result.scope === scope ? result.records : emptyRecords;
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -90,9 +106,10 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
       if (disabled) return;
       opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       setQuery("");
-      setRecords({});
+      setResult({ scope, records: cache.current.peek(scope) ?? {} });
     }
     setSearching(false);
+    setLoading(false);
     setOpen(next);
   }
   const toggle = useRef(() => {});
@@ -110,30 +127,52 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
-  const tasks = !!workspace?.projectAccess;
-  // Fetch these once per opening, and only when there is something to look for.
+  useEffect(() => {
+    const sessionCache = cache.current;
+    const invalidate = () => {
+      recordGeneration.current++;
+      sessionCache.invalidate();
+      setResult({ scope, records: {} });
+      setAttempt(count => count + 1);
+    };
+    window.addEventListener(MEMBER_ACCESS_CHANGED, invalidate);
+    window.addEventListener("helix-workspace-updated", invalidate);
+    window.addEventListener("helix-partner-records-updated", invalidate);
+    return () => {
+      sessionCache.invalidate();
+      window.removeEventListener(MEMBER_ACCESS_CHANGED, invalidate);
+      window.removeEventListener("helix-workspace-updated", invalidate);
+      window.removeEventListener("helix-partner-records-updated", invalidate);
+    };
+  }, [scope]);
+
   useEffect(() => {
     if (!searching || (!tasks && !companies)) return;
     let active = true;
-    setLoading(true);
-    void Promise.allSettled([
-      tasks ? projectRepository().then(repository => repository.load()) : null,
-      companies ? import("../PartnerDeals/repository").then(module => module.pipelineRepository().load()) : null,
-    ]).then(([work, directory]) => {
-      if (!active) return;
-      setLoading(false);
+    const generation = recordGeneration.current;
+    setLoading(!cache.current.peek(scope));
+    void cache.current.read(scope, async () => {
+      const [work, directory] = await Promise.allSettled([
+        tasks ? projectRepository().then(repository => repository.load()) : null,
+        companies ? import("../PartnerDeals/repository").then(module => module.pipelineRepository().load()) : null,
+      ]);
       const found = work.status === "fulfilled" ? work.value?.tasks : undefined;
       const people = directory.status === "fulfilled" ? directory.value ?? undefined : undefined;
-      setRecords({ tasks: Array.isArray(found) ? found : undefined, directory: Array.isArray(people?.organizations) ? people : undefined });
-      if ((tasks && !Array.isArray(found)) || (companies && !Array.isArray(people?.organizations))) {
-        notify(text.current("Some results could not be loaded"), text.current("Try again."), {
-          id: "member-search", variant: "error", href: null,
-          action: { label: text.current("Try again"), onClick: () => setAttempt(count => count + 1) },
-        });
-      }
-    });
-    return () => { active = false; setLoading(false); };
-  }, [searching, tasks, companies, attempt, notify]);
+      const records = { tasks: Array.isArray(found) ? found : undefined, directory: Array.isArray(people?.organizations) ? people : undefined };
+      if ((tasks && !Array.isArray(found)) || (companies && !Array.isArray(people?.organizations))) throw new PartialSearchError(records);
+      return records;
+    }).then(records => {
+      if (active && generation === recordGeneration.current) setResult({ scope, records });
+    }).catch((error: unknown) => {
+      if (!active || generation !== recordGeneration.current) return;
+      setResult({ scope, records: error instanceof PartialSearchError ? error.records : {} });
+      notify(text.current("Some results could not be loaded"), text.current("Try again."), {
+        id: "member-search", variant: "error", href: null,
+        action: { label: text.current("Try again"), onClick: () => { cache.current.invalidate(); setAttempt(count => count + 1); } },
+      });
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [searching, tasks, companies, scope, attempt, notify]);
 
   const groups = useMemo(() => !open ? [] : searchItems([
     ...pages.map(page => ({
