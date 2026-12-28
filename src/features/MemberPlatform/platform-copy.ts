@@ -5,6 +5,12 @@ import { norwegianCopy } from "../MemberCV/locale";
 
 /** Norwegian Bokmål interface copy. Keys also supply the default English text. */
 export const platformNorwegian: Record<string, string> = {
+  "Remove {label} filter": "Fjern filter for {label}",
+  "Active task filters": "Aktive oppgavefiltre",
+  "Task filters and view": "Oppgavefiltre og visning",
+  "Refresh tasks": "Oppdater oppgaver",
+  "Hidden": "Skjult",
+
   ...norwegianCopy,
   ...costingNorwegian,
   ...taskNorwegian,

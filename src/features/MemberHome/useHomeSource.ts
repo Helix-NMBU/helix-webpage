@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
+import { MEMBER_DATA_FRESH_MS } from "../MemberPlatform/member-data-cache";
 
 /** Load one part of Home independently. Pass a stable loader, or null when the member has no access. */
 export function useHomeSource<T>(id: string, load: (() => Promise<T>) | null, errorTitle: string, initial: T | null = null) {
@@ -14,11 +15,18 @@ export function useHomeSource<T>(id: string, load: (() => Promise<T>) | null, er
   useEffect(() => {
     if (!load) return;
     let request = 0;
+    let pending = false;
+    let refreshedAt = 0;
     const run = async () => {
+      if (pending) return;
+      pending = true;
       const current = ++request;
       try {
         const data = await load();
-        if (current === request) setResult({ load, data, failed: false });
+        if (current === request) {
+          refreshedAt = Date.now();
+          setResult({ load, data, failed: false });
+        }
       } catch (error) {
         if (current !== request) return;
         const status = error && typeof error === "object" && "status" in error ? error.status : 0;
@@ -29,10 +37,10 @@ export function useHomeSource<T>(id: string, load: (() => Promise<T>) | null, er
           id: `home-${id}`, variant: "error", href: null,
           action: { label: text.current("Try again"), onClick: () => reload.current() },
         });
-      }
+      } finally { pending = false; }
     };
     reload.current = () => void run();
-    const refresh = () => { if (!document.hidden) void run(); };
+    const refresh = () => { if (!document.hidden && Date.now() - refreshedAt >= MEMBER_DATA_FRESH_MS) void run(); };
     void run();
     window.addEventListener("focus", refresh);
     return () => {

@@ -26,6 +26,7 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
   const response=await request(`/api/partner-deals${body?"":query}`,{method:body?"POST":"GET",cache:"no-store",headers:{Authorization:`Bearer ${accessToken}`,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new PipelineError(typeof data.error === "string" ? data.error : "Please try again.",response.status, typeof data.code === "string" ? data.code : undefined);
+  if (body && typeof window !== "undefined") window.dispatchEvent(new Event("helix-partner-records-updated"));
   return data;
  }
  return {load:async()=>currentContacts(await call() as PipelineData),
@@ -199,6 +200,10 @@ export type FinanceReviewCandidate = {id:string;revision:number;reference:string
 export type FinanceReview = {id:string;manualFunding?:boolean;partner:string;season:string;amountOre:string;candidates:FinanceReviewCandidate[];linkedFunding:(Omit<FinanceReviewCandidate,"expectedDate"> & {matchesAgreement?:boolean;canUnlink?:boolean})|null};
 export interface FinanceReviewRepository { load():Promise<FinanceReview[]>; resolve(id:string, resolution:"link"|"unlink"|"separate"|"verified", fundingId?:string, expectedRevision?:number, snapshot?:FinanceReviewCandidate[]):Promise<void> }
 export function financeReviewRepository():FinanceReviewRepository {
+ if(import.meta.env.DEV && isLocalPlatformTester())return {
+  load:async()=>(await import("./local-finance-reviews")).localFinanceReviews.load(),
+  resolve:async(...args)=>(await import("./local-finance-reviews")).localFinanceReviews.resolve(...args),
+ };
  const owner={current:null as string|null};
  async function request(body?:unknown) {
   const token=await memberSessionToken(owner);

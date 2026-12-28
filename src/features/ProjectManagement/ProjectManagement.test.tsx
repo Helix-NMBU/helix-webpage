@@ -65,11 +65,11 @@ describe("project management interface", () => {
     expect(container.querySelector('tbody[aria-label="Completed"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Task completion");
   });
-  it.each(["list", "board"])("explains creation access on the personal %s for an assignee", async view => {
+  it.each(["list", "board"])("keeps creation guidance out of the populated personal %s for an assignee", async view => {
     load.mockResolvedValue(departmentWorkspace());
     await open("overview", true, "?view=" + view);
     expect(button("New task")).toBeUndefined();
-    expect(container.textContent).toContain("Ask your department lead");
+    expect(container.textContent).not.toContain("Ask your department lead");
     expect(mutate).not.toHaveBeenCalled();
   });
   it("offers only managed projects on the board and ignores an unauthorized project filter", async () => {
@@ -396,13 +396,17 @@ describe("project management interface", () => {
     await act(async () => router.navigate(-1));
     expect([...container.querySelectorAll("th")].map(item => item.textContent)).toContain("Milestone");
   });
-  it("restores personal filters and clears them through Reset", async () => {
+  it("clears personal filters separately from display settings", async () => {
     const router = await open("overview", true, "?status=blocked&group=status&columns=milestone");
     expect(container.querySelector('tbody[aria-label="Blocked"]')).not.toBeNull();
     expect(button("Complete chassis design review")).toBeUndefined();
     expect([...container.querySelectorAll("th")].map(item => item.textContent)).toEqual(["Task", "Milestone"]);
+    await click("Clear filters");
+    expect(router.state.location.search).toBe("?group=status&columns=milestone");
+    expect(button("Complete chassis design review")).toBeDefined();
+    expect([...container.querySelectorAll("th")].map(item => item.textContent)).toContain("Milestone");
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Task filters and view"]')!.click());
-    await click("Reset view and filters");
+    await click("Reset view");
     expect(router.state.location.search).toBe("");
     expect(container.querySelector('tbody[aria-label="Completed"]')).not.toBeNull();
     expect([...container.querySelectorAll("th")].map(item => item.textContent)).not.toContain("Milestone");

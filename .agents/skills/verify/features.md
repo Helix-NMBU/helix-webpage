@@ -9,11 +9,12 @@ Paths open with `npm run verify:screen -- --path <path>`. Browser tests are in `
 | Budgets | `/finance/budgets` | Region "Department budgets" with each department | Redirected to Home | `finance-access` |
 | Bill of materials | `/production/bom` | Region "Bill of materials"; "New build" | Can browse, without "New build" | `bom`, `bom-edits`, `bom-stock`, `bom-supply`, `bom-costing`, `bom-weight`, `bom-projects`, `bom-testing` |
 | Projects | `/projects`, `/production/projects`, `/business/projects` | Table "Projects list"; "Find projects" | Can browse, without "+ New project" | `member-work`, `module-projects`, `module-return` |
-| Tasks | `/tasks`, `/production/tasks?view=board`, `/business/tasks` | List or board with counted columns | Sees permitted tasks | `member-work`, `module-tasks`, `manufacturing`, `task-types` |
+| Tasks | `/tasks`, `/production/tasks?view=board`, `/business/tasks` | List or board with counted columns; removable filter chips and separate Clear filters / Reset view | Sees permitted tasks | `member-work`, `module-tasks`, `manufacturing`, `task-types`, `quick-wins` |
 | Pipeline | `/sponsor-pipeline`, `/companies`, `/contacts` | Region "Pipeline board" with a column for each stage | Stays on the page with "Try again" and no records | `pipeline`, `deal-follow-ups` |
-| Partner requests | `/partner-requests` | Requests to assign, answer and complete | Redirected to Home | `partner-requests`, `partner-agreement` |
+| Partner requests | `/partner-requests?request=<id>` | Opens the linked request with its queue alongside it | Redirected to Home | `partner-requests`, `partner-agreement`, `quick-wins` |
+| Sponsor funding reviews | `/finance/sponsor-reviews?review=<id>` | Reveals the linked review; unchanged confirmations survive focus | Redirected to Home | `quick-wins` |
 | Recruiting | `/recruiting/applications`, `/recruiting/positions` | Applications and positions | Redirected to Home | `platform` |
-| Members | `/members`, `/departments` | Directory with search | Can browse | `member-directory-access` |
+| Members | `/members`, `/departments` | Directory with search; Members display choices survive navigation | Can browse | `member-directory-access`, `quick-wins` |
 | Inbox and calendar | `/mail`, `/calendar` | Synthetic messages and events | Same local fixtures | `member-loading`, `member-work` |
 | Onboarding and help | `/`, `/user-guide` | "Get started" tour and guide topics | Shows only permitted topics | `get-started`, `get-started-focus`, `member-help` |
 

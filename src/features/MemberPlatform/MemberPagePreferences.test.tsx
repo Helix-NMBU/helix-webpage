@@ -106,3 +106,19 @@ it("does not apply a saved Budget tab over an incoming milestone or revive priva
   expect(router.state.location.search).toBe("?view=board");
   expect(localStorage.getItem(prefix + "/tasks")).toBe("view=board");
 });
+
+
+it("remembers Members display choices without persisting searches or record filters", async () => {
+  const key = "helix-member-view-preferences:member:/members";
+  const router = await open("/members?columns=role,department&sort=joined&direction=desc&group=department&search=Alex&roles=Admin&favorites=1");
+  expect(localStorage.getItem(key)).toBe("columns=role%2Cdepartment&sort=joined&direction=desc&group=department");
+  await act(async () => router.navigate("/projects"));
+  await act(async () => router.navigate("/members?sort=name"));
+  const params = new URLSearchParams(router.state.location.search);
+  expect(params.get("sort")).toBe("name");
+  expect(params.get("columns")).toBe("role,department");
+  expect(params.get("group")).toBe("department");
+  expect(params.has("search")).toBe(false);
+  expect(params.has("roles")).toBe(false);
+  expect(params.has("favorites")).toBe(false);
+});
