@@ -76,6 +76,7 @@ export function TaskComposerAttributes({
   draft,
   workspace,
   projects,
+  ownOnly,
   busy,
   details,
   onDetails,
@@ -84,6 +85,8 @@ export function TaskComposerAttributes({
   draft: TaskInput;
   workspace: ProjectWorkspace;
   projects: ProjectWorkspace["projects"];
+  /** The member can add tasks here only for themselves. */
+  ownOnly: boolean;
   busy: boolean;
   details: boolean;
   onDetails: () => void;
@@ -121,11 +124,11 @@ export function TaskComposerAttributes({
           label: t(value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)),
         }))}
       />
-      <div className="max-w-56 [&>button]:w-auto [&>button]:min-w-32 [&>button]:rounded-full [&>button]:bg-muted/40">
+      <div title={ownOnly ? t("Only project or department Leads can assign tasks to others.") : undefined} className="max-w-56 [&>button]:w-auto [&>button]:min-w-32 [&>button]:rounded-full [&>button]:bg-muted/40">
         <AssigneePicker
           assignmentRole={draft.kind === "milestone" ? "lead" : "assignee"}
           id="new-task-assignee"
-          disabled={busy}
+          disabled={busy || ownOnly}
           value={draft.assigneeIds}
           onChange={(value) => onChange("assigneeIds", value)}
           members={workspace.members}

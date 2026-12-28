@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import TaskDetailPage from './TaskDetail';
 import { initialLocalWorkspace } from './local-repository';
+import { TooltipProvider } from '@libs/components/ui/tooltip';
 import { MemberThemeProvider } from '../MemberPlatform/MemberTheme';
 const deal='80000000-0000-4000-8000-000000000031';
 let element:HTMLDivElement,root:ReturnType<typeof createRoot>;
@@ -13,7 +14,7 @@ afterEach(async()=>{await act(async()=>root.unmount());element.remove();vi.unstu
 async function renderWith(lookup:()=>Promise<string|null>, allowed=true){
  const workspace=initialLocalWorkspace(); const task=workspace.tasks.find(t=>t.kind==='task')!;
  const repository={load:vi.fn().mockResolvedValue(allowed?workspace:{...workspace,tasks:[]}),mutate:vi.fn()};
- const router=createMemoryRouter([{path:'/tasks/:taskId',element:<MemberThemeProvider><TaskDetailPage repository={repository} loadPartnerDeal={lookup}/></MemberThemeProvider>}],{initialEntries:[`/tasks/${task.id}`]});
+ const router=createMemoryRouter([{path:'/tasks/:taskId',element:<MemberThemeProvider><TooltipProvider><TaskDetailPage repository={repository} loadPartnerDeal={lookup} comments={{comments:async()=>[],changeComment:async()=>{}}}/></TooltipProvider></MemberThemeProvider>}],{initialEntries:[`/tasks/${task.id}`]});
  await act(async()=>root.render(<RouterProvider router={router}/>));
  return task;
 }

@@ -1,5 +1,5 @@
 import { hasProjectMembership } from "./access";
-import { canManageProject, canManageTask } from "../ProjectManagement/permissions";
+import { canManageProject } from "../ProjectManagement/permissions";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { loadLocalBom } from "./local-repository";
 import { readLocalProjectLinks, saveLocalProjectLinks } from "./local-storage";
@@ -17,9 +17,12 @@ async function loadProjects() {
   const access = { ...directory, departments, projects };
   const links = readLocalProjectLinks(bom.season);
   function tasks(projectId: string) {
+    // Running a project's tasks does not include changing its BOM links.
+    const project = projects.find(item => item.id === projectId);
+    const canManage = !!project && canManageProject(project, access);
     return access.tasks.flatMap(task =>
       task.season === bom.season && task.projectId === projectId && task.kind === "task" && !task.followUpDealId ?
-        [{ id: task.id, title: task.title, revision: task.revision, canManage: canManageTask(task, access),
+        [{ id: task.id, title: task.title, revision: task.revision, canManage,
           placementIds: links[projectId]?.byTask?.[task.id] ?? [] }] : []);
   }
   return { bom, projects, access, links, tasks };

@@ -21,7 +21,7 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { taskStatusNames } from "./AgreementDeliverables";
-import { DealComments } from "./DealComments";
+import { CommentThread } from "./CommentThread";
 import { CompanyNotes, noteDate, useCompanyNotes, useNoteAuthor } from "./CompanyNotes";
 import { attributeIcons } from "./DirectoryControls";
 import type { DirectoryActions } from "./DirectoryProperty";
@@ -200,10 +200,10 @@ function NoteSheet({
           <SheetTitle>{deal ? dealLabel(deal) : "Select a deal"}</SheetTitle>
         </SheetHeader>
         {deal ? (
-          <DealComments
+          <CommentThread
             key={deal.id}
             repo={actions.repo}
-            dealId={deal.id}
+            recordId={deal.id}
             report={report}
             onChanged={async () => {
               await actions.refresh();
@@ -215,7 +215,7 @@ function NoteSheet({
                 <p className="whitespace-pre-wrap wrap-anywhere">{deal.negotiationNotes}</p>
               </div>
             )}
-          </DealComments>
+          </CommentThread>
         ) : (
           <div className="overflow-y-auto p-3">
             {deals.map((d) => (

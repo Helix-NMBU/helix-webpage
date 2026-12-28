@@ -1,4 +1,4 @@
-import { canManageProject } from "./permissions";
+import { canAddTask, canManageProjectWork } from "./permissions";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -65,9 +65,14 @@ export function TaskComposer({
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useMemberLanguage();
-  const areaProjects = workspace.projects.filter(
-    (project) => (!category || project.category === category) && canManageProject(project, workspace),
+  const addable = workspace.projects.filter(
+    (project) => (!category || project.category === category) && canAddTask(project, workspace),
   );
+  const managed = addable.filter(project => canManageProjectWork(project, workspace));
+  const forOthers = !!initialAssigneeIds?.some(id => id !== workspace.viewerId);
+  // Members add tasks only for themselves, so other work needs a project they lead.
+  const projectsFor = (kind: TaskInput["kind"]) => kind === "milestone" || forOthers ? managed : addable;
+  const areaProjects = projectsFor(initialKind);
   const initialProject = areaProjects.find(project => project.id === projectId)
     ?? (areaProjects.length === 1 ? areaProjects[0] : null);
   const initialProjectId = initialProject?.id ?? null;
@@ -103,7 +108,11 @@ export function TaskComposer({
   }));
   const [kept] = useState(() => restoreTaskDraft(draftKey, opened, workspace));
   const [id, setId] = useState(() => kept?.id ?? crypto.randomUUID());
-  const [draft, setDraft] = useState<TaskInput>(kept?.draft ?? opened);
+  const [entered, setDraft] = useState<TaskInput>(kept?.draft ?? opened);
+  const ownOnly = entered.projectId ? !managed.some(project => project.id === entered.projectId) : !managed.length;
+  // Derived, so choosing a project they lead brings back the assignees they picked.
+  const draft: TaskInput = ownOnly ? { ...entered, kind: "task", assigneeIds: [workspace.viewerId] } : entered;
+  const projects = projectsFor(draft.kind);
   const [details, setDetails] = useState(kept?.details ?? initialKind === "milestone");
   const [expanded, setExpanded] = useState(false);
   const [createMore, setCreateMore] = useState(false);
@@ -113,13 +122,13 @@ export function TaskComposer({
     titleInput.current?.focus();
   }, [id]);
   useEffect(() => {
-    keepTaskDraft(draftKey, { id, draft, opened, details });
-  }, [draftKey, id, draft, opened, details]);
+    keepTaskDraft(draftKey, { id, draft: entered, opened, details });
+  }, [draftKey, id, entered, opened, details]);
   const change = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) =>
     setDraft((previous) => {
       const next = updateTaskDraft(previous, key, value, workspace.tasks);
       if (!category && key === "projectId" && value !== previous.projectId) {
-        const project = areaProjects.find(item => item.id === value);
+        const project = addable.find(item => item.id === value);
         next.category = project?.category ?? TASK_CATEGORIES[0];
         next.partnerName = "";
         const choices = compatibleMilestones(workspace.tasks, next);
@@ -132,8 +141,8 @@ export function TaskComposer({
     event.preventDefault();
     if (busy) return;
     try {
-      if (!areaProjects.some(project => project.id === draft.projectId && project.category === draft.category)) {
-        throw new Error("Choose a project you can manage.");
+      if (!projects.some(project => project.id === draft.projectId && project.category === draft.category)) {
+        throw new Error("Choose a project you can add work to.");
       }
       const saved = await onSave({
         action: "save_task",
@@ -192,7 +201,7 @@ export function TaskComposer({
           </div>
           <DialogDescription className="sr-only">
             {t(draft.kind === "milestone" ? "Create a milestone in {area}." : "Create a task in {area}.", {
-              area: category ? t(CATEGORY_LABELS[category]) : t("a project you manage"),
+              area: category ? t(CATEGORY_LABELS[category]) : t("one of your projects"),
             })}
           </DialogDescription>
         </DialogHeader>
@@ -278,7 +287,7 @@ export function TaskComposer({
                   />
                 </Field>
               )}
-              {!areaProjects.length && (
+              {!projects.length && (
                 <p className="text-sm text-muted-foreground">
                   {t("A project manager needs to add a project in this area before work can be created.")}
                 </p>
@@ -290,7 +299,7 @@ export function TaskComposer({
               )}
               {details && (
                 <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-                  {allowMilestones && (
+                  {allowMilestones && !ownOnly && (
                     <Field id="new-task-kind" label={t("Work item")}>
                       <Choice
                         id="new-task-kind"
@@ -327,7 +336,8 @@ export function TaskComposer({
             <TaskComposerAttributes
               draft={draft}
               workspace={workspace}
-              projects={areaProjects}
+              projects={projects}
+              ownOnly={ownOnly}
               busy={busy}
               details={details}
               onDetails={() => setDetails((value) => !value)}

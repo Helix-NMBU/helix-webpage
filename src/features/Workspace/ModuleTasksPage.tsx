@@ -8,7 +8,7 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "../ProjectManagement/repository";
 import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManagement/TaskBoard";
 import { TaskComposer } from "../ProjectManagement/TaskComposer";
-import { canManageProject } from "../ProjectManagement/permissions";
+import { canAddTask } from "../ProjectManagement/permissions";
 import { taskScopes, type TaskScope } from "../ProjectManagement/task-scopes";
 import type { ProjectMutation, ProjectWorkspace, Task } from "../ProjectManagement/types";
 import { ProjectTaskList } from "./ProjectTaskList";
@@ -130,13 +130,13 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
     navigate(`/tasks/${task.id}`, { state: { from: location.pathname + location.search + location.hash } });
   }
 
-  const manageable = moduleKey === "finance" && workspace
-    ? workspace.projects.filter(project => canManageProject(project, workspace)) : [];
+  const addable = moduleKey === "finance" && workspace
+    ? workspace.projects.filter(project => canAddTask(project, workspace)) : [];
 
   async function save(change: ProjectMutation) {
     if (saving.current || loading || !workspace || !("id" in change)) return false;
     if (change.action === "save_task" && change.expectedRevision === 0) {
-      if (change.task.kind !== "task" || !manageable.some(project => project.id === change.task.projectId)) return false;
+      if (change.task.kind !== "task" || !addable.some(project => project.id === change.task.projectId)) return false;
     } else if (!workspace.tasks.some(task => task.kind === "task" && task.id === change.id && task.revision === change.expectedRevision)) return false;
     saving.current = true;
     setBusy(true);
@@ -164,7 +164,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
       moduleKey={moduleKey} tasks={tasks} allTasks={tasks}
       milestones={workspace.tasks.filter(item => item.kind === "milestone")}
       selectedMilestone={null} workspace={workspace} busy={busy || loading}
-      canCreate={manageable.length > 0} filterLabel={null} onClear={() => undefined}
+      canCreate={addable.length > 0} filterLabel={null} onClear={() => undefined}
       onCreate={(status, trigger) => { opener.current = trigger; setCreating(status); }}
       onOpen={open}
       onStatusChange={(task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason })}
@@ -172,7 +172,7 @@ function ModuleTasks({ directory, moduleKey, refresh }: {
       onSaveProperties={(task, changes) => save(boardPropertyMutation(task, changes))}
       heading={t(taskScopes[moduleKey].title)}
     />
-    {creating && manageable.length > 0 && (
+    {creating && addable.length > 0 && (
       <TaskComposer
         allowMilestones={false}
         workspace={workspace}

@@ -1,5 +1,5 @@
 import { dropSessionValue, keepSessionValue, readSessionValue } from "../MemberPlatform/member-session-state";
-import { canManageProject } from "./permissions";
+import { canAddTask, canManageProjectWork } from "./permissions";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import type { ProjectWorkspace, TaskInput } from "./types";
 
@@ -34,7 +34,7 @@ export function restoreTaskDraft(key: string, opened: TaskInput, workspace: Proj
     draft = updateTaskDraft(draft, "milestoneId", opened.milestoneId, workspace.tasks);
 
   const project = workspace.projects.find(item => item.id === draft.projectId);
-  if (draft.projectId && (!project || project.category !== draft.category || !canManageProject(project, workspace)))
+  if (draft.projectId && (!project || project.category !== draft.category || !(draft.kind === "milestone" ? canManageProjectWork : canAddTask)(project, workspace)))
     draft = { ...draft, category: opened.category, projectId: opened.projectId, milestoneId: opened.milestoneId };
   if (draft.milestoneId && !compatibleMilestones(workspace.tasks, draft).some(item => item.id === draft.milestoneId))
     draft = { ...draft, milestoneId: null };
