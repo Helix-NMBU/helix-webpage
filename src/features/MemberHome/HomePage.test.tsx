@@ -46,7 +46,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function render() {
   await act(async () => root.render(<MemoryRouter><TooltipProvider><HomePage /></TooltipProvider></MemoryRouter>));
   await act(async () => vi.dynamicImportSettled());
@@ -140,9 +140,9 @@ it("reads requests, reviews and budgets only for members who can act on them", a
   ] });
   await render();
   await vi.waitFor(() => expect(links("attention")).toEqual([
-    ["/partner-requests", "VisitPartner request · FjordUnassigned"],
+    ["/partner-requests?request=r", "VisitPartner request · FjordUnassigned"],
     ["/finance/budgets/finance", "FinanceBudget approval"],
-    ["/finance/sponsor-reviews", "NordicFunding review · S26"],
+    ["/finance/sponsor-reviews?review=f", "NordicFunding review · S26"],
   ]));
 });
 
@@ -161,6 +161,7 @@ it("keeps loaded tasks through a network failure but clears them when access end
   mocks.projects.mockResolvedValueOnce({ projects: [], tasks: [task("private", today)] });
   await render();
   mocks.projects.mockRejectedValueOnce(new Error("Offline"));
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(section("tasks")!.textContent).toContain("Task private");
   mocks.projects.mockRejectedValueOnce(Object.assign(new Error("Access ended"), { status: 403 }));
@@ -204,4 +205,14 @@ it("offers a retry when access or the workspace could not load", async () => {
   await act(async () => container.querySelector("button")!.click());
   expect(mocks.reload).toHaveBeenCalledOnce();
   expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+
+it("does not repeat fresh Home data reads when focus returns", async () => {
+  await render();
+  await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+  expect(mocks.projects).toHaveBeenCalledTimes(1);
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
+  await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
+  expect(mocks.projects).toHaveBeenCalledTimes(2);
 });

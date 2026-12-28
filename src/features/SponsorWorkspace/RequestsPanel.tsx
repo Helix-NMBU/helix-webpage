@@ -1,5 +1,5 @@
 import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge } from "../../libs/components/ui/badge";
 import { Button } from "../../libs/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../libs/components/ui/card";
@@ -21,7 +21,7 @@ import {
 import { dateTimeLabel } from "../MemberPlatform/dates";
 
 type Transport = <T>(action: string, options?: RequestInit & { query?: Record<string, string> }) => Promise<T>;
-export type RequestsPanelProps = { context: SponsorContext; request: Transport; heading?: string };
+export type RequestsPanelProps = { context: SponsorContext; request: Transport; heading?: string; requestedId?: string | null; onSelect?: (id: string) => void };
 function message(error: unknown) { return error instanceof Error ? error.message : "Could not load requests. Try again."; }
 type Translate = ReturnType<typeof useMemberLanguage>["t"];
 function historyText(event: RequestHistory, t: Translate): string {
@@ -34,7 +34,7 @@ function allowedStatuses(current: RequestStatus): RequestStatus[] {
   return REQUEST_STATUSES.filter(status => { try { assertRequestTransition(current, status, "admin"); return true; } catch { return false; } });
 }
 
-export default function RequestsPanel({ context, request, heading = "Collaboration requests" }: RequestsPanelProps) {
+export default function RequestsPanel({ context, request, heading = "Collaboration requests", requestedId, onSelect }: RequestsPanelProps) {
   const { language, t } = useMemberLanguage();
   const date = (value: string) => dateTimeLabel(value, language);
   const [requests, setRequests] = useState<RequestSummary[]>([]);
@@ -53,6 +53,7 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
   const [body, setBody] = useState("");
   const [reply, setReply] = useState("");
   const sequence = useRef(0);
+  const requested = useRef<string | null>(null);
   const admin = context.role === "admin";
   const currentAdmin = administrators.find(item => item.email === context.email.toLowerCase());
   const ownsRequest = admin && Boolean(currentAdmin && detail?.assignedAdminId === currentAdmin.id);
@@ -60,6 +61,7 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
 
   useEffect(() => {
     sequence.current += 1;
+    requested.current = null;
     setDetail(null); setRequests([]); setAdministrators([]); setReply("");
     setNewOpen(false); setCancelOpen(false); setTitle(""); setBody(""); setLoading(true); setBusy(false); setOpening(false);
     void load(sequence.current);
@@ -88,7 +90,8 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
       });
     }
   }
-  async function open(id: string) {
+  const open = useCallback(async (id: string) => {
+    requested.current = id;
     const version = ++sequence.current;
     setOpening(true); if (detail?.id !== id) setReply("");
     try {
@@ -96,7 +99,10 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
       if (sequence.current === version) setDetail(result.request);
     } catch (cause) { if (sequence.current === version) notify(t("Could not open request"), message(cause), { variant: "error", href: null, action: { label: t("Try again"), onClick: () => { void open(id); } } }); }
     finally { if (sequence.current === version) setOpening(false); }
-  }
+  }, [detail?.id, request, notify, t]);
+  useEffect(() => {
+    if (admin && requestedId && !loading && requested.current !== requestedId) void open(requestedId);
+  }, [admin, requestedId, loading, open]);
   async function create(event: FormEvent) {
     const version = sequence.current;
     event.preventDefault(); setBusy(true);
@@ -143,7 +149,7 @@ export default function RequestsPanel({ context, request, heading = "Collaborati
         <Select value={filter} onValueChange={setFilter}><SelectTrigger id="request-status-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t("All statuses")}</SelectItem>{REQUEST_STATUSES.map(status => <SelectItem key={status} value={status}>{t(REQUEST_STATUS_LABELS[status])}</SelectItem>)}</SelectContent></Select>
       </CardHeader><CardContent>
         {loading && !requests.length ? <TextSkeleton label="Loading requests..." /> : failed && !requests.length ? <Button variant="outline" onClick={() => { void load(); }}>{t("Try again")}</Button> : visible.length ? <ul className="space-y-2">{visible.map(item => <li key={item.id}>
-          <Button variant={detail?.id === item.id ? "secondary" : "ghost"} className="h-auto w-full items-start justify-start whitespace-normal px-3 py-3 text-left" disabled={busy || opening || loading} onClick={() => { void open(item.id); }}>
+          <Button variant={detail?.id === item.id ? "secondary" : "ghost"} className="h-auto w-full items-start justify-start whitespace-normal px-3 py-3 text-left" disabled={busy || opening || loading} onClick={() => { onSelect?.(item.id); void open(item.id); }}>
             <span className="min-w-0 space-y-2"><span className="block break-words font-medium">{item.title}</span>{admin && <span className="block text-xs text-muted-foreground">{item.organizationName}</span>}<Badge variant="outline">{t(REQUEST_STATUS_LABELS[item.status])}</Badge><span className="block text-xs text-muted-foreground">{date(item.updatedAt)}</span></span>
           </Button>
         </li>)}</ul> : <p className="text-sm text-muted-foreground">{t(requests.length ? "No requests match this status." : admin ? "No partner requests yet." : "You have no requests yet. Create one to start a conversation with Helix.")}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { MemberRouteSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
@@ -10,6 +10,7 @@ import type { SponsorContext } from "../SponsorWorkspace/types";
 import { partnerRequestsTransport } from "./api";
 
 export default function PartnerRequestsPage() {
+  const [params, setParams] = useSearchParams();
   const { authUserId, status, member, reload } = useMemberFeatureAccess();
   const { t } = useMemberLanguage();
   const email = useMemberAccount()?.email ?? member?.email ?? "";
@@ -27,6 +28,10 @@ export default function PartnerRequestsPage() {
   // Hide the conversation during a failed access refresh without discarding an unsent reply.
   return <>
     {!allowed && <Button className="self-start" variant="outline" onClick={reload}>{t("Try again")}</Button>}
-    {(allowed || opened) && <div hidden={!allowed}><RequestsPanel context={context} request={request} heading="Partner requests" /></div>}
+    {(allowed || opened) && <div hidden={!allowed}><RequestsPanel context={context} request={request} heading="Partner requests" requestedId={params.get("request")} onSelect={id => setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set("request", id);
+      return next;
+    })} /></div>}
   </>;
 }

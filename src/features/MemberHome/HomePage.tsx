@@ -99,13 +99,14 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const pages = member.sponsorPages;
   const showEvents = member.featureToggles.calendar;
   const approvesBudgets = finance.access === "allowed" && finance.capabilities?.approveBudget === true;
+  const showReviews = finance.access === "allowed" && pages.financeReviews;
 
   const projects = useHomeSource<ProjectWorkspace>("tasks", projectAccess ? loadProjects : null, "Could not load tasks", cachedProjectWorkspace(viewerId));
   const followUps = useDealFollowUps({ viewerId, season });
   const requests = useHomeSource<RequestList>("requests", useMemo(() => pages.requests
     ? async () => complete(await partnerRequestsTransport(authUserId, reload)<RequestList>("requests"), "requests", "administrators") : null, [pages.requests, authUserId, reload]), "Could not load requests");
-  const reviews = useHomeSource("finance-reviews", useMemo(() => pages.financeReviews
-    ? async () => (await import("../PartnerDeals/repository")).financeReviewRepository().load() : null, [pages.financeReviews]), "Could not load Finance reviews");
+  const reviews = useHomeSource("finance-reviews", useMemo(() => showReviews
+    ? async () => (await import("../PartnerDeals/repository")).financeReviewRepository().load() : null, [showReviews]), "Could not load Finance reviews");
   const budgets = useHomeSource("budgets", useMemo(() => approvesBudgets
     ? async () => (await import("../Finance/department-budget-repository")).createDepartmentBudgetRepository().queue().then(queue => complete(queue, "packages")) : null, [approvesBudgets]), "Could not load budget changes");
 
@@ -113,7 +114,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const today = osloDate(now);
   const locale = language === "nb" ? "nb-NO" : "en-GB";
   const showTasks = projectAccess || pages.pipeline;
-  const showAttention = showTasks || pages.requests || pages.financeReviews || approvesBudgets;
+  const showAttention = showTasks || pages.requests || showReviews || approvesBudgets;
 
   const { overdue, next } = homeTasks({
     viewerId, season, members: [], canManage: false, taskLeadCategories: [], departments: [], projects: [], progressEvents: [],
@@ -136,11 +137,11 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
         detail={taskPlace(task)}
         meta={<Badge variant="destructive" className="font-normal text-red-700 dark:text-red-300">{days === 1 ? t("1 day overdue") : t("{count} days overdue", { count: days })}</Badge>} />;
     }) },
-    { to: "/partner-requests", rows: waiting.map(item => <Row key={item.id} to="/partner-requests" marker={<Marker icon={IconMessages} />}
+    { to: "/partner-requests", rows: waiting.map(item => <Row key={item.id} to={`/partner-requests?request=${encodeURIComponent(item.id)}`} marker={<Marker icon={IconMessages} />}
       title={item.title} detail={`${t("Partner request")} · ${item.organizationName}`} meta={item.assignedAdminId ? undefined : <Badge variant="secondary" className="font-normal">{t("Unassigned")}</Badge>} />) },
     { to: "/finance/budgets", rows: pendingBudgets.map(({ id, snapshot }) => <Row key={id} to={departmentBudgetPath(snapshot.departmentName)}
       marker={<Marker icon={IconWallet} />} title={snapshot.departmentName} detail={inSeason(t("Budget approval"), snapshot.seasonCode)} />) },
-    { to: "/finance/sponsor-reviews", rows: (reviews.data ?? []).map(item => <Row key={item.id} to="/finance/sponsor-reviews"
+    { to: "/finance/sponsor-reviews", rows: (reviews.data ?? []).map(item => <Row key={item.id} to={`/finance/sponsor-reviews?review=${encodeURIComponent(item.id)}`}
       marker={<Marker icon={IconReceipt} />} title={item.partner} detail={inSeason(t("Funding review"), item.season)} />) },
   ];
   const attention = groups.flatMap(group => group.rows.slice(0, HOME_LIMIT));
