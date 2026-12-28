@@ -5,13 +5,15 @@ import { createGmailConnectionStore } from "./gmail-connection.js";
 import { CALENDAR_SCOPE } from "./gmail-connect-handler.js";
 import { accessToken } from "./gmail-messages-handler.js";
 import { measureStage } from "./performance.js";
+import { calendarPeople, type CalendarPeople } from "./calendar-people.js";
 import { requireFeatureEnabled } from "./feature-toggles.js";
 
 const endpoint = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const fields =
-  "id,etag,summary,description,location,start,end,htmlLink,hangoutLink,recurringEventId,organizer(self,email,displayName),eventType,locked," +
-  "attendees(email,displayName,self,organizer,resource,responseStatus)," +
+  "id,etag,summary,description,location,start,end,htmlLink,hangoutLink,recurringEventId,organizer(self,email,displayName),eventType,locked,guestsCanSeeOtherGuests,attendeesOmitted," +
+  "attendees(email,displayName,self,organizer,optional,resource,responseStatus)," +
   "conferenceData(createRequest(status),entryPoints(entryPointType,uri),conferenceSolution(name))";
+const responses = ["accepted", "tentative", "declined"];
 const MAX_GUESTS = 100;
 // Google makes the Meet link shortly after it saves the event.
 const MEET_WAITS_MS = [300, 700, 1200];
@@ -20,7 +22,9 @@ type Attendee = { email?: string; self?: boolean; organizer?: boolean; resource?
 type GoogleEvent = {
   id?: string;
   hangoutLink?: string;
+  organizer?: Attendee;
   attendees?: Attendee[];
+  attendeesOmitted?: boolean;
   conferenceData?: { createRequest?: { status?: { statusCode?: string } } };
 };
 
@@ -33,6 +37,17 @@ function guestEmails(value: unknown, own: string) {
   )
     throw new MemberCvError(400, "Check the guest email addresses.");
   return [...new Set(value.map((email: string) => email.toLowerCase()))].filter((email) => email !== own.toLowerCase());
+}
+
+/** Changes only the member's own answer. Google replaces the whole list, so every other guest goes back unchanged. */
+function answerInvitation({ attendees = [], attendeesOmitted, organizer }: GoogleEvent, responseStatus: string) {
+  const own = attendees.find(({ self }) => self);
+  if (!own) throw new MemberCvError(400, "You are not on the guest list for this event.");
+  const answered = { ...own, responseStatus };
+  if (!attendeesOmitted) return { attendees: attendees.map((guest) => (guest === own ? answered : guest)) };
+  // Google left guests out. An attendee can still send only their own answer.
+  if (organizer?.self) throw new MemberCvError(400, "This guest list is too large. Respond in Google Calendar.");
+  return { attendeesOmitted, attendees: [answered] };
 }
 
 /** Google replaces the whole list, so keep each remaining guest's answer and any booked rooms. */
@@ -91,6 +106,7 @@ export function createCalendarHandler(
   env = process.env,
   fetchImpl = fetch,
   getStore = () => createGmailConnectionStore(undefined, env, "calendar"),
+  findPeople: (emails: string[]) => Promise<CalendarPeople> = calendarPeople,
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "private, no-store");
@@ -149,17 +165,22 @@ export function createCalendarHandler(
           maxResults: "2500",
           fields: `nextPageToken,items(${fields})`,
         });
-        const events: unknown[] = [];
+        const events: GoogleEvent[] = [];
         for (;;) {
           const page = await google(`${endpoint}?${query}`);
           events.push(...(page.items ?? []));
           if (!page.nextPageToken) break;
           query.set("pageToken", page.nextPageToken);
         }
-        return res.json({ connected: true, events });
+        const emails = events
+          .flatMap((event) => [event.organizer, ...(event.attendees ?? [])])
+          .flatMap((guest) => guest?.email?.toLowerCase() ?? []);
+        // Photos and roles are extras. The calendar still loads without them.
+        const people = emails.length ? await findPeople([...new Set(emails)]).catch(() => ({})) : {};
+        return res.json({ connected: true, events, people });
       }
       const { id, etag, operation } = req.body ?? {};
-      if (!["create", "update", "delete"].includes(operation))
+      if (!["create", "update", "delete", "respond"].includes(operation))
         throw new MemberCvError(400, "Choose a calendar action.");
       const create = operation === "create";
       if (
@@ -171,6 +192,17 @@ export function createCalendarHandler(
       )
         throw new MemberCvError(400, "Choose a valid event.");
       const url = create ? endpoint : `${endpoint}/${id}`;
+      if (operation === "respond") {
+        const { response } = req.body;
+        if (!responses.includes(response)) throw new MemberCvError(400, "Choose accept, maybe or decline.");
+        const current: GoogleEvent = await google(`${url}?fields=organizer(self),attendeesOmitted,attendees`);
+        const event: GoogleEvent = await google(`${url}?${new URLSearchParams({ sendUpdates: "all", fields })}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "If-Match": etag },
+          body: JSON.stringify(answerInvitation(current, response)),
+        });
+        return res.json({ ok: true, event });
+      }
       const remove = operation === "delete";
       const { meet } = req.body;
       if (meet !== undefined && typeof meet !== "boolean") throw new MemberCvError(400, "Check the event details.");
