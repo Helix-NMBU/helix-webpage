@@ -24,6 +24,18 @@ Run `npm run dev -- --host 127.0.0.1 --port 5190 --strictPort`. Vite serves the 
 
 Hosted staging is no longer required. For real local integration testing, select the intended Neon database in `.env.local` and use real authorized accounts. The database URL determines which data is changed.
 
+## Staging
+
+Staging is being prepared in HELIX-144 and is not live yet. The code already recognizes these hosts:
+
+| Surface | Staging host |
+| --- | --- |
+| Website and application forms | `staging.helixnmbu.no` |
+| Member platform | `internal.staging.helixnmbu.no` |
+| Partner portal | `partner.staging.helixnmbu.no` |
+
+One Vercel project serves all three. Give it its own Neon branch, Neon Auth, storage buckets and secrets, with test records only. Never reuse a production credential or copy production data. Set `HELIX_ENVIRONMENT=staging`: email then goes only to addresses in `WEBSITE_EMAIL_TEST_RECIPIENTS`. Leave the invoice runner secret and the Finance Google Drive settings unset. Staging responses tell search engines not to index them.
+
 ## Schema and storage
 
 The Helix Neon project is `cool-lake-32274277`; current main branch is `br-super-resonance-ba0eq1wt`. Managed Better Auth must already be provisioned and own `neon_auth."user"` and `neon_auth.account`.

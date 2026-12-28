@@ -8,6 +8,7 @@ import {
   deliveryTextHasPrivateMaterial,
   invoiceSubjectPrefix,
 } from "../../src/features/Finance/export-text.js";
+import { isTestEmailEnvironment, isTestRecipient } from "./email-environment.js";
 
 export const FINANCE_MAX_DELIVERY_ATTEMPTS = 5;
 export const FINANCE_DELIVERY_BATCH = 25;
@@ -65,13 +66,8 @@ export function localDeliveryDecision(env: NodeJS.ProcessEnv, email: string): Fi
   const normalized = email.trim().toLowerCase();
   if (!normalized.includes("@")) return { deliver: false, safeError: "recipient_email_missing" };
   if (env.HELIX_ENVIRONMENT === "production") return { deliver: true };
-  const local = env.HELIX_ENVIRONMENT === "local" || env.HELIX_ENVIRONMENT === "development";
-  if (!local) return { deliver: false, safeError: "delivery_disabled" };
-  const allowed = (env.WEBSITE_EMAIL_TEST_RECIPIENTS ?? "")
-    .split(",")
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-  if (!allowed.includes(normalized)) return { deliver: false, safeError: "recipient_not_allowlisted" };
+  if (!isTestEmailEnvironment(env)) return { deliver: false, safeError: "delivery_disabled" };
+  if (!isTestRecipient(env, normalized)) return { deliver: false, safeError: "recipient_not_allowlisted" };
   return { deliver: true };
 }
 

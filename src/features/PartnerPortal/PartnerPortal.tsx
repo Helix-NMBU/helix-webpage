@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "@libs/components
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
+import { getWebsiteUrl } from "@libs/lib/app-hosts";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import { FeedbackToaster, useNotify } from "../MemberPlatform/MemberNotifications";
 import { PartnerDirectoryView } from "./PartnerDirectoryView";
@@ -211,7 +212,7 @@ function PartnerPortalContent() {
   return <div className={`member-platform partner-portal min-h-dvh bg-background text-foreground${hasSession ? "" : " partner-login-scene"}`}>
     {!hasSession && <>
       <div aria-hidden="true" className="partner-login-grid" />
-      <a href="https://www.helixnmbu.no" className="partner-login-back">Go back to the webpage</a>
+      <a href={getWebsiteUrl(window.location.hostname)} className="partner-login-back">Go back to the webpage</a>
     </>}
     {loading ? <main className="mx-auto max-w-6xl p-6" aria-busy="true"><span className="sr-only">Loading partner portal</span></main>
       : session && eligibleOrganizations.length === 0 ? <main className="mx-auto max-w-lg space-y-4 px-6 py-16 text-center">

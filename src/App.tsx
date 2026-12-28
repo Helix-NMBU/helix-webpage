@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { BrowserRouter, useLocation } from "react-router-dom";
 import { DeferredPage } from "@libs/components/DeferredPage";
 import { Skeleton } from "@libs/components/ui/skeleton";
-import { getApplicationUrl, resolveAppHost } from "@libs/lib/app-hosts";
+import { getApplicationUrl, isPermanentEnvironment, resolveAppHost } from "@libs/lib/app-hosts";
 import { claimNeonAuthSession, NEON_AUTH_SESSION_VERIFIER_PARAM, preloadMemberLanding } from "./features/MemberCV/session";
 import { MemberPageBoundary } from "./features/MemberPlatform/MemberPageBoundary";
 import { WorkspaceShellSkeleton } from "./features/MemberPlatform/LoadingSkeletons";
@@ -39,7 +39,7 @@ function PageSkeleton() {
 
 function PartnerEntry() {
   const source = window.location.origin;
-  const permanent = resolveAppHost(window.location.hostname).environment === "production";
+  const permanent = isPermanentEnvironment(resolveAppHost(window.location.hostname).environment);
   const destination = permanent ? getApplicationUrl("partner", source, "/login") : null;
   useEffect(() => { if (destination) window.location.replace(destination); }, [destination]);
   return destination ? null : <DeferredPage renderToaster load={loadPartnerPortal} fallback={<PageSkeleton />} />;
