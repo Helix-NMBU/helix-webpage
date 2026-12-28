@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
+import { returningMember } from "./returning-member";
 
 test.beforeEach(async ({ page, baseURL }) => {
+  await returningMember(page);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== baseURL) return route.abort();
@@ -83,6 +85,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(button("Recruiting")).toBeVisible();
   await expect(button("Finance")).toBeVisible();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization"]);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Team updates", exact: true }).click();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization", "Chats"]);
   await content.getByRole("link", { name: "Home", exact: true }).click();

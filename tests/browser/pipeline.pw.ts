@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { returningMember } from "./returning-member";
+
+test.beforeEach(({ page }) => returningMember(page));
 
 test("contact and nested company dialogs blur the layer behind them", async ({ page }) => {
   test.setTimeout(120_000);
@@ -14,6 +17,8 @@ test("contact and nested company dialogs blur the layer behind them", async ({ p
   await expect(overlays.last()).toHaveCSS("backdrop-filter", /blur\([1-9]/);
   const company = page.getByRole("dialog", { name: "Create Company" });
   await expect(company.getByRole("textbox", { name: "Company name" })).toBeFocused();
+  // Until the outer dialog knows it is covered, Escape would close it instead.
+  await expect(page.locator('[data-slot="dialog-content"]').first()).toHaveCSS("pointer-events", "none");
   await page.keyboard.press("Escape");
   await expect(overlays).toHaveCount(1);
   await expect(addCompany).toBeFocused();

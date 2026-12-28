@@ -6,13 +6,30 @@ function article(title: string, introduction: string, steps: string[], result: s
 
 export const articles: readonly GuideTopic[] = [
   {
+    id: "home", group: "Navigation",
+    links: [{ label: "Home", to: "/" }],
+    en: article("See what needs you on Home", "Home shows the work and events that matter most to you now.", [
+      "The calendar marks each day with a dot for an event and a ring for a task due. Select a day to see its events and tasks. Select it again to return to your upcoming events.",
+      "Under Needs your attention, find your overdue tasks and any requests or approvals you can act on. Select a row to open it.",
+      "Under My tasks, see your next tasks by due date. Select the title My tasks for the complete list.",
+      "Upcoming events shows your next events from Google Calendar, if Calendar is on. Select its title to add or edit an event.",
+    ], "Home updates when you return to the page. An item leaves the list when the work is done.", "Sections depend on your access. If a section does not load, select Try again."),
+    nb: article("Se hva som trenger deg på Hjem", "Hjem viser arbeidet og avtalene som er viktigst for deg nå.", [
+      "Kalenderen markerer dagene med en prikk for avtaler og en ring for oppgavefrister. Velg en dag for å se avtalene og oppgavene. Velg den igjen for å gå tilbake til kommende avtaler.",
+      "Under Trenger oppfølging finner du forfalte oppgaver og forespørsler eller godkjenninger du kan behandle. Velg en rad for å åpne den.",
+      "Under Mine oppgaver ser du de neste oppgavene etter frist. Velg tittelen Mine oppgaver for å se hele listen.",
+      "Kommende avtaler viser de neste avtalene dine fra Google Kalender hvis Kalender er slått på. Velg tittelen for å legge til eller endre en avtale.",
+    ], "Hjem oppdateres når du kommer tilbake til siden. Et punkt forsvinner når arbeidet er gjort.", "Hvilke deler du ser, avhenger av tilgangen din. Velg Prøv igjen hvis en del ikke lastes inn."),
+  },
+  {
     id: "chats", group: "Navigation",
-    en: article("Start or reopen a chat", "Members can start a conversation from Home and return to it later.", [
+    links: [{ label: "New chat", to: "/chats" }],
+    en: article("Start or reopen a chat", "Members can start a conversation from any page and return to it later.", [
       "Select New chat in the sidebar. Try a prompt such as “Draft a team update” and send it.",
       "Under Chats, select the saved conversation to read the messages or reply.",
       "Open Chat options to rename the thread. Delete chat permanently removes the thread and its messages after confirmation.",
     ], "Sending the first message adds the chat to the sidebar.", "If a message fails to save, check your connection and retry in the same thread."),
-    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale på startsiden og fortsette senere.", [
+    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale fra alle sider og fortsette senere.", [
       "Velg Ny samtale i sidepanelet. Prøv for eksempel å sende «Lag en oppdatering til teamet».",
       "Velg en lagret samtale under Samtaler for å lese meldingene eller svare.",
       "Åpne Samtalevalg for å endre navnet. Slett samtale fjerner samtalen og meldingene permanent når du bekrefter.",
@@ -48,11 +65,13 @@ export const articles: readonly GuideTopic[] = [
     id: "sidebar", group: "Navigation",
     links: [{ label: "My tasks", to: "/tasks" }, { label: "Projects", to: "/projects" }],
     en: article("Find your way around the sidebar", "Workspace, Modules and Organization group the links you have access to.", [
+      "Select Search at the top, or press ⌘K on a Mac or Ctrl K on Windows, to find a page, project, task or person. Use the arrow keys and Enter to open a result.",
       "Open My tasks near the top for your assignments. Under Workspace, choose Projects for the full project directory.",
       "If you see Modules, select a module name to show its tools. The available links depend on your access and the work in this season.",
       "Find Members and Departments under Organization. To see people you have starred, open Members and select Favorites.",
     ], "Helix remembers which modules you expanded for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
     nb: article("Finn frem i sidepanelet", "Du finner lenkene du har tilgang til under Arbeidsområde, Moduler og Organisasjon.", [
+      "Velg Søk øverst, eller trykk ⌘K på Mac eller Ctrl K på Windows, for å finne en side, et prosjekt, en oppgave eller en person. Bruk piltastene og Enter for å åpne et treff.",
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",
       "Du finner Medlemmer og Avdelinger under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",

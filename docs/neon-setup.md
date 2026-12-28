@@ -182,3 +182,16 @@ Apply [100_feature_toggles.sql](../db/migrations/100_feature_toggles.sql) throug
 Platform administrators open the profile menu at the bottom left of the workspace and select **Feature toggles**. Each switch saves independently and records the last administrator and time. The API enforces changes on the next request. Other open tabs refresh their navigation when they regain focus or reload. Disabling a feature keeps stored connections intact and still permits authenticated disconnect requests. The loopback-only member fixture stores settings in the browser for local testing.
 
 To add another toggle, add a stable key, label and default to the [shared registry](../src/features/MemberPlatform/feature-toggles.ts) and a Bokmål label in `platform-copy.ts`. The menu, API validation and storage use the registry automatically. Wrap its routes in `RequireEnabledFeature`, use `member.featureToggles` for links and related UI, and call `requireFeatureEnabled` after authentication in the relevant server handlers. Keep existing permission checks and test both states.
+
+## Production migration ledger, 27 December 2026
+
+A read-only check found that the `sponsor` schema and the partner request functions were missing from Neon main, although migrations up to 114 were recorded. With authorization, `003_sponsor_portal.sql`, `004_sponsor_requests.sql`, `009_partner_engagement_requests.sql`, `092_sponsor_request_ownership.sql` and `115_partner_access.sql` were applied to `br-super-resonance-ba0eq1wt` in one transaction, and their checksums were recorded. The change was first rehearsed on an isolated database that matched production.
+
+**Do not run `npm run neon:setup -- --apply` against production until this list is resolved.** These files are not in the ledger although their objects exist, so the command would run them again. That could restore older versions of functions that later migrations replaced, and it would stop at 093.
+
+- `001_member_cv.sql`, `002_member_helix_role.sql`, `003_admin_managed_member_names.sql`, `003_member_gmail.sql`
+- `008_partner_agreement_terms.sql`, `009_platform_access_and_managed_positions.sql`
+- `093_directory_deletion.sql`
+- `084_s27_vehicle_catalog_structure.sql`: the catalog entries exist, but the project links were not checked.
+
+Apart from the CV withdrawal difference that `116_cv_withdrawal_erasure.sql` corrects, the functions, columns, constraints, indexes, triggers and row security in production matched the repository.

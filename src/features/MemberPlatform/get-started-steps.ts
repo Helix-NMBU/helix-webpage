@@ -7,8 +7,8 @@ import { tourIds, type TourId, type TourProgress } from "./get-started-progress"
 const instructions: Record<TourId, { path?: string; title: string; detail: string }> = {
   home: {
     path: "/",
-    title: "Start a conversation",
-    detail: "On Home, type a question in the chat box. The pencil at the top of the sidebar starts a new chat. Find earlier conversations under Chats.",
+    title: "See what needs you",
+    detail: "Home gathers the work and events that need you now. The pencil at the top of the sidebar starts a new chat. Find earlier conversations under Chats.",
   },
   calendar: {
     title: "Check your schedule",

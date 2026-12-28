@@ -7,7 +7,7 @@ import type { DealFollowUp } from "../PartnerDeals/types";
 import type { ProjectWorkspace, Task } from "./types";
 
 // Keep private Pipeline data out of the shared project workspace and its cache.
-export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
+export function useDealFollowUps({ viewerId, season }: Pick<ProjectWorkspace, "viewerId" | "season">) {
   const { member, status } = useMemberFeatureAccess();
   const enabled = status === "ready" && member?.sponsorPages?.pipeline;
   const { t } = useMemberLanguage();

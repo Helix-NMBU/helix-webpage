@@ -65,15 +65,16 @@ function MemberRouteTiming() {
   const needsDirectory = pathname === "/" || !!taskScopeForPath(pathname) || /^\/(projects|members|departments|(?:production|business)\/projects)\/*$/i.test(pathname);
   const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
   const recruiting = /^\/recruiting\/(applications|positions)\/*$/i.test(pathname);
-  const access = pathname === "/" || recruiting ? member.status : "ready";
+  const chat = /^\/chats\/*$/i.test(pathname);
+  const access = pathname === "/" || chat || recruiting ? member.status : "ready";
   useLayoutEffect(() => {
     // Mail and Profile signal their own list or deferred module readiness.
     if (/^\/(mail|profile)\/*$/i.test(pathname)) return;
     if (recruiting && access !== "unavailable") return;
-    if (!needsDirectory && !recruiting) return reportMemberRender(pathname, "rendered");
+    if (!needsDirectory && !recruiting && !chat) return reportMemberRender(pathname, "rendered");
     if (access === "unavailable" || directory === "unavailable") return reportMemberRender(pathname, "failed");
     if (access === "ready" && directory === "ready") return reportMemberRender(pathname, "usable");
-  }, [pathname, needsDirectory, recruiting, access, directory]);
+  }, [pathname, needsDirectory, recruiting, chat, access, directory]);
   return null;
 }
 
@@ -192,7 +193,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
-            ) : location.pathname !== "/" && !directoryIndex && !directoryRecord && (
+            ) : !/^\/(?:chats\/?)?$/.test(location.pathname) && !directoryIndex && !directoryRecord && (
             <header className="flex h-member-header shrink-0 items-center border-b">
               <div className="flex min-w-0 items-center gap-2 px-5">
                 <Breadcrumb className="min-w-0">

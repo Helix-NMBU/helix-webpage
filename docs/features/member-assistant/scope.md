@@ -2,7 +2,7 @@
 
 19 December 2026 · HELIX-24
 
-The home page currently uses built-in responses and temporary conversations. The repository in `src/features/MemberPlatform/chat-repository.ts` keeps them in memory. A refresh discards them. The maintainer chose to keep the hosted ChatGPT connection disabled pending approval. No shared API billing or live Google access is authorized.
+The New chat page (`/chats`) currently uses built-in responses and temporary conversations. The repository in `src/features/MemberPlatform/chat-repository.ts` keeps them in memory. A refresh discards them. The maintainer chose to keep the hosted ChatGPT connection disabled pending approval. No shared API billing or live Google access is authorized.
 
 | Issue | Intended member experience | Gate |
 | --- | --- | --- |

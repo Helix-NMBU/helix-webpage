@@ -6,7 +6,7 @@ export const routes = [
   "/partner-deals", "/season-overview", "/user-guide", "/settings", "/finance",
   "/finance/purchases", "/finance/budgets", "/finance/funding-applications", "/finance/sponsor-reviews",
   "/members/:id", "/members/:id/:view", "/projects/:id", "/tasks/:id", "/departments/:id",
-  "/departments/:id/projects", "/departments/:id/tasks", "/chats/:id",
+  "/departments/:id/projects", "/departments/:id/tasks", "/chats", "/chats/:id",
   "/finance/budgets/:id", "/teams/:id/:section", "/departments/management/vehicle-systems",
 ] as const;
 export const kinds = ["initial", "reload", "back_forward", "spa"] as const;
