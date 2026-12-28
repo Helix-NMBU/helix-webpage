@@ -3,6 +3,7 @@ import { useState, type ReactNode, type Ref } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Table, TableBody, TableCell, TableRow } from "@libs/components/ui/table";
+import { useMemberSessionState } from "../MemberPlatform/member-session-state";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup } from "../ProjectManagement/ListGroup";
 import { Choice, Field } from "../ProjectManagement/TaskFields";
@@ -35,7 +36,10 @@ type Props<Row> = {
   board?: { active: boolean; onChange: (active: boolean) => void; render: (rows: Row[]) => ReactNode };
 };
 
-/** A searchable, filterable and groupable table of records. Callers own the rows, columns and sorting. */
+/**
+ * A searchable, filterable and groupable table of records. Callers own the rows, columns and sorting.
+ * Search, filters and grouping are kept per title while the member stays signed in.
+ */
 export function RecordDirectory<Row>({
   title,
   labels,
@@ -53,11 +57,15 @@ export function RecordDirectory<Row>({
   board,
 }: Props<Row>) {
   const { t } = useMemberLanguage();
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState(initialFilters);
-  const [group, setGroup] = useState("none");
+  const [search, setSearch] = useMemberSessionState(`${title}:search`, "");
+  // Only the member's own choices are kept, so a default such as the season can still move on.
+  const [chosen, setChosen] = useMemberSessionState<Record<string, string>>(`${title}:filters`, {});
+  const [group, setGroup] = useMemberSessionState(`${title}:group`, "none");
   const [collapsed, setCollapsed] = useState<string[]>([]);
-  const options = Object.fromEntries(filters.map(({ key }) => [key, selected[key] ?? "all"]));
+  const options = Object.fromEntries(filters.map(({ key, choices }) => {
+    const value = chosen[key] ?? initialFilters[key] ?? "all";
+    return [key, choices.some((choice) => choice.value === value) ? value : "all"];
+  }));
   const active = filters.filter(({ key }) => options[key] !== "all");
   const query = search.trim().toLowerCase();
   const filtered = rows.filter(
@@ -83,7 +91,10 @@ export function RecordDirectory<Row>({
     setCollapsed([]);
   }
   function changeFilter(key: string, value: string) {
-    setSelected((previous) => ({ ...previous, [key]: value }));
+    setChosen({ ...chosen, [key]: value });
+  }
+  function clearFilters() {
+    setChosen(Object.fromEntries(filters.map(({ key }) => [key, "all"])));
   }
 
   return (
@@ -97,7 +108,7 @@ export function RecordDirectory<Row>({
           size="sm"
           aria-pressed={!active.length}
           className="h-7 rounded-full px-3 text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
-          onClick={() => setSelected({})}
+          onClick={clearFilters}
         >
           {t(labels.all)}
         </Button>
@@ -131,7 +142,7 @@ export function RecordDirectory<Row>({
             filters={filters}
             options={options}
             onChange={changeFilter}
-            onReset={() => setSelected({})}
+            onReset={clearFilters}
             alignOffset={-34}
           />
           <DirectoryDisplayMenu

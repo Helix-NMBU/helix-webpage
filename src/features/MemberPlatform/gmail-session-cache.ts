@@ -20,10 +20,13 @@ type GmailListSnapshot = {
   nextPageToken: string | null;
 };
 
+export type MailDraft = { to: string; cc: string; subject: string; body: string };
+
 const connectionStates = new Map<string, boolean>();
 const messageLists = new Map<string, GmailListSnapshot>();
 const messageDetails = new Map<string, GmailMessage>();
 const messageDetailRequests = new Map<string, Promise<GmailMessage>>();
+const mailDrafts = new Map<string, MailDraft>();
 
 function accountKey(accountEmail: string): string {
   return accountEmail.trim().toLowerCase();
@@ -103,12 +106,27 @@ export function updateCachedGmailUnread(accountEmail: string, messageId: string,
   }
 }
 
+/** Each new message, reply and forward has its own draft. */
+export function mailDraftKey(accountEmail: string, mode: string, messageId = ""): string {
+  return `${accountKey(accountEmail)}:${mode}:${messageId}`;
+}
+
+export function getMailDraft(key: string): MailDraft | null {
+  return mailDrafts.get(key) ?? null;
+}
+
+export function setMailDraft(key: string, draft: MailDraft | null): void {
+  if (draft) mailDrafts.set(key, draft);
+  else mailDrafts.delete(key);
+}
+
 export function clearGmailSessionCache(accountEmail?: string): void {
   if (!accountEmail) {
     connectionStates.clear();
     messageLists.clear();
     messageDetails.clear();
     messageDetailRequests.clear();
+    mailDrafts.clear();
     return;
   }
 
@@ -117,5 +135,6 @@ export function clearGmailSessionCache(accountEmail?: string): void {
   connectionStates.delete(normalizedAccount);
   for (const key of messageLists.keys()) if (key.startsWith(prefix)) messageLists.delete(key);
   for (const key of messageDetails.keys()) if (key.startsWith(prefix)) messageDetails.delete(key);
+  for (const key of mailDrafts.keys()) if (key.startsWith(prefix)) mailDrafts.delete(key);
   for (const key of messageDetailRequests.keys()) if (key.startsWith(prefix)) messageDetailRequests.delete(key);
 }

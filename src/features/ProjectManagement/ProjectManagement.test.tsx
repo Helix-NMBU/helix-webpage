@@ -13,6 +13,7 @@ import { ORGANIZATION_DEPARTMENTS } from "./types";
 import { initialLocalWorkspace } from "./local-repository";
 import { createProjectRepository, ProjectRequestError } from "./repository";
 import { addDays, formatDate, osloDate } from "./model";
+import { clearMemberSessionState } from "../MemberPlatform/member-session-state";
 import { CvRequestError } from "../MemberCV/repository";
 
 function departmentWorkspace(leadDepartments: string[] = []) {
@@ -31,6 +32,7 @@ describe("project management interface", () => {
   let root: Root, container: HTMLDivElement;
   const load = vi.fn(), mutate = vi.fn();
   beforeEach(() => {
+    clearMemberSessionState();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
     load.mockReset().mockResolvedValue(initialLocalWorkspace());
@@ -101,6 +103,35 @@ describe("project management interface", () => {
       title: "Check shipment", category: "production", partnerName: "", projectId: workspace.projects[0].id,
       milestoneId: workspace.tasks.find(item => item.title === "Chassis ready for assembly")!.id,
     }) }));
+  });
+  it("keeps an unsent task when the composer closes, and discards it on Cancel", async () => {
+    const workspace = initialLocalWorkspace();
+    const title = () => (document.getElementById("new-task-title") as HTMLTextAreaElement).value;
+    const openProject = async (index: number) => {
+      await act(async () => root.render(null));
+      await open("overview", true, "?project=" + workspace.projects[index].id);
+    };
+    const close = () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [data-slot="dialog-close"]')!.click());
+    await openProject(0);
+    await click("New task"); await fill("new-task-title", "Order brake discs"); await fill("new-task-description", "Two sets");
+    await close();
+    expect(document.getElementById("new-task-title")).toBeNull();
+    // Another project has its own draft.
+    await openProject(1);
+    await click("New task"); expect(title()).toBe(""); await close();
+    await openProject(0);
+    await click("New task");
+    expect(title()).toBe("Order brake discs");
+    expect((document.getElementById("new-task-description") as HTMLTextAreaElement).value).toBe("Two sets");
+    await click("Cancel"); await click("New task");
+    expect(title()).toBe("");
+    // A failed save keeps the draft; a successful one removes it.
+    await fill("new-task-title", "Order pads");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Offline", 503));
+    await click("Create task"); await close(); await click("New task");
+    expect(title()).toBe("Order pads");
+    await click("Create task"); await click("New task");
+    expect(title()).toBe("");
   });
   it("filters Production and its timeline to production work", async () => {
     await open("production");

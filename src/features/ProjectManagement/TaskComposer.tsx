@@ -30,6 +30,7 @@ import {
 } from "./types";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateTask } from "./model";
+import { dropTaskDraft, keepTaskDraft, restoreTaskDraft } from "./task-draft";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -78,8 +79,9 @@ export function TaskComposer({
       task.category === initialProject?.category &&
       task.status !== "cancelled",
   );
-  const [id, setId] = useState(() => crypto.randomUUID());
-  const [draft, setDraft] = useState<TaskInput>(() => ({
+  // Closing the dialog keeps unsent text. Each place that opens it has its own draft.
+  const [draftKey] = useState(() => ["task-draft", workspace.viewerId, category, projectId, initialKind].join(":"));
+  const [opened] = useState<TaskInput>(() => ({
     title: "",
     description: "",
     category: initialProject?.category ?? category ?? TASK_CATEGORIES[0],
@@ -99,7 +101,10 @@ export function TaskComposer({
     partnerName: "",
     blockedReason: "",
   }));
-  const [details, setDetails] = useState(initialKind === "milestone");
+  const [kept] = useState(() => restoreTaskDraft(draftKey, opened, workspace));
+  const [id, setId] = useState(() => kept?.id ?? crypto.randomUUID());
+  const [draft, setDraft] = useState<TaskInput>(kept?.draft ?? opened);
+  const [details, setDetails] = useState(kept?.details ?? initialKind === "milestone");
   const [expanded, setExpanded] = useState(false);
   const [createMore, setCreateMore] = useState(false);
   const notify = useNotify();
@@ -107,6 +112,9 @@ export function TaskComposer({
   useEffect(() => {
     titleInput.current?.focus();
   }, [id]);
+  useEffect(() => {
+    keepTaskDraft(draftKey, { id, draft, opened, details });
+  }, [draftKey, id, draft, opened, details]);
   const change = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) =>
     setDraft((previous) => {
       const next = updateTaskDraft(previous, key, value, workspace.tasks);
@@ -134,6 +142,7 @@ export function TaskComposer({
         task: validateTask(draft),
       });
       if (!saved) return;
+      dropTaskDraft(draftKey, id);
       if (createMore) {
         setId(crypto.randomUUID());
         setDraft((previous) => ({ ...previous, title: "", description: "" }));
@@ -345,7 +354,7 @@ export function TaskComposer({
                 variant="ghost"
                 size="sm"
                 disabled={busy}
-                onClick={onClose}
+                onClick={() => { dropTaskDraft(draftKey, id); onClose(); }}
               >
                 {t("Cancel")}
               </Button>

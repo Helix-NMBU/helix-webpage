@@ -460,6 +460,26 @@ describe("mail workspace", () => {
     )).toBe(true);
   });
 
+  it("keeps an unsent message when the composer closes, separately from replies, until it is discarded", async () => {
+    await openLive();
+    const open = (name: string) => act(async () => container.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());
+    const press = (name: string) => act(async () => document.querySelector<HTMLButtonElement>(`[role="dialog"] [aria-label="${name}"]`)!.click());
+    const body = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')!;
+    const write = (value: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(body(), value); body().dispatchEvent(new Event("input", { bubbles: true })); });
+    await open("New message");
+    expect(document.querySelector('[aria-label="Discard draft"]')).toBeNull();
+    await write("Hello sponsor"); await press("Close");
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Jordan <jordan@example.test>, Team update"]')!.click());
+    await until(() => Boolean(container.querySelector('[aria-label="Reply"]:not([disabled])')));
+    await open("Reply"); expect(body().value).toBe(""); await write("Thanks"); await press("Close");
+    await open("New message"); expect(body().value).toBe("Hello sponsor");
+    await press("Discard draft"); expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await open("New message"); expect(body().value).toBe(""); await press("Close");
+    await open("Reply"); expect(body().value).toBe("Thanks"); await press("Close");
+    clearGmailSessionCache();
+    await open("Reply"); expect(body().value).toBe("");
+  });
+
   it("opens a full compose form with sender, recipient, cc, subject, and message fields", async () => {
     await act(async () => root.render(<TooltipProvider><MailWorkspace connected /></TooltipProvider>));
 
