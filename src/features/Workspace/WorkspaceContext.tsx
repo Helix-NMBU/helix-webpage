@@ -9,7 +9,6 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
-import { MEMBER_DATA_FRESH_MS } from "../MemberPlatform/member-data-cache";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { taskScopeForPath } from "../ProjectManagement/task-scopes";
 import { clearProjectWorkspaceCache, projectRepository } from "../ProjectManagement/repository";
@@ -72,8 +71,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const repository = useRef<Promise<WorkspaceRepository> | null>(null);
   const generation = useRef(0);
-  const refreshedAt = useRef(0);
-  const pendingReads = useRef(0);
   const alive = useRef(false);
   const notify = useNotify();
   const navigate = useNavigate();
@@ -100,17 +97,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
   const refresh = useCallback(async () => {
     const current = ++generation.current;
-    pendingReads.current++;
     setLoading(true);
     try {
       const next = await (await getRepository()).load();
       if (alive.current && current === generation.current) {
-        refreshedAt.current = Date.now();
         setData(next);
       }
     } catch (error) {
       if (alive.current && current === generation.current) {
-        refreshedAt.current = 0;
         if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
           clearWorkCaches();
           setData(null);
@@ -118,7 +112,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         failure(error);
       }
     } finally {
-      pendingReads.current--;
       if (alive.current && current === generation.current) setLoading(false);
     }
   }, [getRepository, failure]);
@@ -143,9 +136,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setData(null);
       updated();
     };
-    const onFocus = () => {
-      if (!document.hidden && !pendingReads.current && Date.now() - refreshedAt.current >= MEMBER_DATA_FRESH_MS) updated();
-    };
+    // Directory reads also revalidate permissions and the active season.
+    // Never apply the ordinary-record freshness window to this boundary.
+    const onFocus = () => { if (!document.hidden) updated(); };
     window.addEventListener("helix-workspace-updated", updated);
     window.addEventListener(MEMBER_ACCESS_CHANGED, accessChanged);
     window.addEventListener("focus", onFocus);
