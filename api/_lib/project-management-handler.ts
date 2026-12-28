@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
+import { createDriveFilesService } from "./drive-files-service.js";
 import { createBomProjectServices } from "./bom-project-service.js";
 import { createTestingService } from "./bom-testing-service.js";
 import { createStockService } from "./bom-stock-service.js";
@@ -41,6 +42,11 @@ export function createProjectHandler(
         checkPostSize(req, 20000);
         const comments = getTaskComments();
         return res.status(200).json(await comments(token, req.query.taskId, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "drive-files") {
+        checkPostSize(req, 10000);
+        const files = createDriveFilesService(neonProjectDependencies());
+        return res.status(200).json(await files(token, { projectId, taskId: req.query.taskId }, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "bom-projects") {
         checkPostSize(req, 10000);

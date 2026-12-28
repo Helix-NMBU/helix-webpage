@@ -65,3 +65,11 @@ Both department entry points now open Overview, Documents and Members tabs. The 
 
 
 Migration `019_department_settings_permissions.sql` adds active project managers (`project_management.access.can_manage`) to department-settings editors. The department head (stored as the department Lead) and platform admins retain access. Every editor still needs department membership and a verified Helix Google identity. Task-area Lead grants and role-title text alone do not grant settings access. Writes lock the manager grant against concurrent revocation. Apply migration 019 before releasing this permission change.
+
+## Files in Google Drive
+
+Migration `120_drive_files.sql` adds links from projects and tasks to files in Google Drive, plus one Drive folder for each project. Drive keeps the files and decides who can open them. The platform stores a name and a link, requests no Drive permission and never reads or moves a file, so a saved name does not follow a rename in Drive.
+
+Anyone who can open a project can change its folder and files, and anyone who can open a task can change that task's files. Viewers are included, because every member can already use the season's shared drive. `GET` and `POST /api/projects?view=drive-files` take `projectId` or `taskId`. Each season has a new shared drive, so new projects need new folder links.
+
+Apply migration 120 before releasing the API and client. It uses the member check from `119_task_access.sql`, so 119 must be applied first.
