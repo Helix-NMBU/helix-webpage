@@ -17,6 +17,7 @@ const input = { full_name: "Test Applicant", email: "applicant@example.test", ph
   motivation: "I want to build the car.", position_id: "software", interested_departments: ["Mechanical"], consent: true, cv_base64: pdf.toString("base64") };
 let pg: PGlite;
 let db: CvDatabase;
+let existingStage: { stage: string; rejected_at: Date | null }[];
 beforeAll(async () => {
   pg = new PGlite();
   await pg.exec("create schema identity; create table identity.members (id uuid primary key, google_sub text, email text);");
@@ -25,6 +26,9 @@ beforeAll(async () => {
   await pg.exec(migration);
   await pg.exec(migration); // idempotent without broadening permissions
   await pg.exec(readFileSync(new URL("../../../db/migrations/007_application_submission_limits.sql", import.meta.url), "utf8"));
+  await pg.exec("insert into website.applications (season, full_name, email, phone, study_program, year_of_study, motivation, position_id, position_title, cv_path) values ('S26','Earlier','earlier@example.test','1','Robotics',1,'x','software','Software','x')");
+  await pg.exec(readFileSync(new URL("../../../db/migrations/118_application_stages.sql", import.meta.url), "utf8"));
+  existingStage = (await pg.query<{ stage: string; rejected_at: Date | null }>("select stage, rejected_at from website.applications")).rows;
   await pg.exec(`alter table identity.members add column full_name text default 'Test Recruiter', add column auth_user_id text;
     create schema neon_auth;
     create table neon_auth."user" (id text primary key, email text, "emailVerified" boolean, banned boolean, image text);
@@ -145,7 +149,7 @@ describe("website access and submission against PostgreSQL", () => {
     const f = fixture();
     const id = "30000000-0000-4000-8000-000000000001";
     const operations = [() => f.service.session("member"), () => f.service.list("member", 0), () => f.service.read("member", id),
-      () => f.service.file("member", id, "cv"), () => f.service.remove("member", id, false), () => f.service.remove("member", id, true), () => f.service.confirmation("member", id)];
+      () => f.service.file("member", id, "cv"), () => f.service.remove("member", id), () => f.service.reject("member", id, "new"), () => f.service.setStage("member", id, "offer", "new"), () => f.service.confirmation("member", id)];
     for (const run of operations) await expect(run()).rejects.toMatchObject({ status: 403 });
     expect(f.calls.every(sql => sql.includes("member_has_feature"))).toBe(true);
     expect(f.storage.download).not.toHaveBeenCalled();
@@ -249,29 +253,94 @@ describe("website access and submission against PostgreSQL", () => {
     await db.query("delete from identity.member_roles where member_id = $1 and role_key = 'project_manager'", [member]);
     await expect(f.service.list("member", 0)).rejects.toMatchObject({ status: 403 });
     await expect(f.service.file("member", id, "cv")).rejects.toMatchObject({ status: 403 });
-    await expect(f.service.remove("member", id, true)).rejects.toMatchObject({ status: 403 });
+    await expect(f.service.remove("member", id)).rejects.toMatchObject({ status: 403 });
+    await expect(f.service.reject("member", id, "new")).rejects.toMatchObject({ status: 403 });
+    await expect(f.service.setStage("member", id, "offer", "new")).rejects.toMatchObject({ status: 403 });
     expect(f.storage.download).toHaveBeenCalledOnce(); expect(f.storage.remove).not.toHaveBeenCalled();
   });
   it("refuses a row pointing at another application's files", async () => {
     await allow(); const f = fixture(); const { id } = await submit(f);
     await db.query("update website.applications set cv_path = $1", [`S27/${recruiterId}/cv.pdf`]);
     await expect(f.service.file("member", id, "cv")).rejects.toMatchObject({ status: 403 });
-    await expect(f.service.remove("member", id, true)).rejects.toMatchObject({ status: 409 });
+    await expect(f.service.remove("member", id)).rejects.toMatchObject({ status: 409 });
     expect(f.storage.download).not.toHaveBeenCalled(); expect(f.storage.remove).not.toHaveBeenCalled();
     expect(f.mail).toHaveBeenCalledOnce(); // confirmation only
   });
   it("atomically queues deletion and retains retryable cleanup on S3 failure", async () => {
     await allow(); const f = fixture({ deleteFails: true }); const { id } = await submit(f);
-    await expect(f.service.remove("member", id, true)).resolves.toEqual({ emailStatus: "skipped", cleanupPending: true });
+    await expect(f.service.remove("member", id)).resolves.toEqual({ emailStatus: "skipped", cleanupPending: true });
     expect((await db.query("select * from website.applications")).rows).toEqual([]);
     expect((await db.query("select * from website.file_cleanup")).rows).toHaveLength(1);
     await expect(f.service.file("member", id, "cv")).rejects.toMatchObject({ status: 404 });
   });
   it("preserves the application and file if rejection email cannot be confirmed", async () => {
     await allow(); const f = fixture({ mailFails: true }); const { id } = await submit(f);
-    await expect(f.service.remove("member", id, true)).rejects.toThrow("unavailable");
-    expect((await db.query("select * from website.applications")).rows).toHaveLength(1);
+    await expect(f.service.reject("member", id, "new")).rejects.toThrow("unavailable");
+    expect((await db.query("select stage, rejected_at from website.applications")).rows).toEqual([{ stage: "new", rejected_at: null }]);
     expect(f.storage.remove).not.toHaveBeenCalled();
+  });
+  it("starts existing and new applications in New, whatever the applicant sends", async () => {
+    await allow(); const f = fixture(); await submit(f, { ...input, stage: "accepted" });
+    expect(existingStage).toEqual([{ stage: "new", rejected_at: null }]);
+    expect((await f.service.list("member", 0)).applications).toMatchObject([{ stage: "new", rejected_at: null }]);
+  });
+  it("moves an application only from the stage the recruiter saw, without email", async () => {
+    await allow(); const f = fixture(); const { id } = await submit(f); f.mail.mockClear();
+    await expect(f.service.setStage("member", id, "interview", "new")).resolves.toMatchObject({ application: { id, stage: "interview" } });
+    await expect(f.service.setStage("member", id, "offer", "new")).rejects.toMatchObject({ status: 409 });
+    await expect(f.service.setStage("member", id, "interview", "new")).resolves.toMatchObject({ application: { stage: "interview" } });
+    for (const stage of ["hired", undefined, "rejected"]) await expect(f.service.setStage("member", id, stage, "interview")).rejects.toMatchObject({ status: 400 });
+    await expect(f.service.setStage("member", recruiterId, "offer", "new")).rejects.toMatchObject({ status: 404 });
+    await expect(f.service.setStage("member", id, "new", "interview")).resolves.toMatchObject({ application: { stage: "new" } });
+    expect(f.mail).not.toHaveBeenCalled();
+  });
+  it("keeps a rejected application and its files, and emails only for a current request", async () => {
+    await allow(); const f = fixture(); const { id } = await submit(f); f.mail.mockClear();
+    await expect(f.service.reject("member", id, "offer")).rejects.toMatchObject({ status: 409 });
+    expect(f.mail).not.toHaveBeenCalled();
+    const { application } = await f.service.reject("member", id, "new");
+    expect(application).toMatchObject({ id, stage: "rejected" }); expect(application.rejected_at).toBeTruthy();
+    await f.service.reject("member", id, "new"); // a repeated request
+    expect(f.mail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id }), "rejection");
+    await expect(f.service.file("member", id, "cv")).resolves.toMatchObject({ expiresIn: 120 });
+    expect(f.storage.remove).not.toHaveBeenCalled();
+    await expect(f.service.setStage("member", id, "reviewing", "rejected")).resolves.toMatchObject({ application: { stage: "reviewing", rejected_at: null } });
+  });
+  it("accepts a rejection from a tab opened before stages existed", async () => {
+    await allow(); const f = fixture(); const { id } = await submit(f);
+    await expect(f.service.reject("member", id)).resolves.toMatchObject({ application: { stage: "rejected" }, cleanupPending: false });
+  });
+  it("erases rejected applications and files after 60 days and nothing else", async () => {
+    await allow(); const f = fixture(); const ids: string[] = [];
+    for (const name of ["expired", "recent", "old-accepted"]) ids.push((await submit(f, { ...input, email: `${name}@example.test` })).id);
+    const [expired, recent, accepted] = ids;
+    await f.service.reject("member", expired, "new"); await f.service.reject("member", recent, "new");
+    await f.service.setStage("member", accepted, "accepted", "new");
+    await db.query("update website.applications set created_at = now() - interval '300 days'");
+    await db.query("update website.applications set rejected_at = now() - interval '60 days 1 minute' where id = $1", [expired]);
+    await db.query("update website.applications set rejected_at = now() - interval '59 days 23 hours' where id = $1", [recent]);
+    // Recruiters lose access at the deadline, even before the scheduled run.
+    await expect(f.service.read("member", expired)).rejects.toMatchObject({ status: 404 });
+    await expect(f.service.file("member", expired, "cv")).rejects.toMatchObject({ status: 404 });
+    await expect(f.service.setStage("member", expired, "new", "rejected")).rejects.toMatchObject({ status: 404 });
+    expect((await f.service.list("member", 0)).applications.map(row => row.id).sort()).toEqual([recent, accepted].sort());
+    await expect(f.service.eraseExpired()).resolves.toEqual({ erased: 1, pendingFiles: 0 });
+    expect(f.storage.remove).toHaveBeenCalledExactlyOnceWith(`S27/${expired}/cv.pdf`);
+    expect((await db.query<{ id: string }>("select id from website.applications")).rows.map(row => row.id).sort()).toEqual([recent, accepted].sort());
+    await expect(f.service.eraseExpired()).resolves.toEqual({ erased: 0, pendingFiles: 0 });
+  });
+  it("retries files that storage failed to delete, and never one still in use", async () => {
+    await allow(); const failing = fixture({ deleteFails: true }); const { id } = await submit(failing);
+    await failing.service.reject("member", id, "new");
+    await db.query("update website.applications set rejected_at = now() - interval '61 days'");
+    await expect(failing.service.eraseExpired()).resolves.toEqual({ erased: 1, pendingFiles: 1 });
+    const working = fixture();
+    await expect(working.service.eraseExpired()).resolves.toEqual({ erased: 0, pendingFiles: 0 });
+    expect(working.storage.remove).toHaveBeenCalledExactlyOnceWith(`S27/${id}/cv.pdf`);
+    const kept = await submit(working); working.storage.remove = vi.fn();
+    await db.query("insert into website.file_cleanup (path) values ($1)", [`S27/${kept.id}/cv.pdf`]);
+    await expect(working.service.eraseExpired()).resolves.toEqual({ erased: 0, pendingFiles: 1 });
+    expect(working.storage.remove).not.toHaveBeenCalled();
   });
   it("denies Data API/browser roles, including roles with an inherited table grant", async () => {
     await pg.exec("create role authenticated; grant usage on schema website to authenticated; grant select on website.applications to authenticated; set role authenticated");

@@ -1,6 +1,7 @@
 import { isLocalMemberMode, localMemberSignedIn } from "../MemberPlatform/local-mode";
 import type { RecruitmentPosition } from "./positions";
 import type { ApplicationRow } from "./website-api";
+import { APPLICATION_STAGES, erasureDate } from "./stages";
 
 const KEY = "helix-recruiting-local-v1";
 type State = { positions: RecruitmentPosition[]; applications: ApplicationRow[] };
@@ -9,7 +10,12 @@ function guard() {
 }
 export function readLocalRecruitment(): State {
   guard();
-  return JSON.parse(localStorage.getItem(KEY) ?? '{"positions":[],"applications":[]}') as State;
+  const state = JSON.parse(localStorage.getItem(KEY) ?? '{"positions":[],"applications":[]}') as State;
+  // Saved data can predate stages, and rejected applications expire as they do on the server.
+  state.applications = state.applications
+    .map(row => ({ ...row, stage: row.stage ?? "new", rejected_at: row.rejected_at ?? null }))
+    .filter(row => !row.rejected_at || erasureDate(row.rejected_at) > new Date());
+  return state;
 }
 export function writeLocalRecruitment(state: State) {
   guard();
@@ -43,7 +49,8 @@ export function prepareLocalRecruitmentFixtures() {
     if (state.applications.some(application => application.id === id)) return;
     const position = state.positions.find(item => item.id === `local-position-${index % 7 + 1}`);
     if (!position) return;
-    state.applications.push({id, created_at: `2026-11-${String(24 - index).padStart(2, "0")}T10:00:00Z`, season: index < 15 ? "S27" : "S26", full_name: name, email: `applicant${index + 1}@example.invalid`, phone: `+47 0000 ${String(index + 1).padStart(4, "0")}`, study_program: ["Mechanical engineering", "Robotics", "Economics", "Data science"][index % 4], study_program_other: null, year_of_study: index % 5 + 1, motivation: `I would like to contribute to ${position.title.toLowerCase()}.\n\nI have experience from student projects and enjoy collaborating across departments. I can contribute six hours a week and would like to help with planning, implementation and validation.`, position_id: position.id, position_title: position.title, interested_departments: [position.department, "Management"], cv_path: `local/${id}/cv.pdf`, photo_path: index % 3 === 0 ? `local/${id}/photo.svg` : null, consent: true});
+    const stage = APPLICATION_STAGES[[0, 0, 1, 2, 0, 1, 3, 0, 4, 5][index % 10]];
+    state.applications.push({id, stage, rejected_at: stage === "rejected" ? new Date().toISOString() : null, created_at: `2026-11-${String(24 - index).padStart(2, "0")}T10:00:00Z`, season: index < 15 ? "S27" : "S26", full_name: name, email: `applicant${index + 1}@example.invalid`, phone: `+47 0000 ${String(index + 1).padStart(4, "0")}`, study_program: ["Mechanical engineering", "Robotics", "Economics", "Data science"][index % 4], study_program_other: null, year_of_study: index % 5 + 1, motivation: `I would like to contribute to ${position.title.toLowerCase()}.\n\nI have experience from student projects and enjoy collaborating across departments. I can contribute six hours a week and would like to help with planning, implementation and validation.`, position_id: position.id, position_title: position.title, interested_departments: [position.department, "Management"], cv_path: `local/${id}/cv.pdf`, photo_path: index % 3 === 0 ? `local/${id}/photo.svg` : null, consent: true});
   });
   writeLocalRecruitment(state);
 }

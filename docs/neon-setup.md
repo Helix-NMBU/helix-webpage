@@ -138,6 +138,14 @@ Contact messages are saved before optional notification delivery. Application su
 
 `website.application_uploads` tracks uploads with uncertain outcomes. `website.file_cleanup` tracks files whose deletion needs retry. Before manual cleanup, confirm that no application references a path and that it matches that application's server-generated directory. Never delete files after an uncertain submission commit without checking whether the application was saved.
 
+### Rejected applications
+
+Rejecting moves an application to Rejected and keeps it and its files for 60 days. The application form states this. `REJECTED_RETENTION_DAYS` in `src/features/Recruitment/stages.ts` sets the period for the form, the recruiter screens and the server.
+
+After 60 days, recruiters can no longer open the application. A daily Vercel cron calls `/api/erase-applications`, which deletes the row, its CV and its photo. It also retries earlier files in `website.file_cleanup` and never deletes a file that an application still references. The request fails with 503 while files remain, so the cron log shows it.
+
+On 28 December 2026, `118_application_stages.sql` was applied to Neon main (`br-super-resonance-ba0eq1wt`) on its own, with its checksum recorded, and `CRON_SECRET` was set in Vercel Production. The secret must be a random value of at least 32 characters. Without it, nothing is erased and each run fails with 503. Vercel runs crons only on production deployments.
+
 ## Release checks
 
 Run `npm run typecheck`, `npm run typecheck:api:runtime`, `npm run typecheck:api`, the relevant Vitest tests, and `npm run build`. Verify the affected UI locally. Before production release, verify real Google sign-in, an approved partner's OTP delivery, ordinary-member recruitment denial, approved-recruiter access, revocation, and private file downloads against the chosen Neon services.

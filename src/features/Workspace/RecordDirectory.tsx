@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableRow } from "@libs/components/ui/table
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup } from "../ProjectManagement/ListGroup";
 import { Choice, Field } from "../ProjectManagement/TaskFields";
+import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
 import { Search } from "./DirectoryComponents";
 import {
   DirectoryDisplayMenu,
@@ -30,6 +31,8 @@ type Props<Row> = {
   renderRow: (row: Row) => ReactNode;
   empty: ReactNode;
   children?: ReactNode;
+  /** Another layout of the same rows. The board has its own columns, so grouping does not apply to it. */
+  board?: { active: boolean; onChange: (active: boolean) => void; render: (rows: Row[]) => ReactNode };
 };
 
 /** A searchable, filterable and groupable table of records. Callers own the rows, columns and sorting. */
@@ -47,6 +50,7 @@ export function RecordDirectory<Row>({
   renderRow,
   empty,
   children,
+  board,
 }: Props<Row>) {
   const { t } = useMemberLanguage();
   const [search, setSearch] = useState("");
@@ -132,14 +136,27 @@ export function RecordDirectory<Row>({
           />
           <DirectoryDisplayMenu
             label={labels.display}
-            customized={!!grouping}
-            onReset={() => changeGrouping("none")}
+            customized={!!grouping || !!board?.active}
+            onReset={() => {
+              changeGrouping("none");
+              board?.onChange(false);
+            }}
           >
+            {board && (
+              <div className="px-4 pt-3">
+                <TaskLayoutSwitch
+                  label="Layout"
+                  value={board.active ? "board" : "list"}
+                  onChange={(value) => board.onChange(value === "board")}
+                />
+              </div>
+            )}
             <div className="project-settings grid gap-2 px-4 py-3">
               <Field id="record-group" label={t("Grouping")}>
                 <Choice
                   id="record-group"
-                  value={group}
+                  value={board?.active ? "none" : group}
+                  disabled={board?.active}
                   onChange={changeGrouping}
                   options={[
                     { value: "none", label: t("No grouping") },
@@ -151,7 +168,7 @@ export function RecordDirectory<Row>({
           </DirectoryDisplayMenu>
         </div>
       </div>
-      <Table aria-label={t(title)} className="projects-table min-w-0!" data-grouped={!!grouping}>
+      {board?.active ? board.render(filtered) : <Table aria-label={t(title)} className="projects-table min-w-0!" data-grouped={!!grouping}>
         {columns}
         {!filtered.length && <TableBody>{empty}</TableBody>}
         {!grouping
@@ -174,7 +191,7 @@ export function RecordDirectory<Row>({
                 </TableBody>
               );
             })}
-      </Table>
+      </Table>}
       {children}
     </section>
   );

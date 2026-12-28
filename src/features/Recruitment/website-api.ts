@@ -1,5 +1,6 @@
 import { readLocalRecruitment, writeLocalRecruitment, localRecruitmentFile } from "./local-fixture";
 import type { RecruitmentPosition } from "./positions";
+import type { ApplicationStage } from "./stages";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "../MemberPlatform/local-mode";
 import { memberFetch } from "../MemberPlatform/performance";
@@ -13,7 +14,9 @@ export type ApplicationRow = {
   study_program: string; study_program_other: string | null; year_of_study: number; motivation: string;
   position_id: string; position_title: string; interested_departments: string[];
   cv_path: string; photo_path: string | null; consent: boolean;
+  stage: ApplicationStage; rejected_at: string | null;
 };
+export type RejectionResult = { application: ApplicationRow; emailStatus: "sent" | "skipped" };
 export class RecruitmentRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
@@ -37,6 +40,17 @@ export function createRecruitmentApi(owner: { current: string | null }) {
     state.applications = state.applications.filter(item => item.id !== id);
     writeLocalRecruitment(state);
     return {emailStatus: "skipped", cleanupPending: false};
+  }
+  async function stageLocal(id: string, stage: ApplicationStage, expected: ApplicationStage): Promise<ApplicationRow> {
+    const state = readLocalRecruitment();
+    const saved = state.applications.find(item => item.id === id);
+    if (!saved) throw new RecruitmentRequestError("Application not found.", 404);
+    if (saved.stage !== expected && saved.stage !== stage) {
+      throw new RecruitmentRequestError("Someone else has already moved this application. Reload to see its current stage.", 409);
+    }
+    const updated = { ...saved, stage, rejected_at: stage === "rejected" ? saved.rejected_at ?? new Date().toISOString() : null };
+    writeLocalRecruitment({ ...state, applications: state.applications.map(item => item.id === id ? updated : item) });
+    return updated;
   }
   async function contactMembers(): Promise<PositionContactMember[]> {
     if (import.meta.env.DEV && local()) {
@@ -104,7 +118,14 @@ export function createRecruitmentApi(owner: { current: string | null }) {
     createPosition: (position: WebsitePositionInput) => request<{ position: WebsitePosition }>("", { action: "create-position", position }),
     updatePosition: (position: WebsitePosition) => request<{ position: WebsitePosition }>("", { action: "update-position", id: position.id, position }),
     file: (id: string, kind: "cv" | "photo") => local() ? localRecruitmentFile(id, kind) : request<{ url: string; expiresIn: number }>(`?action=file&id=${encodeURIComponent(id)}&kind=${kind}`),
-    reject: (id: string) => local() ? removeLocal(id) : request<{ emailStatus: "sent" | "skipped"; cleanupPending: boolean }>("", { action: "reject", application_id: id }),
+    async setStage(id: string, stage: ApplicationStage, expected: ApplicationStage) {
+      if (local()) return stageLocal(id, stage, expected);
+      return (await request<{ application: ApplicationRow }>("", { action: "set-stage", application_id: id, stage, expected_stage: expected })).application;
+    },
+    async reject(id: string, expected: ApplicationStage): Promise<RejectionResult> {
+      if (local()) return { application: await stageLocal(id, "rejected", expected), emailStatus: "skipped" };
+      return request<RejectionResult>("", { action: "reject", application_id: id, expected_stage: expected });
+    },
     remove: (id: string) => local() ? removeLocal(id) : request<{ emailStatus: "skipped"; cleanupPending: boolean }>("", { action: "delete", application_id: id }),
   };
 }
