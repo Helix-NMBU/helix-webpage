@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer } from "./member-cv-service.js";
@@ -36,6 +36,12 @@ export function createWebsiteHandler(getServices: () => WebsiteServices = neonWe
       if (req.method === "GET") {
         const action = req.query.action;
         if (action === "positions") return res.status(200).json({ positions: await getServices().positions() });
+        if (action === "erase-expired") {
+          authorizeSchedule(req);
+          const result = await getServices().eraseExpired();
+          // A failing status makes files that could not be deleted visible in the cron log.
+          return res.status(result.pendingFiles ? 503 : 200).json(result);
+        }
         if (publicOrigin) throw new MemberCvError(403, "Use the member platform for this request.");
         const token = bearer(req.headers.authorization);
         const services = getServices();
@@ -74,7 +80,9 @@ export function createWebsiteHandler(getServices: () => WebsiteServices = neonWe
         return res.status(200).json(await services.deletePosition(token, body.id));
       }
       const id = applicationId(body.application_id);
-      if (action === "reject" || action === "delete") return res.status(200).json(await services.remove(token, id, action === "reject"));
+      if (action === "set-stage") return res.status(200).json(await services.setStage(token, id, body.stage, body.expected_stage));
+      if (action === "reject") return res.status(200).json(await services.reject(token, id, body.expected_stage));
+      if (action === "delete") return res.status(200).json(await services.remove(token, id));
       if (action === "confirmation") return res.status(200).json(await services.confirmation(token, id));
       throw new MemberCvError(400, "Unknown request.");
     } catch (error) {
@@ -82,6 +90,15 @@ export function createWebsiteHandler(getServices: () => WebsiteServices = neonWe
       return res.status(503).json({ error: "The application service is temporarily unavailable. Please try again." });
     }
   };
+}
+
+/** Vercel sends CRON_SECRET with its scheduled requests. Without a strong secret, erasure stays closed. */
+function authorizeSchedule(req: VercelRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 32) throw new MemberCvError(503, "Scheduled erasure is not configured.");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const actual = Buffer.from(req.headers.authorization ?? "");
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new MemberCvError(401, "Unauthorized.");
 }
 
 function submissionRateKey(req: VercelRequest): string {

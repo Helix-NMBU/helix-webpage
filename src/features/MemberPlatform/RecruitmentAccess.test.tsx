@@ -6,14 +6,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RecruitmentAccessProvider, useRecruitmentAccess } from "./RecruitmentAccess";
 import { RecruitmentRequestError, type ApplicationRow } from "../Recruitment/website-api";
 import type { RecruitmentPosition } from "../Recruitment/positions";
-const mocks = vi.hoisted(() => ({ api: { session: vi.fn(), list: vi.fn(), positions: vi.fn(), savePosition: vi.fn(), deletePosition: vi.fn(), remove: vi.fn(), reject: vi.fn() }, notify: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: { session: vi.fn(), list: vi.fn(), positions: vi.fn(), savePosition: vi.fn(), deletePosition: vi.fn(), remove: vi.fn(), reject: vi.fn(), setStage: vi.fn() }, notify: vi.fn() }));
 vi.mock("../Recruitment/website-api", async original => ({ ...await original<typeof import("../Recruitment/website-api")>(), createRecruitmentApi: () => mocks.api }));
 vi.mock("./MemberNotifications", () => ({ useNotify: () => mocks.notify }));
 let container: HTMLDivElement; let root: Root;
 let session: ReturnType<typeof useRecruitmentAccess>;
 let router: ReturnType<typeof createMemoryRouter>;
 const position: RecruitmentPosition = { id: "position", title: "Engineer", department: "Software", applyUrl: "", contact: { name: "Recruiter", email: "recruiter@example.test" }, about: "Build", tasks: [], achieve: [], visible: true };
-const application = { id: "application", full_name: "Applicant" } as ApplicationRow;
+const application = { id: "application", full_name: "Applicant", stage: "new" } as ApplicationRow;
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 function Probe() { session = useRecruitmentAccess(); return <p>{session.access}: {session.positions.map(row => row.title).join()} {session.applications.map(row => row.full_name).join()}</p>; }
 beforeEach(() => {
@@ -89,12 +89,34 @@ it("keeps a completed application deletion after leaving its page and ignores ol
   await mountWithRecords(); const oldRows = deferred<ApplicationRow[]>(); const removal = deferred<{ emailStatus: "skipped"; cleanupPending: boolean }>();
   mocks.api.list.mockReturnValueOnce(oldRows.promise); mocks.api.remove.mockReturnValueOnce(removal.promise);
   let refreshing!: Promise<void>; let deleting!: Promise<unknown>;
-  await act(async () => { refreshing = session.refresh(); deleting = session.removeApplication(application.id, false); });
+  await act(async () => { refreshing = session.refresh(); deleting = session.removeApplication(application.id); });
   await act(async () => router.navigate("/elsewhere"));
   await act(async () => { removal.resolve({ emailStatus: "skipped", cleanupPending: false }); return deleting; });
   await act(async () => { oldRows.resolve([application]); return refreshing; });
   await act(async () => router.navigate("/"));
   expect(session.applications).toEqual([]); expect(session.loading).toBe(false);
+});
+it("keeps the saved stage after a conflict and reloads without leaving the page", async () => {
+  await mountWithRecords();
+  mocks.api.setStage.mockRejectedValueOnce(new RecruitmentRequestError("Already moved", 409));
+  await act(async () => { await expect(session.moveApplication(application, "offer")).rejects.toThrow("Already moved"); });
+  expect(session.applications).toEqual([application]);
+  const { action } = mocks.notify.mock.lastCall![2];
+  expect(action.label).toBe("Reload");
+  mocks.api.list.mockResolvedValue([{ ...application, stage: "interview" }]);
+  await act(async () => action.onClick());
+  expect(session.applications[0].stage).toBe("interview"); expect(session.ready).toBe(true);
+});
+it("keeps a completed move when an older refresh arrives, and rejects through the reject action", async () => {
+  await mountWithRecords(); const oldRows = deferred<ApplicationRow[]>();
+  mocks.api.list.mockReturnValueOnce(oldRows.promise);
+  let refreshing!: Promise<void>; await act(async () => { refreshing = session.refresh(); });
+  const rejected = { ...application, stage: "rejected" as const };
+  mocks.api.reject.mockResolvedValue({ application: rejected, emailStatus: "skipped" });
+  await act(async () => session.moveApplication(application, "rejected"));
+  await act(async () => { oldRows.resolve([application]); return refreshing; });
+  expect(session.applications).toEqual([rejected]);
+  expect(mocks.api.reject).toHaveBeenCalledExactlyOnceWith("application", "new"); expect(mocks.api.setStage).not.toHaveBeenCalled();
 });
 it("clears all private data when a refreshed operation loses its server grant", async () => {
   await mountWithRecords(); mocks.api.list.mockRejectedValue(new RecruitmentRequestError("Revoked", 403));
