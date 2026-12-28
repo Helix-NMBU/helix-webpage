@@ -14,8 +14,12 @@ import { cn } from "@libs/lib/utils";
 import { useMemberLanguage } from "./MemberLanguage";
 import { MemberIconButton } from "./MemberIconButton";
 import { useNotify } from "./MemberNotifications";
+import { CalendarDescription } from "./CalendarDescription";
+import { CalendarGuests, CalendarResponseBar, guestPerson, visibleGuests, type CalendarPeople } from "./CalendarGuests";
+import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import type { NewEventAt } from "./CalendarWeek";
 import {
+  CalendarError,
   defaultStart,
   guestsOf,
   localDate,
@@ -23,14 +27,13 @@ import {
   offsetDay,
   readGuests,
   videoCall,
+  withResponse,
   type CalendarChange,
   type CalendarEvent,
-  type CalendarGuest,
+  type CalendarResponse,
 } from "./calendar-api";
 
 const answers: Record<string, string> = { accepted: "Accepted", declined: "Declined", tentative: "Maybe" };
-const plainText = (html: string) =>
-  new DOMParser().parseFromString(html.replace(/<br\s*\/?>|<\/p>/gi, "\n"), "text/html").body.textContent?.trim();
 
 type Times = { startDate: string; startTime: string; endDate: string; endTime: string };
 function initialTimes({ day, time }: NewEventAt, event?: CalendarEvent): Times {
@@ -85,18 +88,23 @@ function Row({ icon: Icon, children }: { icon: TablerIcon; children: ReactNode }
 
 export function CalendarEventPopover({
   at,
-  event,
+  event: initialEvent,
+  people,
   anchor,
   returnFocus,
   dirty,
   knownGuests,
   onPreview,
   onSave,
+  onRespond,
+  onRefresh,
   onClose,
 }: {
   /** Where a new event starts. */
   at: NewEventAt;
   event?: CalendarEvent;
+  /** Helix members among the guests, by email address. */
+  people: CalendarPeople;
   anchor: HTMLElement;
   /** Takes focus on closing, when the anchor cannot. */
   returnFocus?: HTMLElement | null;
@@ -106,10 +114,13 @@ export function CalendarEventPopover({
   /** Shows a new event in the calendar while it is written. */
   onPreview: (event: CalendarEvent) => void;
   onSave: (change: CalendarChange) => Promise<void>;
+  onRespond: (event: CalendarEvent, response: CalendarResponse) => Promise<CalendarEvent | undefined>;
+  onRefresh: () => void;
   onClose: () => void;
 }) {
   const { t, language } = useMemberLanguage();
   const notify = useNotify();
+  const [event, setEvent] = useState(initialEvent);
   const [busy, setBusy] = useState(false);
   // A refresh or another month can replace the element. Then the popover stays where it was.
   const [virtual] = useState(() => {
@@ -132,6 +143,25 @@ export function CalendarEventPopover({
       onClose();
     } catch (error) {
       notify(t("Could not change event"), t(error instanceof Error ? error.message : "Try again."), { variant: "error" });
+      setBusy(false);
+    }
+  }
+
+  async function respond(response: CalendarResponse) {
+    if (busy || !event) return;
+    const answered = withResponse(event, response);
+    setBusy(true);
+    setEvent(answered);
+    try {
+      setEvent((await onRespond(event, response)) ?? answered);
+    } catch (error) {
+      setEvent(event);
+      const stale = error instanceof CalendarError && error.status === 409;
+      notify(t("Could not send your response"), t(error instanceof Error ? error.message : "Try again."), {
+        variant: "error",
+        action: stale ? { label: t("Refresh"), onClick: () => { onClose(); onRefresh(); } } : undefined,
+      });
+    } finally {
       setBusy(false);
     }
   }
@@ -166,8 +196,8 @@ export function CalendarEventPopover({
         }}
       >
         {readOnly
-          ? <EventDetails event={event} language={language} />
-          : <EventForm at={at} event={event} busy={busy} knownGuests={knownGuests} onPreview={onPreview} onSave={save} onClose={onClose}
+          ? <EventDetails event={event} people={people} language={language} busy={busy} onRespond={(response) => void respond(response)} />
+          : <EventForm at={at} event={event} busy={busy} people={people} knownGuests={knownGuests} onPreview={onPreview} onSave={save} onClose={onClose}
               onDirty={() => { dirty.current = true; }} />}
       </PopoverContent>
     </Popover>
@@ -215,9 +245,13 @@ function GoogleLink({ event }: { event?: CalendarEvent }) {
   );
 }
 
-const guestLabel = (guest: CalendarGuest) => guest.displayName || guest.email;
-
-function EventDetails({ event, language }: { event: CalendarEvent; language: "en" | "nb" }) {
+function EventDetails({ event, people, language, busy, onRespond }: {
+  event: CalendarEvent;
+  people: CalendarPeople;
+  language: "en" | "nb";
+  busy: boolean;
+  onRespond: (response: CalendarResponse) => void;
+}) {
   const { t } = useMemberLanguage();
   const locale = language === "nb" ? "nb-NO" : "en-GB";
   const start = localDate(new Date(event.start.dateTime ?? event.start.date + "T12:00"));
@@ -227,9 +261,9 @@ function EventDetails({ event, language }: { event: CalendarEvent; language: "en
   const when = event.start.dateTime
     ? `${from}, ${start.slice(11)} – ${from === to ? "" : to + ", "}${end.slice(11)}`
     : from === to ? from : `${from} – ${to}`;
-  const organizer = event.organizer?.displayName || event.organizer?.email;
-  const guests = guestsOf(event);
-  const description = event.description && plainText(event.description);
+  // The guest list already marks an organizer who takes part.
+  const organizer = event.organizer && !event.organizer.self && !visibleGuests(event).some((guest) => guest.organizer)
+    ? guestPerson(event.organizer, people).name : undefined;
   return (
     <div className="space-y-2 leading-7">
       <div className="flex items-start justify-between gap-2">
@@ -241,31 +275,24 @@ function EventDetails({ event, language }: { event: CalendarEvent; language: "en
         <Row icon={IconVideo}>{videoCall(event) ? <CallLink event={event} /> : t("Google is creating the Meet link.")}</Row>
       )}
       {event.location && <Row icon={IconMapPin}><p className="py-1 leading-5 wrap-anywhere">{event.location}</p></Row>}
-      {(guests.length > 0 || (organizer && !event.organizer?.self)) && (
+      {event.description?.trim() && (
+        <Row icon={IconAlignLeft}><div className="max-h-40 overflow-y-auto py-1 leading-5"><CalendarDescription value={event.description} /></div></Row>
+      )}
+      {(organizer || !!event.attendees?.length) && (
         <Row icon={IconUsers}>
-          {organizer && !event.organizer?.self && <p className="truncate text-muted-foreground">{t("Organized by {name}", { name: organizer })}</p>}
-          {guests.length > 0 && (
-            <ul aria-label={t("Guests")} className="max-h-28 overflow-y-auto">
-              {guests.map((guest) => (
-                <li key={guest.email} className="flex justify-between gap-3">
-                  <span className="truncate" title={guest.email}>{guestLabel(guest)}</span>
-                  <span className="shrink-0 text-xs leading-7 text-muted-foreground">{t(answers[guest.responseStatus ?? ""] ?? "No reply")}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {organizer && <p className="truncate text-muted-foreground">{t("Organized by {name}", { name: organizer })}</p>}
+          <CalendarGuests event={event} people={people} />
         </Row>
       )}
-      {description && (
-        <Row icon={IconAlignLeft}><p className="max-h-40 overflow-y-auto py-1 leading-5 whitespace-pre-wrap wrap-anywhere">{description}</p></Row>
-      )}
+      <CalendarResponseBar event={event} sending={busy} onRespond={onRespond} />
     </div>
   );
 }
 
-function EventForm({ at, event, busy, knownGuests, onDirty, onPreview, onSave, onClose }: {
+function EventForm({ at, event, people, busy, knownGuests, onDirty, onPreview, onSave, onClose }: {
   at: NewEventAt;
   event?: CalendarEvent;
+  people: CalendarPeople;
   busy: boolean;
   knownGuests: string[];
   onDirty: () => void;
@@ -432,10 +459,12 @@ function EventForm({ at, event, busy, knownGuests, onDirty, onPreview, onSave, o
             <ul aria-label={t("Guests")} className="max-h-28 overflow-y-auto">
               {guests.map((email) => {
                 const guest = invited.find((item) => item.email!.toLowerCase() === email) ?? { email };
+                const person = guestPerson(guest, people);
                 const answer = answers[guest.responseStatus ?? ""];
                 return (
-                  <li key={email} className="group/guest flex h-7 items-center gap-2 rounded-md pl-1.5 hover:bg-muted">
-                    <span className="min-w-0 flex-1 truncate" title={email}>{guestLabel(guest)}</span>
+                  <li key={email} className="group/guest flex h-8 items-center gap-2 rounded-md pl-1.5 hover:bg-muted">
+                    <span aria-hidden="true"><MemberAvatar member={person} /></span>
+                    <span className="min-w-0 flex-1 truncate" title={email}>{person.name}</span>
                     {answer && <span className="text-xs text-muted-foreground">{t(answer)}</span>}
                     <MemberIconButton icon={IconX} size="icon-xs" label="Remove {name}" values={{ name: email }} className="text-muted-foreground" onClick={() => {
                       onDirty();

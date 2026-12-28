@@ -21,7 +21,8 @@ import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
 import { CalendarEventPopover } from "./CalendarEventPopover";
-import { CalendarWeek, draftClass, draftProps, isDraft, type NewEventAt } from "./CalendarWeek";
+import { CalendarGuestStack, type CalendarPeople } from "./CalendarGuests";
+import { CalendarWeek, draftClass, draftProps, isDraft, replyClass, replyLabel, type NewEventAt } from "./CalendarWeek";
 import { weekLabel, weekNumber, weekStart } from "./calendar-week";
 import {
   calendarRequest,
@@ -68,6 +69,7 @@ export default function CalendarPage() {
   const [connected, setConnected] = useState<boolean>();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [people, setPeople] = useState<CalendarPeople>({});
   const owner = useRef<string | null>(null);
   const request = useRef(0);
   const email = useMemberAccount()?.email;
@@ -107,6 +109,7 @@ export default function CalendarPage() {
       if (!result.connected) setEditor(undefined);
       setConnected(result.connected);
       setEvents(result.events ?? []);
+      setPeople(result.people ?? {});
     } catch (error) {
       if (id !== request.current) return;
       if ((error instanceof CalendarError || error instanceof CvRequestError) && [401, 403].includes(error.status)) {
@@ -319,6 +322,7 @@ export default function CalendarPage() {
                               className={cn(
                                 "flex w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 event.start.date ? "bg-primary/15 hover:bg-primary/25" : "hover:bg-foreground/10",
+                                replyClass(event),
                                 isDraft(event) && draftClass,
                               )}
                               onClick={(e) => {
@@ -374,11 +378,15 @@ export default function CalendarPage() {
                 className="block min-w-0 flex-1 space-y-1 rounded-xl p-3 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={(e) => openEditor({ day, event, anchor: e.currentTarget })}
               >
-                <span className="block text-xs tabular-nums text-muted-foreground">{time(event, t("All day"))}</span>
-                <span className="block font-medium wrap-anywhere">{event.summary || t("Untitled")}</span>
+                <span className="flex justify-between gap-2 text-xs tabular-nums text-muted-foreground">
+                  <span>{time(event, t("All day"))}</span>
+                  {replyLabel(event) && <span>{t(replyLabel(event))}</span>}
+                </span>
+                <span className={cn("block font-medium wrap-anywhere", replyLabel(event) === "Declined" && "text-muted-foreground line-through")}>{event.summary || t("Untitled")}</span>
                 {event.location && (
                   <span className="block truncate text-xs text-muted-foreground">{event.location}</span>
                 )}
+                <CalendarGuestStack event={event} people={people} />
               </button>
               {call && (
                 <Button asChild size="sm" variant="outline" className="mx-2">
@@ -397,12 +405,20 @@ export default function CalendarPage() {
           key={editor.event?.id ?? `new-${editor.day}-${editor.time}-${editor.allDay}`}
           at={editor}
           event={editor.event}
+          people={people}
           anchor={editor.anchor}
           returnFocus={editor.returnFocus}
           dirty={dirty}
           knownGuests={knownGuests}
           onPreview={setDraft}
           onClose={() => setEditor(undefined)}
+          onRefresh={() => void load()}
+          onRespond={async ({ id, etag }, response) => {
+            const { event } = await calendarRequest(owner, "", { operation: "respond", id, etag, response });
+            if (event) setEvents((current) => current.map((item) => (item.id === id ? event : item)));
+            void load();
+            return event;
+          }}
           onSave={async (change) => {
             const { event } = await calendarRequest(owner, "", change);
             // Show the result at once. The refresh then brings it in line with Google.

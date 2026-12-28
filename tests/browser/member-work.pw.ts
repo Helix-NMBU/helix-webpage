@@ -193,6 +193,48 @@ test("an invitation shows its details in Bokmål without editing controls", asyn
   expect(form.violations.map(violation => violation.id)).toEqual([]);
 });
 
+test("a member answers an invitation by keyboard and the answer is kept", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-14T10:20:00"));
+  await page.addInitScript(() => {
+    if (localStorage.getItem("helix-member-local-calendar")) return;
+    localStorage.setItem("helix-member-local-calendar", JSON.stringify([{
+      id: "invite", etag: "1", summary: "Design review", recurringEventId: "series",
+      start: { dateTime: new Date("2026-12-14T12:00").toISOString() }, end: { dateTime: new Date("2026-12-14T13:00").toISOString() },
+      organizer: { email: "ada@example.invalid", displayName: "Ada Example" },
+      attendees: [
+        { email: "ada@example.invalid", displayName: "Ada Example", organizer: true, responseStatus: "accepted" },
+        { email: "alex@example.invalid", displayName: "Alex Example", self: true, responseStatus: "needsAction" },
+        { email: "bo@example.invalid", displayName: "Bo Example", responseStatus: "declined" },
+      ],
+    }]));
+  });
+  await page.goto("/calendar");
+  const entry = page.getByRole("complementary", { name: "Schedule" }).getByRole("button", { name: /Design review/ });
+  await expect(entry).toContainText("No reply");
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("dialog", { name: "Event details" });
+  await expect(details.getByRole("list", { name: "Guests" }).getByRole("listitem")).toHaveCount(3);
+  const answers = details.getByRole("group", { name: "Are you going?" });
+  await answers.getByRole("button", { name: "Accept" }).focus();
+  await expect(page.getByRole("tooltip", { name: "Accept" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const decline = answers.getByRole("button", { name: "Decline" });
+  await expect(decline).toHaveAttribute("aria-pressed", "true");
+  await expect(decline).toBeFocused();
+  await page.locator('[data-slot="popover-content"]').evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+  const popover = await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze();
+  expect(popover.violations.map(violation => violation.id)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(entry).toBeFocused();
+  await page.reload();
+  await expect(entry).toContainText("Declined");
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+});
+
 test("project changes persist across grouped lists, board moves and reloads", async ({ page }) => {
   await page.goto("/projects?group=status");
   const link = page.getByRole("link", { name: "Chassis & assembly", exact: true });

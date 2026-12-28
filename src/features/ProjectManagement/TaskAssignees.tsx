@@ -25,12 +25,13 @@ export function assigneeInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "?";
 }
 
-export function MemberAvatar({ member }: { member: ProjectMember }) {
+export function MemberAvatar({ member, size = "sm", children }: { member: ProjectMember; size?: "sm" | "default"; children?: ReactNode }) {
   const initials = assigneeInitials(member.name);
   const src = imageSource(member.avatarUrl);
-  return <Avatar size="sm" title={member.name} aria-label={member.name} role="img">
+  return <Avatar size={size} title={member.name} aria-label={member.name} role="img">
     {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />}
-    <AvatarFallback aria-hidden="true" data-initials={initials} className="before:content-[attr(data-initials)]" style={avatarFallbackStyle(member.id)} />
+    <AvatarFallback aria-hidden="true" data-initials={initials} className="text-xs before:content-[attr(data-initials)]" style={avatarFallbackStyle(member.id)} />
+    {children}
   </Avatar>;
 }
 
