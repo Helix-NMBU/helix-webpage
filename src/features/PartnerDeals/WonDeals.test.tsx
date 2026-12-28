@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
-import { WonDeals, type WonDeal } from "./WonDeals";
+import { WonDeals } from "./WonDeals";
+import type { WonDeal } from "./agreements-repository";
+import { TooltipProvider } from "@libs/components/ui/tooltip";
+import { addDays, osloDate } from "../ProjectManagement/model";
 const notify = vi.fn();
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 async function section(el: HTMLElement, name: string) { await act(async () => el.querySelector<HTMLButtonElement>(`[role="tab"][data-slot="tabs-trigger"][id$="trigger-${name}"]`)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))); }
@@ -13,7 +16,7 @@ it("shows agreed contributions and work, but only links authorized tasks",async(
  const item:WonDeal={ id:'1',title:'Partnership',organizationName:'Acme',startsOn:'2026-08-01',endsOn:'2027-07-31',contactName:'Pat',contactEmail:'pat@example.test',agreementLink:'https://example.test/agreement',contributions:[{id:'c',seasonId:'s',seasonCode:'S27',seasonName:'Season 27',kind:'cash',description:'Cash contribution',amountOre:'125000',invoiceDate:'2026-11-01'},{id:'p',seasonId:'s',seasonCode:'S27',seasonName:'Season 27',kind:'product',description:'Parts',amountOre:'2000',invoiceDate:null}],deliverables:[{id:'d',title:'Logo on car',description:'Side panel',dueDate:'2026-12-01'}],tasks:[{id:'visible',title:'Logo task',status:'todo',kind:'marketing',deliverableId:'d',seasonId:null,contributionId:null,canOpen:true},{id:'private',title:'Invoice task',status:'in_progress',kind:'invoice',deliverableId:null,seasonId:'s',contributionId:'c',canOpen:false}]};
  const el=document.createElement('div'); document.body.append(el); const root=createRoot(el);
  const loadShared=vi.fn().mockResolvedValue({deals:[item]});
- await act(async()=>{root.render(<MemoryRouter><WonDeals loadShared={loadShared}/></MemoryRouter>)});
+ await act(async()=>{root.render(<MemoryRouter><TooltipProvider><WonDeals loadShared={loadShared}/></TooltipProvider></MemoryRouter>)});
  expect(el.textContent).toContain('Acme');
  expect([...el.querySelectorAll('th')].map(th=>th.textContent)).not.toContain('Agreement status');
  expect(el.querySelector('a[aria-label="View agreement for Acme: Partnership"]')?.getAttribute('href')).toBe('/?deal=1');
@@ -98,7 +101,7 @@ it("summarizes current contributions across seasons and preserves unvalued items
   {id:"d",seasonCode:"S28",seasonName:"S28",kind:"service",description:"",amountOre:null,invoiceDate:null},
   {id:"e",seasonCode:"S26",seasonName:"S26",kind:"cash",description:"",amountOre:"90000",invoiceDate:null,retiredAt:"2026-01-01"}],deliverables:[],tasks:[]};
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
- await act(async()=>root.render(<MemoryRouter><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>));
+ await act(async()=>root.render(<MemoryRouter><TooltipProvider><WonDeals loadShared={async()=>({deals:[item]})}/></TooltipProvider></MemoryRouter>));
  const table=el.querySelector('table[aria-label="Partner agreements"]')!;
  expect(table.textContent).toContain("S27, S28");expect(table.textContent).toContain("Silver");expect(table.textContent).toContain("NOK 300,00");expect(table.textContent).toContain("NOK 50,00 + unvalued");expect(table.textContent).not.toContain("S26");
  await act(async()=>root.unmount());el.remove();
@@ -107,7 +110,7 @@ it("summarizes current contributions across seasons and preserves unvalued items
 it("derives deliverable progress from linked marketing tasks, excluding retired work and invoices",async()=>{
  const item:WonDeal={id:"progress",title:"Partnership",organizationName:"Partner",startsOn:null,endsOn:null,contactName:"",contactEmail:"",agreementLink:"",contributions:[],deliverables:[{id:"a",title:"First",description:"",dueDate:null},{id:"b",title:"Second",description:"",dueDate:null},{id:"old",title:"Retired",description:"",dueDate:null,retiredAt:"now"}],tasks:[{id:"t1",title:"First task",status:"done",kind:"marketing",deliverableId:"a",seasonId:null,contributionId:null,canOpen:true},{id:"t2",title:"Second task",status:"blocked",kind:"marketing",deliverableId:"b",seasonId:null,contributionId:null,canOpen:false},{id:"invoice",title:"Invoice",status:"done",kind:"invoice",deliverableId:null,seasonId:null,contributionId:null,canOpen:true}]};
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
- await act(async()=>root.render(<MemoryRouter><WonDeals loadShared={async()=>({deals:[item]})}/></MemoryRouter>));
+ await act(async()=>root.render(<MemoryRouter><TooltipProvider><WonDeals loadShared={async()=>({deals:[item]})}/></TooltipProvider></MemoryRouter>));
  const row=el.querySelector("tbody tr")!;expect(row.textContent).toContain("1 / 2");expect(row.textContent).toContain("Blocked");expect(row.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
  await act(async()=>el.querySelector<HTMLAnchorElement>('a[aria-label="View agreement for Partner: Partnership"]')!.click());
  expect(el.textContent).toContain("1 of 2 complete");expect(el.textContent).toContain("Second task · Blocked");expect(el.querySelector('a[href="/tasks/t2"]')).toBeNull();
@@ -150,4 +153,24 @@ it("keeps grants separate from sponsor packages and planned invoices", async () 
  expect(el.textContent).toContain("No tasks recorded.");
  expect(el.textContent).not.toContain("Invoice Foundation");
  await act(async () => root.unmount());el.remove();
+});
+
+it("puts agreements that need contact first and keeps the status filter in the address", async () => {
+  const today = osloDate();
+  const agreement = (name: string, endsOn: string | null): WonDeal => ({ id: name, title: "Partnership", organizationId: name, organizationName: name, startsOn: "2020-01-01", endsOn, contactName: "", contactEmail: "", agreementLink: "", contributions: [], deliverables: [], tasks: [] });
+  const deals = [agreement("Active partner", addDays(today, 200)), agreement("Undated partner", null), agreement("Lapsed partner", addDays(today, -3)), agreement("Expiring partner", addDays(today, 45)), { ...agreement("Cancelled partner", addDays(today, 60)), cancelledAt: today }];
+  const show = async (address: string) => {
+    const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+    await act(async () => root.render(<MemoryRouter initialEntries={[address]}><TooltipProvider><WonDeals loadShared={async () => ({ deals })} /></TooltipProvider></MemoryRouter>));
+    return { el, rows: () => [...el.querySelectorAll("tbody tr")].map(row => row.querySelectorAll("td")[1]?.textContent), close: async () => { await act(async () => root.unmount()); el.remove(); } };
+  };
+  const all = await show("/partner-deals");
+  expect(all.rows()).toEqual(["Expiring soon45 days left", "ExpiredEnded 3 days ago", "No end date", expect.stringMatching(/^ActiveUntil /), "Cancelled"]);
+  await all.close();
+  const filtered = await show("/partner-deals?status=expiring");
+  expect(filtered.rows()).toEqual(["Expiring soon45 days left"]);
+  expect(filtered.el.querySelector("tbody a")?.getAttribute("href")).toContain("status=expiring");
+  await act(async () => filtered.el.querySelector<HTMLButtonElement>('button[aria-label="Remove filter for Expiring soon"]')!.click());
+  expect(filtered.rows()).toHaveLength(5);
+  await filtered.close();
 });

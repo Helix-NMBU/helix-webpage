@@ -1,41 +1,40 @@
 import { agreementUrl } from "./deal-presentation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
-import { isLocalMemberMode } from "../MemberPlatform/local-mode";
-import { localWonDeals } from "./local-fixture";
 import { Button } from "@libs/components/ui/button";
 import { Card, CardContent } from "@libs/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
-import { sponsorLevelLabels, type DealTask } from "./types";
+import { sponsorLevelLabels } from "./types";
+import { loadAgreements, type AgreementContribution, type SharedAgreements, type WonDeal } from "./agreements-repository";
+import { agreementStages, agreementStageLabels, stagedAgreements } from "./agreement-stage";
+import { AgreementStageBadge, useDaysLeftLabel } from "./AgreementStageBadge";
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
 import { memberSessionToken } from "../MemberCV/session";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { AgreementChanges, type AgreementChange } from "./AgreementChanges";
+import { AgreementChanges } from "./AgreementChanges";
 import { ManualFundingReview } from "./ManualFundingReview";
 import { Badge } from "@libs/components/ui/badge";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { AgreementDetailSkeleton, AgreementsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { NoResults, Search } from "../Workspace/DirectoryComponents";
+import { DirectoryFilterMenu } from "../Workspace/DirectoryViewControls";
 import "../Workspace/people-directory.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { AgreementDeliverables } from "./AgreementDeliverables";
 import { missingTierDeliverables, tierDeliverables } from "./tier-deliverables";
 import { formatNok } from "../Finance/money";
 import { dateLabel } from "../MemberPlatform/dates";
+import { osloDate } from "../ProjectManagement/model";
+import { IconProgress, IconX } from "@tabler/icons-react";
 
-type Contribution = { id: string; seasonId?: string; seasonCode: string; seasonName: string; kind: "cash" | "product" | "service"; description: string; amountOre: string | null; invoiceDate: string | null; fundingStatus?:string|null; fundingNeedsReview?:boolean; manualHandling?:boolean; manualFinanceReviewed?:boolean; manualReviewNote?:string|null; manualReviewToken?:string|null; retiredAt?:string|null };
-type Deliverable = { id: string; title: string; description: string; dueDate: string | null; retiredAt?:string|null };
-export type WonDeal = { opportunityKind?: "deal"|"grant"; id: string; title: string; organizationName: string; sponsorLevel?:string|null; seasonId?:string|null; seasonCode?:string|null; startsOn: string | null; endsOn: string | null; contactName: string; contactEmail: string; agreementLink: string; contributions: Contribution[]; deliverables: Deliverable[]; tasks: DealTask[]; revision?:number; cancelledAt?:string|null; changes?:AgreementChange[]; financeReviews?:{contributionId:string;status:string}[] };
-type SharedResult = { deals: WonDeal[]; canManage?:boolean; canViewFinance?:boolean; seasons?:{id:string;code:string;status:string}[] };
 const statusNames: Record<string, string> = { backlog: "Backlog", todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done", cancelled: "Cancelled" };
 function amount(value: string | null) {
   if (!value || !/^\d+$/.test(value)) return "Not specified";
   return formatNok(BigInt(value));
 }
-function contributionTotal(contributions: Contribution[], cash: boolean) {
+function contributionTotal(contributions: AgreementContribution[], cash: boolean) {
   const items = contributions.filter(c => !c.retiredAt && (cash ? c.kind === "cash" : c.kind !== "cash"));
   if (!items.length) return "—";
   const valued = items.filter(c => c.amountOre !== null && /^\d+$/.test(c.amountOre));
@@ -54,23 +53,15 @@ function deliverableProgress(deal: WonDeal, templates: readonly { title: string;
   const status = !total ? "No deliverables" : statuses.includes("blocked") ? "Blocked" : unrecorded ? "Not recorded" : missing ? "Tasks not linked" : done === total ? "Done" : statuses.some(value => value === "in_progress" || value === "done") ? "In progress" : statuses.every(value => value === "cancelled") ? "Cancelled" : statuses.every(value => value === "todo" || value === "backlog") ? "To do" : "Needs review";
   return { total, done, percent: total ? Math.round(done / total * 100) : 0, status };
 }
-function agreementStatus(deal: WonDeal) {
-  if (deal.cancelledAt) return deal.changes?.some(change => change.kind === "cancellation" && change.status === "pending") ? "Cancelled · Review required" : "Cancelled";
-  return deal.changes?.some(change => change.kind === "reopening" && change.status === "pending") ? "Reopening · Review required" : "Agreement";
+/** A cancellation or reopening that still waits for review. */
+function pendingReview(deal: WonDeal) {
+  const kind = deal.cancelledAt ? "cancellation" : "reopening";
+  if (!deal.changes?.some(change => change.kind === kind && change.status === "pending")) return null;
+  return deal.cancelledAt ? "Cancellation · Review required" : "Reopening · Review required";
 }
-async function requestShared(owner: { current: string | null }): Promise<SharedResult> {
-  if (isLocalMemberMode()) {
-    if (!localMemberHasPartnerSpace("partner-agreements")) throw new Error("You do not have access to partner agreements.");
-    return localWonDeals();
-  }
-  const token = await memberSessionToken(owner);
-  const response = await fetch("/api/partner-deals?view=shared", { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
-  const body = await response.json().catch(() => ({})) as SharedResult & { error?: string };
-  if (!response.ok) throw new Error(body.error || "Could not load agreements.");
-  return body;
-}
-export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResult> }) {
-  const { t } = useMemberLanguage();
+export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgreements> }) {
+  const { t, language } = useMemberLanguage();
+  const daysLeft = useDaysLeftLabel();
   const notify = useNotify();
   const [failed, setFailed] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
@@ -99,7 +90,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
     setFailed(false);
     setDeals(null);
     try {
-      const result = await (loadShared ? loadShared() : requestShared(owner));
+      const result = await (loadShared ? loadShared() : loadAgreements(owner));
       if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setCanViewFinance(result.canViewFinance===true);setSeasons(result.seasons??[]); }
     } catch (error) {
       if (generation.current !== current) return;
@@ -113,7 +104,14 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
     window.addEventListener("focus", onFocus);
     return () => { generation.current++; window.removeEventListener("focus", onFocus); };
   }, [load, account?.email]);
-  const deal = deals?.find(item => item.id === selected);
+  const today = osloDate();
+  const staged = stagedAgreements(deals ?? [], today);
+  const selectedAgreement = staged.find(item => item.agreement.id === selected);
+  const deal = selectedAgreement?.agreement;
+  const stageFilter = agreementStages.find(stage => stage === search.get("status")) ?? "all";
+  function setStageFilter(value: string) {
+    setSearch(previous => { const next = new URLSearchParams(previous); if (value === "all") next.delete("status"); else next.set("status", value); return next; }, { replace: true });
+  }
   useEffect(() => {
     if (!deals || selected === previousDeal.current) return;
     if (selected) back.current?.focus();
@@ -121,7 +119,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
     previousDeal.current = selected;
   }, [deals, selected]);
   const term = query.trim().toLowerCase();
-  const visibleDeals = (deals ?? []).filter(item =>
+  const visibleDeals = staged.filter(({ agreement: item, stage }) => (stageFilter === "all" || stage === stageFilter) &&
     [item.organizationName, item.title, sponsorLevelLabels[item.sponsorLevel ?? ""] ?? ""]
       .some(value => value.toLowerCase().includes(term)));
   const templates = deal && deal.opportunityKind !== "grant" ? tierDeliverables(deal.sponsorLevel, [...deal.contributions.filter(item => !item.retiredAt).map(item => item.seasonCode), deal.seasonCode ?? seasons.find(season => season.id === deal.seasonId)?.code ?? ""]) : [];
@@ -149,28 +147,38 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
       {failed ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
         <div className="people-directory-toolbar">
           <Search label={t("Search agreements")} value={query} onChange={setQuery} />
+          {stageFilter !== "all" && <Button variant="secondary" size="sm" className="h-7 rounded-full"
+            aria-label={t("Remove filter for {value}", { value: t(agreementStageLabels[stageFilter]) })} onClick={() => setStageFilter("all")}>
+            {t(agreementStageLabels[stageFilter])}<IconX aria-hidden="true" />
+          </Button>}
+          <div className="ml-auto">
+            <DirectoryFilterMenu label="Filter agreements" alignOffset={0} options={{ status: stageFilter }}
+              filters={[{ key: "status", label: t("Status"), icon: IconProgress, choices: [{ value: "all", label: t("All statuses") }, ...agreementStages.map(value => ({ value, label: t(agreementStageLabels[value]) }))] }]}
+              onChange={(_, value) => setStageFilter(value)} onReset={() => setStageFilter("all")} />
+          </div>
         </div>
         <Table aria-label={t("Partner agreements")}>
           <TableHeader>
             <TableRow>
               <TableHead>{t("Company")}</TableHead>
+              <TableHead>{t("Status")}</TableHead>
               <TableHead>{t("Season")}</TableHead>
               <TableHead>{t("Sponsor level")}</TableHead>
               <TableHead className="text-right">{t("Deal value")}</TableHead>
-              <TableHead className="text-right">{t("In-kind value")}</TableHead>
+              <TableHead className="text-right whitespace-normal">{t("In-kind value")}</TableHead>
               <TableHead>{t("Deliverables")}</TableHead>
               <TableHead>{t("Delivery status")}</TableHead>
               <TableHead>{t("Progress")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visibleDeals.map(item => {
+            {visibleDeals.map(({ agreement: item, stage }) => {
               const seasonCodes = [...new Set(item.contributions.filter(c => !c.retiredAt).map(c => c.seasonCode).filter(Boolean))];
               const season = item.seasonCode ?? seasons.find(season => season.id === item.seasonId)?.code ?? "";
               const templates = tierDeliverables(item.opportunityKind === "grant" ? null : item.sponsorLevel, [...seasonCodes, season]);
               const progress = deliverableProgress(item, templates);
               return <TableRow key={item.id} className="relative focus-within:bg-muted/50">
-                <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
+                <TableCell className="min-w-48 whitespace-normal wrap-anywhere">
                   <Link id={"agreement-" + item.id} to={{ search: agreementSearch(item.id) }}
                     aria-label={t("View agreement for {name}: {title}", { name: item.organizationName, title: item.title })}
                     onClick={() => setDetailTab("deliverables")}
@@ -178,6 +186,12 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
                     {item.organizationName}
                   </Link>
                   <div className="mt-0.5 text-xs text-muted-foreground">{item.title}</div>
+                </TableCell>
+                <TableCell>
+                  <AgreementStageBadge stage={stage} />
+                  {item.endsOn && stage !== "cancelled" && <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    {stage === "expiring" || stage === "expired" ? daysLeft(item.endsOn, today) : t("Until {date}", { date: dateLabel(item.endsOn, language) })}
+                  </div>}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{seasonCodes.join(", ") || season || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{item.sponsorLevel ? (sponsorLevelLabels[item.sponsorLevel] ?? item.sponsorLevel) : "—"}</TableCell>
@@ -188,8 +202,8 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
                 <TableCell>{progress.total ? <ProgressRing {...progress} label={item.organizationName + " deliverables"} unit="deliverables" showTotal={false} /> : "—"}</TableCell>
               </TableRow>;
             })}
-            {!visibleDeals.length && <NoResults columns={8}>
-              {deals?.length ? t("No agreements match your search.") : t("No partner agreements yet.")}
+            {!visibleDeals.length && <NoResults columns={9}>
+              {deals?.length ? t(stageFilter === "all" ? "No agreements match your search." : "No agreements match your search and filter.") : t("No partner agreements yet.")}
             </NoResults>}
           </TableBody>
         </Table>
@@ -200,7 +214,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   return <section className="mx-auto w-full max-w-5xl space-y-6 p-2" aria-labelledby="won-deals-heading">
       <Button ref={back} variant="outline" type="button" onClick={() => setSelected(null)}>{t("Back to agreements")}</Button>
       <div className="flex flex-wrap items-start justify-between gap-5">
-        <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><h1 id="won-deals-heading" className="text-3xl font-semibold tracking-tight">{deal.organizationName}</h1>{deal.sponsorLevel ? <Badge variant="secondary">{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge> : null}<Badge variant="outline">{agreementStatus(deal)}</Badge></div><p className="text-muted-foreground">{deal.title}</p><p className="text-sm text-muted-foreground">{deal.startsOn || "Start not specified"} – {deal.endsOn || "End not specified"}</p></div>
+        <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><h1 id="won-deals-heading" className="text-3xl font-semibold tracking-tight">{deal.organizationName}</h1>{deal.sponsorLevel ? <Badge variant="secondary">{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge> : null}<AgreementStageBadge stage={selectedAgreement.stage} />{pendingReview(deal) ? <Badge variant="outline">{pendingReview(deal)}</Badge> : null}</div><p className="text-muted-foreground">{deal.title}</p><p className="text-sm text-muted-foreground">{deal.startsOn ? dateLabel(deal.startsOn, language) : "Start not specified"} – {deal.endsOn ? dateLabel(deal.endsOn, language) : "End not specified"}{deal.endsOn && (selectedAgreement.stage === "expiring" || selectedAgreement.stage === "expired") ? ` · ${daysLeft(deal.endsOn, today)}` : ""}</p></div>
         {agreementUrl(deal.agreementLink) ? <Button variant="outline" asChild><a href={agreementUrl(deal.agreementLink)!} target="_blank" rel="noreferrer">Open agreement</a></Button> : null}
       </div>
       <dl className="grid gap-4 sm:grid-cols-3">
