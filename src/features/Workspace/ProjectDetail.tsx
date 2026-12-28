@@ -50,6 +50,7 @@ import { type TaskStatus } from "../ProjectManagement/types";
 import { ProjectTaskList } from "./ProjectTaskList";
 import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManagement/TaskBoard";
 import { ProjectSidebar } from "./ProjectSidebar";
+import { DriveFilesSection } from "../ProjectManagement/DriveFilesSection";
 
 function InlineProjectField({
   label,
@@ -144,10 +145,10 @@ export function ProjectDetail({
   const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
-    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
+    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "files" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
       ? selectedTab
       : "tasks";
-  const stackOnNarrow = tab === "budget" || tab === "bom";
+  const stackOnNarrow = tab === "files" || tab === "budget" || tab === "bom";
   const directorySession = useWorkspace();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -388,6 +389,7 @@ export function ProjectDetail({
             ["overview", "Overview"],
             ["activity", "Activity"],
             ["tasks", "Tasks"],
+            ["files", t("Files")],
             ["budget", "Budget"],
             ...(showBom ? [["bom", t("Bill of materials")]] : []),
           ].map(([value, label]) => (
@@ -430,6 +432,8 @@ export function ProjectDetail({
                 </section>
               ) : tab === "bom" ? (
                 <ProjectBom key={project.id} projectId={project.id} />
+              ) : tab === "files" ? (
+                <div className="mx-auto max-w-4xl py-4"><DriveFilesSection key={project.id} target={{ projectId: project.id }} /></div>
               ) : tab === "budget" ? (
                 <ProjectBudgetsPanel projectId={project.id} title="Budget" />
               ) : loading && !workspace ? (
