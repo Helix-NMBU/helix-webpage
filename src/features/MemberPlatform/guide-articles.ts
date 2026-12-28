@@ -90,14 +90,16 @@ export const articles: readonly GuideTopic[] = [
       "Open a task from the list or board to check the project, assignees and deadline. Use Back to return to your filtered view.",
       "If you can edit the task, change its status to In progress or Done. For Blocked, explain what you need to continue. Select the title to edit the description of a task assigned to you.",
       "Use Comments on the task to ask a question or share an update with the project.",
-    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers have read-only access. Ask your department lead to check your assignment and access."),
+      "Under Files, open the project’s Drive folder and save your file there. Then choose Attach file, paste the link from Google Drive and enter a name.",
+    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers can read tasks and update Files, but not change anything else. Ask your department lead to check your assignment and access."),
     nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet dere deler i avdelingen.", [
       "Velg Mine oppgaver øverst i sidepanelet. For å se avdelingens arbeid åpner du Avdelinger under Organisasjon, velger avdelingen og deretter Oppgaver.",
       "Velg New task for å legge til arbeid. Medlemmer oppretter oppgaver for seg selv. Prosjekt- og avdelingsledere kan tildele dem til andre. Velg From email for å lime inn et utdrag du kan dele med prosjektet.",
       "Åpne en oppgave fra listen eller tavlen for å se prosjektet, hvem som er ansvarlig og fristen. Gå tilbake for å se samme utvalg.",
       "Har du redigeringstilgang, kan du endre status når du starter eller blir ferdig. Hvis du er blokkert, forklar hva du trenger for å komme videre. Velg tittelen for å endre beskrivelsen av en oppgave du har fått.",
       "Bruk Kommentarer på oppgaven for å stille et spørsmål eller dele en oppdatering med prosjektet.",
-    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du bare se oppgavene. Be avdelingslederen sjekke tildelingen og tilgangen din."),
+      "Åpne prosjektets mappe i Google Disk under Filer, og lagre filen der. Velg deretter Legg ved fil, lim inn lenken fra Google Disk og skriv inn et navn.",
+    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du se oppgavene og oppdatere Filer, men ikke endre noe annet. Be avdelingslederen sjekke tildelingen og tilgangen din."),
   },
   {
     id: "projects", group: "Work", feature: "projects",
@@ -107,12 +109,14 @@ export const articles: readonly GuideTopic[] = [
       "Use Project display settings to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
       "Open a project and select Tasks. List and Board show the same tasks. Select a milestone to filter both layouts.",
       "Use Overview for the brief, Activity for status changes and Budget for costs you can view.",
+      "Use Files to choose the project’s folder in Google Drive and attach the files people need. Anyone who can open the project can update them. Drive still controls who can open each file.",
     ], "The same project can appear in several department groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av avdelinger eller se én avdeling om gangen.", [
       "Velg Prosjekter under Arbeidsområde. For én avdeling åpner du Avdelinger under Organisasjon og velger Prosjekter på avdelingssiden.",
       "Bytt mellom liste, tavle og tidslinje i visningsinnstillingene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
       "Åpne et prosjekt og velg Tasks. Listen og tavlen viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene.",
       "Du finner prosjektbeskrivelsen under Overview, statusendringer under Activity og kostnader du har tilgang til under Budget.",
+      "Under Filer velger du prosjektets mappe i Google Disk og legger ved filene folk trenger. Alle som kan åpne prosjektet, kan oppdatere dem. Google Disk styrer fortsatt hvem som kan åpne hver fil.",
     ], "Et prosjekt kan vises under flere avdelinger og likevel bare telle én gang i totalen.", "Tøm søket, fjern filtrene og sjekk sesongen hvis du savner et prosjekt."),
   },
   {
