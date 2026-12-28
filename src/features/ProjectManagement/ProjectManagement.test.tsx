@@ -101,11 +101,25 @@ describe("project management interface", () => {
     const workspace = departmentWorkspace();
     workspace.projects[0].leadIds = [workspace.viewerId];
     load.mockResolvedValue(workspace);
-    await open("overview", true);
+    await open(workspace.projects[0].category);
     await click("New task");
     expect(document.getElementById("new-task-assignee")!.closest("button")!.disabled).toBe(false);
     await act(async () => document.querySelector<HTMLElement>('[aria-label="More details"]')!.click());
     expect(document.getElementById("new-task-kind")).not.toBeNull();
+  });
+  it("lets a project Lead add tasks only for themselves from My tasks", async () => {
+    const workspace = departmentWorkspace();
+    workspace.projects[0].leadIds = [workspace.viewerId];
+    load.mockResolvedValue(workspace);
+    await open("overview", true, `?project=${workspace.projects[0].id}`);
+    await click("New task");
+    expect(document.getElementById("new-task-assignee")!.closest("button")!.disabled).toBe(true);
+    await act(async () => document.querySelector<HTMLElement>('[aria-label="More details"]')!.click());
+    expect(document.getElementById("new-task-type")).not.toBeNull();
+    expect(document.getElementById("new-task-kind")).toBeNull();
+    await fill("new-task-title", "Check the uprights");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", task: expect.objectContaining({ kind: "task", assigneeIds: [workspace.viewerId] }) }));
   });
   it("lets an assignee edit the description but no other details", async () => {
     load.mockResolvedValue(departmentWorkspace());

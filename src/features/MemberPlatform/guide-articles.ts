@@ -86,14 +86,14 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "My tasks", to: "/tasks" }],
     en: article("Find tasks and update status", "Check your assignments or open a department’s shared work.", [
       "Choose My tasks near the top of the sidebar. For department work, open Departments under Organization, choose a department and select Tasks.",
-      "Choose New task to add work. Members add tasks for themselves. Project and department leads can assign them to others. Choose From email to paste an excerpt you can share with the project.",
+      "Choose New task to add work. Tasks you add from My tasks are assigned to you. Project and department leads can assign tasks to others from the project. Choose From email to paste an excerpt you can share with the project.",
       "Open a task from the list or board to check the project, assignees and deadline. Use Back to return to your filtered view.",
       "If you can edit the task, change its status to In progress or Done. For Blocked, explain what you need to continue. Select the title to edit the description of a task assigned to you.",
       "Use Comments on the task to ask a question or share an update with the project.",
     ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers have read-only access. Ask your department lead to check your assignment and access."),
     nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet dere deler i avdelingen.", [
       "Velg Mine oppgaver øverst i sidepanelet. For å se avdelingens arbeid åpner du Avdelinger under Organisasjon, velger avdelingen og deretter Oppgaver.",
-      "Velg New task for å legge til arbeid. Medlemmer oppretter oppgaver for seg selv. Prosjekt- og avdelingsledere kan tildele dem til andre. Velg From email for å lime inn et utdrag du kan dele med prosjektet.",
+      "Velg New task for å legge til arbeid. Oppgaver du legger til fra Mine oppgaver, tildeles deg. Prosjekt- og avdelingsledere kan tildele oppgaver til andre fra prosjektet. Velg From email for å lime inn et utdrag du kan dele med prosjektet.",
       "Åpne en oppgave fra listen eller tavlen for å se prosjektet, hvem som er ansvarlig og fristen. Gå tilbake for å se samme utvalg.",
       "Har du redigeringstilgang, kan du endre status når du starter eller blir ferdig. Hvis du er blokkert, forklar hva du trenger for å komme videre. Velg tittelen for å endre beskrivelsen av en oppgave du har fått.",
       "Bruk Kommentarer på oppgaven for å stille et spørsmål eller dele en oppdatering med prosjektet.",
