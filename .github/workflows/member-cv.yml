@@ -6,8 +6,12 @@ on:
     branches: [internal-member-platform-mvp, main, feat/finance]
 permissions:
   contents: read
+concurrency:
+  # A new push replaces the running checks of its pull request. Other runs always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +30,45 @@ jobs:
       - run: npm run typecheck:api
       - run: npm run typecheck:api:runtime
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:guards
       - run: npm run build
 
-  ui:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install --global npm@11.17.0
+      - run: npm ci
+      - run: npm run test:unit -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Branch protection requires "verify" and "ui". Keep these job names.
+  verify:
+    if: always()
+    needs: [static, unit]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$STATIC" = success && test "$UNIT" = success
+        env:
+          STATIC: ${{ needs.static.result }}
+          UNIT: ${{ needs.unit.result }}
+
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,12 +80,21 @@ jobs:
       - run: npm install --global npm@11.17.0
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run verify:ui
+      - run: npm run verify:ui -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Save failed browser checks
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-failures
+          name: ui-failures-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  ui:
+    if: always()
+    needs: browser
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$BROWSER" = success
+        env:
+          BROWSER: ${{ needs.browser.result }}
