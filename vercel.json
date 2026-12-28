@@ -73,6 +73,10 @@
       "destination": "/api/website?action=reject"
     },
     {
+      "source": "/api/erase-applications",
+      "destination": "/api/website?action=erase-expired"
+    },
+    {
       "source": "/api/apply-confirmation",
       "destination": "/api/website?action=confirmation"
     },
@@ -85,6 +89,7 @@
       "destination": "/index.html"
     }
   ],
+  "crons": [{ "path": "/api/erase-applications", "schedule": "23 4 * * *" }],
   "ignoreCommand": "sh scripts/ignore-docs-build.sh",
   "headers": [
     {
