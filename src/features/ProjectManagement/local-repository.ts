@@ -5,7 +5,7 @@ import type { MemberFeedback } from "../MemberPlatform/feedback-model";
 import s27Schedule from "./s27-schedule.json";
 import type { SeasonPhase } from "./season-schedule";
 import { projectMemberWorkspace } from "./local-member-preview";
-import { canManageTask, canManageProject, canUpdateTaskStatus } from "./permissions";
+import { canManageTask, canManageProject, canSaveTask, canUpdateTaskStatus } from "./permissions";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { addDays, osloDate, validateProjectMilestones, validateProject, validateTask, validateMilestoneChanges, validateDepartment } from "./model";
 import { canonicalDepartment, fixedDepartmentRecords, fixedProjectDepartments } from "./departments";
@@ -178,11 +178,11 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       } else {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
         if (previous && previous.season !== workspace.season) throw new ProjectRequestError("Task not found.", 404);
-        if (mutation.action === "save_task" && (!canManageTask(mutation.task, workspace) || (previous && !canManageTask(previous, workspace)))) throw new ProjectRequestError("A Department Lead grant for this area is required to create, edit or assign tasks.", 403);
+        if (mutation.action === "save_task" && !canSaveTask(mutation.task, previous, workspace)) throw new ProjectRequestError("Only Leads for this project or department can edit or assign tasks. Members can add tasks for themselves.", 403);
         if (mutation.action === "set_status" && statusIncludesTaskType(mutation)) throw new ProjectRequestError("Status changes cannot edit the task type.", 400);
         if (mutation.action === "set_status" && !previous) throw new ProjectRequestError("Task not found.", 404);
         if (mutation.action === "set_status" && previous && !canUpdateTaskStatus(previous, workspace)) throw new ProjectRequestError("You can update only your assigned tasks.", 403);
-        const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason }, { allowUnorganized: mutation.action === "set_status" });
+        const task = validateTask(mutation.action === "save_task" ? mutation.task : { ...previous!, status: mutation.status, blockedReason: mutation.blockedReason, description: mutation.description ?? previous!.description }, { allowUnorganized: mutation.action === "set_status" });
         if (mutation.action === "save_task") {
           if (task.kind === "task") task.taskType ??= previous?.taskType ?? "general";
           if (previous?.projectId && (previous.projectId !== task.projectId || task.kind !== "task") &&

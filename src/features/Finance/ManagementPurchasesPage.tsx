@@ -8,6 +8,7 @@ import { dateLabel } from "../MemberPlatform/dates";
 import { DirectoryHeader } from "../MemberPlatform/DirectoryHeader";
 import { FinancePageSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useMemberSessionState } from "../MemberPlatform/member-session-state";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { NoResults } from "../Workspace/DirectoryComponents";
 import { RecordDirectory } from "../Workspace/RecordDirectory";
@@ -56,7 +57,7 @@ function ManagementPurchases() {
   const [records, setRecords] = useState<ManagementPurchaseRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [order, setOrder] = useState(NEWEST_FIRST);
+  const [order, setOrder] = useMemberSessionState("Purchases:order", NEWEST_FIRST);
   const [openId, setOpenId] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const reload = () => setAttempt((value) => value + 1);

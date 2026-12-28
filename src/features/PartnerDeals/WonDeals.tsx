@@ -9,6 +9,7 @@ import { loadAgreements, type AgreementContribution, type SharedAgreements, type
 import { agreementStages, agreementStageLabels, stagedAgreements } from "./agreement-stage";
 import { AgreementStageBadge, useDaysLeftLabel } from "./AgreementStageBadge";
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
+import { CvRequestError } from "../MemberCV/repository";
 import { memberSessionToken } from "../MemberCV/session";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -59,6 +60,10 @@ function pendingReview(deal: WonDeal) {
   if (!deal.changes?.some(change => change.kind === kind && change.status === "pending")) return null;
   return deal.cancelledAt ? "Cancellation · Review required" : "Reopening · Review required";
 }
+/** An outage says nothing about access. Any other failure may mean that access has ended. */
+function isOutage(error: unknown) {
+  return error instanceof TypeError || (error instanceof CvRequestError && (error.status >= 500 || error.status === 429));
+}
 export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgreements> }) {
   const { t, language } = useMemberLanguage();
   const daysLeft = useDaysLeftLabel();
@@ -88,18 +93,19 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
   const load = useCallback(async () => {
     const current = ++generation.current;
     setFailed(false);
-    setDeals(null);
+    // Keep the open agreement mounted while it refreshes, so an unfinished form survives.
     try {
       const result = await (loadShared ? loadShared() : loadAgreements(owner));
       if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setCanViewFinance(result.canViewFinance===true);setSeasons(result.seasons??[]); }
     } catch (error) {
       if (generation.current !== current) return;
+      if (!isOutage(error)) setDeals(null);
       setFailed(true);
       notify("Could not load agreements", error instanceof Error ? error.message : "Please try again.", { variant: "error", action: { label: "Try again", onClick: () => { void load(); } } });
     }
   }, [loadShared, notify]);
   useEffect(() => {
-    owner.current = null; void load();
+    owner.current = null; setDeals(null); void load();
     const onFocus = () => { void load(); };
     window.addEventListener("focus", onFocus);
     return () => { generation.current++; window.removeEventListener("focus", onFocus); };
@@ -144,7 +150,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
   if (!deal) return (
     <section className="people-directory" aria-label={t("Agreements")}>
       {!selected && <DirectoryHeader title={t("Agreements")} count={deals ? visibleDeals.length : undefined} />}
-      {failed ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
+      {failed && !deals ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
         <div className="people-directory-toolbar">
           <Search label={t("Search agreements")} value={query} onChange={setQuery} />
           {stageFilter !== "all" && <Button variant="secondary" size="sm" className="h-7 rounded-full"

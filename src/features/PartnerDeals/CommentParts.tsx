@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@libs/components/ui/dialog";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 
@@ -87,6 +88,7 @@ export function CommentComposer({
   ready: boolean;
   onPost: (body: string) => void;
 }) {
+  const { t } = useMemberLanguage();
   return (
     <form
       onSubmit={(event) => {
@@ -97,8 +99,8 @@ export function CommentComposer({
       <div className="flex items-end gap-2 rounded-xl border bg-background p-2 focus-within:border-ring">
         <Textarea
           ref={input}
-          aria-label={labels[noun].add}
-          placeholder={labels[noun].add + "…"}
+          aria-label={t(labels[noun].add)}
+          placeholder={t(labels[noun].add) + "…"}
           rows={2}
           value={draft}
           maxLength={4000}
@@ -136,6 +138,7 @@ export function DeleteCommentDialog({
   onClose: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useMemberLanguage();
   return (
     <Dialog
       open={body !== undefined}
@@ -151,17 +154,17 @@ export function DeleteCommentDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Delete {noun}?</DialogTitle>
+          <DialogTitle>{t(`Delete ${noun}?`)}</DialogTitle>
           <DialogDescription className="line-clamp-4 whitespace-pre-wrap wrap-anywhere">
             {body}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="destructive" disabled={busy} onClick={onDelete}>
-            Delete {noun}
+            {t(`Delete ${noun}`)}
           </Button>
         </DialogFooter>
       </DialogContent>

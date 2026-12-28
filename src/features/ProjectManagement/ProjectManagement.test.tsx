@@ -13,11 +13,12 @@ import { ORGANIZATION_DEPARTMENTS } from "./types";
 import { initialLocalWorkspace } from "./local-repository";
 import { createProjectRepository, ProjectRequestError } from "./repository";
 import { addDays, formatDate, osloDate } from "./model";
+import { clearMemberSessionState } from "../MemberPlatform/member-session-state";
 import { CvRequestError } from "../MemberCV/repository";
 
 function departmentWorkspace(leadDepartments: string[] = []) {
   const workspace = initialLocalWorkspace();
-  return { ...workspace, canManage: false, taskLeadCategories: [], departments: workspace.departments.map(department => ({ ...department, leadId: leadDepartments.includes(department.name) ? workspace.viewerId : null, memberIds: leadDepartments.includes(department.name) ? [...new Set([...department.memberIds, workspace.viewerId])] : department.memberIds })) };
+  return { ...workspace, canManage: false, taskLeadCategories: [], projects: workspace.projects.map(project => ({ ...project, leadIds: [] as string[] })), departments: workspace.departments.map(department => ({ ...department, leadId: leadDepartments.includes(department.name) ? workspace.viewerId : null, memberIds: leadDepartments.includes(department.name) ? [...new Set([...department.memberIds, workspace.viewerId])] : department.memberIds })) };
 }
 
 
@@ -30,11 +31,15 @@ describe("project management interface", () => {
   });
   let root: Root, container: HTMLDivElement;
   const load = vi.fn(), mutate = vi.fn();
+  const comments = { comments: vi.fn(), changeComment: vi.fn() };
   beforeEach(() => {
+    clearMemberSessionState();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     container = document.createElement("div"); document.body.append(container); root = createRoot(container);
     load.mockReset().mockResolvedValue(initialLocalWorkspace());
     mutate.mockReset().mockResolvedValue(initialLocalWorkspace());
+    comments.comments.mockReset().mockResolvedValue([]);
+    comments.changeComment.mockReset().mockResolvedValue(undefined);
   });
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
   async function changeStatus(title: string, label: string) {
@@ -42,7 +47,7 @@ describe("project management interface", () => {
     await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option=>option.getAttribute('aria-label')===label)!.click());
   }
   async function open(section = "overview", personal = false, query = "") {
-    const router = createMemoryRouter([{ path: personal ? "/tasks" : "/season-overview", element: <MemberThemeProvider><MemberErrors><TooltipProvider><ProjectManagement personal={personal} repository={{ load, mutate }} /><FeedbackToaster /></TooltipProvider></MemberErrors></MemberThemeProvider> }, { path: "/project-management/:section", element: <MemberThemeProvider><MemberErrors><ProjectManagement repository={{ load, mutate }} /><FeedbackToaster /></MemberErrors></MemberThemeProvider> }, { path: "/tasks/:taskId", element: <MemberThemeProvider><MemberErrors><TaskDetailPage repository={{ load, mutate }} /><FeedbackToaster /></MemberErrors></MemberThemeProvider> }], { initialEntries: [personal ? `/tasks${query}` : section === "overview" ? `/season-overview${query}` : `/project-management/${section}${query}`] });
+    const router = createMemoryRouter([{ path: personal ? "/tasks" : "/season-overview", element: <MemberThemeProvider><MemberErrors><TooltipProvider><ProjectManagement personal={personal} repository={{ load, mutate }} /><FeedbackToaster /></TooltipProvider></MemberErrors></MemberThemeProvider> }, { path: "/project-management/:section", element: <MemberThemeProvider><MemberErrors><ProjectManagement repository={{ load, mutate }} /><FeedbackToaster /></MemberErrors></MemberThemeProvider> }, { path: "/tasks/:taskId", element: <MemberThemeProvider><MemberErrors><TooltipProvider><TaskDetailPage repository={{ load, mutate }} comments={comments} /></TooltipProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider> }], { initialEntries: [personal ? `/tasks${query}` : section === "overview" ? `/season-overview${query}` : `/project-management/${section}${query}`] });
     await act(async () => root.render(<RouterProvider key={`${section}-${personal}`} router={router} />));
     return router;
   }
@@ -68,12 +73,82 @@ describe("project management interface", () => {
   it.each(["list", "board"])("keeps creation guidance out of the populated personal %s for an assignee", async view => {
     load.mockResolvedValue(departmentWorkspace());
     await open("overview", true, "?view=" + view);
-    expect(button("New task")).toBeUndefined();
+    expect(button("New task")).toBeDefined();
     expect(container.textContent).not.toContain("Ask your department lead");
     expect(mutate).not.toHaveBeenCalled();
   });
-  it("offers only managed projects on the board and ignores an unauthorized project filter", async () => {
+  it("offers no task creation to a Viewer", async () => {
+    const workspace = departmentWorkspace();
+    load.mockResolvedValue({ ...workspace, departments: workspace.departments.map(item => ({ ...item, viewerIds: [workspace.viewerId] })) });
+    await open("overview", true);
+    expect(button("New task")).toBeUndefined();
+  });
+  it("lets a Member add a task only for themselves", async () => {
+    const workspace = departmentWorkspace();
+    load.mockResolvedValue(workspace);
+    await open("overview", true);
+    await click("New task");
+    expect(document.getElementById("new-task-assignee")!.closest("button")!.disabled).toBe(true);
+    await act(async () => document.querySelector<HTMLElement>('[aria-label="More details"]')!.click());
+    expect(document.getElementById("new-task-kind")).toBeNull();
+    await fill("new-task-title", "Measure the uprights");
+    await click("Create task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", expectedRevision: 0, task: expect.objectContaining({
+      title: "Measure the uprights", kind: "task", projectId: workspace.projects[0].id, assigneeIds: [workspace.viewerId],
+    }) }));
+  });
+  it("lets a project Lead assign tasks in their project without department Lead access", async () => {
+    const workspace = departmentWorkspace();
+    workspace.projects[0].leadIds = [workspace.viewerId];
+    load.mockResolvedValue(workspace);
+    await open("overview", true);
+    await click("New task");
+    expect(document.getElementById("new-task-assignee")!.closest("button")!.disabled).toBe(false);
+    await act(async () => document.querySelector<HTMLElement>('[aria-label="More details"]')!.click());
+    expect(document.getElementById("new-task-kind")).not.toBeNull();
+  });
+  it("lets an assignee edit the description but no other details", async () => {
+    load.mockResolvedValue(departmentWorkspace());
+    await open("production");
+    await click("Confirm material delivery"); await editTask();
+    expect((document.getElementById("task-title") as HTMLInputElement).disabled).toBe(true);
+    expect(document.getElementById("task-deadline")!.closest("fieldset")!.disabled).toBe(true);
+    await fill("task-description", "Ask for a tracking number");
+    await click("Save task");
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "set_status", status: "blocked", description: "Ask for a tracking number" }));
+  });
+  it("posts task comments, and keeps the text when posting fails", async () => {
+    const workspace = departmentWorkspace();
+    load.mockResolvedValue(workspace);
+    await open("production");
+    await click("Confirm material delivery");
+    const task = workspace.tasks.find(item => item.title === "Confirm material delivery")!;
+    const input = () => container.querySelector<HTMLTextAreaElement>('[aria-label="Add a comment"]')!;
+    input().id = "comment";
+    comments.changeComment.mockRejectedValueOnce(new Error("Offline"));
+    await fill("comment", "The supplier replied");
+    const post = () => act(async () => input().form!.requestSubmit());
+    await post();
+    expect(input().value).toBe("The supplier replied");
+    comments.comments.mockResolvedValue([{ id: "1", authorId: workspace.viewerId, body: "The supplier replied", createdAt: "2026-12-01T10:00:00Z" }]);
+    await post();
+    expect(comments.changeComment).toHaveBeenLastCalledWith(task.id, { action: "postComment", body: "The supplier replied" });
+    expect(input().value).toBe("");
+    expect(container.querySelector('section[aria-label="Comments"] article')?.textContent).toContain("The supplier replied");
+  });
+  it("shows comments read-only to a Viewer", async () => {
+    const workspace = departmentWorkspace();
+    load.mockResolvedValue({ ...workspace, departments: workspace.departments.map(item => ({ ...item, viewerIds: [workspace.viewerId] })) });
+    comments.comments.mockResolvedValue([{ id: "1", authorId: workspace.viewerId, body: "Earlier comment", createdAt: "2026-12-01T10:00:00Z" }]);
+    await open("production");
+    await click("Confirm material delivery");
+    expect(container.textContent).toContain("Earlier comment");
+    expect(container.querySelector('[aria-label="Add a comment"]')).toBeNull();
+    expect(container.querySelector('[aria-label^="Delete comment"]')).toBeNull();
+  });
+  it("offers only projects the member can add tasks to and ignores an unauthorized project filter", async () => {
     const workspace = departmentWorkspace(["Business & Marketing"]);
+    workspace.departments = workspace.departments.map(item => item.name === "Mechanical & Production" ? { ...item, viewerIds: [workspace.viewerId] } : item);
     load.mockResolvedValue(workspace);
     await open("overview", true, "?view=board&project=" + workspace.projects[0].id);
     await click("New task");
@@ -101,6 +176,35 @@ describe("project management interface", () => {
       title: "Check shipment", category: "production", partnerName: "", projectId: workspace.projects[0].id,
       milestoneId: workspace.tasks.find(item => item.title === "Chassis ready for assembly")!.id,
     }) }));
+  });
+  it("keeps an unsent task when the composer closes, and discards it on Cancel", async () => {
+    const workspace = initialLocalWorkspace();
+    const title = () => (document.getElementById("new-task-title") as HTMLTextAreaElement).value;
+    const openProject = async (index: number) => {
+      await act(async () => root.render(null));
+      await open("overview", true, "?project=" + workspace.projects[index].id);
+    };
+    const close = () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [data-slot="dialog-close"]')!.click());
+    await openProject(0);
+    await click("New task"); await fill("new-task-title", "Order brake discs"); await fill("new-task-description", "Two sets");
+    await close();
+    expect(document.getElementById("new-task-title")).toBeNull();
+    // Another project has its own draft.
+    await openProject(1);
+    await click("New task"); expect(title()).toBe(""); await close();
+    await openProject(0);
+    await click("New task");
+    expect(title()).toBe("Order brake discs");
+    expect((document.getElementById("new-task-description") as HTMLTextAreaElement).value).toBe("Two sets");
+    await click("Cancel"); await click("New task");
+    expect(title()).toBe("");
+    // A failed save keeps the draft; a successful one removes it.
+    await fill("new-task-title", "Order pads");
+    mutate.mockRejectedValueOnce(new ProjectRequestError("Offline", 503));
+    await click("Create task"); await close(); await click("New task");
+    expect(title()).toBe("Order pads");
+    await click("Create task"); await click("New task");
+    expect(title()).toBe("");
   });
   it("filters Production and its timeline to production work", async () => {
     await open("production");

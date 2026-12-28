@@ -18,6 +18,8 @@ export interface DirectoryRepository extends PipelineRepository { companyNotes(o
 export type DealTask = { deadline?: string | null; id: string; title: string; status: string; kind: "marketing" | "invoice" | "finance_review" | "follow_up"; deliverableId: string | null; seasonId: string | null; contributionId: string | null; canOpen: boolean };
 export type DealComment = { id:string; authorId:string; body:string; createdAt:string };
 export type CommentAction = { action:"postComment"; body:string } | { action:"deleteComment"; commentId:string };
+/** A shared thread on one record, such as a deal or a task. */
+export interface CommentRepository { comments(recordId:string):Promise<DealComment[]>; changeComment(recordId:string, action:CommentAction):Promise<void> }
 export type Deal = { wonAt?:string|null; wonByMemberId?:string|null; commentCount?:number; dealNumber?:number; tasks?:DealTask[]; contactId?:string|null; opportunityKind?: OpportunityKind; id: string; organizationId: string; organizationName: string; title: string; stage: DealStage; ownerMemberId: string | null; seasonId?: string | null; sponsorLevel?: string | null; probability?: number | null; followUpOn?: string | null; createdAt?: string; contactName: string; contactEmail: string; startsOn: string | null; endsOn: string | null; agreementLink: string; negotiationNotes: string; partnerNotes?: string; revision: number; cancelledAt?:string|null; financeReviews?: {contributionId:string;status:"pending"|"linked"|"separate"|"unlinked"|"stale"}[]; contributions: Contribution[]; deliverables: Deliverable[] };
 export type DealFollowUp = Pick<Deal, "id" | "title" | "organizationName" | "opportunityKind" | "dealNumber" | "revision"> & {
   ownerMemberId: string;

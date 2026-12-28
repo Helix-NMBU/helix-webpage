@@ -55,6 +55,7 @@ import {
   SidebarMenuButton,
   SidebarProvider,
 } from "@libs/components/ui/sidebar";
+import { MemberIconButton } from "./MemberIconButton";
 import { memberGmailRequest } from "./gmail-api";
 import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
@@ -66,11 +67,15 @@ import {
   getCachedGmailConnection,
   getCachedGmailList,
   getCachedGmailMessage,
+  getMailDraft,
   loadCachedGmailMessage,
+  mailDraftKey,
+  type MailDraft,
   removeCachedGmailMessage,
   setCachedGmailConnection,
   setCachedGmailList,
   setCachedGmailMessage,
+  setMailDraft,
   updateCachedGmailUnread,
 } from "./gmail-session-cache";
 import { dateLabel, dateTimeLabel, shortDateLabel, timeLabel } from "./dates";
@@ -449,6 +454,8 @@ function MessageComposer({
   signature,
   signatureLoading,
   sending,
+  hasDraft,
+  onDiscard,
   onSend,
 }: {
   mode: ComposeMode;
@@ -465,6 +472,8 @@ function MessageComposer({
   signature: SignatureSnapshot | null;
   signatureLoading: boolean;
   sending: boolean;
+  hasDraft: boolean;
+  onDiscard: () => void;
   onSend: () => void;
 }) {
   const label = mode === "new" ? "New message" : mode === "reply" ? "Reply" : "Forward";
@@ -505,12 +514,22 @@ function MessageComposer({
         </div>
       </div>
       <DialogFooter className="shrink-0 border-t px-5 py-3">
+        {hasDraft && <MemberIconButton icon={IconTrash} label="Discard draft" size="icon" className="text-muted-foreground" disabled={sending} onClick={onDiscard} />}
         <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={sending || signatureLoading || !signature || !to.trim() || !subject.trim()}>
           {sending ? <IconLoader2 className="size-4 animate-spin" /> : <IconSend className="size-4" />}
         </Button>
       </DialogFooter>
     </form>
   );
+}
+
+function composeStart(mode: ComposeMode | null, quoted: GmailMessage | null): MailDraft {
+  return {
+    to: mode === "reply" ? quoted?.replyTo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? "" : "",
+    cc: "",
+    subject: quoted?.subject ?? "",
+    body: "",
+  };
 }
 
 export function MailWorkspace({ connected: connectedOverride }: { connected?: boolean }) {
@@ -542,6 +561,10 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const [composeSubject, setComposeSubject] = useState("");
   const [composeBody, setComposeBody] = useState("");
   const [quotedMessage, setQuotedMessage] = useState<GmailMessage | null>(null);
+  const [draftKey, setDraftKey] = useState("");
+  const composeDefaults = composeStart(composeMode, quotedMessage);
+  const hasDraft = composeMode !== null && Boolean(composeBody.trim() || composeCc.trim()
+    || composeTo !== composeDefaults.to || composeSubject !== composeDefaults.subject);
   const [signatureSnapshot, setSignature] = useState<SignatureSnapshot | null>(null);
   const signature = signatureSnapshot?.member.email.toLowerCase() === accountEmail.toLowerCase() ? signatureSnapshot : null;
   const [signatureLoading, setSignatureLoading] = useState(false);
@@ -562,6 +585,12 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const [readPending, setReadPending] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   const refreshMail = useCallback(() => setRefreshVersion((value) => value + 1), []);
+
+  // Closing the composer or leaving the page keeps unsent text until it is sent or discarded.
+  useEffect(() => {
+    if (composeMode === null) return;
+    setMailDraft(draftKey, hasDraft ? { to: composeTo, cc: composeCc, subject: composeSubject, body: composeBody } : null);
+  }, [composeMode, draftKey, hasDraft, composeTo, composeCc, composeSubject, composeBody]);
 
   useEffect(() => {
     window.addEventListener("focus", refreshMail);
@@ -853,14 +882,22 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   }
 
   function startCompose(mode: ComposeMode) {
+    const quoted = mode === "new" ? null : selectedMessage;
+    const key = mailDraftKey(accountEmail, mode, quoted?.id);
+    const draft = getMailDraft(key) ?? composeStart(mode, quoted);
     setComposeMode(mode);
-    setQuotedMessage(mode === "new" ? null : selectedMessage);
+    setQuotedMessage(quoted);
+    setDraftKey(key);
     void loadSignature();
-    setComposeSubject(mode === "new" ? "" : selectedMessage?.subject ?? "");
-    setComposeCc("");
-    setComposeBody("");
-    const emailAddress = selectedMessage?.replyTo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? "";
-    setComposeTo(mode === "reply" ? emailAddress : "");
+    setComposeTo(draft.to);
+    setComposeCc(draft.cc);
+    setComposeSubject(draft.subject);
+    setComposeBody(draft.body);
+  }
+
+  function discardDraft() {
+    setMailDraft(draftKey, null);
+    setComposeMode(null);
   }
 
   async function sendMessage() {
@@ -881,6 +918,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       });
       const result = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(result?.error || "Could not send this message.");
+      setMailDraft(draftKey, null);
       setComposeMode(null);
       setComposeTo("");
       setComposeCc("");
@@ -1032,6 +1070,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
                   signature={signature}
                   signatureLoading={signatureLoading}
                   sending={sending}
+                  hasDraft={hasDraft}
+                  onDiscard={discardDraft}
                   onSend={() => void sendMessage()}
                 />
               </DialogContent>

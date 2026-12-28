@@ -5,7 +5,7 @@ import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
 import { ProjectBudgetsPanel } from "../Finance/ProjectBudgetsPanel";
-import { canManageProject } from "../ProjectManagement/permissions";
+import { canAddTask, canManageProjectWork } from "../ProjectManagement/permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
@@ -234,7 +234,8 @@ export function ProjectDetail({
         ? !item.milestoneId
         : item.milestoneId === selectedMilestone),
   );
-  const canCreate = !!workspace && canManageProject(project, workspace);
+  const canCreate = !!workspace && canAddTask(project, workspace);
+  const canCreateMilestone = !!workspace && canManageProjectWork(project, workspace);
   const canEdit = canEditProject(project, directory);
   function updateView(next: URLSearchParams) {
     navigate({ search: next.toString(), hash: location.hash }, {
@@ -484,14 +485,14 @@ export function ProjectDetail({
               onSelect={selectMilestone}
               onSaveProject={saveProjectProperties}
               canEdit={canEdit}
-              canCreate={canCreate}
+              canCreate={canCreateMilestone}
               busy={busy}
               onCreateMilestone={() => setComposer("milestone")}
             />
           </div>
         </TabsContent>
       </Tabs>
-      {composer && workspace && canCreate && (
+      {composer && workspace && (composer === "milestone" ? canCreateMilestone : canCreate) && (
         <TaskComposer
           initialKind={composer}
           initialStatus={composer === "task" ? initialStatus : "todo"}

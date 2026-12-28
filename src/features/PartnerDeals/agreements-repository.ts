@@ -1,3 +1,4 @@
+import { CvRequestError } from "../MemberCV/repository";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { localMemberHasPartnerSpace } from "../MemberPlatform/member-access-api";
@@ -16,7 +17,7 @@ async function request<T>(view: string, owner: { current: string | null }): Prom
   const token = await memberSessionToken(owner);
   const response = await fetch(`/api/partner-deals?view=${view}`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
   const body = await response.json().catch(() => ({})) as T & { error?: string };
-  if (!response.ok) throw Object.assign(new Error(body.error || "Could not load agreements."), { status: response.status });
+  if (!response.ok) throw new CvRequestError(body.error || "Could not load agreements.", response.status);
   return body;
 }
 function localAgreements() {
