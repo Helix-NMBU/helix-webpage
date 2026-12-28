@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { cn } from "@libs/lib/utils";
 import { useMemberLanguage } from "./MemberLanguage";
-import { localDate, occursOn, offsetDay, type CalendarEvent } from "./calendar-api";
+import { localDate, occursOn, offsetDay, ownResponse, type CalendarEvent } from "./calendar-api";
 import { DAY_MINUTES, placeEvents, spansDays } from "./calendar-week";
 
 const HOUR_HEIGHT = 48;
@@ -18,6 +18,18 @@ const eventClass =
 export const isDraft = (event: CalendarEvent) => event.id === "draft";
 export const draftProps = (event: CalendarEvent) => isDraft(event) ? { "aria-hidden": true, tabIndex: -1, disabled: true } : {};
 export const draftClass = "pointer-events-none bg-primary text-primary-foreground";
+
+/** Unanswered and declined invitations look less settled than events the member attends. */
+export function replyClass(event: CalendarEvent) {
+  const response = ownResponse(event);
+  if (response === "declined") return "text-muted-foreground line-through";
+  return response === "needsAction" ? "border border-dashed border-primary bg-transparent" : "";
+}
+/** The answers worth pointing out in the calendar. */
+export function replyLabel(event: CalendarEvent) {
+  const labels: Record<string, string> = { needsAction: "No reply", tentative: "Maybe", declined: "Declined" };
+  return labels[ownResponse(event) ?? ""];
+}
 
 export type NewEventAt = { day: string; time?: string; allDay?: boolean };
 
@@ -103,7 +115,7 @@ export function CalendarWeek({ first, day, events, locale, onSelect, onCreate, o
                   type="button"
                   key={event.id}
                   {...draftProps(event)}
-                  className={cn(eventClass, "block w-full truncate bg-primary/15 px-1.5 py-0.5 hover:bg-primary/25", isDraft(event) && draftClass)}
+                  className={cn(eventClass, "block w-full truncate bg-primary/15 px-1.5 py-0.5 hover:bg-primary/25", replyClass(event), isDraft(event) && draftClass)}
                   onClick={(e) => { e.stopPropagation(); onOpen(date, event, e.currentTarget); }}
                   onDoubleClick={(e) => e.stopPropagation()}
                 >
@@ -146,6 +158,8 @@ export function CalendarWeek({ first, day, events, locale, onSelect, onCreate, o
                 className={cn(
                   eventClass,
                   "absolute z-10 flex flex-col border-l-3 border-primary bg-[color-mix(in_oklab,var(--primary)_14%,var(--background))] px-1.5 py-1 shadow-[0_0_0_1px_var(--background)] hover:bg-[color-mix(in_oklab,var(--primary)_22%,var(--background))]",
+                  replyClass(event),
+                  ownResponse(event) === "needsAction" && "border-l-3 bg-background hover:bg-muted",
                   isDraft(event) && draftClass,
                 )}
                 style={{ top: top(start) + 1, height: top(end - start) - 2, left: `${(column / count) * 100}%`, width: `calc(${100 / count}% - 2px)` }}
