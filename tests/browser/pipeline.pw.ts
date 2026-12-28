@@ -454,10 +454,14 @@ test("company notes can be written, kept and deleted beside earlier notes", asyn
   await expect(notes.getByRole("article").first()).toContainText("Send the proposal in January.");
   const remove = notes.getByRole("article").first().getByRole("button", { name: /^Delete note from/ });
   await remove.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Delete note?" });
+  // The dialog handles Escape only after it has opened and taken focus.
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await expect(remove).toBeFocused();
   await remove.press("Enter");
-  await page.getByRole("dialog").getByRole("button", { name: "Delete note", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete note", exact: true }).click();
   await expect(notes.getByRole("article")).toHaveCount(2);
   await expect(input).toBeFocused();
 });
