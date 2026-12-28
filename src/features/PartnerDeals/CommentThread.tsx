@@ -3,22 +3,30 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@libs/components/ui/button";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { CommentComposer, CommentItem, DeleteCommentDialog } from "./CommentParts";
-import type { DealComment, PipelineRepository, CommentAction } from "./types";
+import type { DealComment, CommentRepository, CommentAction } from "./types";
+import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { dateTimeLabel } from "../MemberPlatform/dates";
 
-export function DealComments({
-  dealId,
+export function CommentThread({
+  recordId,
   repo,
   onChanged,
   report,
   children,
+  canPost = true,
+  embedded = false,
 }: {
   children?: ReactNode;
-  dealId: string;
-  repo: PipelineRepository;
-  onChanged: () => Promise<void>;
+  recordId: string;
+  repo: CommentRepository;
+  onChanged?: () => Promise<void>;
+  /** Without it the thread is read-only. */
+  canPost?: boolean;
+  /** Part of a scrolling page instead of filling a panel of its own. */
+  embedded?: boolean;
   report: (error: unknown, title: string) => void;
 }) {
+  const { t } = useMemberLanguage();
   const workspace = useWorkspace()?.data;
   const [thread, setThread] = useState<DealComment[]>();
   const [failed, setFailed] = useState(false);
@@ -32,7 +40,7 @@ export function DealComments({
   const load = useCallback(async () => {
     const request = ++version.current;
     try {
-      const rows = await repo.comments(dealId);
+      const rows = await repo.comments(recordId);
       if (request !== version.current) return;
       setFailed(false);
       setThread(rows);
@@ -41,13 +49,14 @@ export function DealComments({
       setFailed(true);
       report(error, "Could not load comments");
     }
-  }, [repo, dealId, report]);
+  }, [repo, recordId, report]);
   useEffect(() => {
+    const requests = version;
     void load();
     const refresh = () => void load();
     window.addEventListener("focus", refresh);
     return () => {
-      version.current++;
+      requests.current++;
       window.removeEventListener("focus", refresh);
     };
   }, [load]);
@@ -60,11 +69,11 @@ export function DealComments({
     if (busy) return;
     setBusy(true);
     try {
-      await repo.changeComment(dealId, action);
+      await repo.changeComment(recordId, action);
       if (action.action === "postComment") setDraft("");
       deleteTrigger.current = null;
       setRemoving(undefined);
-      await Promise.all([load(), onChanged()]);
+      await Promise.all([load(), onChanged?.()]);
       if (action.action === "postComment") input.current?.focus();
     } catch (error) {
       report(error, action.action === "postComment" ? "Could not post comment" : "Could not delete comment");
@@ -74,22 +83,23 @@ export function DealComments({
   }
 
   return (
-    <section aria-label="Comments" className="flex min-h-0 flex-1 flex-col">
-      <div ref={scroll} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+    <section aria-label={t("Comments")} className={embedded ? "max-w-4xl space-y-4" : "flex min-h-0 flex-1 flex-col"}>
+      {embedded && <h2 className="text-sm font-medium">{t("Comments")}</h2>}
+      <div ref={scroll} className={embedded ? "space-y-5" : "min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5"}>
         {children}
         {failed ? (
           <Button size="sm" variant="outline" onClick={() => void load()}>
-            Retry loading comments
+            {t("Retry loading comments")}
           </Button>
         ) : !thread ? (
           <TextSkeleton label="Loading comments" />
         ) : (
-          !thread.length && <p className="text-sm text-muted-foreground">No comments yet.</p>
+          !thread.length && <p className="text-sm text-muted-foreground">{t("No comments yet.")}</p>
         )}
         {thread?.map((comment) => {
           const member = workspace?.members.find((m) => m.id === comment.authorId) ?? {
             id: comment.authorId,
-            name: "Inactive member",
+            name: t("Inactive member"),
           };
           return (
             <CommentItem
@@ -101,7 +111,7 @@ export function DealComments({
               body={comment.body}
               busy={busy}
               onRemove={
-                workspace?.viewerId === comment.authorId
+                canPost && workspace?.viewerId === comment.authorId
                   ? (trigger) => {
                       deleteTrigger.current = trigger;
                       setRemoving(comment);
@@ -112,7 +122,7 @@ export function DealComments({
           );
         })}
       </div>
-      <div className="shrink-0 border-t p-4">
+      {canPost && <div className={embedded ? undefined : "shrink-0 border-t p-4"}>
         <CommentComposer
           noun="comment"
           input={input}
@@ -122,7 +132,7 @@ export function DealComments({
           ready={!!thread && !failed}
           onPost={(body) => void change({ action: "postComment", body })}
         />
-      </div>
+      </div>}
       <DeleteCommentDialog
         noun="comment"
         body={removing?.body}

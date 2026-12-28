@@ -474,6 +474,7 @@ export const platformNorwegian: Record<string, string> = {
   "Changes in this section are kept when you save it.": "Endringene i denne seksjonen beholdes når du lagrer.",
   "Keep editing": "Fortsett å redigere",
   "Discard changes": "Forkast endringer",
+  "Discard draft": "Forkast utkast",
   "Reload draft": "Last inn utkastet på nytt",
   "Loading profile": "Laster profilen",
   "Hide from Talent Directory": "Skjul fra talentoversikten",

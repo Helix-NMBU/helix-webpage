@@ -33,6 +33,7 @@ import { isLocalMemberMode } from "./local-mode";
 import { selectLocalMemberProfile } from "./local-member-profile-selection";
 import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature, useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
+import { clearMemberSessionState } from "./member-session-state";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
 import { FinanceAccessProvider, FinanceGate } from "./FinanceAccess";
 import { taskScopeKeys, taskScopes } from "../ProjectManagement/task-scopes";
@@ -140,13 +141,14 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
     };
   }, [attempt]);
   // Explicit sign-out can leave the member routes before the session watcher
-  // observes expiry. Keep mail across page changes only within this workspace.
-  useEffect(() => () => clearGmailSessionCache(), []);
+  // observes expiry. Keep mail, drafts and filters only within this workspace.
+  useEffect(() => () => { clearGmailSessionCache(); clearMemberSessionState(); }, []);
   useEffect(() => {
     // The CV editor manages its own session expiry and unsaved input.
     if (location.pathname === "/profile") return;
     return watchMemberSession(() => {
       clearGmailSessionCache();
+      clearMemberSessionState();
       navigate("/login", { replace: true });
     }, undefined, { current: landing?.userId ?? null });
   }, [navigate, location.pathname, landing?.userId]);

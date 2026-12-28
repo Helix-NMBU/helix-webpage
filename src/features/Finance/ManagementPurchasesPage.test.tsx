@@ -12,6 +12,7 @@ vi.mock("../Workspace/WorkspaceContext", () => ({ useWorkspace: () => ({ data: {
 vi.mock("./purchase-access", () => ({ isManagementMember: () => true }));
 vi.mock("./management-purchase-repository", () => ({ managementPurchaseRepository: () => ({ load: mocks.load }) }));
 vi.mock("./invoice-repository", () => ({ createInvoiceEvidenceApi: () => ({ open: vi.fn(), retry: vi.fn() }) }));
+import { clearMemberSessionState } from "../MemberPlatform/member-session-state";
 import ManagementPurchasesPage from "./ManagementPurchasesPage";
 
 const line = { budgetItemId: null, revision: 0 };
@@ -29,6 +30,7 @@ const choices: ManagementPurchaseChoices = {
 };
 let element: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  clearMemberSessionState();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.notify.mockReset(); mocks.load.mockReset().mockResolvedValue(choices);
   element = document.createElement("div"); document.body.append(element); root = createRoot(element);
@@ -71,6 +73,31 @@ it("searches and filters without losing the way back to every purchase", async (
   expect(titles()).toEqual(["Bolts"]);
   await click("button", "Remove filter for Reimbursed");
   expect(titles()).toHaveLength(2);
+});
+it("keeps search, filters and sorting after leaving the page, until the session ends", async () => {
+  const leave = () => act(async () => root.render(<p>Elsewhere</p>));
+  await show();
+  await click("th button", "Amount");
+  await click("button", "Filter purchases");
+  await click('[role="option"]', "Payment");
+  await click('[role="option"]', "Reimbursed");
+  await leave(); await show();
+  expect(titles()).toEqual(["Bolts"]);
+  expect(find("th", "Amount").getAttribute("aria-sort")).toBe("descending");
+  // A saved value that no longer exists must not hide every record.
+  await click("button", "Remove filter for Reimbursed");
+  await click("button", "Filter purchases");
+  await click('[role="option"]', "Supplier");
+  await click('[role="option"]', "Boltshop");
+  await search("steel");
+  await leave();
+  mocks.load.mockResolvedValue({ ...choices, purchases: choices.purchases.slice(0, 1) });
+  await show();
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Search purchases"]')!.value).toBe("steel");
+  expect(titles()).toEqual(["Steel plates"]);
+  expect(localStorage.length + sessionStorage.length).toBe(0);
+  await leave(); clearMemberSessionState(); await show();
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Search purchases"]')!.value).toBe("");
 });
 it("opens the invoice, project and payment details and returns focus to the row", async () => {
   await show();

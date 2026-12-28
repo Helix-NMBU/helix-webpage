@@ -1,8 +1,10 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canBrowseProjectBom } from "../Bom/access";
 import { ProjectBom } from "../Bom/ProjectBom";
+import { CommentThread } from "../PartnerDeals/CommentThread";
+import type { CommentRepository } from "../PartnerDeals/types";
 import { InvoiceTaskProgress } from "../PartnerDeals/InvoiceTaskProgress";
-import { canManageTask, canUpdateTaskStatus } from "./permissions";
+import { canCommentOnTask, canManageTask, canUpdateTaskStatus } from "./permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { IconCube, IconDiamonds } from "@tabler/icons-react";
@@ -14,6 +16,7 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
 import { CATEGORY_LABELS, TASK_PRIORITIES, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
+import { taskComments } from "./task-comments";
 import { TaskStatusControl } from "./TaskStatus";
 import { taskTypeName } from "./TaskFields";
 import { TaskEditor } from "./TaskEditor";
@@ -43,12 +46,12 @@ async function lookupTaskDeal(taskId: string, owner: { current: string | null })
   return typeof value.dealId === "string" && /^[0-9a-f-]{36}$/i.test(value.dealId) ? value.dealId : null;
 }
 
-export default function TaskDetailPage({ repository, loadPartnerDeal }: { repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
+export default function TaskDetailPage({ repository, loadPartnerDeal, comments }: { comments?: CommentRepository; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
   const { taskId = "" } = useParams();
-  return <TaskDetail key={taskId} taskId={taskId} repository={repository} loadPartnerDeal={loadPartnerDeal} />;
+  return <TaskDetail key={taskId} taskId={taskId} repository={repository} loadPartnerDeal={loadPartnerDeal} comments={comments} />;
 }
 
-function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId: string; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
+function TaskDetail({ taskId, repository: supplied, loadPartnerDeal, comments = taskComments }: { comments?: CommentRepository; taskId: string; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
   const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
   const { t, language } = useMemberLanguage();
   const [partnerDealId, setPartnerDealId] = useState<string | null>(null);
@@ -73,6 +76,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
   const location = useLocation();
   const navigate = useNavigate();
   const getRepository = useCallback(() => repository.current ??= supplied ? Promise.resolve(supplied) : projectRepository(), [supplied]);
+  const reportComments = useCallback((error: unknown, title: string) =>
+    notify(t(title), t(error instanceof Error ? error.message : "Please try again."), { variant: "error", href: null }), [notify, t]);
   const clearTask = useCallback(() => {
     // A project may still be visible after its task moved outside this member's scope.
     clearProjectWorkspaceCache();
@@ -186,6 +191,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
         {project && !task.followUpDealId && canBrowseProjectBom(directory?.data, project.id) && project.season === task.season &&
           <ProjectBom key={project.id} projectId={project.id} taskId={task.id} taskRevision={task.revision}
             onTaskUnavailable={clearTask} onReloadTask={reloadTask} />}
+        {!task.followUpDealId && <CommentThread embedded recordId={task.id} repo={comments} report={reportComments}
+          canPost={canCommentOnTask(task, workspace)} />}
       </article>
       <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
         <PropertyWidget title="Properties">

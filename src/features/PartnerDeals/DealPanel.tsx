@@ -12,7 +12,7 @@ import {
 import { Button } from "@libs/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { SheetDescription, SheetHeader, SheetTitle } from "@libs/components/ui/sheet";
-import { DealComments } from "./DealComments";
+import { CommentThread } from "./CommentThread";
 import { taskStatusNames } from "./AgreementDeliverables";
 import type { PipelineMember } from "./DealAssignee";
 import type { DealView } from "./DealCard";
@@ -347,7 +347,7 @@ export function DealPanel({
         </section>
       )}
       {initialView === "comments" && (
-        <DealComments dealId={deal.id} repo={repo} onChanged={onChanged} report={report}>
+        <CommentThread recordId={deal.id} repo={repo} onChanged={onChanged} report={report}>
           {deal.negotiationNotes?.trim() && (
             <section className="space-y-2 border-b pb-5">
               <h3 className="text-sm font-medium">{grant ? "Grant notes" : "Negotiation notes"}</h3>
@@ -358,7 +358,7 @@ export function DealPanel({
               })}
             </section>
           )}
-        </DealComments>
+        </CommentThread>
       )}
 
       {latestConflict && attempt && (

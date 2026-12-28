@@ -146,7 +146,8 @@ export function parseProjectMutation(value: unknown): ProjectMutation {
     const status = oneOf(body.status, TASK_STATUSES);
     const blockedReason = text(body.blockedReason, "blocked reason", 500);
     if (status === "blocked" && !blockedReason) return invalid("Explain what is blocking this task.");
-    return { action: body.action, id, expectedRevision, status, blockedReason };
+    return { action: body.action, id, expectedRevision, status, blockedReason,
+      ...(body.description !== undefined ? { description: text(body.description, "description", 2000) } : {}) };
   }
   return invalid();
 }

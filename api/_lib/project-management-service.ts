@@ -45,7 +45,7 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     and lower(auth.email) = viewer.email and auth."emailVerified" is true and auth.banned is not true
     and exists(select 1 from neon_auth.account linked where linked."userId" = auth.id and linked."providerId" = 'google' and linked."accountId" = viewer.google_sub)`;
 
-function projectError(error: unknown): never {
+export function projectError(error: unknown): never {
   if (error instanceof MemberCvError) throw error;
   const message = error instanceof Error ? error.message : "";
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Open the invoice task and record both the invoice sent date and payment received date before marking it done.");
@@ -61,7 +61,7 @@ function projectError(error: unknown): never {
   if (message.includes("project_department_exists")) throw new MemberCvError(400, "A department with this name already exists.");
   if (message.includes("project_department_name")) throw new MemberCvError(400, "Department names cannot be changed after creation.");
   if (message.includes("project_department_member")) throw new MemberCvError(400, "Choose active platform members and a Lead who belongs to the department.");
-  if (message.includes("project_task_lead_required")) throw new MemberCvError(403, "A Department Lead grant for this area is required to create, edit or assign tasks.");
+  if (message.includes("project_task_lead_required")) throw new MemberCvError(403, "Only Leads for this project or department can edit or assign tasks. Members can add tasks for themselves.");
   if (message.includes("project_forbidden")) throw new MemberCvError(403, "Project management access is required. Contact your project manager.");
   if (message.includes("project_not_found")) throw new MemberCvError(404, "This task or project is no longer available.");
   if (message.includes("season_schedule_conflict")) throw new MemberCvError(409, "The season schedule changed or is closed. Reload Season Overview before saving.");

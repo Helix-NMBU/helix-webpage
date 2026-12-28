@@ -19,7 +19,8 @@ import { DeleteRecord } from "./DeleteRecord";
 import { RecordIcon } from "./RecordIcon";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
 import { IconAdjustmentsHorizontal, IconSearch, IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/components/ui/empty";
@@ -309,12 +310,7 @@ export default function PartnerDirectory({
   const [editing, setEditing] = useState(false);
   const version = useRef(0);
   const deletedId = useRef<string | null>(null);
-  const [params, setParams] = useSearchParams();
-  // A second interaction can precede the router committing a search or filter change.
-  const latestParams = useRef(params);
-  useLayoutEffect(() => {
-    latestParams.current = params;
-  }, [params]);
+  const { params, setParams, latestParams, updateParams } = useLatestSearchParams();
   const contacts = kind === "contact",
     title = contacts ? "Contacts" : "Companies";
   const selected = params.get("record"),
@@ -367,8 +363,7 @@ export default function PartnerDirectory({
     for (const [key, value] of Object.entries(patch))
       if (value) next.set(key, value);
       else next.delete(key);
-    latestParams.current = next;
-    setParams(next, { replace });
+    updateParams(next, replace);
   }
   useEffect(() => {
     setEditing(false);

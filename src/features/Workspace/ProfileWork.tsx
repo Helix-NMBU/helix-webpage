@@ -13,7 +13,7 @@ import {
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { TaskComposer } from "../ProjectManagement/TaskComposer";
-import { canManageProject, canManageTask } from "../ProjectManagement/permissions";
+import { canManageProjectWork, canManageTask } from "../ProjectManagement/permissions";
 import {
   TaskStatusControl,
   TaskStatusIcon,
@@ -224,7 +224,7 @@ export function ProfileIssues({
       />
     );
   }
-  const manageable = workspace.projects.filter((p) => canManageProject(p, workspace));
+  const manageable = workspace.projects.filter((p) => canManageProjectWork(p, workspace));
   const group = params.get("group") ?? "status";
   const sub = params.get("subgroup") ?? "none";
   const entries = taskGroups(tasks, fields, group, params.has("empty"));

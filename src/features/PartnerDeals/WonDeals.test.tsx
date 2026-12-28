@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import { CvRequestError } from "../MemberCV/repository";
 import { WonDeals, type WonDeal } from "./WonDeals";
 const notify = vi.fn();
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
@@ -150,4 +151,35 @@ it("keeps grants separate from sponsor packages and planned invoices", async () 
  expect(el.textContent).toContain("No tasks recorded.");
  expect(el.textContent).not.toContain("Invoice Foundation");
  await act(async () => root.unmount());el.remove();
+});
+
+it("keeps an open amendment through a window refresh but still catches a colleague's change", async () => {
+  const item: WonDeal = { id: "deal", revision: 2, title: "Agreement", organizationName: "Partner", startsOn: null, endsOn: null, contactName: "", contactEmail: "", agreementLink: "", contributions: [], deliverables: [], tasks: [] };
+  const loadShared = vi.fn().mockResolvedValue({ deals: [item], canManage: true });
+  const request = vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: "This agreement changed. Reload it before continuing." }) });
+  vi.stubGlobal("fetch", request);
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<MemoryRouter initialEntries={["/partner-deals?deal=deal"]}><WonDeals loadShared={loadShared} /></MemoryRouter>));
+  await section(el, "changes");
+  const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent === label)!;
+  const reason = () => [...document.querySelectorAll("label")].find(node => node.textContent?.startsWith("Reason"))?.querySelector("textarea");
+  const focus = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+  await act(async () => button("Propose amendment").click());
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reason()!, "Keep my draft"); reason()!.dispatchEvent(new Event("input", { bubbles: true })); });
+
+  loadShared.mockResolvedValue({ deals: [{ ...item, revision: 3, title: "Changed by a colleague" }], canManage: true });
+  await focus();
+  expect(reason()?.value).toBe("Keep my draft");
+  loadShared.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await focus();
+  expect(reason()?.value).toBe("Keep my draft");
+  await act(async () => button("Save proposed amendment").click());
+  expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ expectedRevision: 2, reason: "Keep my draft" });
+  expect(reason()?.value).toBe("Keep my draft");
+
+  loadShared.mockRejectedValueOnce(new CvRequestError("You do not have access to partner agreements.", 403));
+  await focus();
+  expect(reason()).toBeUndefined();
+  expect(document.body.textContent).not.toContain("Partner");
+  await act(async () => root.unmount()); el.remove(); vi.unstubAllGlobals();
 });

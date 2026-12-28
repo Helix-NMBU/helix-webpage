@@ -168,6 +168,8 @@ Migration `026_department_access_levels.sql` adds Member, Viewer, and Lead acces
 
 Department Leads can edit settings and create, edit, assign, and delete projects, milestones, and tasks in their department. Members can view department work and update the status and blocked reason of tasks assigned to them. Viewers can only read department work. Legacy work-area grants do not grant department management access. Department access works independently of Season Overview access.
 
+Migration `119_task_access.sql` extends this. A project Lead who is a Member of one of the project's departments can create, edit, assign and delete that project's milestones and tasks. Project settings, project Leads, project deletion, BOM links and invoice progress stay with department Leads. Members can create tasks assigned only to themselves, edit the description of tasks assigned to them, and comment on tasks in their departments. Comments are visible to everyone who can open the task, and only the author can delete one. Viewers stay read-only, also when they are named project Lead. Apply the migration before releasing the matching application code.
+
 Deleting a project removes its milestones and tasks. Deleting a milestone removes its tasks. Both actions require confirmation and preserve recorded task status history. The migration must be applied before the matching application code is released.
 
 

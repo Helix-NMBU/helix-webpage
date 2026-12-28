@@ -9,6 +9,7 @@ import { Card, CardContent } from "@libs/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
 import { sponsorLevelLabels, type DealTask } from "./types";
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
+import { CvRequestError } from "../MemberCV/repository";
 import { memberSessionToken } from "../MemberCV/session";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
@@ -66,8 +67,12 @@ async function requestShared(owner: { current: string | null }): Promise<SharedR
   const token = await memberSessionToken(owner);
   const response = await fetch("/api/partner-deals?view=shared", { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
   const body = await response.json().catch(() => ({})) as SharedResult & { error?: string };
-  if (!response.ok) throw new Error(body.error || "Could not load agreements.");
+  if (!response.ok) throw new CvRequestError(body.error || "Could not load agreements.", response.status);
   return body;
+}
+/** An outage says nothing about access. Any other failure may mean that access has ended. */
+function isOutage(error: unknown) {
+  return error instanceof TypeError || (error instanceof CvRequestError && (error.status >= 500 || error.status === 429));
 }
 export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResult> }) {
   const { t } = useMemberLanguage();
@@ -97,18 +102,19 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   const load = useCallback(async () => {
     const current = ++generation.current;
     setFailed(false);
-    setDeals(null);
+    // Keep the open agreement mounted while it refreshes, so an unfinished form survives.
     try {
       const result = await (loadShared ? loadShared() : requestShared(owner));
       if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setCanViewFinance(result.canViewFinance===true);setSeasons(result.seasons??[]); }
     } catch (error) {
       if (generation.current !== current) return;
+      if (!isOutage(error)) setDeals(null);
       setFailed(true);
       notify("Could not load agreements", error instanceof Error ? error.message : "Please try again.", { variant: "error", action: { label: "Try again", onClick: () => { void load(); } } });
     }
   }, [loadShared, notify]);
   useEffect(() => {
-    owner.current = null; void load();
+    owner.current = null; setDeals(null); void load();
     const onFocus = () => { void load(); };
     window.addEventListener("focus", onFocus);
     return () => { generation.current++; window.removeEventListener("focus", onFocus); };
@@ -146,7 +152,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedResu
   if (!deal) return (
     <section className="people-directory" aria-label={t("Agreements")}>
       {!selected && <DirectoryHeader title={t("Agreements")} count={deals ? visibleDeals.length : undefined} />}
-      {failed ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
+      {failed && !deals ? <Button variant="outline" className="m-4 self-start" onClick={() => void load()}>{t("Try again")}</Button> : <>
         <div className="people-directory-toolbar">
           <Search label={t("Search agreements")} value={query} onChange={setQuery} />
         </div>

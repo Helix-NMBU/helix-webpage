@@ -4,8 +4,9 @@ import { useDealFollowUps } from "./useDealFollowUps";
 import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { IconCube, IconRefresh, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -29,7 +30,7 @@ import { PriorityIndicator } from "./MilestoneTableControls";
 import { InlineTaskDrafts } from "./InlineTaskDrafts";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "./TaskBoard";
 import { TaskComposer } from "./TaskComposer";
-import { canManageProject, canManageTask } from "./permissions";
+import { canAddTask, canManageTask } from "./permissions";
 import { MilestoneDateControl, MilestonePriorityControl } from "./MilestoneTableControls";
 import { PersonalTaskViewMenu } from "./PersonalTaskViewMenu";
 import {
@@ -62,14 +63,7 @@ export function PersonalTasks({
   onSaveAssignees: SaveBoardAssignees;
   onSaveProperties: SaveTaskProperties;
 }) {
-  const [params, setParams] = useSearchParams();
-  // Each click must see the preceding change even before the router renders it.
-  const latestParams = useRef(params);
-  useLayoutEffect(() => { latestParams.current = params; }, [params]);
-  function replaceParams(next: URLSearchParams) {
-    latestParams.current = next;
-    setParams(next, { replace: true });
-  }
+  const { params, latestParams, updateParams: replaceParams } = useLatestSearchParams();
   const { t, language } = useMemberLanguage();
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
@@ -86,8 +80,8 @@ export function PersonalTasks({
   const [creating, setCreating] = useState<Task["status"]>();
   const boardOpener = useRef<HTMLButtonElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const manageable = workspace.projects.filter(project => canManageProject(project, workspace));
-  const selected = manageable.find(project => project.id === options.project);
+  const addable = workspace.projects.filter(project => canAddTask(project, workspace));
+  const selected = addable.find(project => project.id === options.project);
   const today = osloDate();
   const assigned = assignedTasks(workspace);
   const disclosure = useListGroups();
@@ -183,7 +177,7 @@ export function PersonalTasks({
           {activeFilters.length > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {manageable.length > 0 && (
+          {addable.length > 0 && (
             <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating("todo")}>
               New task
             </Button>
@@ -205,7 +199,7 @@ export function PersonalTasks({
           />
         </div>
       </div>
-      {creating && manageable.length > 0 && (
+      {creating && addable.length > 0 && (
         <TaskComposer
           workspace={projectWorkspace}
           projectId={selected?.id ?? null}
@@ -217,7 +211,7 @@ export function PersonalTasks({
           onCloseAutoFocus={event => { event.preventDefault(); (boardOpener.current ?? trigger.current)?.focus(); boardOpener.current = null; }}
         />
       )}
-      {!manageable.length && !assigned.length && (
+      {!addable.length && !assigned.length && (
         <p className="mb-4 text-sm text-muted-foreground">
           {workspace.canManage
             ? "Create a project before adding tasks."
@@ -236,7 +230,7 @@ export function PersonalTasks({
         ) : options.view === "board" ? (
           <TaskBoard
             recovery={recovery}
-            onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
+            onCreate={addable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
             workspace={workspace}
             busy={busy || loading}
