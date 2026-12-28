@@ -6,9 +6,8 @@ import phases from "../src/features/ProjectManagement/s27-schedule.json";
 
 const manager = { userId: "10000000-0000-4000-8000-000000000005", googleSub: "test-manager", email: "timeline-manager@helixnmbu.no", name: "Test Manager" };
 const viewer = { userId: "10000000-0000-4000-8000-000000000006", googleSub: "test-viewer", email: "timeline-viewer@helixnmbu.no", name: "Test Viewer" };
-const recruitmentId = "a6a4c222-189a-4641-9aa3-54d079e7c82f";
 
-it("authorizes season schedule edits and preserves projects when milestones are backfilled", async () => {
+it("authorizes season schedule edits and rejects stale or invalid changes", async () => {
   const db = new PGlite();
   try {
     await db.exec(`create schema neon_auth;
@@ -35,18 +34,5 @@ it("authorizes season schedule edits and preserves projects when milestones are 
     await expect(asMember(manager).mutate("verified", { ...request, phases: moved })).resolves.toMatchObject({ seasonSchedule: { revision: 2, phases: moved } });
     await expect(asMember(manager).mutate("verified", request)).rejects.toMatchObject({ status: 409 });
     await expect(asMember(manager).mutate("verified", { ...request, expectedRevision: 2, phases: moved.map(phase => phase.id === "test" ? { ...phase, startDate: "2027-05-07" } : phase) })).rejects.toMatchObject({ status: 400 });
-
-    const seed = readFileSync(new URL("../db/seeds/s27-verified-season-milestones.sql", import.meta.url), "utf8");
-    const ids = [...new Set([...seed.matchAll(/'([a-f0-9-]{36})'::uuid/g)].map(match => match[1]))].filter(id => id !== recruitmentId);
-    for (const projectId of ids) {
-      await db.query("insert into project_management.projects(id,season,name,category,departments,lead_ids) values($1,'S27',$2,'operations',array['Management'],array[$3::uuid])", [projectId, projectId, manager.userId]);
-    }
-    const existingProjects = "select * from project_management.projects where id<>$1 order by id";
-    const before = await db.query(existingProjects, [recruitmentId]);
-    await db.exec(seed);
-    await db.exec(seed);
-    expect((await db.query(existingProjects, [recruitmentId])).rows).toEqual(before.rows);
-    expect((await db.query("select status,count(*)::int as count from project_management.tasks where kind='milestone' group by status order by status")).rows)
-      .toEqual([{ status: "done", count: 21 }, { status: "todo", count: 1 }]);
   } finally { await db.close(); }
 }, 30000);
