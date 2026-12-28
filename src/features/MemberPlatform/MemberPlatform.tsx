@@ -1,5 +1,5 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { ProfileContentSkeleton, WorkspaceShellSkeleton } from "./LoadingSkeletons";
+import { ProfileContentSkeleton, ReviewCardsSkeleton, WorkspaceShellSkeleton } from "./LoadingSkeletons";
 import {
   Navigate,
   Outlet,
@@ -31,7 +31,7 @@ import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
 import { selectLocalMemberProfile } from "./local-member-profile-selection";
-import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
+import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature, useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
 import { FinanceAccessProvider, FinanceGate } from "./FinanceAccess";
@@ -213,6 +213,14 @@ function RecruitmentFeatureRoute() {
   return <RequireMemberFeature feature="recruitment.manage"><RecruitmentAccess><RecruitmentPortal /></RecruitmentAccess></RequireMemberFeature>;
 }
 
+function FinanceReviewsRoute() {
+  const { member, status, reload } = useMemberFeatureAccess();
+  if (status === "loading") return <ReviewCardsSkeleton label="Loading funding reviews" />;
+  if (status === "unavailable") return <Button variant="outline" className="self-start" onClick={reload}>Try again</Button>;
+  if (!member?.sponsorPages.financeReviews) return <Navigate to="/" replace />;
+  return <FinanceGate page="overview"><FinanceReviews /></FinanceGate>;
+}
+
 export default function MemberPlatform() {
   return (
     <MemberThemeProvider>
@@ -239,7 +247,7 @@ export default function MemberPlatform() {
                 <Route path="partner-requests" element={<PartnerRequests />} />
                 <Route path="partner-access" element={<PartnerAccess />} />
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
-                <Route path="finance/sponsor-reviews" element={<FinanceReviews />} />
+                <Route path="finance/sponsor-reviews" element={<FinanceReviewsRoute />} />
                 <Route path="finance" element={<FinanceEntry page="overview" />} />
                 <Route path={financeRoutes.purchases} element={<ManagementPurchasesPage />} />
                 <Route path="departments/management/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />

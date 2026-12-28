@@ -1,3 +1,4 @@
+import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { FeatureToggleMenu } from "@/features/MemberPlatform/FeatureToggleMenu";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import { useId, useRef, useState } from "react";
@@ -141,6 +142,10 @@ export function NavUser({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            <ProviderUsage disabled={disabled} onNavigate={(to, opener) => {
+              setOpen(false);
+              onNavigate(to, trigger.current ?? opener);
+            }} />
             <FeatureToggleMenu disabled={disabled} />
             <Separator className="my-0.5" />
             <Button

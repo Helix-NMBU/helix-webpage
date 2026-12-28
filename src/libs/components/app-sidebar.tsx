@@ -50,7 +50,6 @@ import { MemberIconButton } from "@/features/MemberPlatform/MemberIconButton";
 import { MemberSearch, type SearchPage } from "@/features/MemberPlatform/MemberSearch";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
-import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { hasModuleWork } from "@/features/MemberPlatform/sidebar-destination";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { useRecruitmentAccess } from "@/features/MemberPlatform/RecruitmentAccess";
@@ -225,7 +224,6 @@ export function AppSidebar({
         <ChatSidebar disabled={disabled} onNavigate={onNavigate} />
       </SidebarContent>
       <SidebarFooter className="no-scrollbar max-h-[50svh] shrink-0 gap-1.5 overflow-y-auto py-1">
-        <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
           {getStarted}
           <SidebarMenuItem>

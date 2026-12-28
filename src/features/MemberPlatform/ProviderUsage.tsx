@@ -1,5 +1,5 @@
 import { IconGauge } from "@tabler/icons-react";
-import { SidebarMenuButton } from "@libs/components/ui/sidebar";
+import { Button } from "@libs/components/ui/button";
 import { useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { useMemberLanguage } from "./MemberLanguage";
 
@@ -19,9 +19,8 @@ export function ProviderUsage({ disabled, onNavigate }: {
   const description = percent === null ? t("Usage unavailable") : `${percent}%`;
 
   return (
-    <SidebarMenuButton
-      className="h-8 rounded-lg bg-sidebar-accent/70 text-xs font-medium"
-      tooltip={`${label} · ${description}`}
+    <Button variant="ghost"
+      className="h-8 w-full justify-start px-2 text-xs font-normal"
       aria-label={label}
       aria-description={description}
       title={percent === null ? description : undefined}
@@ -36,6 +35,6 @@ export function ProviderUsage({ disabled, onNavigate }: {
       )}
       <span className="truncate">{label}</span>
       <span className="ml-auto tabular-nums text-sidebar-foreground/75">{percent === null ? "—" : description}</span>
-    </SidebarMenuButton>
+    </Button>
   );
 }

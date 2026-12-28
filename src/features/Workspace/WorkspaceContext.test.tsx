@@ -38,6 +38,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 function show() {
   return act(async () => root.render(<MemoryRouter><WorkspaceProvider><VisibleProjects /></WorkspaceProvider></MemoryRouter>));
@@ -138,4 +139,19 @@ it("does not restore a denied directory from a late sidebar preference save", as
   await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
   await act(async () => { finish(previous); await saving; });
   expect(container.textContent).toBe("No directory");
+});
+
+
+it("rechecks directory permissions on focus even immediately after a successful read", async () => {
+  const previous = directoryFixture();
+  api.load.mockResolvedValueOnce(previous).mockResolvedValueOnce({ ...previous, projects: [], projectAccess: false }).mockResolvedValue(previous);
+  await show();
+  expect(container.textContent).toContain(previous.projects[0].name);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(api.load).toHaveBeenCalledTimes(2);
+  expect(container.textContent).not.toContain(previous.projects[0].name);
+  expect(api.clear).toHaveBeenCalled();
+  await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
+  expect(api.load).toHaveBeenCalledTimes(3);
+  expect(container.textContent).toContain(previous.projects[0].name);
 });
