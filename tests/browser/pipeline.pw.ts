@@ -495,8 +495,8 @@ test("contact phone editors share a searchable country picker and national forma
   // Wait for the first picker to finish closing before moving focus to the phone field.
   await expect(search).toHaveCount(0);
   await expect(country).toBeFocused();
-  await phone.fill("0047 46318917");
-  await expect(phone).toHaveValue("463-18-917");
+  await phone.fill("0047 41234567");
+  await expect(phone).toHaveValue("412-34-567");
   await expect(country).toContainText("+47");
   await country.click();
   await expect(search).toBeFocused();

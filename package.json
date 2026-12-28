@@ -11,6 +11,7 @@
   "scripts": {
     "preinstall": "npx only-allow npm",
     "postinstall": "npm run build:email-sanitizer",
+    "prepare": "node scripts/install-git-hooks.mjs",
     "build:email-sanitizer": "node scripts/build-email-sanitizer.mjs",
     "dev": "vite",
     "dev:member": "vite --mode member-local --host 127.0.0.1 --port 5190 --strictPort",
@@ -22,13 +23,14 @@
     "typecheck:api": "tsc --project tsconfig.api.json",
     "typecheck:api:runtime": "tsc --project tsconfig.api.runtime.json --noUnusedLocals --noUnusedParameters",
     "preview": "vite preview",
+    "check:secrets": "node scripts/check-secrets.mjs",
     "check:deployment-size": "node scripts/check-deployment-size.mjs",
     "neon:setup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/neon-setup.mjs",
     "typecheck:ui": "tsc --project tsconfig.ui.json",
     "verify:ui": "npm run typecheck:ui && playwright test",
     "verify:quick": "node scripts/verify-quick.mjs",
     "verify:screen": "node scripts/verify-screen.mjs",
-    "verify": "npm run typecheck && npm run typecheck:api && npm run typecheck:api:runtime && npm run lint && npm test && npm run build"
+    "verify": "npm run check:secrets && npm run typecheck && npm run typecheck:api && npm run typecheck:api:runtime && npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1153.0",

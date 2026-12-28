@@ -1,4 +1,4 @@
-// Fast checks for work in progress: types, lint and tests affected since main.
+// Fast checks for work in progress: secrets, types, lint and tests affected since main.
 // The full `npm run verify` and `npm run verify:ui` still decide whether to merge.
 import { execFileSync, spawn } from 'node:child_process';
 
@@ -12,6 +12,7 @@ try {
 }
 
 const staticChecks = [
+  ['Secrets', 'npm', ['run', '--silent', 'check:secrets']],
   ['Lint', 'npm', ['run', '--silent', 'lint']],
   ['Types: app', 'npm', ['run', '--silent', 'typecheck']],
   ['Types: API', 'npm', ['run', '--silent', 'typecheck:api']],
