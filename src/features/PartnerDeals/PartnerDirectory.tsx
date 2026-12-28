@@ -1,4 +1,5 @@
 import { PartnerDirectorySkeleton } from "../MemberPlatform/LoadingSkeletons";
+import { AddressInput } from "./AddressInput";
 import { DirectoryRecord } from "./DirectoryProfile";
 import { DirectorySort, outline } from "./DirectoryControls";
 import { DirectoryTransfer } from "./DirectoryTransfer";
@@ -10,17 +11,18 @@ import {
   readSort,
   writeSort,
   compareRows,
+  type Rule,
+  type Sort,
 } from "./directory-filters";
 import { DirectoryProperty, type DirectoryActions } from "./DirectoryProperty";
 import { DeleteRecord } from "./DeleteRecord";
 import { RecordIcon } from "./RecordIcon";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconAdjustmentsHorizontal, IconSearch, IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/components/ui/empty";
-import { Input } from "@libs/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -182,7 +184,8 @@ function Cell({
   }
 }
 
-function Grid({
+// Opening a filter or typing must not render every row again.
+const Grid = memo(function Grid({
   actions,
   rows,
   visible,
@@ -291,7 +294,7 @@ function Grid({
       </Table>
     </div>
   );
-}
+});
 export default function PartnerDirectory({
   kind,
   repository,
@@ -317,9 +320,9 @@ export default function PartnerDirectory({
   const selected = params.get("record"),
     creating = selected === "new";
   const query = params.get("q") ?? "";
-  const [showSearch, setShowSearch] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const focusSearch = useRef(false);
+  // Keep typing responsive while a long list catches up.
+  const term = useDeferredValue(query).toLowerCase().trim();
   const any = params.get("match") === "any";
   const requestedCompany = contacts ? params.get("company") : null;
   const companyId =
@@ -393,16 +396,14 @@ export default function PartnerDirectory({
     )?.focus();
     lastRow.current = null;
   }, [selected]);
-  if (!data)
-    return failed ? (
-      <Button variant="outline" className="self-start" onClick={() => void refresh()}>
-        Try again
-      </Button>
-    ) : (
-      <PartnerDirectorySkeleton title={title} />
-    );
-  const companies = [...data.organizations].sort((a, b) => a.name.localeCompare(b.name));
-  const seasons = [...data.seasons].sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const companies = useMemo(
+    () => [...(data?.organizations ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [data],
+  );
+  const seasons = useMemo(
+    () => [...(data?.seasons ?? [])].sort((a, b) => b.startDate.localeCompare(a.startDate)),
+    [data],
+  );
   const views: Record<string, string> = contacts
     ? { all: "All contacts", open: "Open deals", follow: "Upcoming follow-ups" }
     : { all: "All companies", sponsors: "All sponsors (lifetime)" };
@@ -417,7 +418,8 @@ export default function PartnerDirectory({
     kind,
   );
   // A view starts with an editable condition. An explicit empty array clears that default.
-  const summarized = all.map((e) => summarize(e, season?.id));
+  const seasonId = season?.id;
+  const summarized = useMemo(() => all.map((e) => summarize(e, seasonId)), [all, seasonId]);
   const rules =
     !params.has("filter") && lifetime
       ? summarized.some((row) => row.sponsor.count && !row.sponsor.seasons.size)
@@ -436,30 +438,51 @@ export default function PartnerDirectory({
   const requested = Array.from(new Set(params.get("columns")?.split(","))).filter((c): c is Column =>
     options.includes(c as Column),
   );
-  const visible = requested.length ? requested : defaults;
-  const term = query.toLowerCase().trim();
-  const rows = summarized
-    .filter(
-      (r) =>
-        (companyId === "all" || r.company.id === companyId) &&
-        (!season || r.sponsor.count > 0) &&
-        matches(r, term, contacts ? view : "all") &&
-        matchesRules(r, conditions, any),
-    )
-    .sort((a, b) => compareRows(a, b, sorts));
+  const shown = (requested.length ? requested : defaults).join(",");
+  const visible = useMemo(() => shown.split(",") as Column[], [shown]);
+  // Compare by content, so an unfinished filter keeps the same rows.
+  const applied = JSON.stringify([conditions, sorts]);
+  const rows = useMemo(() => {
+    const [active, order] = JSON.parse(applied) as [Rule[], Sort[]];
+    return summarized
+      .filter(
+        (r) =>
+          (companyId === "all" || r.company.id === companyId) &&
+          (!seasonId || r.sponsor.count > 0) &&
+          matches(r, term, contacts ? view : "all") &&
+          matchesRules(r, active, any),
+      )
+      .sort((a, b) => compareRows(a, b, order));
+  }, [summarized, applied, companyId, seasonId, term, contacts, view, any]);
   const show = (id?: string) => {
     if (id) lastRow.current = id;
     change({ record: id ?? null }, !!selected);
   };
-  const actions = {
-    repo,
-    refresh,
-    onDenied: () => {
-      version.current++;
-      setData(undefined);
-      setFailed(true);
-    },
-  };
+  const latestShow = useRef(show);
+  useLayoutEffect(() => {
+    latestShow.current = show;
+  });
+  const openRow = useCallback((row: Row) => latestShow.current(recordId(row)), []);
+  const actions = useMemo(
+    () => ({
+      repo,
+      refresh,
+      onDenied: () => {
+        version.current++;
+        setData(undefined);
+        setFailed(true);
+      },
+    }),
+    [repo, refresh],
+  );
+  if (!data)
+    return failed ? (
+      <Button variant="outline" className="self-start" onClick={() => void refresh()}>
+        Try again
+      </Button>
+    ) : (
+      <PartnerDirectorySkeleton title={title} />
+    );
   const returnAfterDelete = () => {
     const index = rows.findIndex((row) => recordId(row) === selected);
     const next = rows[index + 1] ?? rows[index - 1];
@@ -501,16 +524,6 @@ export default function PartnerDirectory({
     />
   );
   const searchLabel = "Search " + title.toLowerCase();
-  const openSearch = () => {
-    focusSearch.current = true;
-    setShowSearch(true);
-  };
-  function returnToSearch(event: Event) {
-    if (!focusSearch.current) return;
-    event.preventDefault();
-    focusSearch.current = false;
-    searchInput.current?.focus();
-  }
   const viewLabel = (key: string) =>
     key === "sponsors" ? "All Sponsors (Lifetime)" : key === "all" ? "All " + title : views[key];
   return (
@@ -553,7 +566,7 @@ export default function PartnerDirectory({
             data-directory-toolbar=""
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
@@ -586,7 +599,7 @@ export default function PartnerDirectory({
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline" className={outline}>
                     <IconAdjustmentsHorizontal aria-hidden />
@@ -594,9 +607,7 @@ export default function PartnerDirectory({
                     <IconChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={returnToSearch}>
-                  <DropdownMenuItem onSelect={openSearch}>{searchLabel}</DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                <DropdownMenuContent align="start" className="w-56">
                   <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
                   {options.map((c) => (
                     <DropdownMenuCheckboxItem
@@ -619,7 +630,6 @@ export default function PartnerDirectory({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => {
-                      setShowSearch(false);
                       change({
                         filter: null,
                         match: null,
@@ -648,6 +658,29 @@ export default function PartnerDirectory({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+              <div className="flex h-7 items-center rounded-[8px] border px-1 focus-within:ring-1 focus-within:ring-ring">
+                <IconSearch aria-hidden className="ml-1 size-4 text-muted-foreground" />
+                <AddressInput
+                  ref={searchInput}
+                  type="search"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  value={query}
+                  onValueChange={(q) => change({ q })}
+                  className="h-6 w-48 border-none px-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query && (
+                  <MemberIconButton
+                    label="Clear search"
+                    icon={IconX}
+                    size="icon-xs"
+                    onClick={() => {
+                      change({ q: null });
+                      searchInput.current?.focus();
+                    }}
+                  />
+                )}
+              </div>
               <DirectorySort
                 kind={kind}
                 lifetime={lifetime}
@@ -662,8 +695,6 @@ export default function PartnerDirectory({
                 seasons={seasons}
                 companies={companies}
                 any={any}
-                onSearch={openSearch}
-                onSearchClose={returnToSearch}
                 onChange={(next, matchAny) =>
                   change({
                     filter: next.length || lifetime ? JSON.stringify(next) : null,
@@ -679,29 +710,6 @@ export default function PartnerDirectory({
                   onChange={(id) => change({ company: id === "all" ? null : id })}
                 />
               )}
-              {(showSearch || query) && (
-                <div className="flex h-7 items-center rounded-[8px] border px-1 focus-within:ring-1 focus-within:ring-ring">
-                  <IconSearch aria-hidden className="ml-1 size-4 text-muted-foreground" />
-                  <Input
-                    ref={searchInput}
-                    type="search"
-                    aria-label={searchLabel}
-                    placeholder={searchLabel}
-                    value={query}
-                    onChange={(e) => change({ q: e.target.value })}
-                    className="h-6 w-44 border-none px-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
-                  />
-                  <MemberIconButton
-                    label="Clear search"
-                    icon={IconX}
-                    size="icon-xs"
-                    onClick={() => {
-                      setShowSearch(false);
-                      change({ q: null });
-                    }}
-                  />
-                </div>
-              )}
             </div>
           </div>
           {rows.length ? (
@@ -712,7 +720,7 @@ export default function PartnerDirectory({
               kind={kind}
               visible={visible}
               seasons={seasons}
-              open={(row) => show(recordId(row))}
+              open={openRow}
             />
           ) : (
             <Empty className="m-auto max-h-80">

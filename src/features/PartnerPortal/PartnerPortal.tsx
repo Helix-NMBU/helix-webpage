@@ -260,5 +260,5 @@ function PartnerPortalContent() {
 
 // The parent router mounts this at the partner host root and legacy partner URLs.
 export default function PartnerPortal() {
-  return <MemberThemeProvider><PartnerPortalContent /><FeedbackToaster /></MemberThemeProvider>;
+  return <MemberThemeProvider shadows><PartnerPortalContent /><FeedbackToaster /></MemberThemeProvider>;
 }
