@@ -202,18 +202,21 @@ export function ReviewCardsSkeleton({ label }: { label: string }) {
     {[0, 1].map(i => <div key={i} className="space-y-4 rounded-xl border bg-card p-6"><Skeleton className="h-5 w-56 max-w-full" /><Skeleton className="h-4 w-40" /><Skeleton className="h-8 w-32" /></div>)}
   </div>;
 }
-export function CalendarSkeleton() {
+export function CalendarSkeleton({ week = false }: { week?: boolean }) {
   const { t } = useMemberLanguage();
   return <section role="status" aria-label={t("Loading calendar")} className="min-w-0 px-1 py-2">
     <h1 className="sr-only">{t("Calendar")}</h1>
     <div className="mb-4 flex items-center gap-2"><Skeleton className="h-6 w-36" /><Skeleton className="h-8 w-16" /><Skeleton className="ml-auto h-8 w-24" /></div>
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
+    {week ? <div className="h-[calc(100dvh-13rem)] min-h-96 lg:h-[calc(100dvh-10.5rem)] overflow-hidden rounded-xl border" aria-hidden="true">
+      <div className="h-16 border-b" />
+      <div className="grid h-full grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]">{Array.from({ length: 8 }, (_, i) => <div key={i} className="border-l p-1.5 first:border-l-0">{i > 0 && i % 2 === 0 && <Skeleton className="mt-24 h-12" />}</div>)}</div>
+    </div> : <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
       <div className="overflow-hidden rounded-xl border" aria-hidden="true">
         <div className="h-9 bg-muted/40" />
         <div className="grid grid-cols-7">{Array.from({ length: 42 }, (_, i) => <div key={i} className="h-[clamp(5rem,11vh,9rem)] border-t border-l p-2 [&:nth-child(7n+1)]:border-l-0"><Skeleton className="size-4" /></div>)}</div>
       </div>
       <div className="space-y-3"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-24" /><Skeleton className="h-16 w-full rounded-xl" /></div>
-    </div>
+    </div>}
   </section>;
 }
 export function MailConnectionSkeleton() {
@@ -266,7 +269,7 @@ export function MemberRouteSkeleton() {
   else if (pathname === "/profile") content = <div className="space-y-5"><h1 className="sr-only">Profile</h1><ProfileContentSkeleton /></div>;
   else if (pathname === "/mail") content = <MailShellSkeleton />;
   else if (pathname === "/settings") content = <SettingsPageSkeleton />;
-  else if (pathname === "/calendar") content = <CalendarSkeleton />;
+  else if (pathname === "/calendar") content = <CalendarSkeleton week={params.get("view") === "week"} />;
   else if (pathname.startsWith("/teams/")) content = <TeamPageSkeleton />;
   return content;
 }

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -29,12 +30,167 @@ test("calendar supports keyboard navigation and event changes without inbox upda
   await page.reload();
   await entry.click();
   await dialog.getByLabel("Title").fill("Frame review");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: /All day.*Frame review/ }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete event" }).click();
   await expect(page.getByText("No events")).toBeVisible();
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+});
+
+test("double-clicking a day adds a Google Meet event with guests beside it", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-14T10:20:00"));
+  await page.goto("/calendar");
+  page.setDefaultTimeout(10_000);
+  const grid = page.getByRole("grid");
+  const cell = (day: string) => grid.getByRole("gridcell").filter({ has: page.getByText(day, { exact: true }) });
+  const editor = page.getByRole("dialog", { name: "New event" });
+  const title = editor.getByLabel("Title");
+  const schedule = page.getByRole("complementary", { name: "Schedule" });
+
+  // A click elsewhere closes an untouched event, and Escape returns to the day.
+  await cell("16").dblclick();
+  await expect(title).toBeFocused();
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("16 Dec");
+  await page.keyboard.press("Escape");
+  await expect(cell("16")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toBeFocused();
+  await cell("15").dblclick();
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("15 Dec");
+
+  // Typed work survives a stray click. Moving the start keeps the length.
+  await title.fill("Sponsor call");
+  await cell("9").first().dblclick();
+  await expect(title).toHaveValue("Sponsor call");
+  await editor.getByLabel("Start time").fill("13:30");
+  await expect(editor.getByLabel("End time")).toHaveValue("14:30");
+  // An end before the start runs past midnight, and typing on brings it back.
+  await editor.getByLabel("End time").fill("01:00");
+  await expect(editor.getByRole("button", { name: /^End date/ })).toContainText("16 Dec");
+  await editor.getByLabel("End time").fill("14:30");
+  await expect(editor.getByRole("button", { name: /^End date/ })).toHaveCount(0);
+  // The date picker closes on its own and keeps the event open.
+  for (const date of ["14 December", "15 December"]) {
+    await editor.getByRole("button", { name: /^Start date/ }).click();
+    await page.getByRole("dialog", { name: "Start date calendar" }).getByRole("gridcell", { name: new RegExp(date) }).click();
+    await expect(page.getByRole("dialog", { name: "Start date calendar" })).toHaveCount(0);
+    await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText(date.slice(0, 6));
+  }
+  await expect(title).toHaveValue("Sponsor call");
+  await editor.getByRole("switch", { name: "Google Meet video call" }).click();
+  const guests = editor.getByRole("combobox", { name: "Add guests by email" });
+  await guests.fill("ada");
+  await guests.press("Enter");
+  await expect(page.locator("[data-sonner-toast]")).toContainText("full email address");
+  await guests.fill("ada@example.invalid");
+  await guests.press("Enter");
+  await expect(editor.getByRole("list", { name: "Guests" })).toContainText("ada@example.invalid");
+  await editor.getByRole("button", { name: "Create event" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(schedule.getByRole("link", { name: "Join Google Meet for Sponsor call" })).toHaveAttribute("href", /^https:\/\/meet\.google\.com\//);
+
+  // The event opens from the month, and its call can be removed.
+  await page.reload();
+  await cell("15").getByRole("button", { name: /Sponsor call\s*13:30/ }).click();
+  const edit = page.getByRole("dialog", { name: "Edit event" });
+  await expect(edit.getByRole("link", { name: "Join Google Meet" })).toBeVisible();
+  await edit.getByRole("switch", { name: "Google Meet video call" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: /Sponsor call/ })).toBeVisible();
+  await expect(schedule.getByRole("link")).toHaveCount(0);
+
+  // A neighboring month's day opens on that day without turning the page.
+  await grid.getByRole("gridcell").last().dblclick();
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("10 Jan 2027");
+  await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
+});
+
+test("the week view adds events at an hour, keeps the day between layouts and is remembered", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T10:20:00"));
+  await page.goto("/calendar");
+  page.setDefaultTimeout(10_000);
+  await page.getByRole("tab", { name: "Week" }).click();
+  await expect(page).toHaveURL(/view=week/);
+  await expect(page.getByRole("heading", { name: "14 – 20 December 2026 Week 51" })).toBeVisible();
+  const week = page.getByRole("region", { name: "Week" });
+  const slot = (at: string) => week.locator(`[data-slot-time="${at}"]`);
+  const editor = page.getByRole("dialog", { name: "New event" });
+  const thursday = week.getByRole("button", { name: "Thu 17" });
+  await expect(slot("2026-12-17T13:30")).toBeInViewport();
+
+  await slot("2026-12-17T13:30").dblclick();
+  await expect(editor.getByLabel("Title")).toBeFocused();
+  await expect(editor.getByLabel("Start time")).toHaveValue("13:30");
+  await expect(editor.getByLabel("End time")).toHaveValue("14:30");
+  // Focus returns to the day, where Enter adds an event from the keyboard.
+  await page.keyboard.press("Escape");
+  await expect(thursday).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editor.getByRole("button", { name: /^Start date/ })).toContainText("17 Dec");
+  await page.keyboard.press("Escape");
+  await slot("2026-12-17T13:30").dblclick();
+  await editor.getByLabel("Title").fill("Frame review");
+  await editor.getByLabel("Title").press("Enter");
+  const event = week.getByRole("button", { name: /Frame review\s*13:30 – 14:30/ });
+  await expect(event).toBeVisible();
+
+  await week.locator('[data-all-day="2026-12-18"]').dblclick();
+  await expect(editor.getByRole("checkbox", { name: "All day" })).toBeChecked();
+  await editor.getByLabel("Title").fill("Test day");
+  await editor.getByLabel("Title").press("Enter");
+  await expect(week.locator('[data-all-day="2026-12-18"]').getByRole("button", { name: "Test day" })).toBeVisible();
+  const result = await new AxeBuilder({ page }).include('[data-slot="member-page-content"]').analyze();
+  expect(result.violations.map(violation => violation.id)).toEqual([]);
+
+  // Returning to Calendar restores the week. The month shows the same events.
+  await page.goto("/tasks");
+  await page.goto("/calendar");
+  await expect(event).toBeVisible();
+  await event.click();
+  await expect(page.getByRole("dialog", { name: "Edit event" }).getByLabel("Title")).toHaveValue("Frame review");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("heading", { name: "28 Dec 2026 – 3 Jan 2027 Week 53" })).toBeVisible();
+  await page.getByRole("button", { name: "Today" }).click();
+  await page.getByRole("tab", { name: "Month" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect(page.getByRole("gridcell").getByRole("button", { name: /Frame review/ })).toBeVisible();
+});
+
+test("an invitation shows its details in Bokmål without editing controls", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.clock.setFixedTime(new Date("2026-12-14T10:20:00"));
+  await page.addInitScript(() => {
+    localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb");
+    localStorage.setItem("helix-member-local-calendar", JSON.stringify([{
+      id: "invite", etag: "1", summary: "Partnermøte", description: "<p>Agenda<br>Neste steg</p>",
+      start: { dateTime: new Date("2026-12-14T12:00").toISOString() }, end: { dateTime: new Date("2026-12-14T13:00").toISOString() },
+      organizer: { email: "ada@example.invalid", displayName: "Ada" }, hangoutLink: "https://meet.google.com/abc-defg-hij",
+      attendees: [{ email: "bo@example.invalid", responseStatus: "accepted" }],
+    }]));
+  });
+  await page.goto("/calendar");
+  await page.getByRole("gridcell").getByRole("button", { name: /Partnermøte/ }).click();
+  const details = page.getByRole("dialog", { name: "Avtaledetaljer" });
+  await expect(details).toContainText("Arrangert av Ada");
+  await expect(details.getByRole("list", { name: "Gjester" })).toContainText("Akseptert");
+  await expect(details.getByRole("link", { name: "Bli med i Google Meet" })).toBeVisible();
+  await expect(details.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  // Contrast is only meaningful once the popover has faded in.
+  const settled = () => page.locator('[data-slot="popover-content"]').evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+  await settled();
+  const popover = await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze();
+  expect(popover.violations.map(violation => violation.id)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Ny avtale" }).click();
+  await expect(page.getByLabel("Tittel")).toBeFocused();
+  await settled();
+  const form = await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze();
+  expect(form.violations.map(violation => violation.id)).toEqual([]);
 });
 
 test("project changes persist across grouped lists, board moves and reloads", async ({ page }) => {

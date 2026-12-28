@@ -12,6 +12,7 @@ const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   [/^\/projects\/[^/]+\/?$/, ["view", "tab", "status", "priority", "completed", "sort", "group", "columns", "search"]],
   [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "completed", "sort", "group", "columns", "search"]],
   [/^\/departments\/[^/]+\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
+  [/^\/calendar\/?$/, ["view"]],
   [/^\/season-overview\/?$/, ["startEvent", "endEvent", "events", "overviewProjectColumns", "overviewMilestoneColumns"]],
   [/^\/members\/?$/, ["columns", "sort", "direction", "group"]],
   [/^\/departments\/?$/, ["search"]],
