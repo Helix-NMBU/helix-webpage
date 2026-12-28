@@ -480,6 +480,8 @@ test("grouped projects share a header and count each project once across layouts
   await projects.getByRole("button", { name: "Project display settings" }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.keyboard.press("Escape");
+  // Closing the settings moves focus. Wait for it before using the keyboard on a link.
+  await expect(projects.getByRole("button", { name: "Project display settings" })).toBeFocused();
   await expect(links).toHaveCount(2);
   await links.first().press("Enter");
   await expect(page).toHaveURL(/\/projects\/[^/?]+/);

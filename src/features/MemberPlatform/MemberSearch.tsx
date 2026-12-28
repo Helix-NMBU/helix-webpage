@@ -154,7 +154,7 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-keyshortcuts="Meta+K Control+K"
-        className="min-w-0 flex-1 justify-start gap-2 border-sidebar-border bg-background px-2 font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground dark:hover:bg-sidebar-accent"
+        className="w-36 min-w-0 shrink justify-start gap-2 rounded-lg border-sidebar-border bg-background px-2.5 font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground dark:hover:bg-sidebar-accent"
         onClick={() => change(true)}
       >
         <IconSearch aria-hidden="true" />
@@ -164,7 +164,7 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
       <Dialog open={open} onOpenChange={change}>
         <DialogContent
           showCloseButton={false}
-          className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+          className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-3xl p-0 sm:max-w-3xl"
           onInteractOutside={allowToastAction}
           onCloseAutoFocus={event => {
             event.preventDefault();
@@ -177,18 +177,18 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
             <CommandInput
               value={query}
               onValueChange={value => { setQuery(value); if (value.trim()) setSearching(true); }}
-              className="h-12"
+              className="h-14 text-base"
               aria-label={t("Search")}
               placeholder={t("Search pages, projects, tasks and people")}
             />
-            <CommandList aria-busy={loading} className="max-h-[min(26rem,60vh)] scroll-py-1 overscroll-contain">
+            <CommandList aria-busy={loading} className="max-h-[min(28rem,60vh)] scroll-py-2 p-1 overscroll-contain">
               <CommandEmpty>{t(loading ? "Searching…" : "No results found.")}</CommandEmpty>
               {groups.map(({ group, items }) => (
                 <CommandGroup key={group} heading={t(group)}>
                   {items.map(item => {
                     const Icon = (group === "Pages" && pages.find(page => page.url === item.url)?.icon) || icons[group];
                     return (
-                      <CommandItem key={item.id} value={`${group}:${item.id}`} className="min-h-9" onSelect={() => {
+                      <CommandItem key={item.id} value={`${group}:${item.id}`} className="min-h-10 rounded-xl px-3" onSelect={() => {
                         change(false);
                         onNavigate(item.url, trigger.current ?? undefined);
                       }}>

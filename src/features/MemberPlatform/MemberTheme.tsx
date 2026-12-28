@@ -10,7 +10,7 @@ function initialTheme(): MemberTheme {
 }
 const ThemeContext = createContext<{ theme: MemberTheme; setTheme: (theme: MemberTheme) => void } | null>(null);
 
-export function MemberThemeProvider({ children }: { children: ReactNode }) {
+export function MemberThemeProvider({ shadows = false, children }: { shadows?: boolean; children: ReactNode }) {
   const [theme, updateTheme] = useState<MemberTheme>(initialTheme);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const resolved = theme === "system" ? systemDark ? "dark" : "light" : theme;
@@ -33,6 +33,11 @@ export function MemberThemeProvider({ children }: { children: ReactNode }) {
       root.classList.toggle("dark", wasDark);
     };
   }, [resolved]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-member-shadows", shadows);
+    return () => root.removeAttribute("data-member-shadows");
+  }, [shadows]);
   function setTheme(next: MemberTheme) {
     updateTheme(next);
     try { localStorage.setItem(MEMBER_THEME_KEY, next); } catch { /* Keep the current choice when storage is blocked. */ }

@@ -156,6 +156,8 @@ test("buyers allocate existing lines, recover a stale draft and expose only quan
       return write.call(this, key, value);
     };
   });
+  // The form is disabled until the saved version has loaded.
+  await expect(allocate).toBeEnabled();
   await allocate.press("Enter");
   await expect(quantity).toHaveValue("4");
   await page.getByRole("button", { name: "Try again", exact: true, includeHidden: true }).click();
