@@ -13,12 +13,15 @@ import {
   CalendarWeeks,
 } from "@ui-sdk/react/calendar";
 import { Button } from "@libs/components/ui/button";
+import { ButtonGroup } from "@libs/components/ui/button-group";
 import { MemberIconButton } from "./MemberIconButton";
 import { useMemberLanguage } from "./MemberLanguage";
 import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useNotify } from "./MemberNotifications";
 import { CalendarEventPopover } from "./CalendarEventPopover";
+import { CalendarWeek, type NewEventAt } from "./CalendarWeek";
+import { weekLabel, weekNumber, weekStart } from "./calendar-week";
 import {
   calendarRequest,
   CalendarError,
@@ -47,14 +50,19 @@ function startsOn(event: CalendarEvent, day: string) {
   return start && start.startsWith(day) ? start.slice(11) : undefined;
 }
 
+type Editor = NewEventAt & { event?: CalendarEvent; anchor: HTMLElement; returnFocus?: HTMLElement | null };
+
 export default function CalendarPage() {
   const notify = useNotify();
   const { language, t } = useMemberLanguage();
   const [params, setParams] = useSearchParams();
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState(() => day.slice(0, 7));
-  const [editor, setEditor] = useState<{ day: string; event?: CalendarEvent; anchor: HTMLElement }>();
+  const [editor, setEditor] = useState<Editor>();
   const dirty = useRef(false);
+  const week = params.get("view") === "week";
+  const first = week ? weekStart(day) : monthGridStart(month);
+  const shownDays = week ? 7 : 42;
   const [connected, setConnected] = useState<boolean>();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -74,20 +82,23 @@ export default function CalendarPage() {
       t(failure === "account" ? "Choose your Helix Google account." : "Try again and allow calendar access."),
       { id: "calendar-connect", variant: "error" },
     );
-    setParams({}, { replace: true });
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("connection");
+      return next;
+    }, { replace: true });
   }, [notify, params, setParams, t]);
 
   const load = useCallback(async () => {
     const id = ++request.current;
     setLoading(true);
-    const start = monthGridStart(month);
     const instant = (value: string) => new Date(value + "T00:00").toISOString();
     try {
       const result = await calendarRequest(
         owner,
         new URLSearchParams({
-          start: instant(start),
-          end: instant(offsetDay(start, 42)),
+          start: instant(first),
+          end: instant(offsetDay(first, shownDays)),
         }).toString(),
       );
       if (id !== request.current) return;
@@ -108,7 +119,7 @@ export default function CalendarPage() {
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [month, notify, t]);
+  }, [first, shownDays, notify, t]);
 
   useEffect(() => {
     void load();
@@ -144,20 +155,29 @@ export default function CalendarPage() {
   /** Selects a day and turns the month only when the day is not on screen. */
   function showDay(next: string) {
     setDay(next);
-    const first = monthGridStart(month);
-    if (next < first || next > offsetDay(first, 41)) setMonth(next.slice(0, 7));
+    if (next < first || next >= offsetDay(first, shownDays)) setMonth(next.slice(0, 7));
   }
-  function openEditor(next: { day: string; event?: CalendarEvent; anchor: HTMLElement }) {
+  function openEditor(next: Editor) {
     // Never replace an event the member is still typing.
     if (!dirty.current) setEditor(next);
   }
-  function navigateMonth(delta: number) {
+  function showView(next: "month" | "week") {
+    setMonth(day.slice(0, 7));
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === "week") updated.set("view", next);
+      else updated.delete("view");
+      return updated;
+    }, { replace: true });
+  }
+  function navigate(delta: number) {
+    if (week) return setDay(offsetDay(day, delta * 7));
     const date = new Date(month + "-01T12:00");
     date.setMonth(date.getMonth() + delta);
     showMonth(localDate(date).slice(0, 7));
   }
 
-  if (connected === undefined && loading) return <CalendarSkeleton />;
+  if (connected === undefined && loading) return <CalendarSkeleton week={week} />;
   if (!connected)
     return (
       <section className="m-auto max-w-sm space-y-3 py-12 text-center">
@@ -198,14 +218,27 @@ export default function CalendarPage() {
         }}
       >
         <header className="mb-4 flex flex-wrap items-center gap-1">
-          <CalendarHeading className="mr-2 min-w-36 text-base font-medium first-letter:uppercase" />
-          <MemberIconButton icon={IconChevronLeft} label="Previous month" onClick={() => navigateMonth(-1)} />
-          <MemberIconButton icon={IconChevronRight} label="Next month" onClick={() => navigateMonth(1)} />
+          {week ? (
+            <h2 className="mr-2 flex min-w-36 items-baseline gap-2 text-base font-medium">
+              {weekLabel(first, locale)}
+              <span className="text-xs font-normal text-muted-foreground">{t("Week {number}", { number: weekNumber(first) })}</span>
+            </h2>
+          ) : <CalendarHeading className="mr-2 min-w-36 text-base font-medium first-letter:uppercase" />}
+          <MemberIconButton icon={IconChevronLeft} label={week ? "Previous week" : "Previous month"} onClick={() => navigate(-1)} />
+          <MemberIconButton icon={IconChevronRight} label={week ? "Next week" : "Next month"} onClick={() => navigate(1)} />
           <Button size="sm" variant="outline" className="ml-2" onClick={() => { setDay(today()); setMonth(today().slice(0, 7)); }}>
             {t("Today")}
           </Button>
+          <ButtonGroup aria-label={t("Calendar view")} className="ml-auto">
+            {(["month", "week"] as const).map((view) => (
+              <Button key={view} size="sm" variant="outline" aria-pressed={week === (view === "week")}
+                className="text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => showView(view)}>
+                {t(view === "week" ? "Week" : "Month")}
+              </Button>
+            ))}
+          </ButtonGroup>
           <MemberIconButton
-            className="ml-auto mr-1"
+            className="mx-1"
             label="Refresh calendar"
             icon={IconRefresh}
             disabled={loading}
@@ -215,7 +248,24 @@ export default function CalendarPage() {
             {t("New event")}
           </Button>
         </header>
-        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        {week ? (
+          <CalendarWeek
+            first={first}
+            day={day}
+            events={events}
+            locale={locale}
+            draft={editor && !editor.event ? editor : undefined}
+            onSelect={setDay}
+            onCreate={(at, anchor, returnFocus) => {
+              setDay(at.day);
+              openEditor({ ...at, anchor, returnFocus });
+            }}
+            onOpen={(date, event, anchor) => {
+              setDay(date);
+              openEditor({ day: date, event, anchor });
+            }}
+          />
+        ) : <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
           <div className="min-w-0 overflow-hidden rounded-xl border">
             <CalendarGrid className="w-full table-fixed border-collapse text-[13px]">
               <CalendarWeekdays>
@@ -328,14 +378,15 @@ export default function CalendarPage() {
               </div>;
             })}
           </aside>
-        </div>
+        </div>}
       </Calendar>
       {editor && (
         <CalendarEventPopover
-          key={editor.event?.id ?? "new-" + editor.day}
-          day={editor.day}
+          key={editor.event?.id ?? `new-${editor.day}-${editor.time}-${editor.allDay}`}
+          at={editor}
           event={editor.event}
           anchor={editor.anchor}
+          returnFocus={editor.returnFocus}
           dirty={dirty}
           knownGuests={knownGuests}
           onClose={() => setEditor(undefined)}

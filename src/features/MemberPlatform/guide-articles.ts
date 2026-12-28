@@ -41,11 +41,13 @@ export const articles: readonly GuideTopic[] = [
     en: article("Use Google Calendar", "Calendar shows your primary Google calendar.", [
       "Open Calendar below Home and connect your Helix Google account.",
       "Choose a day to see its schedule. Double-click a day, or select New event, to add an event. Select an event to edit it.",
+      "Select Week to see the hours of each day. Double-click an hour to add an event at that time. Your choice of Month or Week is remembered.",
       "Turn on Google Meet to add a video call, and add guests by email. Google emails them the invitation. Select Join when the meeting starts.",
     ], "Saved changes appear in Google Calendar.", "Refresh the calendar or reconnect if access expires."),
     nb: article("Bruk Google Kalender", "Kalender viser hovedkalenderen din fra Google.", [
       "Åpne Kalender under Hjem og koble til Google-kontoen din for Helix.",
       "Velg en dag for å se planen. Dobbeltklikk på en dag, eller velg Ny avtale, for å legge til en avtale. Velg en avtale for å redigere den.",
+      "Velg Uke for å se timene i hver dag. Dobbeltklikk på et klokkeslett for å legge til en avtale da. Valget mellom Måned og Uke blir husket.",
       "Slå på Google Meet for å legge til en videosamtale, og legg til gjester med e-post. Google sender dem invitasjonen. Velg Bli med når møtet starter.",
     ], "Lagrede endringer vises i Google Kalender.", "Oppdater kalenderen eller koble til på nytt hvis tilgangen utløper."),
   },

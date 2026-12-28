@@ -9,6 +9,7 @@ import { Textarea } from "@libs/components/ui/textarea";
 import { useMemberLanguage } from "./MemberLanguage";
 import { MemberIconButton } from "./MemberIconButton";
 import { useNotify } from "./MemberNotifications";
+import type { NewEventAt } from "./CalendarWeek";
 import {
   defaultStart,
   guestsOf,
@@ -27,10 +28,10 @@ const plainText = (html: string) =>
   new DOMParser().parseFromString(html.replace(/<br\s*\/?>|<\/p>/gi, "\n"), "text/html").body.textContent?.trim();
 
 type Times = { startDate: string; startTime: string; endDate: string; endTime: string };
-function initialTimes(day: string, event?: CalendarEvent): Times {
+function initialTimes({ day, time }: NewEventAt, event?: CalendarEvent): Times {
   const start = event?.start.dateTime
     ? localDate(new Date(event.start.dateTime))
-    : event?.start.date ? event.start.date + "T09:00" : defaultStart(day);
+    : event?.start.date ? event.start.date + "T09:00" : time ? `${day}T${time}` : defaultStart(day);
   const end = event?.end.dateTime
     ? localDate(new Date(event.end.dateTime))
     : event?.end.date ? offsetDay(event.end.date, -1) + "T10:00"
@@ -49,17 +50,21 @@ function moveStart(times: Times, change: Partial<Times>): Times {
 }
 
 export function CalendarEventPopover({
-  day,
+  at,
   event,
   anchor,
+  returnFocus,
   dirty,
   knownGuests,
   onSave,
   onClose,
 }: {
-  day: string;
+  /** Where a new event starts. */
+  at: NewEventAt;
   event?: CalendarEvent;
   anchor: HTMLElement;
+  /** Takes focus on closing, when the anchor cannot. */
+  returnFocus?: HTMLElement | null;
   /** Tells the page that closing would lose typed changes. */
   dirty: RefObject<boolean>;
   knownGuests: string[];
@@ -117,14 +122,15 @@ export function CalendarEventPopover({
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           if (document.activeElement !== document.body) return;
-          const target = anchor.isConnected ? anchor
+          const origin = returnFocus ?? anchor;
+          const target = origin.isConnected ? origin
             : document.querySelector<HTMLElement>('[aria-label="' + CSS.escape(t("Calendar")) + '"] [role="gridcell"][tabindex="0"]');
           target?.focus();
         }}
       >
         {readOnly
           ? <EventDetails event={event} language={language} />
-          : <EventForm day={day} event={event} busy={busy} knownGuests={knownGuests} onSave={save} onClose={onClose}
+          : <EventForm at={at} event={event} busy={busy} knownGuests={knownGuests} onSave={save} onClose={onClose}
               onDirty={() => { dirty.current = true; }} />}
       </PopoverContent>
     </Popover>
@@ -206,8 +212,8 @@ function EventDetails({ event, language }: { event: CalendarEvent; language: "en
   );
 }
 
-function EventForm({ day, event, busy, knownGuests, onDirty, onSave, onClose }: {
-  day: string;
+function EventForm({ at, event, busy, knownGuests, onDirty, onSave, onClose }: {
+  at: NewEventAt;
   event?: CalendarEvent;
   busy: boolean;
   knownGuests: string[];
@@ -218,8 +224,8 @@ function EventForm({ day, event, busy, knownGuests, onDirty, onSave, onClose }: 
   const { t } = useMemberLanguage();
   const notify = useNotify();
   const [deleting, setDeleting] = useState(false);
-  const [allDay, setAllDay] = useState(Boolean(event?.start.date));
-  const [times, setTimes] = useState(() => initialTimes(day, event));
+  const [allDay, setAllDay] = useState(event ? Boolean(event.start.date) : at.allDay === true);
+  const [times, setTimes] = useState(() => initialTimes(at, event));
   const call = event && videoCall(event);
   const hadMeet = !!call?.meet || (!!event && meetPending(event));
   const [meet, setMeet] = useState(hadMeet);

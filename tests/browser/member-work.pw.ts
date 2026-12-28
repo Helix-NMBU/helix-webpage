@@ -94,6 +94,59 @@ test("double-clicking a day adds a Google Meet event with guests beside it", asy
   await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
 });
 
+test("the week view adds events at an hour, keeps the day between layouts and is remembered", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T10:20:00"));
+  await page.goto("/calendar");
+  page.setDefaultTimeout(10_000);
+  await page.getByRole("button", { name: "Week", exact: true }).click();
+  await expect(page).toHaveURL(/view=week/);
+  await expect(page.getByRole("heading", { name: "14 – 20 December 2026 Week 51" })).toBeVisible();
+  const week = page.getByRole("region", { name: "Week" });
+  const slot = (at: string) => week.locator(`[data-slot-time="${at}"]`);
+  const editor = page.getByRole("dialog", { name: "New event" });
+  const thursday = week.getByRole("button", { name: "Thu 17" });
+  await expect(slot("2026-12-17T13:30")).toBeInViewport();
+
+  await slot("2026-12-17T13:30").dblclick();
+  await expect(editor.getByLabel("Title")).toBeFocused();
+  await expect(editor.getByLabel("Start time")).toHaveValue("13:30");
+  await expect(editor.getByLabel("End time")).toHaveValue("14:30");
+  // Focus returns to the day, where Enter adds an event from the keyboard.
+  await page.keyboard.press("Escape");
+  await expect(thursday).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(editor.getByLabel("Start date")).toHaveValue("2026-12-17");
+  await page.keyboard.press("Escape");
+  await slot("2026-12-17T13:30").dblclick();
+  await editor.getByLabel("Title").fill("Frame review");
+  await editor.getByLabel("Title").press("Enter");
+  const event = week.getByRole("button", { name: /Frame review\s*13:30 – 14:30/ });
+  await expect(event).toBeVisible();
+
+  await week.locator('[data-all-day="2026-12-18"]').dblclick();
+  await expect(editor.getByRole("checkbox", { name: "All day" })).toBeChecked();
+  await editor.getByLabel("Title").fill("Test day");
+  await editor.getByLabel("Title").press("Enter");
+  await expect(week.locator('[data-all-day="2026-12-18"]').getByRole("button", { name: "Test day" })).toBeVisible();
+  const result = await new AxeBuilder({ page }).include('[data-slot="member-page-content"]').analyze();
+  expect(result.violations.map(violation => violation.id)).toEqual([]);
+
+  // Returning to Calendar restores the week. The month shows the same events.
+  await page.goto("/tasks");
+  await page.goto("/calendar");
+  await expect(event).toBeVisible();
+  await event.click();
+  await expect(page.getByRole("dialog", { name: "Edit event" }).getByLabel("Title")).toHaveValue("Frame review");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("heading", { name: "28 Dec 2026 – 3 Jan 2027 Week 53" })).toBeVisible();
+  await page.getByRole("button", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect(page.getByRole("gridcell").getByRole("button", { name: /Frame review/ })).toBeVisible();
+});
+
 test("an invitation shows its details in Bokmål without editing controls", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.clock.setFixedTime(new Date("2026-12-14T10:20:00"));

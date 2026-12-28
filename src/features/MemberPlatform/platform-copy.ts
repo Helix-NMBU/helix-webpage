@@ -1180,4 +1180,10 @@ export const platformNorwegian: Record<string, string> = {
   "Connect Google Calendar to save changes.": "Koble til Google Kalender for å lagre endringer.",
   "video call": "videosamtalen",
   "Google Calendar denied access. Check your permissions.": "Google Kalender ga ikke tilgang. Sjekk tillatelsene dine.",
+  "Week": "Uke",
+  "Month": "Måned",
+  "Week {number}": "Uke {number}",
+  "Previous week": "Forrige uke",
+  "Next week": "Neste uke",
+  "Calendar view": "Kalendervisning",
 };
