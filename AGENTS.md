@@ -15,6 +15,12 @@
 - When a shared control does not cover the interaction, use `node_modules/@ui-sdk/react/docs/llms.txt` to find the SDK's components and behaviors before writing custom keyboard navigation, focus, selection, dismissal, or drag and drop. Reuse the smallest component or behavior that fits. For custom composition, use the component authoring guidance in `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`.
 - Use Helix components and theme tokens for presentation. Keep workflow rules and persistence in the feature. Verify the affected keyboard and pointer flows, including focus and dismissal where applicable.
 
+## Branch names
+
+- Name branches `<type>/<short-name>`, for example `feat/calendar-week-view`. Use the same type as the PR title: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `build`, `ci` or `chore`.
+- Write the short name in English as two to five lowercase words joined by hyphens. Describe the outcome. When there is a Linear issue, put its ID first: `feat/helix-148-phone-tasks`.
+- Never use an agent, tool or person as the prefix, such as `codex/`, `claude/`, `copilot/`, `cursor/` or `t3/`. If a tool created the branch with such a name, rename it with `git branch -m` before the first push. Do not rename a branch that is already pushed.
+
 ## Local validation and delivery
 
 - Use the [verify skill](.agents/skills/verify/SKILL.md) before calling a visible change done. It runs `npm run verify:quick`, opens the affected screen with `npm run verify:screen`, and shows the evidence.
