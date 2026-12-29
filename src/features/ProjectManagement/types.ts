@@ -6,11 +6,11 @@ export const TASK_WORKFLOW_STATUSES = ["backlog", "todo", "in_progress", "done",
 // Retain legacy cancelled records and their immutable history. New workflow menus use the five active choices.
 export const TASK_STATUSES = [...TASK_WORKFLOW_STATUSES, "cancelled"] as const;
 export type TaskStatus = typeof TASK_STATUSES[number];
-export const TASK_TYPES = ["general", "design", "design-review", "manufacturing", "procurement", "assembly", "inspection", "testing", "repair"] as const;
+export const TASK_TYPES = ["general", "design", "design-review", "procurement", "preparation", "manufacturing", "inspection", "assembly", "testing", "repair"] as const;
 export type TaskType = typeof TASK_TYPES[number];
 export const TASK_TYPE_LABELS: Record<TaskType, string> = {
   general: "General", design: "Design", "design-review": "Design review", manufacturing: "Manufacturing",
-  procurement: "Procurement", assembly: "Assembly", inspection: "Inspection", testing: "Testing", repair: "Repair",
+  procurement: "Procurement", preparation: "Preparation", assembly: "Assembly", inspection: "Inspection", testing: "Testing", repair: "Repair",
 };
 export const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type TaskPriority = typeof TASK_PRIORITIES[number];

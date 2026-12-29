@@ -3,13 +3,14 @@ import { platformNorwegian } from "../MemberPlatform/platform-copy";
 import type { PartStage } from "../Bom/types";
 import { componentsNorwegian } from "./copy";
 import {
-  componentFields, componentPermissions, componentProgress, componentsToBudget, componentTotals, itemFields, priceToOre, supplierFields, formatAmount, type ProjectComponent, type ProjectItem,
+  componentFields, conceptIsOpen, isUndecided, parseComponentChange, componentPermissions, componentProgress, componentsToBudget, componentTotals, itemFields, priceToOre, supplierFields, formatAmount, type ComponentConcept, type ProjectComponent, type ProjectItem,
 } from "./components";
 
 const item = (changes: Partial<ProjectItem> = {}): ProjectItem =>
   ({ id: "i", description: "Billet", quantity: 2, unitOre: "210050", source: "buy", supplier: "", link: null, extra: false, revisionId: null, part: null, ...changes });
+const concept = (id: string, changes: Partial<ComponentConcept> = {}): ComponentConcept => ({ id, name: id, description: "", link: null, chosen: false, reason: "", items: [], ...changes });
 const component = (changes: Partial<ProjectComponent> = {}): ProjectComponent =>
-  ({ id: "a", subsystemId: "s", name: "Uprights", owners: [{ memberId: "owner", name: "Owner" }], description: "", link: null, readyAt: null, revision: 1, budget: null, items: [item()], ...changes });
+  ({ id: "a", subsystemId: "s", name: "Uprights", owners: [{ memberId: "owner", name: "Owner" }], description: "", link: null, readyAt: null, revision: 1, budget: null, items: [item()], concepts: [concept("only", { chosen: true })], ...changes });
 
 describe("components", () => {
   it("adds exact amounts and keeps possible extras and missing prices apart", () => {
@@ -23,6 +24,18 @@ describe("components", () => {
   it("offers a component to the budget only when it is ready and not there already", () => {
     const ready = component({ readyAt: "2027-01-04" });
     expect(componentsToBudget([component(), component({ readyAt: "2027-01-04", budget: "draft" }), ready])).toEqual([ready]);
+  });
+  it("keeps a concept open until another one is chosen or the design is finished", () => {
+    const steel = concept("steel"), aluminium = concept("aluminium");
+    expect(conceptIsOpen(component(), concept("only", { chosen: true }))).toBe(true);
+    expect(isUndecided({ concepts: [steel, aluminium] })).toBe(true);
+    expect(conceptIsOpen(component({ concepts: [steel, aluminium] }), steel)).toBe(true);
+    const chosen = { ...steel, chosen: true }, decided = component({ concepts: [chosen, aluminium] });
+    expect([conceptIsOpen(decided, chosen), conceptIsOpen(decided, aluminium), conceptIsOpen({ ...decided, readyAt: "2027-01-04" }, chosen)]).toEqual([true, false, false]);
+    const id = "63000000-0000-4000-8000-000000000001", target = { componentId: id, conceptId: id, expectedRevision: 1 };
+    expect(() => parseComponentChange({ action: "chooseConcept", ...target, reason: " " })).toThrow("Write why");
+    expect(() => parseComponentChange({ action: "addConcept", ...target, name: " " })).toThrow("Give the concept a name");
+    expect(() => parseComponentChange({ action: "chooseConcept", ...target, conceptId: undefined, reason: "Light" })).toThrow("Check the component details.");
   });
   it("gives every owner and the leads the same control", () => {
     const permissions = (access: "manage" | "member" | "view", viewerId: string, closed = false, managesCatalog = false) =>
@@ -46,7 +59,7 @@ describe("components", () => {
   });
   it("explains invalid input", () => {
     const fields = { description: " Machined ", link: " " };
-    expect(componentFields(fields)).toEqual({ description: "Machined", link: null });
+    expect(componentFields(fields)).toEqual({ description: "Machined", link: null, name: "" });
     expect(() => componentFields({ ...fields, link: "http://example.com" })).toThrow("Paste a link that starts with https://.");
     expect(() => itemFields({ ...item(), quantity: 1.5 })).toThrow("Enter a whole quantity");
     expect(() => itemFields({ ...item(), source: "rent" })).toThrow("Check the component details.");

@@ -1,14 +1,15 @@
 import { BomError } from "../../src/features/Bom/model.js";
 import { addItemsToBom, removeItemsFromBom } from "../../src/features/ProjectComponents/bom-transfer.js";
 import {
-  ComponentInputError, parseComponentChange, type ComponentChange, type MemberComponent, type ProjectComponents,
+  changesPlan, ComponentInputError, parseComponentChange, type ComponentChange, type MemberComponent, type ProjectComponents,
 } from "../../src/features/ProjectComponents/components.js";
+import { ScheduleError } from "../../src/features/Schedule/schedule.js";
 import { withErrors } from "./bom-project-service.js";
 import { lockBomWorkspace, readBomWorkspace, saveBomVersion, type BomDependencies } from "./bom-service.js";
 import { projectBudgetError } from "./finance-project-budget-foundation.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
-import { planReadyComponent } from "./schedule-service.js";
+import { withComponentSteps } from "./schedule-service.js";
 import { projectError } from "./project-management-service.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -17,12 +18,14 @@ const refusals: Record<string, [number, string]> = {
   component_unavailable: [404, "This component or item was removed. Reload the components."],
   component_conflict: [409, "Someone else changed this component. Check the latest version and try again."],
   component_season_closed: [409, "This season is closed."],
-  component_ready: [409, "This component is ready for production. Reopen the design before changing it."],
+  component_ready: [409, "The design is finished. Reopen it before changing it."],
   component_in_budget: [409, "This component is in the project budget. The project lead must remove it there first."],
   component_in_bom: [409, "This component is in the bill of materials. Remove it there first."],
-  component_not_ready: [409, "Mark the component ready for production first."],
-  component_items_required: [400, "Add what the component needs before marking it ready."],
-  component_prices_required: [400, "Add the missing prices before marking the component ready."],
+  component_not_ready: [409, "Finish the design first."],
+  component_concept_undecided: [409, "Choose a concept first."],
+  component_concept_closed: [409, "A concept is already chosen. Reopen the choice first."],
+  component_items_required: [400, "Add what the component needs before finishing the design."],
+  component_prices_required: [400, "Add the missing prices before finishing the design."],
   component_exists: [409, "This component is already in the project."],
   component_subsystem: [400, "You cannot add this component. Reload the components."],
   component_limit: [400, "This list is full."],
@@ -33,6 +36,7 @@ const refusals: Record<string, [number, string]> = {
 function fail(error: unknown): never {
   if (error instanceof ComponentInputError) throw new MemberCvError(400, error.message);
   if (error instanceof BomError) throw new MemberCvError(error.status, error.message);
+  if (error instanceof ScheduleError) throw new MemberCvError(error.status, error.message);
   const message = error instanceof Error ? error.message : "";
   const code = Object.keys(refusals).find(key => message.includes(key));
   if (code) throw new MemberCvError(...refusals[code]);
@@ -96,10 +100,12 @@ export function createProjectComponentsService(deps: BomDependencies) {
           const change = parseComponentChange(body);
           if (change.action === "addToBom" || change.action === "removeFromBom") {
             await withErrors(() => deps.transaction(db => changeBom(db, actor, projectId, change)));
-          } else if (change.action === "setReady" && change.ready) {
+          } else if (changesPlan(change)) {
             await withErrors(() => deps.transaction(async db => {
-              await db.query("select project_management.change_project_component($1::uuid,$2,$3,$4::uuid,$5::jsonb)", [...scope, JSON.stringify(change)]);
-              await planReadyComponent(db, actor, change.componentId);
+              // The database checks access and the revision, and takes the lock that every change to the steps uses.
+              await db.query("select pg_advisory_xact_lock(72704,12)");
+              await withComponentSteps(db, actor, change.componentId, () =>
+                db.query("select project_management.change_project_component($1::uuid,$2,$3,$4::uuid,$5::jsonb)", [...scope, JSON.stringify(change)]));
             }));
           } else {
             const routine = change.action === "addToBudget" ? "add_components_to_budget" : "change_project_component";

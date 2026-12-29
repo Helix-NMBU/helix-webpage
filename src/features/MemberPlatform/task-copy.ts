@@ -84,6 +84,7 @@ export const taskNorwegian: Record<string, string> = {
   "Design review": "Designgjennomgang",
   "Manufacturing": "Produksjon",
   "Procurement": "Innkjøp",
+  "Preparation": "Klargjøring",
   "Assembly": "Montering",
   "Inspection": "Inspeksjon",
   "Testing": "Testing",

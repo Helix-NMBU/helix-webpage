@@ -40,9 +40,9 @@ test.beforeEach(async ({ page }) => { await returningMember(page); });
 test("a finished component reaches the project budget as one entry", async ({ page }) => {
   await page.goto(`${project}?tab=design&budgetRole=project_lead`);
   await addComponent(page, "Uprights");
-  const finish = design(page).getByRole("button", { name: "Ready for production" });
+  const finish = design(page).getByRole("button", { name: "Finish design" });
   await finish.press("Enter");
-  await expect(toast(page)).toContainText("Add what the component needs before marking it ready.");
+  await expect(toast(page)).toContainText("Add what the component needs before finishing the design.");
 
   // Refused text returns to the row, so it can be corrected.
   await addItem(page, "Billet", "2", "about 100");
@@ -114,6 +114,54 @@ test("a finished component reaches the project budget as one entry", async ({ pa
   await expect(design(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
 });
 
+test("several concepts are explored until one is chosen", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  await addItem(page, "Billet", "1", "1850");
+  await expect(field(page, "Item name")).toHaveCount(1);
+  await act(page, "Uprights", "Explore another concept");
+  await expect(field(page, "Concept name")).toBeFocused();
+  await page.keyboard.type("Welded steel");
+  await page.keyboard.press("Enter");
+  const concepts = design(page).getByRole("table", { name: /^Concepts/ });
+  await expect(concepts.getByRole("row", { name: /^Welded steel/ })).toContainText("–");
+  await expect(field(page, "Item name")).toHaveCount(0);
+  await addItem(page, "Steel plate", "1", "420");
+  await expect(concepts.getByRole("row", { name: /^Welded steel/ })).toContainText("420");
+  // Each concept keeps its own list, and the design cannot be finished yet.
+  await concepts.getByRole("link", { name: "Concept 1" }).press("Enter");
+  await expect(field(page, "Item name")).toHaveValue("Billet");
+  await expect(design(page).getByRole("button", { name: "Finish design" })).toHaveCount(0);
+
+  await concepts.getByRole("link", { name: "Welded steel" }).press("Enter");
+  const choose = design(page).getByRole("button", { name: "Choose concept" });
+  await choose.press("Enter");
+  await expect(dialog(page).getByRole("textbox", { name: "Why this concept?" })).toBeFocused();
+  await expect(dialog(page).getByRole("button", { name: "Choose concept" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(choose).toBeFocused();
+  await choose.press("Enter");
+  await page.keyboard.type("Half the cost.");
+  await dialog(page).getByRole("button", { name: "Choose concept" }).press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await page.reload();
+  await expect(concepts.getByRole("row", { name: /^Welded steel/ })).toContainText("Chosen");
+  await expect(design(page)).toContainText("Chosen because Half the cost.");
+  // The other one can still be read.
+  await concepts.getByRole("link", { name: "Concept 1" }).press("Enter");
+  await expect(design(page).getByRole("table", { name: "Parts and materials" })).toContainText("Billet");
+  await expect(field(page, "Item name")).toHaveCount(0);
+
+  await act(page, "Uprights", "Reopen choice");
+  await expect(field(page, "Item name")).toHaveValue("Billet");
+  await act(page, "Concept 1", "Remove");
+  await dialog(page).getByRole("button", { name: "Remove" }).press("Enter");
+  await expect(concepts).toHaveCount(0);
+  await expect(field(page, "Item name")).toHaveValue("Steel plate");
+  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await expect(design(page)).toContainText("Design finished");
+});
+
 test("rows copied from a sheet become items", async ({ page }) => {
   await page.goto(`${project}?tab=design`);
   await addComponent(page, "Pedal box");
@@ -182,10 +230,10 @@ test("a project member runs their own component but not the budget", async ({ pa
   await addComponent(page, "Pedal box");
   await addItem(page, "Sheet metal", "1", "300");
   await expect(field(page, "Item name")).toHaveCount(1);
-  await design(page).getByRole("button", { name: "Ready for production" }).click();
+  await design(page).getByRole("button", { name: "Finish design" }).click();
   await act(page, "Pedal box", "Reopen design");
-  await expect(design(page).getByRole("button", { name: "Ready for production" })).toBeVisible();
-  await design(page).getByRole("button", { name: "Ready for production" }).click();
+  await expect(design(page).getByRole("button", { name: "Finish design" })).toBeVisible();
+  await design(page).getByRole("button", { name: "Finish design" }).click();
   const budget = page.getByRole("tab", { name: "Budget" });
   if (await budget.count()) await budget.click();
   await expect(page.getByRole("region", { name: "Ready for budget" })).toHaveCount(0);
@@ -199,7 +247,7 @@ test("a finished component is followed in the bill of materials until it is done
   await addItem(page, "Spare upright", "1", "1850");
   await expect(field(page, "Item name")).toHaveCount(3);
   await act(page, "Spare upright", "Possible extra", "menuitemcheckbox");
-  await design(page).getByRole("button", { name: "Ready for production" }).press("Enter");
+  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
 
   // The parts need a car to belong to.
   await design(page).getByRole("link", { name: "Create a car build" }).click();
@@ -244,7 +292,7 @@ test("a finished component is followed in the bill of materials until it is done
   await expect(design(page).getByRole("combobox", { name: /^Status for/ })).toHaveCount(0);
   await act(page, "Uprights", "Reopen design");
   await expect(field(page, "Item name")).toHaveCount(3);
-  await design(page).getByRole("button", { name: "Ready for production" }).press("Enter");
+  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
   await design(page).getByRole("button", { name: "Add to bill of materials" }).press("Enter");
   await dialog(page).getByRole("button", { name: "Add", exact: true }).press("Enter");
   await expect(design(page).getByRole("link", { name: /-001/ })).toBeVisible();

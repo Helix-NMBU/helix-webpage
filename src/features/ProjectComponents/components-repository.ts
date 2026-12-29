@@ -2,7 +2,7 @@ import { publishFinanceUpdate } from "../Finance/finance-events";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
-import type { ComponentsRepository, MemberComponent, ProjectComponents } from "./components";
+import { changesPlan, type ComponentsRepository, type MemberComponent, type ProjectComponents } from "./components";
 
 const owner = { current: null as string | null };
 export async function projectRequest<T>(query: Record<string, string>, body?: unknown): Promise<T> {
@@ -27,8 +27,8 @@ export const componentsRepository: ComponentsRepository = {
   load: async projectId => (await repository()).load(projectId),
   async change(projectId, change) {
     const components = await (await repository()).change(projectId, change);
-    // A component that is ready for production gets tasks.
-    if (change.action === "setReady") clearProjectWorkspaceCache();
+    // The steps of a component are tasks.
+    if (changesPlan(change) || change.action === "deleteComponent") clearProjectWorkspaceCache();
     // An open budget shows the new entries without a reload.
     if (change.action === "addToBudget") publishFinanceUpdate();
     return components;

@@ -13,7 +13,7 @@ const empty: BomWorkspace = {
 const item = (n: number, changes: Partial<ProjectItem> = {}): ProjectItem =>
   ({ id: id(n), description: `Item ${n}`, quantity: 2, unitOre: "100", source: "make", supplier: "", link: null, extra: false, revisionId: null, part: null, ...changes });
 const component = (items: ProjectItem[], changes: Partial<ProjectComponent> = {}): ProjectComponent =>
-  ({ id: id(5), subsystemId, name: "Uprights", owners: [{ memberId: owner, name: "Owner" }], description: "", link: "https://example.com/cad", readyAt: "2027-01-04", revision: 1, budget: null, items, ...changes });
+  ({ id: id(5), subsystemId, name: "Uprights", owners: [{ memberId: owner, name: "Owner" }], description: "", link: "https://example.com/cad", readyAt: "2027-01-04", revision: 1, budget: null, items, concepts: [], ...changes });
 const numbers = (bom: BomWorkspace) => bom.placements.map(({ revisionId }) => bom.revisions.find(revision => revision.id === revisionId)!).map(part => `${part.partNumber} ${part.revision}`);
 /** Stores the result on the items, as both the server and the local mode do. */
 const placed = (items: ProjectItem[], { items: saved }: ReturnType<typeof addItemsToBom>) => items.map(before => {

@@ -79,6 +79,7 @@ export function useCanvas(area: RefObject<HTMLDivElement | null>, content: { wid
     return () => element.removeEventListener("wheel", wheel);
   }, [area, move]);
 
+  const reveal = useCallback((box: Box) => move(current => revealBox(current, box, size()), true), [move, size]);
   const release = (event: PointerEvent) => {
     pointers.current.delete(event.pointerId);
     if (!pointers.current.size) setDragging(false);
@@ -123,6 +124,6 @@ export function useCanvas(area: RefObject<HTMLDivElement | null>, content: { wid
     view, gliding, dragging, handlers,
     zoom: (factor: number) => { const { width: w, height: h } = size(); move(current => zoomAt(current, factor, w / 2, h / 2), true); },
     fit: () => move(() => fitView(content, size()), true),
-    reveal: (box: Box) => move(current => revealBox(current, box, size()), true),
+    reveal,
   };
 }

@@ -5,7 +5,7 @@ import { createProjectComponentsService } from "../../../api/_lib/project-compon
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createScheduleService } from "../../../api/_lib/schedule-service.js";
 import type { ScheduleChange, Step, StepFields } from "../../../src/features/Schedule/schedule.js";
-import { assign, authenticate, createComponentDatabase, dependencies, frontHub, project, uprights, user, type Role } from "./component-database.js";
+import { assign, authenticate, createComponentDatabase, dependencies, frontHub, project, rearHub, uprights, user, type Role } from "./component-database.js";
 
 let db: PGlite;
 const load = (role: Role) => createScheduleService(dependencies(db))(role);
@@ -43,22 +43,22 @@ it("plans a component as a milestone with ordinary tasks", async () => {
   await expect(change("coOwner", plan)).rejects.toMatchObject(refused(409));
 
   const steps = await stepsOf(id);
-  expect(steps.map(({ title, type, days }) => [title, type, days])).toEqual([["Get parts for Test uprights", "procurement", 10], ["Make Test uprights", "manufacturing", 5],
+  expect(steps.map(({ title, type, days }) => [title, type, days])).toEqual([["Get parts for Test uprights", "procurement", 10], ["Prepare to make Test uprights", "preparation", 2], ["Make Test uprights", "manufacturing", 5],
     ["Inspect Test uprights", "inspection", 1], ["Assemble Test uprights", "assembly", 1]]);
-  expect(steps.map(step => step.waitsFor)).toEqual([[], [steps[0].id], [steps[1].id], [steps[2].id]]);
+  expect(steps.map(step => step.waitsFor)).toEqual([[], [steps[0].id], [steps[1].id], [steps[2].id], [steps[3].id]]);
   expect(steps[0].assigneeIds).toEqual([user("owner").userId, user("coOwner").userId].sort());
 
   // They are in My tasks with the deadline that the schedule gives them.
   const workspace = await tasks().load("owner");
   expect(workspace).not.toHaveProperty("steps");
   expect(workspace.tasks.filter(task => task.kind === "task").map(({ title, deadline, scheduled }) => [title, deadline, scheduled])).toEqual([
-    ["Get parts for Test uprights", "2027-02-18", true], ["Make Test uprights", "2027-02-25", true], ["Inspect Test uprights", "2027-02-26", true], ["Assemble Test uprights", "2027-03-01", true]]);
+    ["Get parts for Test uprights", "2027-02-16", true], ["Prepare to make Test uprights", "2027-02-18", true], ["Make Test uprights", "2027-02-25", true], ["Inspect Test uprights", "2027-02-26", true], ["Assemble Test uprights", "2027-03-01", true]]);
   const milestone = workspace.tasks.find(task => task.kind === "milestone")!;
   expect(milestone).toMatchObject({ title: "Test uprights", deadline: "2027-03-01" });
   expect(milestone.scheduled).toBeUndefined();
   // Moving the milestone moves its steps, wherever that is done.
   await tasks().mutate("lead", { action: "update_milestone", id: milestone.id, expectedRevision: milestone.revision, changes: { deadline: "2027-03-08" } });
-  expect((await tasks().load("owner")).tasks.find(task => task.id === steps[3].id)!.deadline).toBe("2027-03-08");
+  expect((await tasks().load("owner")).tasks.find(task => task.id === steps[4].id)!.deadline).toBe("2027-03-08");
   await change("owner", { action: "setDue", componentId: id, due: "2027-03-01" });
   expect((await load("owner")).components[0].due).toBe("2027-03-01");
 });
@@ -66,18 +66,18 @@ it("plans a component as a milestone with ordinary tasks", async () => {
 it("saves days, links, machines and people, and refuses what cannot work", async () => {
   const hub = await component(frontHub, true, ["buy"]);
   const [{ id: uprightsId }] = (await load("lead")).components.filter(item => item.name === "Test uprights");
-  // A component becomes planned when it is ready. Parts that are only bought need no making.
-  const hubSteps = await stepsOf(hub);
-  expect(hubSteps.map(step => step.type)).toEqual(["procurement", "assembly"]);
-  const [order, make, inspect] = await stepsOf(uprightsId);
-  await change("coOwner", save(make, { days: 8, machine: "  CNC   mill ", title: "Mill uprights", assigneeIds: [user("owner").userId], waitsFor: [order.id, hubSteps[0].id] }));
-  expect((await stepsOf(uprightsId))[1]).toEqual({ ...make, title: "Mill uprights", days: 8, machine: "CNC mill", assigneeIds: [user("owner").userId], waitsFor: [order.id, hubSteps[0].id].sort(), revision: 2 });
+  // A component gets its plan when it is added. Parts that are only bought need no making once the design is finished.
+  const hubSteps = (await stepsOf(hub)).slice(2);
+  expect((await stepsOf(hub)).map(step => [step.type, step.status])).toEqual([["design", "done"], ["design-review", "done"], ["procurement", "todo"], ["assembly", "todo"]]);
+  const [order, prepare, make, inspect] = await stepsOf(uprightsId);
+  await change("coOwner", save(make, { days: 8, machine: "  CNC   mill ", title: "Mill uprights", assigneeIds: [user("owner").userId], waitsFor: [prepare.id, hubSteps[0].id] }));
+  expect((await stepsOf(uprightsId))[2]).toEqual({ ...make, title: "Mill uprights", days: 8, machine: "CNC mill", assigneeIds: [user("owner").userId], waitsFor: [prepare.id, hubSteps[0].id].sort(), revision: 2 });
   await expect(change("owner", save(make, { days: 9 }))).rejects.toMatchObject(refused(409));
 
   // The same machine keeps one spelling, also in another component.
   await change("owner", save(hubSteps[1], { machine: "cnc MILL" }));
-  expect((await stepsOf(hub))[1].machine).toBe("CNC mill");
-  await expect(change("owner", save((await stepsOf(hub))[0], { waitsFor: [inspect.id] }))).rejects.toMatchObject(refused(400, "These steps would wait for each other. Remove one of the links first."));
+  expect((await stepsOf(hub))[3].machine).toBe("CNC mill");
+  await expect(change("owner", save((await stepsOf(hub))[2], { waitsFor: [inspect.id] }))).rejects.toMatchObject(refused(400, "These steps would wait for each other. Remove one of the links first."));
   await expect(change("owner", save(inspect, { assigneeIds: [user("outsider").userId] }))).rejects.toMatchObject(refused(400));
   await expect(change("owner", save(inspect, { assigneeIds: [user("viewer").userId] }))).rejects.toMatchObject(refused(400));
   await expect(change("owner", save(inspect, { waitsFor: [randomUUID()] }))).rejects.toMatchObject(refused(409));
@@ -90,8 +90,8 @@ it("saves days, links, machines and people, and refuses what cannot work", async
   for (const role of ["colleague", "viewer", "outsider"] as const) await expect(change(role, { action: "removeStep", id: inspect.id, expectedRevision: 1 })).rejects.toMatchObject(refused(403));
   await change("owner", { action: "removeStep", id: inspect.id, expectedRevision: 1 });
   const left = await stepsOf(uprightsId);
-  expect(left.map(step => step.title)).toEqual([order.title, "Mill uprights", "Assemble Test uprights", "Test fit"]);
-  expect(left.slice(2).map(step => step.waitsFor)).toEqual([[make.id], [make.id]]);
+  expect(left.map(step => step.title)).toEqual([order.title, prepare.title, "Mill uprights", "Assemble Test uprights", "Test fit"]);
+  expect(left.slice(3).map(step => step.waitsFor)).toEqual([[make.id], [make.id]]);
   await expect(change("owner", { action: "removeStep", id: inspect.id, expectedRevision: 1 })).rejects.toMatchObject(refused(404));
 });
 
@@ -134,20 +134,74 @@ it("uses a milestone that already exists and survives its removal", async () => 
   await db.query("update project_management.project_components set milestone_id=null where id=$1", [id]);
   expect(await stepsOf(id)).toEqual([]);
   await change("lead", { action: "planComponent", componentId: id });
-  expect((await stepsOf(id)).map(step => step.type)).toEqual(["procurement", "assembly"]);
+  expect((await stepsOf(id)).map(step => step.type)).toEqual(["design", "design-review", "procurement", "assembly"]);
   const { revision } = (await tasks().load("lead")).tasks.find(task => task.id === milestoneId)!;
   await tasks().mutate("lead", { action: "delete_task", id: milestoneId, expectedRevision: revision });
   expect((await load("lead")).components.find(item => item.id === id)!.due).toBeNull();
   // A task that leaves the milestone is no step any more, and nothing waits for it.
   const uprightsId = (await load("lead")).components.find(item => item.name === "Test uprights")!.id;
-  const [parts, mill] = await stepsOf(uprightsId);
+  const [, parts, mill] = await stepsOf(uprightsId);
   expect(mill.waitsFor).toEqual([parts.id]);
   const elsewhere = randomUUID();
   await db.query(`insert into project_management.tasks(id,season,creator_id,title,description,category,project_id,deadline,status,priority,kind,partner_name,blocked_reason)
     select $1,season,creator_id,'Elsewhere','',category,project_id,'2027-03-01','todo','normal','milestone','','' from project_management.tasks where id=$2`, [elsewhere, parts.id]);
   await db.query("update project_management.tasks set milestone_id=$1 where id=$2", [elsewhere, parts.id]);
-  expect((await stepsOf(uprightsId))[0]).toEqual({ ...mill, waitsFor: [] });
+  expect((await stepsOf(uprightsId))[1]).toEqual({ ...mill, waitsFor: [] });
   await change("owner", save({ ...mill, waitsFor: [] }, { days: 3 }));
+});
+
+it("removes the whole plan of a component that nobody has worked on", async () => {
+  const before = (await tasks().load("lead")).tasks.length;
+  const id = await component(rearHub);
+  expect((await tasks().load("lead")).tasks.length).toBe(before + 8);
+  await components("owner", { action: "deleteComponent", componentId: id, expectedRevision: 2 });
+  expect((await tasks().load("lead")).tasks.length).toBe(before);
+});
+
+it("keeps the steps in line with the concepts, wherever a task is changed", async () => {
+  const id = await component(rearHub), steel = randomUUID();
+  const act = async (body: Record<string, unknown>) => {
+    const { revision } = (await components("owner")).components.find(item => item.id === id)!;
+    await components("owner", { componentId: id, expectedRevision: revision, ...body });
+    return stepsOf(id);
+  };
+  const usual = await stepsOf(id);
+  expect(usual.map(step => step.type)).toEqual(["design", "design-review", "procurement", "preparation", "manufacturing", "inspection", "assembly"]);
+  const exploring = await act({ action: "addConcept", conceptId: steel, name: "Steel" });
+  const [first, second, choice] = exploring.slice(7);
+  expect([first, second, choice].map(step => step.title)).toEqual(["Explore Concept 1", "Explore Steel", "Choose concept for Rear hub"]);
+  expect(second.assigneeIds).toEqual([user("owner").userId]);
+  expect(choice.waitsFor).toEqual([first.id, second.id].sort());
+  expect(exploring[0].waitsFor).toEqual([choice.id]);
+  const saved = (await load("owner")).components.find(item => item.id === id)!;
+  expect(saved).toMatchObject({ choiceStepId: choice.id, concepts: [{ name: "Concept 1", chosen: false, stepId: first.id }, { id: steel, name: "Steel", chosen: false, stepId: second.id }] });
+  expect((await act({ action: "updateComponent", conceptId: steel, name: "Welded steel", description: "", link: null }))[8].title).toBe("Explore Welded steel");
+
+  // My tasks and the project follow the same rule as the schedule.
+  const [, , order] = usual;
+  const inTasks = (step: Step, value: string) => tasks().mutate("lead", { action: "set_status", id: step.id, expectedRevision: step.revision, status: value, blockedReason: "" });
+  await expect(change("owner", status(order, "in_progress"))).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
+  await expect(inTasks(order, "in_progress")).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
+  await expect(change("owner", status(choice, "done"))).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
+  await expect(inTasks(choice, "done")).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
+  await inTasks(first, "in_progress");
+
+  const byTitle = (steps: Step[]) => Object.fromEntries(steps.map(step => [step.title, step.status]));
+  expect(byTitle(await act({ action: "chooseConcept", conceptId: steel, reason: "Light" }))).toMatchObject({ "Explore Concept 1": "cancelled", "Explore Welded steel": "done", "Choose concept for Rear hub": "done", "Design Rear hub": "todo" });
+  // Long lead times can overlap with the rest of the design.
+  await inTasks((await stepsOf(id))[2], "in_progress");
+  expect(byTitle(await act({ action: "reopenChoice" }))).toMatchObject({ "Explore Concept 1": "todo", "Choose concept for Rear hub": "todo", "Get parts for Rear hub": "in_progress" });
+  // Work that has started can still be finished.
+  await inTasks((await stepsOf(id))[2], "done");
+  const left = await act({ action: "removeConcept", conceptId: (await load("owner")).components.find(item => item.id === id)!.concepts[0].id });
+  expect(left).toHaveLength(8);
+  expect(left[0].waitsFor).toEqual([second.id]);
+
+  // Deleting the component leaves only what somebody has worked on.
+  await act({ action: "deleteComponent" });
+  const { tasks: remaining } = await tasks().load("lead");
+  const milestone = remaining.find(task => task.kind === "milestone" && task.title === "Rear hub")!;
+  expect(remaining.filter(task => task.milestoneId === milestone.id).map(task => task.title).sort()).toEqual(["Explore Welded steel", "Get parts for Rear hub"]);
 });
 
 it("shows the whole car to season members and stops changes in a closed season", async () => {

@@ -16,6 +16,7 @@ const finance = () => createFinanceServices({ db, authenticate });
 const budgetChange = (role: Role, body: Record<string, unknown>) => finance().mutate(role, { requestId: randomUUID(), ...body });
 const create = (componentId: string, subsystemId = uprights) => ({ action: "createComponent", componentId, subsystemId });
 const describeDesign = (description: string, link: string | null = null) => ({ action: "updateComponent", description, link });
+const concept = (action: string, conceptId: string, rest: Record<string, unknown> = {}) => ({ action, conceptId, ...rest });
 async function component(componentId: string): Promise<ProjectComponent> { return (await components("lead")).components.find(item => item.id === componentId)!; }
 async function change(role: Role, componentId: string, body: Record<string, unknown>) {
   const current = await component(componentId);
@@ -56,6 +57,7 @@ it("takes the name and owners from the vehicle catalog and offers what the membe
   await expect(components("coOwner", create(randomUUID()))).rejects.toMatchObject({ status: 409, message: "This component is already in the project." });
   expect(await offered("owner")).toEqual(["Front hub", "Rear hub"]);
   expect(await component(componentId)).toEqual({ id: componentId, subsystemId: uprights, name: "Test uprights", description: "", link: null, readyAt: null, revision: 1, budget: null, items: [],
+    concepts: [{ id: expect.any(String), name: "", description: "", link: null, chosen: true, reason: "", items: [] }],
     owners: [{ memberId: user("coOwner").userId, name: "coOwner" }, { memberId: user("owner").userId, name: "owner" }] });
 
   // A subsystem that is archived later keeps its component.
@@ -102,7 +104,7 @@ it("saves several items at once, protects them from stale edits and locks the de
   expect((await change("coOwner", componentId, save(billet, bearing))).items).toEqual(stored(billet, bearing));
   await expect(components("owner", { ...save(billet), componentId, expectedRevision: 1 })).rejects.toMatchObject(refused(409));
   // Every price has to be known before the budget can use the total.
-  await expect(change("owner", componentId, { action: "setReady", ready: true })).rejects.toMatchObject({ status: 400, message: "Add the missing prices before marking the component ready." });
+  await expect(change("owner", componentId, { action: "setReady", ready: true })).rejects.toMatchObject({ status: 400, message: "Add the missing prices before finishing the design." });
   const priced = { ...bearing, unitOre: "0", quantity: 3 };
   expect((await change("owner", componentId, save(priced))).items).toEqual(stored(billet, priced));
   // A list that is too long is refused as a whole.
@@ -114,6 +116,43 @@ it("saves several items at once, protects them from stale edits and locks the de
     await expect(change("owner", componentId, body)).rejects.toMatchObject(refused(409));
   expect((await change("owner", componentId, { action: "setReady", ready: false })).readyAt).toBeNull();
   expect((await change("owner", componentId, { action: "removeItem", itemId: billet.id })).items).toEqual(stored(priced));
+  await change("owner", componentId, { action: "deleteComponent" });
+});
+
+it("explores several concepts, and only the chosen one goes on", async () => {
+  const componentId = randomUUID(), second = randomUUID();
+  await components("owner", create(componentId));
+  // A page from before concepts names none, and changes the only one.
+  const billet = item();
+  await change("owner", componentId, save(billet));
+  const { concepts: [{ id: first }] } = await component(componentId);
+  for (const role of ["colleague", "viewer"] as const) await expect(change(role, componentId, concept("addConcept", second, { name: "Welded" }))).rejects.toMatchObject(refused(403));
+  await expect(change("owner", componentId, concept("addConcept", second, { name: " " }))).rejects.toMatchObject(refused(400));
+  const undecided = await change("coOwner", componentId, concept("addConcept", second, { name: "Welded" }));
+  expect(undecided).toMatchObject({ items: [], concepts: [{ id: first, name: "Concept 1", chosen: false, items: stored(billet) }, { id: second, name: "Welded", chosen: false, items: [] }] });
+  const tube = item({ description: "Tube", source: "buy", unitOre: "5000" });
+  await change("owner", componentId, { ...save(tube), conceptId: second });
+  await change("owner", componentId, { ...describeDesign("Lighter"), conceptId: second, name: "Welded steel" });
+  await expect(change("owner", componentId, save(item()))).rejects.toMatchObject({ status: 409, message: "Choose a concept first." });
+  await expect(change("owner", componentId, { ...save(item()), conceptId: randomUUID() })).rejects.toMatchObject(refused(404));
+  await expect(change("owner", componentId, { action: "setReady", ready: true })).rejects.toMatchObject({ status: 409, message: "Choose a concept first." });
+
+  await expect(change("colleague", componentId, concept("chooseConcept", second, { reason: "Mine" }))).rejects.toMatchObject(refused(403));
+  await expect(change("owner", componentId, concept("chooseConcept", second, { reason: "" }))).rejects.toMatchObject(refused(400));
+  const decided = await change("owner", componentId, concept("chooseConcept", second, { reason: "Cheaper" }));
+  expect(decided).toMatchObject({ description: "Lighter", items: stored(tube), concepts: [{ chosen: false }, { name: "Welded steel", chosen: true, reason: "Cheaper" }] });
+  // The others stay as they were.
+  for (const body of [{ ...save(billet), conceptId: first }, concept("removeConcept", first), concept("chooseConcept", first, { reason: "No" }), concept("addConcept", randomUUID(), { name: "Third" })])
+    await expect(change("owner", componentId, body)).rejects.toMatchObject({ status: 409, message: "A concept is already chosen. Reopen the choice first." });
+  await change("owner", componentId, { ...save({ ...tube, quantity: 3 }), conceptId: second });
+  await change("owner", componentId, { action: "setReady", ready: true });
+  for (const body of [{ action: "reopenChoice" }, concept("addConcept", randomUUID(), { name: "Third" })])
+    await expect(change("owner", componentId, body)).rejects.toMatchObject({ status: 409, message: "The design is finished. Reopen it before changing it." });
+  await change("owner", componentId, { action: "setReady", ready: false });
+  expect((await change("lead", componentId, { action: "reopenChoice" })).concepts.map(item => item.chosen)).toEqual([false, false]);
+  // One that is left needs no choice.
+  expect((await change("owner", componentId, concept("removeConcept", second))).concepts).toEqual([expect.objectContaining({ id: first, chosen: true })]);
+  await expect(change("owner", componentId, concept("removeConcept", first))).rejects.toMatchObject(refused(404));
   await change("owner", componentId, { action: "deleteComponent" });
 });
 
@@ -191,7 +230,7 @@ it("moves finished parts into the bill of materials and follows them until they 
   await change("owner", draft, save(item()));
   await db.query("insert into project_management.bom_builds(season_code,id,name) values('S27',$1,'Car')", [build]);
   expect((await components("owner")).builds).toEqual([{ id: build, name: "Car" }]);
-  await expect(change("owner", draft, add((await component(draft)).items.map(({ id }) => id)))).rejects.toMatchObject({ status: 409, message: "Mark the component ready for production first." });
+  await expect(change("owner", draft, add((await component(draft)).items.map(({ id }) => id)))).rejects.toMatchObject({ status: 409, message: "Finish the design first." });
   await change("owner", draft, { action: "deleteComponent" });
 
   const { id: componentId, items: [billet, treatment, spare] } = await readyComponent(panel, item({ description: "Spare", extra: true }));

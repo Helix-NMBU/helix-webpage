@@ -72,6 +72,8 @@ export function projectError(error: unknown): never {
   if (message.includes("season_schedule_invalid")) throw new MemberCvError(400, "Keep phase dates within the season and start testing at Car Unveiling.");
   if (message.includes("project_conflict") || code === "23505") throw new MemberCvError(409, "This task or project changed. Reload the workspace before saving again.");
   if (message.includes("projects_require_lead")) throw new MemberCvError(400, "Assign at least one project Lead before saving.");
+  if (message.includes("component_choice_open")) throw new MemberCvError(409, "Choose the concept under Design in the project.");
+  if (message.includes("component_concept_undecided")) throw new MemberCvError(409, "Choose a concept before starting this.");
   if (message.includes("project_invalid_reference") || code === "23503") throw new MemberCvError(400, "Choose an eligible assignee and a milestone in the same project and area. Place milestones in a project before assigning tasks. Linked milestones cannot be moved or converted while their tasks would become invalid.");
   if (message.includes("project_invalid_hierarchy")) throw new MemberCvError(400, "Place milestones in a project and tasks in a milestone before saving.");
   if (message.includes("project_invalid") || ["23514", "22007", "22008", "22P02", "23502"].includes(code)) throw new MemberCvError(400, "Check the task or project fields and try again.");

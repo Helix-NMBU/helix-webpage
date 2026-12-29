@@ -10,13 +10,13 @@ import { formatOre } from "../Finance/money";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
-import { planLocalComponent } from "../Schedule/local-schedule";
+import { followLocalComponent, removeLocalPlan } from "../Schedule/local-schedule";
 import { addItemsToBom, removeItemsFromBom } from "./bom-transfer";
 import { localProjectAccess, localSubsystems } from "./local-catalog";
-import { readLocalComponents, saveLocalComponents, type SavedComponent } from "./component-storage";
+import { chosenConcept, chosenItems, newConcept, readLocalComponents, saveLocalComponents, type SavedComponent } from "./component-storage";
 import {
-  componentPermissions, componentTotals, MAX_COMPONENT_ITEMS, parseComponentChange, placedParts,
-  type ComponentBudgetChoice, type ComponentChange, type ComponentsRepository, type ItemPart, type ProjectComponent, type ProjectComponents,
+  changesPlan, componentPermissions, componentTotals, isUndecided, MAX_COMPONENT_ITEMS, MAX_CONCEPTS, parseComponentChange, placedParts,
+  type ComponentBudgetChoice, type ComponentChange, type ComponentConcept, type ComponentsRepository, type ItemPart, type ProjectComponent, type ProjectComponents,
 } from "./components";
 
 const fail = (message: string, status: number): never => { throw new ProjectRequestError(message, status); };
@@ -52,9 +52,11 @@ async function open(projectId: string) {
     return {
       projectId, viewerId: workspace.viewerId, access, closed: false, managesCatalog, builds: current.builds, choices: catalog.choices(projectId, access, components.map(item => item.subsystemId)),
       components: components.map(item => {
-        const { projectId: _, entryId: _entry, extraEntryId: _extra, milestoneId: _milestone, ...component } = item;
-        return { ...component, name: catalog.name(item.subsystemId), owners: catalog.owners(item.subsystemId), budget: budgetStage(item),
-          items: item.items.map(({ placementId, revisionId = null, ...rest }) => ({ ...rest, revisionId, part: part(placementId) })) };
+        const { id, subsystemId, readyAt, revision } = item;
+        const concepts = item.concepts.map(({ stepId: _, items, ...concept }): ComponentConcept =>
+          ({ ...concept, items: items.map(({ placementId, revisionId = null, ...rest }) => ({ ...rest, revisionId, part: part(placementId) })) }));
+        const { description = "", link = null, items = [] } = concepts.find(concept => concept.chosen) ?? {};
+        return { id, subsystemId, readyAt, revision, concepts, description, link, items, name: catalog.name(subsystemId), owners: catalog.owners(subsystemId), budget: budgetStage(item) };
       }),
     };
   };
@@ -72,10 +74,11 @@ function changeBom(before: BomWorkspace, projectId: string, saved: SavedComponen
   const links = readLocalProjectLinks(before.season);
   const { placementIds = [], linkVersion = 0, byTask = {} } = links[projectId] ?? {};
   if (change.action === "addToBom") {
-    if (!component.readyAt) fail("Mark the component ready for production first.", 409);
+    if (!component.readyAt) fail("Finish the design first.", 409);
     const { bom, items, placements } = addItemsToBom(before, component, change.buildId, change.itemIds);
     const added = new Map(items.map(({ itemId, ...part }) => [itemId, part]));
-    saved.items = saved.items.map(item => ({ ...item, ...added.get(item.id) }));
+    const concept = chosenConcept(saved)!;
+    concept.items = concept.items.map(item => ({ ...item, ...added.get(item.id) }));
     saveLocalProjectLinks(before.season, { ...links, [projectId]: { byTask, linkVersion: linkVersion + 1, placementIds: [...placementIds, ...placements.map(item => item.id)] } });
     return bom;
   }
@@ -103,11 +106,52 @@ async function addToBudget(projectId: string, saved: SavedComponent[], names: Ma
   for (const { componentId, expectedRevision, systemId, priority, extraPriority } of choices) {
     const component = saved.find(item => item.id === componentId && item.projectId === projectId) ?? fail("This component or item was removed. Reload the components.", 404);
     if (component.revision !== expectedRevision || !component.readyAt || budgetStage(component)) fail("Someone else changed this component. Check the latest version and try again.", 409);
-    const totals = componentTotals(component.items);
+    const items = chosenItems(component), totals = componentTotals(items);
     const name = names.get(componentId)!;
-    component.entryId = component.items.some(item => !item.extra) ? await addEntry(name, totals.expected, systemId, priority) : undefined;
+    component.entryId = items.some(item => !item.extra) ? await addEntry(name, totals.expected, systemId, priority) : undefined;
     component.extraEntryId = totals.hasExtra ? await addEntry(`${name}: possible extra`, totals.extra, systemId, extraPriority) : undefined;
     component.revision++;
+  }
+}
+
+type ConceptChange = Extract<ComponentChange, { action: "updateComponent" | "saveItems" | "removeItem" | "addConcept" | "removeConcept" | "chooseConcept" | "reopenChoice" }>;
+/** Changes the concepts of a component that is still being designed, after the same checks as the server. */
+function changeConcept(component: SavedComponent, change: ConceptChange) {
+  const { concepts } = component;
+  const decided = concepts.length > 1 && !isUndecided(component);
+  if (change.action === "reopenChoice") {
+    if (!decided) fail("This component or item was removed. Reload the components.", 404);
+    for (const concept of concepts) concept.chosen = false;
+    return;
+  }
+  const concept = concepts.find(item => item.id === change.conceptId);
+  if (decided && (!concept?.chosen || change.action === "removeConcept" || change.action === "chooseConcept")) fail("A concept is already chosen. Reopen the choice first.", 409);
+  if (change.action === "addConcept") {
+    if (concepts.length >= MAX_CONCEPTS) fail("This list is full.", 400);
+    component.concepts = [...concepts.map(item => ({ ...item, chosen: false, name: item.name || "Concept 1" })), newConcept(change.conceptId, { name: change.name })];
+    return;
+  }
+  if (!concept) return fail("This component or item was removed. Reload the components.", 404);
+  switch (change.action) {
+    case "updateComponent": Object.assign(concept, { description: change.description, link: change.link, name: change.name || concept.name }); break;
+    case "removeItem": concept.items = concept.items.filter(item => item.id !== change.itemId); break;
+    case "saveItems": {
+      const changed = new Map(change.items.map(item => [item.id, item]));
+      const existing = concept.items.map(item => ({ ...item, ...changed.get(item.id) }));
+      const known = new Set(existing.map(item => item.id));
+      concept.items = [...existing, ...change.items.filter(item => !known.has(item.id))];
+      if (concept.items.length > MAX_COMPONENT_ITEMS) fail("This list is full.", 400);
+      break;
+    }
+    case "removeConcept":
+      if (concepts.length < 2) fail("This component or item was removed. Reload the components.", 404);
+      component.concepts = concepts.filter(item => item !== concept);
+      // One concept leaves nothing to choose between.
+      if (component.concepts.length === 1) component.concepts[0].chosen = true;
+      break;
+    case "chooseConcept":
+      if (concepts.length < 2) fail("This component or item was removed. Reload the components.", 404);
+      Object.assign(concept, { chosen: true, reason: change.reason });
   }
 }
 
@@ -128,7 +172,7 @@ async function save(projectId: string, change: ComponentChange) {
     const { canEdit, canBuild } = componentPermissions(scope, shown);
     if (!(change.action === "addToBom" || change.action === "removeFromBom" ? canBuild : canEdit)) fail("You cannot make this change to the component.", 403);
     if (change.action !== "setStage" && component.revision !== change.expectedRevision) fail("Someone else changed this component. Check the latest version and try again.", 409);
-    if (component.readyAt && ["saveItems", "removeItem", "updateComponent"].includes(change.action)) fail("This component is ready for production. Reopen the design before changing it.", 409);
+    if (component.readyAt && ["saveItems", "removeItem", "updateComponent", "addConcept", "removeConcept", "chooseConcept", "reopenChoice"].includes(change.action)) fail("The design is finished. Reopen it before changing it.", 409);
     if ((change.action === "setReady" || change.action === "deleteComponent") && budgetStage(component))
       fail("This component is in the project budget. The project lead must remove it there first.", 409);
     if ((change.action === "setReady" || change.action === "deleteComponent") && placedParts(shown).length)
@@ -147,30 +191,26 @@ async function save(projectId: string, change: ComponentChange) {
     }
     component.revision++;
   }
+  // The same steps as the server, before the change.
+  const before = component && structuredClone(component);
   if (change.action === "createComponent") {
     const { componentId, subsystemId } = change;
     if (scope.components.some(item => item.subsystemId === subsystemId)) fail("This component is already in the project.", 409);
     if (!scope.choices.some(item => item.id === subsystemId)) fail("You cannot add this component. Reload the components.", 400);
-    saved.push({ id: componentId, projectId, subsystemId, description: "", link: null, readyAt: null, revision: 1, items: [] });
-  } else if (component && change.action === "updateComponent") Object.assign(component, { description: change.description, link: change.link });
-  else if (component && change.action === "saveItems") {
-    const changed = new Map(change.items.map(item => [item.id, item]));
-    const existing = component.items.map(item => ({ ...item, ...changed.get(item.id) }));
-    const known = new Set(existing.map(item => item.id));
-    component.items = [...existing, ...change.items.filter(item => !known.has(item.id))];
-    if (component.items.length > MAX_COMPONENT_ITEMS) fail("This list is full.", 400);
-  } else if (component && change.action === "removeItem") component.items = component.items.filter(item => item.id !== change.itemId);
-  else if (component && change.action === "deleteComponent") saved.splice(saved.indexOf(component), 1);
-  else if (component && change.action === "setReady") {
-    if (change.ready && !component.items.length) fail("Add what the component needs before marking it ready.", 400);
-    if (change.ready && component.items.some(item => item.unitOre === null)) fail("Add the missing prices before marking the component ready.", 400);
+    saved.push({ id: componentId, projectId, subsystemId, readyAt: null, revision: 1, concepts: [newConcept(crypto.randomUUID(), { chosen: true })] });
+  } else if (component && change.action === "deleteComponent") {
+    saved.splice(saved.indexOf(component), 1);
+    if (component.milestoneId) removeLocalPlan(component.milestoneId);
+  } else if (component && change.action === "setReady") {
+    const items = chosenItems(component);
+    if (change.ready && isUndecided(component)) fail("Choose a concept first.", 409);
+    if (change.ready && !items.length) fail("Add what the component needs before finishing the design.", 400);
+    if (change.ready && items.some(item => item.unitOre === null)) fail("Add the missing prices before finishing the design.", 400);
     component.readyAt = change.ready ? new Date().toISOString() : null;
-    saveLocalComponents(saved);
-    if (change.ready) await planLocalComponent(component.id);
-    return view(readLocalComponents());
-  }
+  } else if (component && change.action !== "deleteComponent" && change.action !== "setReady") changeConcept(component, change);
   saveLocalComponents(saved);
-  return view(saved);
+  if (changesPlan(change)) await followLocalComponent(change.componentId, before);
+  return view(readLocalComponents());
 }
 
 export const localComponents: ComponentsRepository = {
@@ -178,7 +218,7 @@ export const localComponents: ComponentsRepository = {
   async change(projectId, input) {
     const change = parseComponentChange(input);
     // Other tabs change the bill of materials and the tasks under the same lock.
-    return ["addToBom", "removeFromBom", "setStage", "setReady"].includes(change.action)
+    return changesPlan(change) || ["addToBom", "removeFromBom", "setStage", "deleteComponent"].includes(change.action)
       ? navigator.locks.request("helix-local-bom", () => save(projectId, change)) : save(projectId, change);
   },
   async mine() {
@@ -189,7 +229,7 @@ export const localComponents: ComponentsRepository = {
     const names = new Map(projects.map(project => [project.id, project.name]));
     return readLocalComponents().filter(item => names.has(item.projectId) && catalog.ownerIds(item.subsystemId).includes(viewerId))
       .map(item => ({ id: item.id, name: catalog.name(item.subsystemId), projectId: item.projectId, projectName: names.get(item.projectId)!, readyAt: item.readyAt,
-        parts: item.items.flatMap(({ placementId }) => part(placementId) ?? []) }))
+        parts: chosenItems(item).flatMap(({ placementId }) => part(placementId) ?? []) }))
       .sort((a, b) => Number(!!a.readyAt) - Number(!!b.readyAt) || a.projectName.localeCompare(b.projectName));
   },
 };
