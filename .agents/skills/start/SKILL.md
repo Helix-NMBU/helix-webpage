@@ -23,7 +23,7 @@ If the request holds several unrelated outcomes, name the split and begin with t
   git worktree add -b <type>/<short-name> ../helix-webpage-worktrees/<short-name> origin/main
   ```
 
-  Run that from the main checkout, then `npm ci` in the new folder with the Node version in `.nvmrc`. Never put a worktree in a temporary folder.
+  Follow "Branch names" in `AGENTS.md`. Run that from the main checkout, then `npm ci` in the new folder with the Node version in `.nvmrc`. Never put a worktree in a temporary folder.
 - Branch from another open PR only when this work cannot function without it.
 
 ## 3. Choose the approach
