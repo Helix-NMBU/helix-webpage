@@ -81,7 +81,7 @@ export const articles: readonly GuideTopic[] = [
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",
       "Du finner Medlemmer og Avdelinger under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",
-    ], "Helix husker hvilke moduler du har åpnet for denne kontoen på denne enheten.", "En lenke kan åpne en lukket modul. Hvis du savner et verktøy, kan du be avdelingslederen sjekke tilgangen din."),
+    ], "Når du åpner en modul, lukkes den som var åpen. Helix husker valget ditt for denne kontoen på denne enheten.", "En lenke kan åpne en lukket modul. Hvis du savner et verktøy, kan du be avdelingslederen sjekke tilgangen din."),
   },
   {
     id: "tasks", group: "Work", feature: "projects",
