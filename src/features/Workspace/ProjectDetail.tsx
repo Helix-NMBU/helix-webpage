@@ -1,6 +1,7 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { canBrowseProjectBom } from "../Bom/access";
 import { ProjectBom } from "../Bom/ProjectBom";
+import { ProjectComponents } from "../ProjectComponents/ProjectComponents";
 import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
@@ -143,12 +144,13 @@ export function ProjectDetail({
   const [params] = useSearchParams();
   const { t } = useMemberLanguage();
   const showBom = canBrowseProjectBom(directory, project.id);
+  const showDesign = directory.projectAccess && project.moduleKeys.includes("production");
   const selectedTab = params.get("tab");
   const tab =
-    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "files" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
+    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "files" || selectedTab === "budget" || (selectedTab === "design" && showDesign) || (selectedTab === "bom" && showBom)
       ? selectedTab
       : "tasks";
-  const stackOnNarrow = tab === "files" || tab === "budget" || tab === "bom";
+  const stackOnNarrow = tab === "design" || tab === "files" || tab === "budget" || tab === "bom";
   const directorySession = useWorkspace();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -246,6 +248,7 @@ export function ProjectDetail({
   }
   function selectTab(value: string) {
     const next = new URLSearchParams(params);
+    next.delete("component");
     if (value === "tasks") next.delete("tab");
     else next.set("tab", value);
     updateView(next);
@@ -383,10 +386,11 @@ export function ProjectDetail({
       <Tabs value={tab} onValueChange={selectTab} className="min-h-0 flex-1 flex-col">
         <TabsList
           aria-label="Project views"
-          className="group-data-horizontal/tabs:h-auto max-w-full shrink-0 flex-wrap gap-2 rounded-none bg-transparent p-0"
+          className="group-data-horizontal/tabs:h-auto max-w-full shrink-0 flex-wrap gap-1 rounded-none bg-transparent p-0"
         >
           {[
             ["overview", "Overview"],
+            ...(showDesign ? [["design", t("Design")]] : []),
             ["activity", "Activity"],
             ["tasks", "Tasks"],
             ["files", t("Files")],
@@ -396,7 +400,7 @@ export function ProjectDetail({
             <TabsTrigger
               key={value}
               value={value}
-              className="h-9 rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+              className="h-8 flex-none rounded-full border-border bg-transparent px-3 py-0 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground"
             >
               {label}
             </TabsTrigger>
@@ -434,6 +438,8 @@ export function ProjectDetail({
                 <ProjectBom key={project.id} projectId={project.id} />
               ) : tab === "files" ? (
                 <div className="mx-auto max-w-4xl py-4"><DriveFilesSection key={project.id} target={{ projectId: project.id }} /></div>
+              ) : tab === "design" ? (
+                <ProjectComponents key={project.id} project={project} directory={directory} />
               ) : tab === "budget" ? (
                 <ProjectBudgetsPanel projectId={project.id} title="Budget" />
               ) : loading && !workspace ? (
@@ -442,7 +448,7 @@ export function ProjectDetail({
                 accessState
               ) : tab === "activity" ? (
                 <section aria-label="Project activity" className="mx-auto max-w-4xl space-y-6 py-4">
-                  <div className="space-y-1"><h2 className="text-xl font-medium">Activity</h2><p className="text-sm text-muted-foreground">Status history for this project’s tasks and milestones.</p></div>
+                  <div className="space-y-1"><h2 className="text-base font-medium">Activity</h2><p className="text-sm text-muted-foreground">Status history for this project’s tasks and milestones.</p></div>
                   {events.length ? <ul className="space-y-1">{events.map((event, index) => {
                     const item = projectWork.find(work => work.id === event.taskId);
                     if (!item) return null;

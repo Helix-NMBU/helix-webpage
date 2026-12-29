@@ -48,7 +48,9 @@ export const bomWorkspaceSql = `
       'id', p.id, 'buildId', p.build_id, 'subsystemId', p.subsystem_id, 'parentId', p.parent_id,
       'revisionId', p.revision_id, 'quantity', p.quantity, 'unit', p.unit, 'ownerId', p.owner_id)
       order by p.id)
-      from project_management.bom_placements p where p.season_code = s.code),'[]') as placements
+      from project_management.bom_placements p where p.season_code = s.code),'[]') as placements,
+    coalesce((select jsonb_object_agg(p.id, p.stage) from project_management.bom_placements p
+      where p.season_code = s.code and p.stage <> 'designed'),'{}') as stages
   from season s left join project_management.bom_versions v on v.season_code = s.code
   where s.manager or exists (
     select 1 from project_management.department_members dm join project_management.departments d on d.id = dm.department_id
@@ -98,9 +100,16 @@ async function persist(db: CvDatabase, change: BomChange, before: BomWorkspace, 
     case "remove_placement":
       await db.query("delete from project_management.bom_placements where season_code=$1 and id=$2", [season, change.id]);
       break;
+    case "set_stage":
+      await db.query("update project_management.bom_placements set stage=$3 where season_code=$1 and id=$2", [season, change.id, change.stage]);
+      return;
   }
+  await saveBomVersion(db, after);
+}
+
+export async function saveBomVersion(db: CvDatabase, { season, version }: BomWorkspace) {
   await db.query(`insert into project_management.bom_versions(season_code,version) values ($1,$2)
-    on conflict (season_code) do update set version=excluded.version`, [season, after.version]);
+    on conflict (season_code) do update set version=excluded.version`, [season, version]);
 }
 
 export async function lockBomWorkspace(db: CvDatabase, identity: WorkspaceIdentity) {

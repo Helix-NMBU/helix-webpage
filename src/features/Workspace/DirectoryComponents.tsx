@@ -84,7 +84,7 @@ export function LoadDirectory({ title = "Workspace", columns = 5 }: { title?: st
   const { t } = useMemberLanguage();
   const workspace = useWorkspace();
   const { pathname, search } = useLocation();
-  const displayTitle = title === "Projects" && pathname.startsWith("/production/") ? "Production projects"
+  const displayTitle = title === "Projects" && pathname.startsWith("/production/") ? "Engineering projects"
     : title === "Projects" && pathname.startsWith("/business/") ? "Business & Marketing projects" : title;
   const timeline = title === "Projects" && new URLSearchParams(search).get("view") === "timeline";
   const headings = title === "Departments" ? ["Name", "Leads", "Membership", "Members", "Active projects"] : title === "Members" ? ["Name", "Role", "Joined", "Department", "Last seen"] : title === "Projects" ? ["Name", "Department", "Priority", "Leads", "Target date", "Tasks", "Status"] : Array.from({ length: columns }, () => "");

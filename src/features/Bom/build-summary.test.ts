@@ -16,7 +16,7 @@ function fixture(placements: BomPlacement[]): BomWorkspace {
     subsystems: [{ id: "dash", systemName: "Electronics", systemId: "lv", code: "LV-DASH", name: "Dashboard", archived: false, owners: [] }],
     revisions: [revision("A", "part", "Connector"), revision("B", "part", "Connector"),
       revision("panel", "assembly", "Panel"), revision("board", "assembly", "Board")],
-    placements,
+    placements, stages: {},
   };
 }
 

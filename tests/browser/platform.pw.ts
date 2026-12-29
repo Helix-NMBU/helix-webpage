@@ -91,17 +91,17 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await content.getByRole("link", { name: "Home", exact: true }).click();
   await expect(content.locator('[data-sidebar="group"]:not(:last-child) [data-sidebar="menu-button"]')).toHaveText([
     "Home", "Calendar", "My tasks", "Season Overview", "Projects",
-    "Production", "Business & Marketing", "Finance", "Recruiting", "Members", "Departments",
+    "Engineering", "Business & Marketing", "Finance", "Recruiting", "Members", "Departments",
   ]);
   await expect(content.getByText("Your spaces")).toHaveCount(0);
   await expect(content.getByText("Favorites")).toHaveCount(0);
   await expect(content.locator("[aria-keyshortcuts]")).toHaveCount(0);
-  await button("Production").press("Enter");
-  await expect(button("Production")).toBeFocused();
+  await button("Engineering").press("Enter");
+  await expect(button("Engineering")).toBeFocused();
   const links = content.locator('[data-sidebar="menu-sub-button"]');
-  await expect(links).toHaveText(["Projects", "Tasks", "Bill of materials", "Vehicle systems"]);
+  await expect(links).toHaveText(["Projects", "Tasks", "Schedule", "Bill of materials", "Vehicle systems"]);
   await button("Business & Marketing").click();
-  await expect(button("Production")).toHaveAttribute("aria-expanded", "false");
+  await expect(button("Engineering")).toHaveAttribute("aria-expanded", "false");
   await expect(links).toHaveText(["Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Partner access", "Deliverables"]);
   await button("Marketing").click();
   await expect(links).toHaveText(["Projects", "Tasks"]);
@@ -115,7 +115,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await labels.getByText("Modules", { exact: true }).click();
   await expect(button("Finance")).toHaveAttribute("aria-expanded", "true");
   await page.reload();
-  await expect(button("Production")).toHaveAttribute("aria-expanded", "false");
+  await expect(button("Engineering")).toHaveAttribute("aria-expanded", "false");
   await expect(button("Finance")).toHaveAttribute("aria-expanded", "true");
   await page.evaluate(() => {
     localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb");
@@ -124,7 +124,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await page.setViewportSize({ width: 768, height: 540 });
   await page.goto("/production/tasks");
   await expect(labels).toHaveText(["Arbeidsområde", "Moduler", "Organisasjon"]);
-  await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Teknisk")).toHaveAttribute("aria-expanded", "true");
   await expect(content.getByRole("link", { name: "Stykkliste", exact: true })).toHaveAttribute("href", "/production/bom");
   await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "false");
   const active = content.locator('[aria-current="page"]');
@@ -133,7 +133,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(sidebar.getByRole("link", { name: "Brukerveiledning" })).toBeInViewport();
   await content.getByRole("link", { name: "Hjem", exact: true }).click();
   await expect(content.getByRole("link", { name: "Avdelinger", exact: true })).toBeVisible();
-  await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "false");
+  await expect(button("Teknisk")).toHaveAttribute("aria-expanded", "false");
   await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "true");
 });
 
@@ -287,12 +287,12 @@ test("season and finance pages fill the available pane at member widths", async 
     for (const width of [1440, 1920, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.locator(".member-workspace-content > header")).toHaveCSS("height", "44px");
-      await expect(content).toHaveCSS("padding", "12px");
+      await expect(content).toHaveCSS("padding", "10.5px");
       await expect.poll(() => content.evaluate(section => {
         const pane = section.parentElement!;
         return [section.clientWidth - pane.clientWidth, pane.scrollWidth - pane.clientWidth,
           innerHeight - pane.closest(".member-workspace-content")!.getBoundingClientRect().bottom];
-      })).toEqual([0, 0, 8]);
+      })).toEqual([0, 0, 7]);
     }
   }
 });
@@ -329,7 +329,7 @@ test("directory rows scroll independently of titles, filters and column headings
 test("module task search stays visible while scrolling a long list", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 480 });
   await page.goto("/production/tasks?memberRole=platform_tester&testData=full");
-  const region = page.getByRole("region", { name: "Production tasks", exact: true });
+  const region = page.getByRole("region", { name: "Engineering tasks", exact: true });
   const search = region.getByRole("textbox", { name: "Search project tasks" });
   const first = region.getByRole("listitem").first();
   await expect(first).toBeInViewport();

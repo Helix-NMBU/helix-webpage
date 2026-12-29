@@ -1,4 +1,5 @@
 import { hasModuleWork } from "./sidebar-destination";
+import { canBrowseBom } from "../Bom/access";
 import { isManagementMember } from "../Finance/purchase-access";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
@@ -26,6 +27,7 @@ export function guideAccess({ member, workspace, finance, recruiter, budgetRole 
     businessWork: hasModuleWork(workspace, "business"),
     planning: !!workspace?.canManageProjects || !!lead,
     schedule: !!workspace?.projectAccess && workspace.canManageProjects,
+    componentSchedule: canBrowseBom(workspace),
     vehicles: canManageVehicleCatalog(workspace),
     position: !!workspace?.canAdmin,
     calendar: !!member?.featureToggles.calendar,

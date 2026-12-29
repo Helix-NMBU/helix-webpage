@@ -306,7 +306,11 @@ describe("reviewing revisions and CSV changes", () => {
       reason: "Remove remaining plan",
     });
     await render();
-    await click("Remove");
+    const actions = document.querySelector<HTMLElement>('button[aria-label^="Actions for "]')!;
+    await act(async () => actions.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Remove")!;
+    // The entry is removed after the menu has closed.
+    await act(async () => { remove.click(); await vi.waitFor(async () => expect((await repo.detail(id)).pendingTotalNok).toBe("0.00")); });
     expect(
       container.querySelector('[aria-label="Changes from approved budget"]')
         ?.textContent,

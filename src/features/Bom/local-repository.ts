@@ -3,7 +3,7 @@ import { createLocalProjectRepository } from "../ProjectManagement/local-reposit
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
-import { readLocalCatalog } from "../VehicleCatalog/local-repository";
+import { localOwnerIds, readLocalCatalog } from "../VehicleCatalog/local-repository";
 import { componentArchived } from "../VehicleCatalog/model";
 import { localSupply } from "./supply/storage";
 import { canBrowseBom } from "./access";
@@ -23,15 +23,15 @@ export async function loadLocalBom() {
   const canManage = canManageVehicleCatalog(access);
   const eligible = new Set(departments.flatMap(team => team.memberIds.filter(id => departmentAccess(team, id) !== "viewer")));
   const members = directory.members.filter(person => eligible.has(person.id));
-  const { components, owners } = readLocalCatalog(directory);
+  const catalog = readLocalCatalog(directory);
+  const { components } = catalog;
   const subsystems = components.flatMap<BomSubsystem>(item => {
     const system = components.find(parent => parent.id === item.parentId);
     if (!system) return [];
-    const assigned = owners?.[season]?.[item.id];
     return [{
       id: item.id, name: item.name, code: item.code, systemId: system.id, systemName: system.name,
       archived: componentArchived(item, components),
-      owners: (typeof assigned === "string" ? [assigned] : assigned ?? []).map(memberId =>
+      owners: localOwnerIds(catalog, season, item.id).map(memberId =>
         ({ memberId, name: directory.members.find(person => person.id === memberId)?.name ?? "Unknown member" })),
     }];
   });

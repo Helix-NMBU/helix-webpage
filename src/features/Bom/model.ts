@@ -1,4 +1,4 @@
-import type { BomChange, BomPlacement, BomRevision, BomWorkspace } from "./types.js";
+import { PART_STAGES, type BomChange, type BomPlacement, type BomRevision, type BomWorkspace, type PartStage } from "./types.js";
 
 export function revisionLabel(item: BomRevision) {
   return `${item.partNumber} · ${item.revision} · ${item.name}`;
@@ -79,6 +79,18 @@ function parsePlacement(input: unknown): BomPlacement {
   };
 }
 
+export function partStage(value: unknown): PartStage {
+  return PART_STAGES.find(stage => stage === value) ?? invalid();
+}
+
+export type PartProgress = { stage: PartStage; required: number; committed: number; received: number };
+const later = (a: PartStage, b: PartStage) => PART_STAGES.indexOf(a) > PART_STAGES.indexOf(b) ? a : b;
+/** The stage that purchases and deliveries already prove. */
+export function suppliedStage({ required, committed, received }: Omit<PartProgress, "stage">): PartStage {
+  return received >= required ? "done" : committed >= required ? "ordered" : "designed";
+}
+export const currentStage = (part: PartProgress) => later(part.stage, suppliedStage(part));
+
 export function parseBomChange(value: unknown): BomChange {
   const body = record(value);
   const { expectedVersion, action } = body;
@@ -98,6 +110,8 @@ export function parseBomChange(value: unknown): BomChange {
       return { ...base, action, placement: parsePlacement(body.placement) };
     case "remove_placement":
       return { ...base, action, id: bomId(body.id) };
+    case "set_stage":
+      return { ...base, action, id: bomId(body.id), stage: partStage(body.stage) };
     default:
       return invalid();
   }
@@ -206,7 +220,15 @@ function addRevision(workspace: BomWorkspace, revision: BomRevision) {
 export function applyBomChange(workspace: BomWorkspace, input: BomChange): BomWorkspace {
   const change = parseBomChange(input);
   if (workspace.closed) throw new BomError("This season is closed.", 409);
-  if (workspace.season !== change.season || workspace.version !== change.expectedVersion) return conflict();
+  if (workspace.season !== change.season) return conflict();
+  // A stage is one value outside the design, so it neither needs nor raises the version.
+  if (change.action === "set_stage") {
+    const placement = workspace.placements.find(item => item.id === change.id);
+    if (!placement) return conflict();
+    requireEdit(workspace, placement.subsystemId);
+    return { ...workspace, stages: { ...workspace.stages, [change.id]: change.stage } };
+  }
+  if (workspace.version !== change.expectedVersion) return conflict();
   const next = { ...workspace, version: workspace.version + 1 };
   switch (change.action) {
     case "create_build": {
@@ -228,7 +250,8 @@ export function applyBomChange(workspace: BomWorkspace, input: BomChange): BomWo
       if (!existing) return conflict();
       requireEdit(workspace, existing.subsystemId);
       if (workspace.placements.some(item => item.parentId === change.id)) return invalid("Move or remove the children first.");
-      return { ...next, placements: workspace.placements.filter(item => item.id !== change.id) };
+      const { [change.id]: _, ...stages } = workspace.stages;
+      return { ...next, stages, placements: workspace.placements.filter(item => item.id !== change.id) };
     }
   }
 }

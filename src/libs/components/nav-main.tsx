@@ -76,7 +76,7 @@ function NavModule({ item, nested = false, open, onOpenChange, ...nav }: Navigat
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className={nested ? "member-subgroup" : undefined}>
       <CollapsibleTrigger asChild>
-        <SidebarMenuButton className="h-auto! min-h-7.5" disabled={nav.disabled} isActive={active && !open}>
+        <SidebarMenuButton className="h-auto! min-h-8" disabled={nav.disabled} isActive={active && !open}>
           <item.icon aria-hidden="true" />
           <span className="leading-tight">{t(item.title)}</span>
           <IconChevronRight aria-hidden="true" className={`ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />

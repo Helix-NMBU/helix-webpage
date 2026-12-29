@@ -31,6 +31,7 @@ import {
   IconUser,
   IconSettings,
   IconSitemap,
+  IconTimeline,
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
 import { preloadMemberPage } from "@/features/MemberPlatform/member-pages";
@@ -101,7 +102,10 @@ export function AppSidebar({
   ] : [];
   const production = workLinks("production");
   if (canBrowseBom(workspace)) {
-    production.push({ title: "Bill of materials", url: "/production/bom", icon: IconChecklist });
+    production.push(
+      { title: "Schedule", url: "/production/schedule", icon: IconTimeline },
+      { title: "Bill of materials", url: "/production/bom", icon: IconChecklist },
+    );
   }
   if (canManageVehicleCatalog(workspace)) {
     production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
@@ -139,7 +143,7 @@ export function AppSidebar({
     financeLinks.push({ title: "Tasks", url: taskScopes.finance.path, icon: IconCheckbox });
   }
   const modules: NavItem[] = [
-    { id: "production", title: "Production", icon: IconTool, items: production },
+    { id: "production", title: "Engineering", icon: IconTool, items: production },
     { id: "business", title: "Business & Marketing", icon: IconSpeakerphone, items: business },
     { id: "finance", title: "Finance", icon: IconWallet, items: financeLinks },
   ];

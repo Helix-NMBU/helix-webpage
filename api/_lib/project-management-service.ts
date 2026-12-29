@@ -1,4 +1,6 @@
 import { TimedPool } from "./timed-pool.js";
+import type { PlannedStep } from "../../src/features/Schedule/plan.js";
+import { withStepDeadlines } from "../../src/features/Schedule/deadlines.js";
 import type { ProjectWorkspace } from "../../src/features/ProjectManagement/types.js";
 import { neonCvServices, type CvDatabase, type WorkspaceIdentity } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
@@ -38,7 +40,9 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     from identity.members m left join project_management.access eligible on m.id=eligible.member_id
     left join neon_auth."user" u on u.id = m.auth_user_id
     where (eligible.active or exists(select 1 from project_management.department_members dm where dm.member_id=m.id)) and ((m.auth_user_id is null and m.google_sub is null) or (u.banned is not true and u."emailVerified" is true and lower(u.email) = m.email
-      and exists(select 1 from neon_auth.account linked where linked."userId" = u.id and linked."providerId" = 'google' and linked."accountId" = m.google_sub)))),'[]'::jsonb) as members
+      and exists(select 1 from neon_auth.account linked where linked."userId" = u.id and linked."providerId" = 'google' and linked."accountId" = m.google_sub)))),'[]'::jsonb) as members,
+  coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'componentId',s.component_id,'due',s.due,'status',s.status,'days',s.days,'waitsFor',s.waits_for,'startedOn',s.started_on))
+    from project_management.schedule_steps(project_management.current_season()) s),'[]'::jsonb) as steps
   from identity.members viewer left join project_management.access a on viewer.id=a.member_id
   join neon_auth."user" auth on auth.id = viewer.auth_user_id
   where viewer.id = $1::uuid and (a.active or project_management.is_department_manager(viewer.id) or exists(select 1 from project_management.department_members dm where dm.member_id=viewer.id)) and viewer.google_sub = $2 and viewer.email = $3
@@ -76,9 +80,10 @@ export function projectError(error: unknown): never {
 
 export function createProjectServices(deps: { db: CvDatabase; authenticate(token: string): Promise<WorkspaceIdentity> }): ProjectServices {
   async function read(identity: WorkspaceIdentity): Promise<ProjectWorkspace> {
-    const rows = (await deps.db.query<ProjectWorkspace>(workspaceSql, [identity.userId, identity.googleSub, identity.email])).rows;
-    if (!rows[0]) throw new MemberCvError(403, "Project management access is required. Contact your project manager.");
-    return rows[0];
+    const [row] = (await deps.db.query<ProjectWorkspace & { steps: (PlannedStep & { due: string })[] }>(workspaceSql, [identity.userId, identity.googleSub, identity.email])).rows;
+    if (!row) throw new MemberCvError(403, "Project management access is required. Contact your project manager.");
+    const { steps, ...workspace } = row;
+    return withStepDeadlines(workspace, steps);
   }
   return {
     async load(token) {

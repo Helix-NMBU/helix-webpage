@@ -348,7 +348,7 @@ export function DepartmentWorkspace({
               <TabsTrigger
                 key={value}
                 value={value}
-                className="rounded-full border bg-muted/40 px-4 py-2 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+                className="h-8 flex-none rounded-full border-border bg-transparent px-3 py-0 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground"
               >
                 {t(label)}
               </TabsTrigger>

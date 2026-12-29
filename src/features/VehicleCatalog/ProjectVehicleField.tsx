@@ -65,7 +65,7 @@ export function ProjectVehicleField({ projectId, busy }: { projectId: string; bu
   const options = scope.components.map(item => ({ id: item.id, label: componentLabel(item.id, scope.components) }))
     .sort((first, second) => first.label.localeCompare(second.label));
   return <Select value={scope.componentId ?? "none"} disabled={busy || loading || saving} onValueChange={value => void save(value)}>
-    <SelectTrigger aria-label="Project vehicle system" className="-mx-2 h-auto min-h-8 w-[calc(100%+1rem)] gap-1 border-transparent bg-transparent px-2 py-1 text-left shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0">
+    <SelectTrigger size="sm" aria-label="Project vehicle system" className="-mx-2 max-w-full gap-1 border-transparent bg-transparent px-2 text-left shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0">
       <SelectValue><span className="block min-w-0 truncate" title={label}>{label}</span></SelectValue>
     </SelectTrigger>
     <SelectContent position="popper">

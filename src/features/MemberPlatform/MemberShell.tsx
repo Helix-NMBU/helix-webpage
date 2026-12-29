@@ -44,6 +44,7 @@ const titles: Record<string, string> = {
   "/companies": "Companies",
   "/contacts": "Contacts",
   "/production/bom": "Bill of materials",
+  "/production/schedule": "Schedule",
   [vehicleCatalogPath]: "Vehicle systems",
   "/finance/sponsor-reviews": "Sponsor funding reviews",
   "/finance/funding-applications": "Funding applications",
@@ -192,7 +193,7 @@ function Workspace({ children }: { children?: ReactNode }) {
           disabled={disabled}
         />}
       </MemberFeedbackDialog>
-      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "" : "md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0"}`}>
+      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "" : "md:m-2 md:ml-0 md:h-[calc(100svh-var(--spacing)*4)] md:min-h-0"}`}>
       {compact ? <PhoneNavigation disabled={disabled} onNavigate={go} onSignOut={() => void logout()} /> : tour.panel}
       <SidebarInset className={compact ? "min-w-0" : `member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (

@@ -37,9 +37,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/pop
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-3 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 [&>div]:max-w-full">{children}</dd>
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-2 text-sm">
+      <dt className="flex min-h-8 items-center text-muted-foreground">{label}</dt>
+      <dd className="flex min-h-8 min-w-0 items-center [&>div]:max-w-full">{children}</dd>
     </div>
   );
 }
@@ -116,14 +116,14 @@ export function ProjectSidebar({
       <Widget
         title={t("Properties")}
       >
-        <dl className="space-y-5">
+        <dl>
           <Property label={t("Vehicle system")}><ProjectVehicleField key={project.id} projectId={project.id} busy={busy} /></Property>
           <Property label={t("Status")}>
-            {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void onSaveProject({ status: value as ProjectInput["status"] })}><SelectTrigger aria-label={t("Project status")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><TaskStatusIcon status={status} /><SelectValue /></SelectTrigger><SelectContent>{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value}>{t(STATUS_LABELS[value])}</SelectItem>)}</SelectContent></Select> : <TaskStatusIndicator status={status} />}
+            {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void onSaveProject({ status: value as ProjectInput["status"] })}><SelectTrigger size="sm" aria-label={t("Project status")} className="-mx-2 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><TaskStatusIcon status={status} /><SelectValue /></SelectTrigger><SelectContent>{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value}>{t(STATUS_LABELS[value])}</SelectItem>)}</SelectContent></Select> : <TaskStatusIndicator status={status} />}
           </Property>
           <Property label={t("Priority")}>
             {canEdit ? <Select value={project.priority ?? "normal"} disabled={busy} onValueChange={value => void onSaveProject({ priority: value as ProjectInput["priority"] })}>
-              <SelectTrigger aria-label={t("Project priority")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={project.priority ?? "normal"} /><SelectValue>{priorityLabel(project.priority)}</SelectValue></SelectTrigger>
+              <SelectTrigger size="sm" aria-label={t("Project priority")} className="-mx-2 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={project.priority ?? "normal"} /><SelectValue>{priorityLabel(project.priority)}</SelectValue></SelectTrigger>
               <SelectContent>{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priorityLabel(priority)}</span></SelectItem>)}</SelectContent>
             </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{priorityLabel(project.priority)}</span>}
           </Property>
@@ -150,7 +150,7 @@ export function ProjectSidebar({
             </Popover> : <DepartmentIcons names={project.departments} />}
           </Property>
           <Property label={t("Area")}>
-            {canEdit ? <Select value={project.category} disabled={busy} onValueChange={value => void onSaveProject({ category: value as ProjectInput["category"] })}><SelectTrigger aria-label={t("Project area")} className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><SelectValue /></SelectTrigger><SelectContent>{TASK_CATEGORIES.map(category => <SelectItem key={category} value={category}>{t(CATEGORY_LABELS[category])}</SelectItem>)}</SelectContent></Select> : t(CATEGORY_LABELS[project.category])}
+            {canEdit ? <Select value={project.category} disabled={busy} onValueChange={value => void onSaveProject({ category: value as ProjectInput["category"] })}><SelectTrigger size="sm" aria-label={t("Project area")} className="-mx-2 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><SelectValue /></SelectTrigger><SelectContent>{TASK_CATEGORIES.map(category => <SelectItem key={category} value={category}>{t(CATEGORY_LABELS[category])}</SelectItem>)}</SelectContent></Select> : t(CATEGORY_LABELS[project.category])}
           </Property>
           <Property label={t("Season")}>{project.season}</Property>
         </dl>
@@ -209,7 +209,7 @@ export function ProjectSidebar({
                 type="button"
                 aria-pressed={active}
                 aria-label={t("Filter tasks by milestone {name}", { name: milestone.title })}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm transition-colors hover:bg-muted ${active ? "bg-muted ring-1 ring-border" : ""}`}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted ${active ? "bg-muted ring-1 ring-border" : ""}`}
                 onClick={() => onSelect(milestone.id)}
               >
                 {content}
@@ -217,7 +217,7 @@ export function ProjectSidebar({
             ) : (
               <div
                 key={milestone.id}
-                className="flex items-center gap-2 px-2 py-2.5 text-sm"
+                className="flex items-center gap-2 px-2 py-1.5 text-sm"
               >
                 {content}
               </div>
@@ -227,7 +227,7 @@ export function ProjectSidebar({
             <button
               type="button"
               aria-pressed={selectedMilestone === "none"}
-              className={`flex w-full items-center justify-between rounded-lg px-2 py-2.5 text-left text-sm text-muted-foreground hover:bg-muted ${selectedMilestone === "none" ? "bg-muted ring-1 ring-border" : ""}`}
+              className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted ${selectedMilestone === "none" ? "bg-muted ring-1 ring-border" : ""}`}
               onClick={() => onSelect("none")}
             >
               <span>{t("No milestone")}</span>

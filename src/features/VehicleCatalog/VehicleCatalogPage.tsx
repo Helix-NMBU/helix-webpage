@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconChevronRight, IconCube } from "@tabler/icons-react";
 import { Badge } from "@libs/components/ui/badge";
 import { Button } from "@libs/components/ui/button";
@@ -56,6 +56,7 @@ function SystemCard({ system, catalog, save, onSystemDeleted, showArchived, peop
   people: Map<string, VehicleCatalog["responsibilities"]>;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
+  const [params] = useSearchParams();
   const children = catalog.components.filter(item => item.parentId === system.id).sort((first, second) => first.name.localeCompare(second.name));
   const subsystems = showArchived ? children : children.filter(item => !item.archived);
   const eligibleMembers = new Set(catalog.members.map(member => member.id));
@@ -67,7 +68,7 @@ function SystemCard({ system, catalog, save, onSystemDeleted, showArchived, peop
     const assignments = people.get(item.id);
     return !item.archived && !assignments?.some(({ memberId }) => memberId === null || eligibleMembers.has(memberId));
   }).length;
-  return <Sheet>
+  return <Sheet defaultOpen={children.some(item => item.id === params.get("subsystem"))}>
     <Card className="h-full p-0">
       <SheetTrigger asChild>
         <button type="button" aria-label={`Open ${system.name}`} className="flex h-full min-w-0 flex-col gap-3 rounded-xl p-4 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createFinanceServices } from "../../../api/_lib/finance-service.js";
 import { applyProjectBudgetMigrations, submitProjectBudgetDepartmentPackage, approveProjectBudgetDepartmentPackage, setupFundingPipelineFixture, projectBudgetFixture as f, projectBudgetIdentity as fixtureIdentity, type ProjectBudgetFixtureRole } from "./project-budget-test-db.js";
+import { emptySchedule } from "./empty-schedule.js";
 const read = (name: string) => readFileSync(new URL(`../../../db/migrations/${name}.sql`, import.meta.url), "utf8");
 let db: PGlite, projects: ReturnType<typeof createProjectServices>, finance: ReturnType<typeof createFinanceServices>, departmentId: string;
 const identity = (role: ProjectBudgetFixtureRole) => ({ ...fixtureIdentity(role), email: `${role.toLowerCase()}@helixnmbu.no` });
@@ -18,6 +19,7 @@ beforeAll(async () => {
   await db.exec(read("024_financials_member_role")); await db.exec(read("065_finance_historical_purchases"));
   await db.exec(read("083_season_schedules"));
   await db.exec(read('101_project_module_overrides'));
+  await db.exec(emptySchedule);
   await db.exec("create schema partner_deals;create table partner_deals.deals(id uuid primary key);");
   await setupFundingPipelineFixture(db);
   for (const role of ["lead", "departmentLead", "finance", "head", "outsider"] as const) {

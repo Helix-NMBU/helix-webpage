@@ -1,5 +1,7 @@
 import { tourNorwegian } from "./get-started-copy";
 import { costingNorwegian } from "../Bom/costing/copy";
+import { componentsNorwegian } from "../ProjectComponents/copy";
+import { scheduleNorwegian } from "../Schedule/copy";
 import { taskNorwegian } from "./task-copy";
 import { norwegianCopy } from "../MemberCV/locale";
 
@@ -20,6 +22,8 @@ export const platformNorwegian: Record<string, string> = {
 
   ...norwegianCopy,
   ...costingNorwegian,
+  ...componentsNorwegian,
+  ...scheduleNorwegian,
   ...taskNorwegian,
   ...tourNorwegian,
   "Search": "Søk",
@@ -113,7 +117,7 @@ export const platformNorwegian: Record<string, string> = {
   "View settings": "Visningsinnstillinger",
   "Refresh applications": "Oppdater søknader",
   "Refresh submissions": "Oppdater innsendinger",
-  "Edit {entry}": "Rediger {entry}",
+  "Actions for {name}": "Handlinger for {name}",
   "Edit department resources": "Rediger avdelingsressurser",
   "Remove line {number}": "Fjern linje {number}",
   "Remove link {number}": "Fjern lenke {number}",
@@ -133,7 +137,7 @@ export const platformNorwegian: Record<string, string> = {
   "Modules": "Moduler",
   "Organization": "Organisasjon",
   "My tasks": "Mine oppgaver",
-  "Production": "Produksjon",
+  "Engineering": "Teknisk",
   "Business & Marketing": "Forretning og markedsføring",
   "Vehicle systems": "Kjøretøysystemer",
   "Check the bill of materials fields and try again.": "Kontroller feltene i stykklisten og prøv igjen.",
@@ -917,7 +921,7 @@ export const platformNorwegian: Record<string, string> = {
   "Partnerships": "Partnerskap",
   "Finance tasks": "Økonomioppgaver",
   "New task": "Ny oppgave",
-  "Production projects": "Produksjonsprosjekter",
+  "Engineering projects": "Tekniske prosjekter",
   "Reload projects": "Last inn prosjektene på nytt",
   "Could not save project": "Kunne ikke lagre prosjektet",
   "Move a project with Space, Left or Right, then Space to drop. Escape cancels.": "Velg et prosjekt med mellomrom, flytt det med venstre eller høyre pil og slipp med mellomrom. Avbryt med Escape.",
@@ -1002,7 +1006,7 @@ export const platformNorwegian: Record<string, string> = {
   "Due date": "Frist",
   "Newest first": "Nyeste først",
   "Loading tasks": "Laster inn oppgaver",
-  "Production tasks": "Produksjonsoppgaver",
+  "Engineering tasks": "Tekniske oppgaver",
   "Business & Marketing tasks": "Oppgaver for forretning og markedsføring",
   "Project tasks": "Prosjektoppgaver",
   "Task layout": "Oppgavevisning",

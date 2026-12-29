@@ -7,10 +7,11 @@ import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { bomProjectRepository } from "./repository";
 import { outstandingQuantity } from "./supply/model";
 import type { BomProjectIndex } from "./project-links";
-import type { BomWorkspace } from "./types";
+import { PartStageSelect } from "./PartStage";
+import type { BomWorkspace, PartStage } from "./types";
 
 type Links = Map<string, BomProjectIndex["projects"]>;
-type PlacementIndex = { links: Links; supply: BomProjectIndex["supply"] | null };
+type PlacementIndex = { version?: number; links: Links; supply: BomProjectIndex["supply"] | null };
 const empty: PlacementIndex = { links: new Map(), supply: null };
 const Projects = createContext<PlacementIndex>(empty);
 
@@ -27,7 +28,8 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
     async function load() {
       if (!active) return;
       const current = ++generation;
-      setPlacements(empty);
+      // A new status keeps the version, so the rows need not lose their purchases while they load.
+      setPlacements(previous => previous.version === data.version ? previous : empty);
       try {
         const index = await request.index();
         if (!active || generation !== current || data.season !== index.season) return;
@@ -38,7 +40,7 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
             next.get(id)!.push(project);
           }
         }
-        setPlacements({ links: next, supply: data.version === index.version ? index.supply : null });
+        setPlacements({ version: data.version, links: next, supply: data.version === index.version ? index.supply : null });
       } catch (error) {
         if (!active || generation !== current) return;
         const denied = error instanceof ProjectRequestError && [401,403].includes(error.status);
@@ -73,14 +75,19 @@ export function PlacementProjects({ placementId, buildId }: { placementId: strin
   </ul>;
 }
 
+export function PlacementStage({ id, stage, required, ...props }: { id: string; stage: PartStage; required: number; name: string; canEdit: boolean; onChange: (stage: PartStage) => void }) {
+  const { committed = 0, received = 0 } = useContext(Projects).supply?.[id] ?? {};
+  return <PartStageSelect {...props} part={{ stage, required, committed, received }} labelClassName="sr-only @3xl:not-sr-only" />;
+}
+
 export function PlacementSupply({ id, required, unit }: { id: string; required: number; unit: string }) {
   const { supply } = useContext(Projects);
   const { t } = useMemberLanguage();
-  // Missing rows mean zero only after loading the same design version.
-  if (!supply) return null;
-  const { committed = 0, received = 0, invalidated } = supply[id] ?? {};
+  const { committed = 0, received = 0, invalidated } = supply?.[id] ?? {};
+  // Until something is on its way, the quantity and status beside it say the same.
+  if (!committed && !received && !invalidated) return null;
   return <p className="mt-1 text-xs text-muted-foreground">
-    {t("Required")} {required} · {t("Committed")} {committed} · {t("Received")} {received} · {t("Outstanding")} {outstandingQuantity(required, received)} {unit}
+    {t("Committed")} {committed} · {t("Received")} {received} · {t("Outstanding")} {outstandingQuantity(required, received)} {unit}
     {invalidated && " · " + t("Invalid allocation")}
   </p>;
 }

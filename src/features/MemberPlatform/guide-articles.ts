@@ -111,6 +111,7 @@ export const articles: readonly GuideTopic[] = [
       "Use the layout buttons above the projects to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
       "Open a project and select Tasks. List and Board show the same tasks. Select a milestone to filter both layouts.",
       "Use Overview for the brief, Activity for status changes and Budget for costs you can view.",
+      "In an engineering project, use Design to add the components you are responsible for in Vehicle systems. Choose Ready for production when a design is finished, so the project lead can add it to the budget. Then add the finished parts to the bill of materials and update their status until they are done.",
       "Use Files to choose the project’s folder in Google Drive and attach the files people need. Anyone who can open the project can update them. Drive still controls who can open each file.",
     ], "The same project can appear in several department groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av avdelinger eller se én avdeling om gangen.", [
@@ -118,22 +119,37 @@ export const articles: readonly GuideTopic[] = [
       "Bytt mellom liste, tavle og tidslinje med visningsknappene over prosjektene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
       "Åpne et prosjekt og velg Tasks. Listen og tavlen viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene.",
       "Du finner prosjektbeskrivelsen under Overview, statusendringer under Activity og kostnader du har tilgang til under Budget.",
+      "I et teknisk prosjekt bruker du Design til å legge til komponentene du har ansvar for i Kjøretøysystemer. Velg Klar for produksjon når et design er ferdig, så kan prosjektlederen legge det inn i budsjettet. Legg deretter de ferdige delene til i stykklisten og oppdater statusen til de er ferdige.",
       "Under Filer velger du prosjektets mappe i Google Disk og legger ved filene folk trenger. Alle som kan åpne prosjektet, kan oppdatere dem. Google Disk styrer fortsatt hvem som kan åpne hver fil.",
     ], "Et prosjekt kan vises under flere avdelinger og likevel bare telle én gang i totalen.", "Tøm søket, fjern filtrene og sjekk sesongen hvis du savner et prosjekt."),
   },
   {
     id: "production-work", group: "Work", feature: "productionWork",
-    links: [{ label: "Production projects", to: "/production/projects" }, { label: "Production tasks", to: "/production/tasks" }],
-    en: article("Find Production projects and tasks", "Follow production work across departments in the current season.", [
-      "Under Modules, expand Production and choose Projects. Switch to Timeline to compare dates or Board to group projects by status.",
-      "Choose Tasks under Production. Filter by project, department or assignee. For deadlines, choose Overdue, Next 7 days or No deadline.",
+    links: [{ label: "Engineering projects", to: "/production/projects" }, { label: "Engineering tasks", to: "/production/tasks" }],
+    en: article("Find Engineering projects and tasks", "Follow design and production work across departments in the current season.", [
+      "Under Modules, expand Engineering and choose Projects. Switch to Timeline to compare dates or Board to group projects by status.",
+      "Choose Tasks under Engineering. Filter by project, department or assignee. For deadlines, choose Overdue, Next 7 days or No deadline.",
       "Open a task to see its project and milestone. Use Back to return to the same filters and layout.",
-    ], "When a department updates a project, you see the change here and in Workspace.", "Clear filters to see all available production work. A project without tasks can still appear in Projects."),
-    nb: article("Finn prosjekter og oppgaver i Produksjon", "Følg produksjonsarbeidet på tvers av avdelinger i inneværende sesong.", [
-      "Åpne Produksjon under Moduler og velg Prosjekter. Velg Tidslinje for å sammenligne datoer eller Tavle for å gruppere prosjektene etter status.",
-      "Velg Oppgaver under Produksjon. Filtrer etter prosjekt, avdeling eller ansvarlig. For frister kan du velge Forfalt, Neste 7 dager eller Ingen frist.",
+    ], "When a department updates a project, you see the change here and in Workspace.", "Clear filters to see all available engineering work. A project without tasks can still appear in Projects."),
+    nb: article("Finn prosjekter og oppgaver i Teknisk", "Følg arbeidet med design og produksjon på tvers av avdelinger i inneværende sesong.", [
+      "Åpne Teknisk under Moduler og velg Prosjekter. Velg Tidslinje for å sammenligne datoer eller Tavle for å gruppere prosjektene etter status.",
+      "Velg Oppgaver under Teknisk. Filtrer etter prosjekt, avdeling eller ansvarlig. For frister kan du velge Forfalt, Neste 7 dager eller Ingen frist.",
       "Åpne en oppgave for å se prosjekt og milepæl. Gå tilbake for å se samme utvalg og visning.",
-    ], "Når en avdeling oppdaterer et prosjekt, ser du endringen her og i Arbeidsområde.", "Fjern filtrene for å se alt tilgjengelig produksjonsarbeid. Prosjekter kan vises selv om de ennå ikke har oppgaver."),
+    ], "Når en avdeling oppdaterer et prosjekt, ser du endringen her og i Arbeidsområde.", "Fjern filtrene for å se alt tilgjengelig teknisk arbeid. Prosjekter kan vises selv om de ennå ikke har oppgaver."),
+  },
+  {
+    id: "component-schedule", group: "Work", feature: "componentSchedule",
+    links: [{ label: "Schedule", to: "/production/schedule" }],
+    en: article("Plan when components are finished", "The schedule shows how far each component has come and how much time it has to spare.", [
+      "Under Modules, expand Engineering and choose Schedule. Slack is the number of working days a component can slip before it misses its finish date.",
+      "A component gets its usual steps when it is ready for production. Open it to change the days, people and machine for each step and what it waits for. You can change components you are responsible for and projects you lead.",
+      "Switch to Machines to see what waits for each shared machine and which steps the queue delays.",
+    ], "The steps are ordinary tasks in the project, and the schedule sets their deadlines.", "If a component has no steps, open it and choose Create plan. Its project needs a target date first."),
+    nb: article("Planlegg når komponentene blir ferdige", "Planen viser hvor langt hver komponent har kommet, og hvor god tid den har.", [
+      "Åpne Teknisk under Moduler og velg Plan. Slakk er antall arbeidsdager en komponent kan forsinkes før den ikke lenger rekker sluttdatoen.",
+      "En komponent får de vanlige stegene når den er klar for produksjon. Åpne den for å endre dager, personer og maskin for hvert steg og hva det venter på. Du kan endre komponenter du har ansvar for, og prosjekter du leder.",
+      "Bytt til Maskiner for å se hva som venter på hver felles maskin, og hvilke steg køen forsinker.",
+    ], "Stegene er vanlige oppgaver i prosjektet, og planen setter fristene.", "Har en komponent ingen steg, åpner du den og velger Lag plan. Prosjektet må ha en måldato først."),
   },
   {
     id: "business-work", group: "Work", feature: "businessWork",
@@ -191,11 +207,11 @@ export const articles: readonly GuideTopic[] = [
     id: "vehicles", group: "Work", feature: "vehicles",
     links: [{ label: "Vehicle systems", to: "/departments/management/vehicle-systems" }],
     en: article("Maintain vehicle systems", "Catalog managers can organize systems and assign responsibility.", [
-      "Under Modules, expand Production and select Vehicle systems. Select a system to inspect its subsystems and linked projects.",
+      "Under Modules, expand Engineering and select Vehicle systems. Select a system to inspect its subsystems and linked projects.",
       "Edit a subsystem. If Responsible people is available, select the responsible members and save the change.",
     ], "The catalog shows who is responsible for the selected subsystem.", "Before creating a system, check whether it already exists under another name or parent."),
     nb: article("Vedlikehold kjøretøysystemer", "Medlemmer med katalogtilgang kan organisere systemer og fordele ansvar.", [
-      "Åpne Produksjon under Moduler og velg Kjøretøysystemer. Velg et system for å se delsystemer og tilknyttede prosjekter.",
+      "Åpne Teknisk under Moduler og velg Kjøretøysystemer. Velg et system for å se delsystemer og tilknyttede prosjekter.",
       "Rediger et delsystem. Hvis du ser Responsible people, velg ansvarlige medlemmer og lagre endringen.",
     ], "Katalogen viser hvem som har ansvar for det valgte delsystemet.", "Før du oppretter et system, sjekk om det allerede ligger under et annet navn eller system."),
   },

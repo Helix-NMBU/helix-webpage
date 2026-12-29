@@ -1,0 +1,148 @@
+import { expect, test, type Page } from "@playwright/test";
+import { returningMember } from "./returning-member";
+
+const project = "/projects/00000000-0000-4000-8000-000000000100";
+const design = (page: Page) => page.getByRole("region", { name: "Design", exact: true });
+const schedule = (page: Page) => page.getByRole("region", { name: "Schedule", exact: true });
+const step = (page: Page, title: string) => schedule(page).getByRole("table", { name: "Steps" }).getByRole("row").filter({ has: page.getByRole("button", { name: `${title} waits for` }) });
+const slack = (page: Page, title: string) => step(page, title).getByRole("cell").nth(9);
+const toast = (page: Page) => page.locator("[data-sonner-toast]");
+
+/** Designs a component with one item that Helix makes, and marks it ready for production. */
+async function readyComponent(page: Page, name: string) {
+  await page.goto(`${project}?tab=design&memberRole=default`);
+  await design(page).getByRole("button", { name: "Add component" }).press("Enter");
+  await page.keyboard.type(name);
+  await expect(page.getByRole("option")).toHaveText([name]);
+  await page.keyboard.press("Enter");
+  await design(page).getByRole("textbox", { name: "New item" }).fill("Billet");
+  await design(page).getByRole("textbox", { name: "Price", exact: true }).fill("100");
+  await page.keyboard.press("Enter");
+  await design(page).getByRole("button", { name: "Actions for Billet" }).press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "Made in-house" }).press("Enter");
+  await expect(design(page).getByRole("cell", { name: /Made in-house/ })).toBeVisible();
+  await design(page).getByRole("button", { name: "Ready for production" }).press("Enter");
+  await expect(design(page).getByRole("link", { name: "Schedule" })).toBeVisible();
+}
+async function setDays(page: Page, title: string, days: string) {
+  const field = schedule(page).getByRole("textbox", { name: `Working days for ${title}` });
+  await field.fill(days);
+  await field.press("Enter");
+}
+async function setMachine(page: Page, title: string, machine: string) {
+  await schedule(page).getByRole("button", { name: `Machine for ${title}` }).press("Enter");
+  await page.getByRole("combobox", { name: "Machine" }).fill(machine);
+  await page.keyboard.press("Enter");
+  await expect(schedule(page).getByRole("button", { name: `Machine for ${title}` })).toHaveText(machine);
+}
+
+test.beforeEach(async ({ page }) => {
+  await returningMember(page);
+  // A Monday, five weeks before the project's target date.
+  await page.clock.setFixedTime(new Date("2027-01-04T09:00:00Z"));
+});
+
+test("a ready component gets steps whose dates follow the plan", async ({ page }) => {
+  await readyComponent(page, "Uprights");
+  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  await expect(schedule(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
+  // The project has to be finished on 8 February, 26 working days away. The usual steps take 17.
+  for (const title of ["Get parts for Uprights", "Make Uprights", "Inspect Uprights", "Assemble Uprights"]) await expect(slack(page, title)).toHaveText("9 days");
+  await expect(step(page, "Assemble Uprights")).toContainText("8 Feb");
+
+  await setDays(page, "Make Uprights", "0");
+  await expect(toast(page)).toContainText("Enter from 1 to 260 working days.");
+  await setDays(page, "Make Uprights", "12");
+  await expect(slack(page, "Make Uprights")).toHaveText("2 days");
+
+  // A step beside the others has more time to spare until something waits for it.
+  const adding = schedule(page).getByRole("textbox", { name: "New step" });
+  await adding.fill("Heat treatment");
+  await adding.press("Enter");
+  await expect(slack(page, "Heat treatment")).toHaveText("25 days");
+  await expect(adding).toBeFocused();
+  await schedule(page).getByRole("button", { name: "Heat treatment waits for" }).press("Enter");
+  await page.getByRole("option", { name: "Make Uprights" }).click();
+  await page.keyboard.press("Escape");
+  await expect(schedule(page).getByRole("button", { name: "Heat treatment waits for" })).toBeFocused();
+  await expect(slack(page, "Heat treatment")).toHaveText("3 days");
+  // Steps that already wait for this one are not offered.
+  await schedule(page).getByRole("button", { name: "Get parts for Uprights waits for" }).press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // A box in the network leads to its row.
+  const network = schedule(page).getByRole("group", { name: "Activity network" });
+  await expect(network.getByRole("button")).toHaveCount(5);
+  await network.getByRole("button", { name: /^Inspect Uprights/ }).press("Enter");
+  await expect(step(page, "Inspect Uprights").getByRole("textbox", { name: "Step name" })).toBeFocused();
+
+  await schedule(page).getByRole("button", { name: "Actions for Make Uprights" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+  await expect(network.getByRole("button")).toHaveCount(4);
+  await expect(schedule(page).getByRole("button", { name: "Inspect Uprights waits for" })).toHaveText("1");
+  await page.reload();
+  await expect(network.getByRole("button")).toHaveCount(4);
+
+  // My tasks shows the same dates, and only the schedule changes them.
+  await page.goto("/tasks");
+  const task = page.getByRole("row").filter({ hasText: "Assemble Uprights" });
+  await expect(task).toContainText("8 Feb");
+  await expect(task.getByRole("button", { name: /Change target date/ })).toHaveCount(0);
+  await task.getByText("Assemble Uprights").click();
+  await page.getByRole("link", { name: "Open schedule" }).click();
+  await expect(schedule(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
+});
+
+test("the overview puts the tightest component first and shows who waits for a machine", async ({ page }) => {
+  await readyComponent(page, "Uprights");
+  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  await setMachine(page, "Make Uprights", "CNC mill");
+  await readyComponent(page, "Pedal box");
+  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  await setMachine(page, "Make Pedal box", "CNC mill");
+  await setDays(page, "Make Pedal box", "15");
+  await expect(slack(page, "Make Pedal box")).toHaveText("1 day late");
+
+  await schedule(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  const rows = schedule(page).getByRole("table", { name: "Components" }).getByRole("row");
+  await expect(rows.nth(1)).toContainText(/Pedal box.*1 day late/);
+  await expect(rows.nth(2)).toContainText(/Uprights.*9 days/);
+
+  await schedule(page).getByRole("button", { name: "Machines" }).press("Enter");
+  const queue = schedule(page).getByRole("region", { name: /^CNC mill/ }).getByRole("row");
+  await expect(queue.nth(1)).toContainText(/Make Pedal box.*1 day late/);
+  // Uprights has slack of its own, but not enough to wait for the mill.
+  await expect(queue.nth(2)).toContainText(/Make Uprights.*6 days late/);
+  await queue.nth(2).getByRole("link").press("Enter");
+  await expect(schedule(page).getByRole("button", { name: "Machine for Make Uprights" })).toHaveAccessibleDescription("CNC mill, 6 days late");
+});
+
+test("finishing steps moves the parts on, and other members only read", async ({ page }) => {
+  await readyComponent(page, "Uprights");
+  await page.goto("/production/bom?memberRole=default");
+  await page.getByRole("button", { name: /^(New|Create) build$/ }).first().click();
+  await page.getByRole("dialog").getByRole("textbox").first().fill("Car");
+  await page.getByRole("dialog").getByRole("button", { name: "Create build" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto(`${project}?tab=design`);
+  await design(page).getByRole("link", { name: "Uprights" }).click();
+  await design(page).getByRole("button", { name: "Add to bill of materials" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(design(page).getByRole("combobox", { name: "Status for Billet" })).toHaveText("Designed");
+  await design(page).getByRole("link", { name: "Schedule" }).click();
+  await schedule(page).getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
+  await page.getByRole("option", { name: "In progress" }).press("Enter");
+  await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveText("In progress");
+  await schedule(page).getByRole("link", { name: "Open design" }).click();
+  await expect(design(page).getByRole("combobox", { name: "Status for Billet" })).toHaveText("In production");
+
+  // Somebody else is responsible for the hubs.
+  await readyComponent(page, "Wheel hubs");
+  await page.goto("/production/schedule?memberRole=project_member");
+  await schedule(page).getByRole("link", { name: /^Wheel hubs/ }).click();
+  await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Wheel hubs");
+  await expect(schedule(page).getByRole("textbox")).toHaveCount(0);
+  await expect(schedule(page).getByRole("combobox")).toHaveCount(0);
+  await expect(schedule(page).getByRole("button", { name: "Finish by" })).toHaveCount(0);
+});

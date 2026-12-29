@@ -23,7 +23,7 @@ export function MemberAvatar({ member, size = "sm", children }: { member: Projec
   const src = avatarImageSource(member.avatarUrl);
   return <Avatar size={size} title={member.name} aria-label={member.name} role="img">
     {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />}
-    <AvatarFallback aria-hidden="true" data-initials={initials} className="text-xs before:content-[attr(data-initials)]" style={avatarFallbackStyle(member.id)} />
+    <AvatarFallback aria-hidden="true" data-initials={initials} className="text-[10px]! before:content-[attr(data-initials)]" style={avatarFallbackStyle(member.id)} />
     {children}
   </Avatar>;
 }

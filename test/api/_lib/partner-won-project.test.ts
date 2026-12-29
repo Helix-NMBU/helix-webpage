@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createDealServices } from "../../../api/_lib/partner-deals-service.js";
 import type { CvDatabase } from "../../../api/_lib/member-cv-service.js";
+import { emptySchedule } from "./empty-schedule.js";
 const id=(n:number)=>`70000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const people=["manager","finance","marketing"].map((name,i)=>({userId:id(i+1),googleSub:name,email:`${name}@helixnmbu.no`,name}));
 const read=(name:string)=>readFileSync(new URL(`../../../db/migrations/${name}.sql`,import.meta.url),'utf8');
@@ -25,6 +26,7 @@ beforeAll(async()=>{
  await db.exec(read('035_partner_deals'));
  await db.exec(read('083_season_schedules'));
  await db.exec(read('101_project_module_overrides'));
+ await db.exec(emptySchedule);
  await db.exec("alter table partner_deals.deals add column if not exists primary_season_id uuid");
  await db.exec('create function partner_deals.attach_won_funding(uuid,uuid) returns void language plpgsql as $$ begin return; end $$;');
  await db.exec(read('038_partner_won_handoff'));

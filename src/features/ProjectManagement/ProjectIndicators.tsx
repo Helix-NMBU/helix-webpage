@@ -81,11 +81,16 @@ export function projectDateLabel(date: string, language: "en" | "nb") {
   return language === "nb" ? norwegianDate.format(dayDate(date)) : formatDate(date);
 }
 
+/** Day and month, for dates in tables. */
+export function compactDateLabel(date: string, language: "en" | "nb") {
+  return compactDate[language].format(dayDate(date));
+}
+
 export function PriorityIndicator({ priority }: { priority: TaskPriority }) {
   const { t } = useMemberLanguage();
   const choice = priorities.find(item => item.value === priority)!;
   const label = t(`${choice.label} priority`);
-  return <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 text-muted-foreground [&_svg]:size-3.5" role="img" aria-label={label} title={label}><PriorityGlyph priority={priority} /></span>;
+  return <span className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground" role="img" aria-label={label} title={label}><PriorityGlyph priority={priority} /></span>;
 }
 
 export function TargetDate({ deadline }: { deadline: string | null }) {

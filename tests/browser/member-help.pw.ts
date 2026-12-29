@@ -83,12 +83,12 @@ for (const language of ["en", "nb"] as const) {
     await page.locator('a[href="/user-guide#production-work"]').press("Enter");
     const guide = page.getByRole("article");
     await expect(guide.getByRole("heading", { level: 1 })).toBeFocused();
-    await expect(guide.getByRole("link", { name: nb ? "Produksjonsoppgaver" : "Production tasks" })).toHaveAttribute("href", "/production/tasks");
+    await expect(guide.getByRole("link", { name: nb ? "Tekniske oppgaver" : "Engineering tasks" })).toHaveAttribute("href", "/production/tasks");
     await guide.locator('a[href="/production/projects"]').click();
     await expect(page).toHaveURL(/\/production\/projects$/);
     await expect(page.getByRole("link", { name: "Chassis & assembly", exact: true })).toBeVisible();
     await page.goBack();
-    await expect(guide.getByRole("heading", { level: 1 })).toContainText(nb ? "Produksjon" : "Production");
+    await expect(guide.getByRole("heading", { level: 1 })).toContainText(nb ? "Teknisk" : "Engineering");
 
     await page.goto("/user-guide#business-work");
     await expect(guide.locator('a[href="/business/tasks"]')).toBeVisible();

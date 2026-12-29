@@ -192,7 +192,7 @@ describe("internal member platform", () => {
     expect(reportMemberRender).not.toHaveBeenCalled();
     await act(async () => directory(Response.json({ ...workspaceDirectory, projectAccess: false })));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
-    expect(container.querySelector('[aria-label="Production projects"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Engineering projects"]')).toBeNull();
     expect(container.querySelector('[aria-label="Business & Marketing projects"]')).toBeNull();
   });
 
@@ -353,7 +353,7 @@ describe("internal member platform", () => {
       ...selfAccess, sponsorPages: { directory: true, agreements: true, pipeline: false },
     })));
     expect(sidebarItem("Modules")).toBeDefined();
-    expect(sidebarItem("Production")).toBeUndefined();
+    expect(sidebarItem("Engineering")).toBeUndefined();
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.textContent)).toEqual(["Agreements"]);
     expect(container.querySelector('a[href="/partner-deals"]')).not.toBeNull();
@@ -383,8 +383,8 @@ describe("internal member platform", () => {
     ];
     await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
     const moduleLinks = () => [...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"));
-    await act(async () => sidebarItem("Production")!.click());
-    expect(moduleLinks()).toEqual(["/production/projects", "/production/tasks", "/production/bom"]);
+    await act(async () => sidebarItem("Engineering")!.click());
+    expect(moduleLinks()).toEqual(["/production/projects", "/production/tasks", "/production/schedule", "/production/bom"]);
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect(moduleLinks()).toEqual(["/business/projects", "/business/tasks"]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
@@ -951,7 +951,7 @@ describe("internal member platform", () => {
     `/tasks/${id}`, `/projects/${id}`, `/chats/${id}`, "/season-overview", "/project-management/overview",
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
-    "/production/bom", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
+    "/production/bom", "/production/schedule", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
     "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/partner-requests", "/partner-access", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",

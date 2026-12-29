@@ -151,11 +151,10 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
 .member-sidebar :is([data-sidebar="menu"], [data-sidebar="menu-sub"]) { gap: 0.125rem; }
 .member-sidebar [data-sidebar="menu"] [data-sidebar="menu-button"][data-size="default"],
 .member-sidebar [data-sidebar="menu-sub-button"] {
-  height: 1.875rem;
+  height: 1.75rem;
   padding-block: 0.25rem;
-  font-size: 0.84375rem;
+  font-size: 0.8125rem;
 }
-.member-sidebar [data-sidebar="menu-sub-button"] { height: 1.75rem; }
 
 /* Align the trunk with the parent icon and stop at the last visible child. */
 .member-sidebar [data-sidebar="menu-sub"] {
@@ -186,7 +185,7 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
 /* A subgroup's elbow meets its button, independent of the number of open links. */
 .member-sidebar [data-sidebar="menu-sub-item"]:has(> .member-subgroup)::before {
   bottom: auto;
-  height: 1.0625rem;
+  height: 1rem;
 }
 .member-sidebar .member-subgroup [data-sidebar="menu-sub"] {
   --branch-indent: 0.8125rem;

@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createProjectServices } from "../api/_lib/project-management-service.js";
 import { createWorkspaceServices } from "../api/_lib/workspace-service.js";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 import type { Project } from "../src/features/ProjectManagement/types.js";
 
 const db = new PGlite();
@@ -81,6 +82,7 @@ beforeAll(async () => {
   expect(before[0]).toMatchObject({ budgets: expect.any(Array), tasks: expect.any(Array) });
   await db.exec("create role authenticated");
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
+  await db.exec(emptySchedule);
   expect(await snapshot()).toEqual(before);
   expect(await mappings()).toEqual([]);
   await db.exec(readFileSync(new URL("../db/operators/project-modules.sql", import.meta.url), "utf8"));

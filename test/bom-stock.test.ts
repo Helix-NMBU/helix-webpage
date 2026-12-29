@@ -12,7 +12,7 @@ const bom: BomWorkspace = {
   season: "S27", closed: false, viewerId: id(8), version: 1, canManage: false, editableSubsystemIds: [subsystemId],
   builds: [{ id: buildId, name: "Track car" }], members: [], subsystems: [subsystem, { ...subsystem, id: id(7) }],
   revisions: [revision, { ...revision, revision: "B", id: id(9) }],
-  placements: [placement, { ...placement, id: id(10), revisionId: id(9) }, { ...placement, id: id(11), subsystemId: id(7) }],
+  placements: [placement, { ...placement, id: id(10), revisionId: id(9) }, { ...placement, id: id(11), subsystemId: id(7) }], stages: {},
 };
 
 function fixture() {

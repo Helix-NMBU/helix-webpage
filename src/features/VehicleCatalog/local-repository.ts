@@ -2,7 +2,8 @@ import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import type { ProjectWorkspace } from "../ProjectManagement/types";
 import { localBomUsesSubsystem } from "../Bom/local-storage";
-import { canManageProject, departmentAccess } from "../ProjectManagement/permissions";
+import { localComponentUsesSubsystem } from "../ProjectComponents/component-storage";
+import { canManageProject, departmentAccess, departmentMemberIds } from "../ProjectManagement/permissions";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { componentArchived, parseCatalogMutation, parseProjectVehicleChange } from "./model";
 import seed from "./s27.json";
@@ -64,11 +65,29 @@ function applyS27Bom(catalog: StoredCatalog, s27ProjectIds: string[]) {
   catalog.s27Bom = 2;
 }
 
+export function localOwnerIds({ owners }: Pick<StoredCatalog, "owners">, season: string, subsystemId: string): string[] {
+  const assigned = owners?.[season]?.[subsystemId];
+  return typeof assigned === "string" ? [assigned] : assigned ?? [];
+}
+
+/** Gives a new local catalog a few responsible members, so their components can be tried without setting them up first. */
+function seedOwners(catalog: StoredCatalog, workspace: ProjectWorkspace) {
+  const { viewerId, season } = workspace;
+  const other = workspace.departments.filter(team => team.season === season).flatMap(departmentMemberIds).find(id => id !== viewerId);
+  const others = other ? [other] : [];
+  const owners = Object.entries({ "SU-UPRIGHT": [viewerId, ...others], "BR-PEDAL": [viewerId], "WT-HUBS": others }).flatMap(([code, memberIds]) => {
+    const subsystem = catalog.components.find(item => item.code === code);
+    return subsystem && memberIds.length ? [[subsystem.id, memberIds] as const] : [];
+  });
+  catalog.owners = { [season]: Object.fromEntries(owners) };
+}
+
 export function readLocalCatalog(workspace: ProjectWorkspace) {
   if (!isLocalMemberMode()) return invalid("Local access is unavailable.", 403);
   const stored = localStorage.getItem(key);
   const catalog: StoredCatalog = stored ? JSON.parse(stored) : initialCatalog();
   const needsSeed = catalog.s27Bom !== 2;
+  const isNew = !catalog.s27Bom;
   if (!catalog.s27Bom) applyS27Bom(catalog, workspace.projects.filter(project => project.season === "S27").map(project => project.id));
   if (catalog.s27Bom === true) {
     const chassis = catalog.components.find(item => item.parentId === null && item.code === "CB" && item.name === "Frame");
@@ -78,6 +97,13 @@ export function readLocalCatalog(workspace: ProjectWorkspace) {
     }
     catalog.s27Bom = 2;
   }
+  for (const project of workspace.season === "S27" ? workspace.projects : []) {
+    if (project.season !== "S27" || catalog.assignments[project.id]) continue;
+    const code = seed.assignments.find(item => item.name === project.name)?.component ?? (project.name === "Chassis & assembly" ? "CB" : null);
+    const suggested = catalog.components.find(item => item.code === code);
+    if (suggested) catalog.assignments[project.id] = { componentId: suggested.id, revision: 1 };
+  }
+  if (isNew && !catalog.owners) seedOwners(catalog, workspace);
   if (needsSeed) localStorage.setItem(key, JSON.stringify(catalog));
   return catalog;
 }
@@ -89,14 +115,6 @@ export async function localCatalogRequest(projectId: string | null, input?: Cata
   const visibleProjects = workspace.projects.filter(project => project.season === workspace.season &&
     (workspace.canManage || workspace.departments.some(department => department.season === workspace.season &&
       project.departments.includes(department.name) && departmentAccess(department, workspace.viewerId))));
-  if (workspace.season === "S27") {
-    for (const project of visibleProjects) {
-      if (catalog.assignments[project.id]) continue;
-      const code = seed.assignments.find(item => item.name === project.name)?.component ?? (project.name === "Chassis & assembly" ? "CB" : null);
-      const suggested = catalog.components.find(item => item.code === code);
-      if (suggested) catalog.assignments[project.id] = { componentId: suggested.id, revision: 1 };
-    }
-  }
 
   if (projectId) {
     const project = visibleProjects.find(item => item.id === projectId);
@@ -135,6 +153,7 @@ export async function localCatalogRequest(projectId: string | null, input?: Cata
     if (!component || component.revision !== change.expectedRevision) return invalid("This record changed. Reload the saved version.", 409);
     if (catalog.components.some(item => item.parentId === change.id)) return invalid("Move or delete the subsystems first, or archive this system.");
     if (localBomUsesSubsystem(change.id)) return invalid("This subsystem has BOM placements. Archive it to keep those placements.");
+    if (localComponentUsesSubsystem(change.id)) return invalid("Projects use this subsystem as a component. Archive it to keep their work.");
     if (workspace.projects.some(project => catalog.assignments[project.id]?.componentId === change.id)) {
       return invalid("This item has project links. Archive it to preserve those links.");
     }
@@ -151,8 +170,7 @@ export async function localCatalogRequest(projectId: string | null, input?: Cata
     if (previous && Boolean(previous.parentId) !== Boolean(component.parentId)) return invalid("This component type cannot change.");
     if (responsibility && responsibility.season !== season) return invalid("This record changed. Reload the saved version.", 409);
     if (component.parentId) {
-      const existing = owners[component.id];
-      const previousMembers = typeof existing === "string" ? [existing] : existing ?? [];
+      const previousMembers = localOwnerIds(catalog, season, component.id);
       const memberIds = responsibility?.memberIds ?? previousMembers;
       const active = !componentArchived(component, catalog.components);
       if (responsibility?.pendingNames?.length) return invalid("Check the vehicle catalog fields and try again.");

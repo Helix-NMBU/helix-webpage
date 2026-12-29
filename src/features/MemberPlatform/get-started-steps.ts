@@ -31,7 +31,7 @@ const instructions: Record<TourId, { path?: string; title: string; detail: strin
   bom: {
     path: "/production/bom",
     title: "Explore the car",
-    detail: "Under Production, open Bill of materials. When a build is available, select it here. Placements shows where parts go. Totals adds up how many you need.",
+    detail: "Under Engineering, open Bill of materials. When a build is available, select it here. Placements shows where parts go. Totals adds up how many you need.",
   },
   members: {
     path: "/members",

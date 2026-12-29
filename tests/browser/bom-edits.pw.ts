@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function openBuild(page: Page) {
   await page.goto("/production/bom");
@@ -19,6 +19,13 @@ async function openBuild(page: Page) {
   await page.reload();
 }
 
+/** Opens the "…" menu of the placement in a row and picks one action. */
+async function act(row: Page | Locator, name: string | RegExp, action: string) {
+  await row.getByRole("button", { name }).press("Enter");
+  const page = "page" in row ? row.page() : row;
+  await page.getByRole("menuitem", { name: action }).press("Enter");
+}
+
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option }).click();
@@ -27,22 +34,16 @@ async function choose(page: Page, label: string, option: string) {
 test("placement edits show affected uses, protect assemblies and confirm leaf removal", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
-  const panel = page.getByRole("button", { name: /^Edit placement · DASH/ });
-  await panel.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Dashboard");
-  // Leave completely first. A late pointer exit would close the tooltip opened by focus.
-  await page.mouse.move(0,0);
-  await page.mouse.move(1,1);
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await panel.focus();
-  await expect(page.getByRole("tooltip")).toContainText("Dashboard");
+  const panel = page.getByRole("button", { name: /^Actions for DASH/ });
+  // An assembly has to be empty before it can be removed.
   await panel.press("Enter");
-  await expect(page.getByRole("button", { name: "Remove placement" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit"]);
+  await page.getByRole("menuitem", { name: "Edit" }).press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Parent assembly" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel).toBeFocused();
-  const plug = page.getByRole("row").filter({ hasText: "2 pcs" }).getByRole("button", { name: /^Edit placement · PLUG/ });
-  await plug.click();
+  await act(page.getByRole("row").filter({ hasText: "2 pcs" }), /^Actions for PLUG/, "Edit");
   await expect(page.getByText("Uses of this revision (2)")).toBeVisible();
   await choose(page, "Part or assembly", "PLUG · B");
   await choose(page, "Placement owner", "Sam Example");
@@ -55,14 +56,11 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await expect(changed).toContainText("4 pairs");
   await expect(changed).toContainText("Sam Example");
   await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("3 pcs");
-  await changed.getByRole("button", { name: /^Edit placement/ }).click();
-  await page.getByRole("button", { name: "Remove placement" }).click();
+  await act(changed, /^Actions for/, "Remove");
   await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
-  // The inner dialog takes over Escape on the render after it receives focus.
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Remove placement" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(changed.getByRole("button", { name: /^Actions for/ })).toBeFocused();
+  await act(changed, /^Actions for/, "Remove");
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Placements" })).toBeFocused();
@@ -73,12 +71,12 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
 
 test("moving the parent moves its contents while ordinary viewers have no edit actions", async ({ page }) => {
   await openBuild(page);
-  await page.getByRole("button", { name: /^Edit placement · DASH/ }).click();
+  await act(page, /^Actions for DASH/, "Edit");
   await choose(page, "Subsystem", "Spaceframe");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
-  await page.getByRole("row").filter({ hasText: "3 pcs" }).getByRole("button", { name: /^Edit placement · PLUG/ }).click();
+  await act(page.getByRole("row").filter({ hasText: "3 pcs" }), /^Actions for PLUG/, "Edit");
   await expect(page.getByRole("combobox", { name: "Subsystem" })).toContainText("Spaceframe");
   await expect(page.getByRole("combobox", { name: "Parent assembly" })).toContainText("DASH");
   await choose(page, "Parent assembly", "Directly under subsystem");
@@ -86,14 +84,14 @@ test("moving the parent moves its contents while ordinary viewers have no edit a
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/production/bom?memberRole=project_member");
   await expect(page.getByRole("table", { name: "Placements" })).toContainText("Connector");
-  await expect(page.getByRole("button", { name: /^Edit placement/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Actions|Status) for/ })).toHaveCount(0);
 });
 
 test("concurrent placement edits retain the draft across moves and require a choice on conflicting fields", async ({ page, context }) => {
   await openBuild(page);
   const second = await context.newPage();
   await second.goto("/production/bom");
-  for (const tab of [page, second]) await tab.getByRole("button", { name: /^Edit placement · DASH/ }).click();
+  for (const tab of [page, second]) await act(tab, /^Actions for DASH/, "Edit");
   await page.getByLabel("Quantity per parent").fill("4");
   await choose(second, "Subsystem", "Spaceframe");
   await second.getByLabel("Quantity per parent").fill("5");
@@ -216,7 +214,8 @@ test("history navigation closes the placement editor when the build changes", as
   const build = page.getByRole("combobox", { name: "Car build · S27" });
   await expect(build).toContainText("Car");
   await choose(page, "Car build · S27", "Spare");
-  await page.getByRole("button", { name: /^Edit placement · DASH/ }).click();
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("7 pcs");
+  await act(page, /^Actions for DASH/, "Edit");
   await page.getByLabel("Quantity per parent").fill("11");
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);

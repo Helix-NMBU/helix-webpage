@@ -6,6 +6,7 @@ import { createDepartmentHomeServices } from "../api/_lib/department-home-servic
 import { createWorkspaceServices } from "../api/_lib/workspace-service.js";
 import { createMemberAccessServices } from "../api/_lib/member-access-service.js";
 import type { TaskInput } from "../src/features/ProjectManagement/types.js";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 const id = (n: number) => `70000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const names = ["lead", "member", "viewer", "manager", "admin", "outsider", "other-lead"];
 const people = names.map((name, i) => ({ userId: id(i+1), name, email: name === "admin" ? "henrik.engdal@helixnmbu.no" : `${name}@helixnmbu.no`, googleSub: name }));
@@ -41,6 +42,7 @@ beforeAll(async () => {
     await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/083_season_schedules.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
+    await db.exec(emptySchedule);
   await db.exec(readFileSync(new URL("../db/migrations/113_get_started.sql", import.meta.url), "utf8"));
   await db.exec("drop index if exists project_management.project_department_lead_idx");
   await db.exec(readFileSync(new URL("../db/migrations/057_optional_manager_department_membership.sql", import.meta.url), "utf8"));

@@ -7,7 +7,7 @@ const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0
 const buildId = id(1), placementId = id(2), batchId = id(3), first = id(4), second = id(5);
 const bom: BomWorkspace = {
   season: "S27", version: 1, canManage: true, viewerId: id(6), closed: false,
-  builds: [{ id: buildId, name: "Track car" }], subsystems: [], members: [], placements: [], revisions: [], editableSubsystemIds: [],
+  builds: [{ id: buildId, name: "Track car" }], subsystems: [], members: [], placements: [], revisions: [], editableSubsystemIds: [], stages: {},
 };
 const at = "2026-01-01T12:00:00.000Z", swap = "2026-01-02T12:00:00.000Z";
 const row = { at, placementId, revisionId: id(7), unit: "pcs", quantity: 1,

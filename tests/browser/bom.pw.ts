@@ -8,6 +8,14 @@ async function choose(page: Page, label: string, option: string) {
   await page.getByRole("option", { name: option }).click();
 }
 
+/** Starts without anybody responsible for a subsystem. */
+async function withoutOwners(page: Page) {
+  await page.evaluate(() => {
+    const key = "helix-local-vehicle-catalog-v1";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), owners: {} }));
+  });
+}
+
 async function build(page: Page, name: string) {
   await button(page, "New build").press("Enter");
   await page.getByLabel("Build name").fill(name);
@@ -47,6 +55,7 @@ test("shared revisions stay pinned per build and ordinary members can browse", a
   await page.goto(path);
   await expect(page.locator('a[aria-current="page"][href="/production/bom"]')).toBeVisible();
   await build(page, "Track car");
+  await withoutOwners(page);
   await build(page, "Prototype");
   await revision(page, "Instrument panel", "A", true);
   await place(page, "Instrument panel", "2");
@@ -114,6 +123,7 @@ test("Bokmål labels and revision entry fit a narrow viewport", async ({ page })
 test("a current subsystem owner can add a revision only within their assigned branch", async ({ page }) => {
   await page.goto(path);
   await build(page, "Test car");
+  await withoutOwners(page);
   await page.goto("/departments/management/vehicle-systems");
   await button(page, "Open Electronics").click();
   await button(page, "Actions for Dashboard").click();

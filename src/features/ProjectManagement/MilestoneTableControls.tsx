@@ -47,6 +47,8 @@ export function MilestoneDateControl({ task, busy, onSave, pill = false }: { tas
     }
   }
 
+  // The schedule sets this date.
+  if (task.scheduled) return <TargetDate deadline={task.deadline} />;
   return (
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
