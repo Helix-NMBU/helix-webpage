@@ -1,6 +1,5 @@
 import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { IconPencil } from "@tabler/icons-react";
-import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { MemberActionsMenu } from "../MemberPlatform/MemberActionsMenu";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { BudgetDisclosure } from "./BudgetDisclosure";
 import { watchBudgetStorage } from "./finance-events";
@@ -14,6 +13,7 @@ import { FundingBudgetProposals } from "./FundingBudgetProposals";
 import { ProjectBudgetComparison } from "./ProjectBudgetComparison";
 import { ProjectBudgetImport } from "./ProjectBudgetImport";
 import { ProjectBudgetPurchases } from "./ProjectBudgetPurchases";
+import { ReadyComponents } from "../ProjectComponents/ReadyComponents";
 import { canonicalDepartment } from "../ProjectManagement/departments";
 import {
   useCallback,
@@ -947,10 +947,11 @@ export function ProjectBudgetsPanel({
     candidate?.status === "department_pending" &&
     viewingCandidate,
   );
+  // Before the budget exists, its project still tells which systems belong to it.
   const systems =
     workspace?.systems?.filter((system) =>
       workspace.scopes
-        .find((scope) => scope.projectId === detail?.projectId)
+        .find((scope) => scope.projectId === (detail?.projectId ?? projectId))
         ?.departments.some(
           (department) =>
             canonicalDepartment(department.name) !== null &&
@@ -1176,12 +1177,17 @@ export function ProjectBudgetsPanel({
           )}
         </>
       )}
+      {projectId && workspace?.scopes.some(scope => scope.projectId === projectId && scope.capabilities.canDraft) && (
+        <ReadyComponents key={projectId} projectId={projectId} systems={systems} disabled={busy || dirty.current}
+          stage={workspace.budgets.length ? workspace.budgets[0].pendingStage ?? "approved" : null} />
+      )}
       {detailVisible && detail && displayed && (
         <section
           aria-label={`${detail.projectName} budget details`}
           className={projectId ? "min-w-0 space-y-5" : "space-y-4 rounded-xl border p-4 sm:p-6"}
         >
-          {(!projectId || canEdit) && <div className={`flex flex-wrap items-start gap-4 ${projectId ? "justify-end" : "justify-between"}`}>
+          {(!projectId || canEdit || viewingCandidate) && <div className={`flex flex-wrap justify-between gap-4 ${projectId ? "min-h-8 items-center" : "items-start"}`}>
+            {projectId && <p className="text-sm text-muted-foreground">{viewingCandidate && <>Proposed budget <span className="ml-2 font-medium tabular-nums text-foreground">{formatNok(displayed.totalNok)}</span></>}</p>}
             {!projectId && <div className="space-y-2">
               <h3 className="text-lg font-medium">{detail.projectName}</h3>
               <BudgetStatusBadge stage={displayed.status} />
@@ -1197,6 +1203,7 @@ export function ProjectBudgetsPanel({
             {canEdit && <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
+                    size="sm"
                     disabled={busy || systems.length === 0}
                     onClick={(event) => {
                       dialogOpener.current = event.currentTarget;
@@ -1206,6 +1213,7 @@ export function ProjectBudgetsPanel({
                     Add entry
                   </Button>
                   <Button
+                    size="sm"
                     disabled={
                       busy || (entries.length === 0 && !detail.approvedVersion)
                     }
@@ -1216,7 +1224,6 @@ export function ProjectBudgetsPanel({
             </div>}
             {!projectId && secondaryActions}
           </div>}
-          {projectId && viewingCandidate && <p className="text-sm text-muted-foreground">Proposed budget <span className="ml-2 font-medium tabular-nums text-foreground">{formatNok(displayed.totalNok)}</span></p>}
           {detail.approvedVersion && !approvedOnly && (
             <div className={projectId ? "max-w-xs space-y-2" : "max-w-md space-y-2"}>
               <Label htmlFor="project-budget-version" className={projectId ? "sr-only" : undefined}>Budget version</Label>
@@ -1321,36 +1328,17 @@ export function ProjectBudgetsPanel({
                   <TableCell className="text-right whitespace-nowrap">{formatNok(item.actualNok)}</TableCell>
                   {!projectId && <TableCell>{item.completion==="complete" ? "Complete" : item.completion==="partial" ? "Partially purchased" : "Not purchased"}</TableCell>}
                   {canEdit && (
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <MemberIconButton
-                          icon={IconPencil}
-                          label="Edit {entry}"
-                          values={{ entry: item.description }}
-                          disabled={busy}
-                          onClick={(event) => {
-                            dialogOpener.current = event.currentTarget;
-                            setEntry(item);
-                          }}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy}
-                          aria-label={`Remove ${item.description}`}
-                          onClick={() =>
-                            void mutate({
-                              action: "removeProjectBudgetEntry",
-                              projectBudgetId: detail.id,
-                              expectedRevision: detail.revision,
-                              entryId: item.entryId,
-                              requestId: crypto.randomUUID(),
-                            })
-                          }
-                        >
-                          Remove
-                        </Button>
-                      </div>
+                    <TableCell className="w-9 text-right">
+                      <MemberActionsMenu name={item.description} disabled={busy} actions={[
+                        { label: "Edit", onSelect: trigger => { dialogOpener.current = trigger; setEntry(item); } },
+                        { label: "Remove", destructive: true, onSelect: () => void mutate({
+                          action: "removeProjectBudgetEntry",
+                          projectBudgetId: detail.id,
+                          expectedRevision: detail.revision,
+                          entryId: item.entryId,
+                          requestId: crypto.randomUUID(),
+                        }) },
+                      ]} />
                     </TableCell>
                   )}
                 </TableRow>

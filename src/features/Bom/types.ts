@@ -25,6 +25,10 @@ export interface BomPlacement {
   ownerId: string | null;
 }
 
+export const PART_STAGES = ["designed", "ordered", "in_production", "done"] as const;
+/** How far a part has come. It is separate from the design. */
+export type PartStage = (typeof PART_STAGES)[number];
+
 export interface BomSubsystem {
   id: string;
   name: string;
@@ -47,6 +51,8 @@ export interface BomWorkspace {
   builds: BomBuild[];
   revisions: BomRevision[];
   placements: BomPlacement[];
+  /** By placement. Only the ones that have moved on from "designed" are listed. */
+  stages: Record<string, PartStage>;
 }
 
 export type BomChange = { season: string; expectedVersion: number } & (
@@ -55,4 +61,5 @@ export type BomChange = { season: string; expectedVersion: number } & (
   | { action: "place_revision"; placement: BomPlacement }
   | { action: "edit_placement"; placement: BomPlacement }
   | { action: "remove_placement"; id: string }
+  | { action: "set_stage"; id: string; stage: PartStage }
 );

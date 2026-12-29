@@ -2,6 +2,7 @@ import { readLocalProjectLinks } from "../Bom/local-storage";
 import { localModuleKeys, type ModuleOverrides } from "./project-modules";
 import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
 import type { MemberFeedback } from "../MemberPlatform/feedback-model";
+import { advanceLocalParts, withLocalStepDeadlines } from "../Schedule/local-plans";
 import s27Schedule from "./s27-schedule.json";
 import type { SeasonPhase } from "./season-schedule";
 import { projectMemberWorkspace } from "./local-member-preview";
@@ -16,6 +17,7 @@ import { ProjectRequestError } from "./repository";
 import { TASK_CATEGORIES, type ProjectRepository, type ProjectWorkspace, type Task, type TaskCategory } from "./types";
 
 const KEY = "helix-member-local-projects-v1";
+const LINKED_TASK = "Unlink the task's BOM placements before moving or deleting it.";
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 export function initialLocalWorkspace(): ProjectWorkspace {
   const today = osloDate();
@@ -52,6 +54,8 @@ interface LocalProjectRepository extends ProjectRepository {
   submitFeedback(input: MemberFeedback): number;
   saveFixtureChanges(changes: Pick<ProjectWorkspace, "members" | "departments"> &
     Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
+  /** Saves changes to tasks from elsewhere, and records progress like any other change. */
+  changeTasks(change: (workspace: Pick<ProjectWorkspace, "tasks" | "projects">) => Task[]): void;
 }
 
 export function createLocalProjectRepository(overrides: Record<string, ModuleOverrides> = {}): LocalProjectRepository {
@@ -69,7 +73,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
     }
     // Upgrade permissions and older single-person assignments only in dedicated local fixtures.
     const tasks = workspace.tasks.map(item => {
-      const { assigneeId: legacy, ...task } = item as Task & { assigneeId?: string | null };
+      const { assigneeId: legacy, scheduled: _, ...task } = item as Task & { assigneeId?: string | null };
       return { ...task, milestoneId: task.milestoneId ?? null, assigneeIds: Array.isArray(task.assigneeIds) ? task.assigneeIds : legacy ? [legacy] : [] };
     });
     const previousDepartments = workspace.departments ?? [];
@@ -83,10 +87,24 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       item.kind === "task" && !item.followUpDealId && item.taskType === undefined ? { ...item, taskType: "general" } : item),
       projects:merged.projects.map(project => ({ ...project, moduleKeys: localModuleKeys(project.category, overrides[project.id]), departments: fixedProjectDepartments(project.departments) })), departments, progressEvents: [...progressEvents, ...missing], taskLeadCategories: workspace.taskLeadCategories ?? [...TASK_CATEGORIES] };
   }
+  const shown = (workspace: ProjectWorkspace) => withLocalStepDeadlines(visibleLocalWorkspace(projectMemberWorkspace(workspace)));
   const repository: LocalProjectRepository = {
     saveFixtureChanges(changes) {
       // A projected read omits private receipt data. Persist only the edited collections.
       localStorage.setItem(KEY, JSON.stringify({ ...read(), ...changes }));
+    },
+    changeTasks(change) {
+      const workspace = read();
+      const before = new Map(workspace.tasks.map(task => [task.id, task]));
+      const tasks = change(workspace);
+      const kept = new Set(tasks.map(task => task.id));
+      const updated = tasks.filter(task => before.get(task.id)?.status !== task.status);
+      const deleted = workspace.tasks.filter(task => !kept.has(task.id));
+      const links = readLocalProjectLinks(workspace.season);
+      if (deleted.some(item => item.projectId && links[item.projectId]?.byTask?.[item.id]?.length)) throw new ProjectRequestError(LINKED_TASK, 409);
+      const progressEvents = [...workspace.progressEvents, ...updated.map(task => progressEvent(task)), ...deleted.map(task => progressEvent({ ...task, status: "cancelled" }))];
+      localStorage.setItem(KEY, JSON.stringify({ ...workspace, tasks, progressEvents }));
+      for (const task of updated) if (before.has(task.id)) advanceLocalParts(tasks, task);
     },
     submitFeedback(input) {
       const workspace = read();
@@ -94,7 +112,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       if (status === 200) localStorage.setItem(KEY, JSON.stringify(workspace));
       return status;
     },
-    async load() { const workspace = read(); localStorage.setItem(KEY, JSON.stringify(workspace)); return visibleLocalWorkspace(projectMemberWorkspace(workspace)); },
+    async load() { const workspace = read(); localStorage.setItem(KEY, JSON.stringify(workspace)); return shown(workspace); },
     async mutate(mutation) {
       const original = read();
       const workspace = projectMemberWorkspace(original);
@@ -104,7 +122,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         if (workspace.season !== mutation.season || revision !== mutation.expectedRevision) throw new ProjectRequestError("The schedule changed. Reload before saving again.", 409);
         original.seasonSchedule = { phases: mutation.phases, revision: revision + 1 };
         localStorage.setItem(KEY, JSON.stringify(original));
-        return visibleLocalWorkspace(projectMemberWorkspace(original));
+        return shown(original);
       }
       const collection = mutation.action === "save_department" ? workspace.departments : (mutation.action === "save_project" || mutation.action === "delete_project") ? workspace.projects : workspace.tasks;
       const current = collection.find(item => item.id === mutation.id);
@@ -127,7 +145,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         const deleted = workspace.tasks.filter(item => mutation.action === "delete_project" ? item.projectId === mutation.id : item.id === mutation.id || item.milestoneId === mutation.id);
         const links = readLocalProjectLinks(workspace.season);
         if (deleted.some(item => item.projectId && links[item.projectId]?.byTask?.[item.id]?.length)) {
-          throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+          throw new ProjectRequestError(LINKED_TASK, 409);
         }
         workspace.tasks = workspace.tasks.filter(item => !deleted.includes(item));
         workspace.progressEvents.push(...deleted.map(item => progressEvent({ ...item, status: "cancelled" }, now)));
@@ -187,7 +205,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
           if (task.kind === "task") task.taskType ??= previous?.taskType ?? "general";
           if (previous?.projectId && (previous.projectId !== task.projectId || task.kind !== "task") &&
               readLocalProjectLinks(workspace.season)[previous.projectId]?.byTask?.[previous.id]?.length) {
-            throw new ProjectRequestError("Unlink the task's BOM placements before moving or deleting it.", 409);
+            throw new ProjectRequestError(LINKED_TASK, 409);
           }
           if (task.assigneeIds.some(id => !workspace.members.some(member => member.id === id))) throw new Error("Choose active members for all assignments.");
           if (task.projectId && !workspace.projects.some(project => project.id === task.projectId && project.season === workspace.season && project.category === task.category)) throw new Error("Choose a project in the same area.");
@@ -201,6 +219,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         const saved = workspace.tasks.find(item => item.id === mutation.id)!;
         const previous = current as Task | undefined;
         if (!previous || previous.status !== saved.status || previous.kind !== saved.kind || previous.category !== saved.category) workspace.progressEvents.push(progressEvent(saved, now));
+        if (previous && previous.status !== saved.status) advanceLocalParts(workspace.tasks, saved);
       }
       // Persist legitimate task changes without writing the preview's role/lead projection.
       const stored = workspace === original ? workspace : { ...workspace,
@@ -208,7 +227,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
         projects: original.projects, departments: original.departments,
       };
       localStorage.setItem(KEY, JSON.stringify(stored));
-      return visibleLocalWorkspace(projectMemberWorkspace(stored));
+      return shown(stored);
     },
   };
   // Link and work mutations share a Web Lock, including changes in a second tab.

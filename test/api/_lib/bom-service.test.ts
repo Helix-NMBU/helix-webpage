@@ -76,10 +76,8 @@ beforeAll(async () => {
     select id,'S27','member' from project_management.vehicle_components where code='LV-DASH';
     create role authenticated`);
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
-  await db.exec(readFileSync(new URL("103_bom_project_links.sql", path), "utf8"));
-  await db.exec(readFileSync(new URL("104_bom_task_links.sql", path), "utf8"));
-  for (const name of ["105_bom_supply.sql", "106_bom_receipts.sql", "107_bom_supply_history.sql", "110_bom_costing.sql", "111_bom_stock.sql", "112_bom_testing.sql", "114_bom_movement_history.sql"]) {
-    await db.exec(readFileSync(new URL(name, path), "utf8"));
+  for (const filename of readdirSync(path).filter(name => /^\d{3}_.+\.sql$/.test(name) && name > migration).sort()) {
+    await db.exec(readFileSync(new URL(filename, path), "utf8"));
   }
   const workspace = await services.load("manager");
   dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
@@ -87,7 +85,7 @@ beforeAll(async () => {
 }, 60000);
 
 beforeEach(async () => {
-  await db.exec(`truncate project_management.bom_cost_reports, project_management.bom_test_events, project_management.bom_stock_movements, project_management.bom_receipts,
+  await db.exec(`truncate project_management.project_component_items, project_management.bom_weights, project_management.bom_cost_reports, project_management.bom_test_events, project_management.bom_stock_movements, project_management.bom_receipts,
     project_management.bom_supply, project_management.bom_demand, project_management.bom_task_links, project_management.bom_project_links, project_management.bom_project_versions, project_management.bom_placements, project_management.bom_builds,
     project_management.bom_revisions, project_management.bom_versions;
     update finance.seasons set status='active' where code='S27';

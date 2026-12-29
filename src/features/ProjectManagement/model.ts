@@ -1,4 +1,4 @@
-import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES, type DepartmentInput, type MilestoneChanges, type ProjectInput, type ProjectMilestoneInput, type Task, type TaskInput } from "./types";
+import { MAX_TASK_ASSIGNEES, MAX_PROJECT_MILESTONES, MAX_DEPARTMENT_MEMBERS, ORGANIZATION_DEPARTMENTS, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, TASK_TYPES, type DepartmentInput, type MilestoneChanges, type ProjectInput, type ProjectMilestoneInput, type Task, type TaskInput } from "./types.js";
 
 const osloFormatter = new Intl.DateTimeFormat("en", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit" });
 const deadlineFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

@@ -29,6 +29,7 @@ describe("User Guide without a browser", () => {
     "/projects": ["projects", "planning"],
     "/production/projects": ["production-work"],
     "/production/tasks": ["production-work"],
+    "/production/schedule": ["component-schedule"],
     "/business/projects": ["business-work"],
     "/business/tasks": ["business-work"],
     "/projects/:projectId": ["projects", "planning", "project-budget"],
@@ -145,7 +146,7 @@ describe("User Guide without a browser", () => {
     expect(guide.find("department-settings")?.text).toContain(language === "en" ? "Department settings" : "Avdelingsinnstillinger");
     expect(guide.find("membership")?.text).toContain(language === "en" ? "Department access" : "Avdelingstilgang");
     expect(guide.find("membership")?.text).toContain(language === "en" ? "Feature access" : "Funksjonstilgang");
-    expect(guide.find("vehicles")?.text).toContain(language === "en" ? "Production" : "Produksjon");
+    expect(guide.find("vehicles")?.text).toContain(language === "en" ? "Engineering" : "Teknisk");
     expect(guide.find("recruiting")?.text).toContain(language === "en" ? "Modules" : "Moduler");
     expect(guide.find("recruiting")?.links.map(link => link.to)).toEqual(["/recruiting/applications", "/recruiting/positions"]);
     expect(guide.find("purchases")?.links.map(link => link.to)).toEqual(["/finance/purchases"]);
@@ -166,7 +167,7 @@ describe("User Guide without a browser", () => {
     const guide = guideCatalog(language, restricted);
     expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/production/projects", "/production/tasks"]);
     expect(guide.find("business-work")?.links.map(link => link.to)).toEqual(["/business/projects", "/business/tasks"]);
-    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "partner-access", "finance"]) {
+    for (const id of ["component-schedule", "vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "partner-access", "finance"]) {
       expect(guide.find(id)).toBeUndefined();
     }
     expect(guide.search("Pipeline")).toEqual([]);

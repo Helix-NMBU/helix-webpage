@@ -78,7 +78,7 @@ test("uses module defaults, honors a different area and opens the saved Workspac
   test.setTimeout(60_000);
   await page.goto("/production/projects");
   await projects(page).getByText("+ New project").click();
-  await expect(page.locator("#project-category")).toHaveText("Production");
+  await expect(page.locator("#project-category")).toHaveText("Engineering");
   await page.keyboard.press("Escape");
   await page.goto("/business/projects");
   await projects(page).getByText("+ New project").click();
@@ -108,8 +108,8 @@ test("uses module defaults, honors a different area and opens the saved Workspac
   await expect(saved).toHaveAttribute("href", href!);
   await saved.click();
   await projectArea.click();
-  await page.getByRole("option", { name: "Production", exact: true }).click();
-  await expect(projectArea).toHaveText("Production");
+  await page.getByRole("option", { name: "Engineering", exact: true }).click();
+  await expect(projectArea).toHaveText("Engineering");
   await page.goBack();
   await expect(projects(page).getByRole("heading", { name: "Business & Marketing projects" })).toBeFocused();
   await expect(saved).toHaveCount(0);
@@ -135,7 +135,7 @@ test("keeps the correct shared link focused after Back and supports Bokmål at 7
     localStorage.setItem("helix-member-theme", "dark");
   });
   await page.goto("/production/projects?group=department#team");
-  await expect(projects(page).getByRole("heading", { name: "Produksjonsprosjekter" })).toBeVisible();
+  await expect(projects(page).getByRole("heading", { name: "Tekniske prosjekter" })).toBeVisible();
   await chassisLink(page).nth(1).press("Enter");
   await expect(page).toHaveURL(/\/projects\/[a-z0-9-]+$/);
   expect(await page.evaluate(() => history.state.usr.from)).toBe("/production/projects?group=department#team");

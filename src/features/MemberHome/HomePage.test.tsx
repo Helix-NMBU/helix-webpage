@@ -8,7 +8,7 @@ import { localDate } from "../MemberPlatform/calendar-api";
 import { addDays, osloDate } from "../ProjectManagement/model";
 
 const mocks = vi.hoisted(() => ({
-  notify: vi.fn(), reload: vi.fn(), refresh: vi.fn(), projects: vi.fn(), requests: vi.fn(), reviews: vi.fn(), budgets: vi.fn(), agreements: vi.fn(), calendar: vi.fn(),
+  notify: vi.fn(), reload: vi.fn(), refresh: vi.fn(), projects: vi.fn(), components: vi.fn(), requests: vi.fn(), reviews: vi.fn(), budgets: vi.fn(), agreements: vi.fn(), calendar: vi.fn(),
   followUps: { tasks: [] as unknown[], loading: false },
   access: { status: "ready", member: null as unknown, authUserId: "user" },
   workspace: { data: null as unknown, loading: false },
@@ -19,6 +19,7 @@ vi.mock("../MemberPlatform/MemberFeatureAccess", () => ({ useMemberFeatureAccess
 vi.mock("../MemberPlatform/FinanceAccess", () => ({ useFinanceAccess: () => mocks.finance }));
 vi.mock("../Workspace/WorkspaceContext", () => ({ useWorkspace: () => ({ ...mocks.workspace, refresh: mocks.refresh }), useWorkAccessKey: () => 0 }));
 vi.mock("../ProjectManagement/repository", () => ({ cachedProjectWorkspace: () => null, projectRepository: async () => ({ load: mocks.projects }) }));
+vi.mock("../ProjectComponents/components-repository", () => ({ componentsRepository: { mine: mocks.components } }));
 vi.mock("../ProjectManagement/useDealFollowUps", () => ({ useDealFollowUps: () => mocks.followUps }));
 vi.mock("../PartnerRequests/api", () => ({ partnerRequestsTransport: () => mocks.requests }));
 vi.mock("../PartnerDeals/repository", () => ({ financeReviewRepository: () => ({ load: mocks.reviews }) }));
@@ -40,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   for (const mock of [mocks.notify, mocks.reload, mocks.refresh, mocks.requests, mocks.reviews, mocks.budgets, mocks.agreements]) mock.mockReset();
   mocks.projects.mockReset().mockResolvedValue({ tasks: [], projects: [{ id: "p", name: "Brakes" }] });
+  mocks.components.mockReset().mockResolvedValue([]);
   mocks.calendar.mockReset().mockResolvedValue({ connected: true, events: [] });
   mocks.followUps = { tasks: [], loading: false };
   mocks.access = { status: "ready", member: member(), authUserId: "user" };
@@ -259,4 +261,20 @@ it("shows only the member's tasks on phones and does not load pages that do not 
   expect(links("attention").map(([href]) => href)).toEqual(["/tasks/late"]);
   expect(links("tasks").map(([href]) => href).sort()).toEqual(["/tasks", "/tasks", "/tasks/next"]);
   for (const source of [mocks.requests, mocks.reviews, mocks.budgets, mocks.agreements, mocks.calendar]) expect(source).not.toHaveBeenCalled();
+});
+
+it("lists the member's components only when there are some, and not on phones", async () => {
+  await render();
+  expect(section("components")).toBeNull();
+  await act(async () => root.unmount());
+  mocks.components.mockResolvedValue([{ id: "upright", name: "Uprights", projectId: "p", projectName: "Suspension", readyAt: null, parts: [] }]);
+  root = createRoot(container);
+  await render();
+  expect(links("components")).toEqual([["/projects/p?tab=design&component=upright", "UprightsSuspensionDesigning"]]);
+  await act(async () => root.unmount());
+  mocks.components.mockClear();
+  root = createRoot(container);
+  await render(true);
+  expect(section("components")).toBeNull();
+  expect(mocks.components).not.toHaveBeenCalled();
 });

@@ -19,7 +19,7 @@ export const MAX_PROJECT_MILESTONES = 20;
 export const MAX_DEPARTMENT_MEMBERS = 500;
 export const ORGANIZATION_DEPARTMENTS = ["Management", "Mechanical & Production", "Electronics", "Software & Autonomous", "Business & Marketing", "Logistics", "Finance"] as const;
 export type OrganizationDepartment = typeof ORGANIZATION_DEPARTMENTS[number];
-export const CATEGORY_LABELS: Record<TaskCategory, string> = { production: "Production", "partnership-deliverables": "Partnership deliverables", marketing: "Marketing", operations: "Operations" };
+export const CATEGORY_LABELS: Record<TaskCategory, string> = { production: "Engineering", "partnership-deliverables": "Partnership deliverables", marketing: "Marketing", operations: "Operations" };
 export const STATUS_LABELS: Record<TaskStatus, string> = { backlog: "Backlog", todo: "Todo", in_progress: "In progress", blocked: "Blocked", done: "Done", cancelled: "Cancelled" };
 
 export interface ProjectInput {
@@ -68,6 +68,8 @@ export interface Task extends TaskInput {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  /** The step of a planned component. Its deadline is calculated by the schedule. */
+  scheduled?: true;
   historicalEstimate?: { createdDate: string; completedDate: string; recordedAt: string; basis?: string } | null;
 }
 export interface TaskComment { id: string; authorId: string; body: string; createdAt: string; }

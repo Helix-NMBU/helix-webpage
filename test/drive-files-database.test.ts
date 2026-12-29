@@ -5,6 +5,7 @@ import { createDriveFilesService } from "../api/_lib/drive-files-service.js";
 import { createProjectServices } from "../api/_lib/project-management-service.js";
 import { createWorkspaceServices } from "../api/_lib/workspace-service.js";
 import type { WorkspaceIdentity } from "../api/_lib/member-cv-service.js";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 
 const id = (n: number) => `61000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const MANAGER = 0, MEMBER = 1, VIEWER = 2, OUTSIDER = 3;
@@ -34,6 +35,7 @@ describe("Drive files on projects and tasks", () => {
     await db.exec("create schema finance; create table finance.settings(setting_key text,setting_value jsonb); create table finance.seasons(code text primary key,start_date date,end_date date,status text);");
     for (const name of ["041_project_current_season", "083_season_schedules", "101_project_module_overrides", "088_task_creator", "108_task_types", "022_task_backlog_status", "119_task_access", "120_drive_files"])
       await db.exec(migration(name));
+    await db.exec(emptySchedule);
     for (const person of people) {
       await db.query('insert into neon_auth."user" values($1,$2,$3,true,false)', [person.userId, person.name, person.email]);
       await db.query('insert into neon_auth.account("accountId","providerId","userId") values($1,\'google\',$2)', [person.googleSub, person.userId]);

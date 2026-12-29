@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test("module filters, layout and task focus survive detail and Back", async ({ page }) => {
   await page.goto("/production/tasks?priority=normal&status=in_progress#review");
-  const region = page.getByRole("region", { name: "Production tasks" });
+  const region = page.getByRole("region", { name: "Engineering tasks" });
   const opener = region.getByRole("button", { name: task, exact: true });
   await expect(opener).toBeVisible();
   await expect(region.getByRole("button", { name: other, exact: true })).toHaveCount(0);
@@ -112,7 +112,7 @@ test("a regular member can update their assigned task but cannot reassign work",
 
 test("each module task page has a single 44 px title row", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 760 });
-  for (const [route, title] of [["/production/tasks", "Production tasks"], ["/business/tasks?view=board", "Business & Marketing tasks"]]) {
+  for (const [route, title] of [["/production/tasks", "Engineering tasks"], ["/business/tasks?view=board", "Business & Marketing tasks"]]) {
     await page.goto(route);
     const main = page.getByRole("main");
     const region = main.getByRole("region", { name: title });

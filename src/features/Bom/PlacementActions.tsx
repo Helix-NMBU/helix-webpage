@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@libs/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { allowToastAction, EntryForm, revisionLabel } from "./BomForms";
 import { useBomSave, type SaveBom } from "./useBomSave";
@@ -37,18 +37,21 @@ function RevisionUses({ data, placement }: Pick<Props, "data" | "placement">) {
   </div>;
 }
 
-function RemovePlacement({ data, placement, revision, save, reload, onBusy }: Props & { onBusy: (busy: boolean) => void }) {
+type DialogProps = Props & { trigger: HTMLButtonElement | null; close: () => void };
+function returnFocus(event: Event, trigger: HTMLButtonElement | null) {
+  event.preventDefault();
+  (trigger?.isConnected ? trigger : document.querySelector<HTMLButtonElement>("[data-bom-placements-tab]"))?.focus();
+}
+
+export function RemovePlacement({ data, placement, revision, save, reload, trigger, close }: DialogProps) {
   const { t } = useMemberLanguage();
   const cancel = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const { pending, submit, invalidate } = useBomSave(save, onBusy, () => setOpen(false));
-  if (data.placements.some(item => item.parentId === placement.id)) return null;
+  const { pending, submit, invalidate } = useBomSave(save, () => {}, close);
   const remove = () => submit({ action: "remove_placement", id: placement.id, season: data.season, expectedVersion: data.version });
-  return <Dialog open={open} onOpenChange={value => {
-    if (!pending) { invalidate(); setOpen(value); }
+  return <Dialog open onOpenChange={() => {
+    if (!pending) { invalidate(); close(); }
   }}>
-    <DialogTrigger asChild><Button className="sm:mr-auto" type="button" variant="destructive">{t("Remove placement")}</Button></DialogTrigger>
-    <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} showCloseButton={false} onOpenAutoFocus={event => {
+    <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} showCloseButton={false} onCloseAutoFocus={event => returnFocus(event, trigger)} onOpenAutoFocus={event => {
       event.preventDefault();
       cancel.current?.focus();
     }}>
@@ -60,24 +63,21 @@ function RemovePlacement({ data, placement, revision, save, reload, onBusy }: Pr
       </DialogHeader>
       <DialogFooter>
         <DialogClose asChild><Button type="button" variant="outline" disabled={pending} ref={cancel}>{t("Cancel")}</Button></DialogClose>
-        <Button type="button" variant="destructive" disabled={pending || !!reload} onClick={() => void remove()}>{t("Confirm removal")}</Button>
+        {reload ? <Button type="button" onClick={reload}>{t("Reload saved version")}</Button>
+          : <Button type="button" variant="destructive" disabled={pending} onClick={() => void remove()}>{t("Confirm removal")}</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;
 }
 
-export function PlacementActions({ trigger, close, ...props }: Props & { trigger: HTMLButtonElement; close: () => void }) {
+export function PlacementActions({ trigger, close, ...props }: DialogProps) {
   const { data, placement, revision, save, reload } = props;
   const { t } = useMemberLanguage();
   const [busy, setBusy] = useState(false);
   const name = revisionLabel(revision);
   return <Dialog open onOpenChange={value => { if (!value && !busy) close(); }}>
     <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} className="max-h-[92dvh] overflow-y-auto [overflow-wrap:anywhere]" showCloseButton={false}
-      onCloseAutoFocus={event => {
-        event.preventDefault();
-        const target = trigger.isConnected ? trigger : document.querySelector<HTMLButtonElement>("[data-bom-placements-tab]");
-        target?.focus();
-      }}>
+      onCloseAutoFocus={event => returnFocus(event, trigger)}>
       <DialogHeader>
         <DialogTitle>{t("Edit placement")}</DialogTitle>
         <DialogDescription>
@@ -87,7 +87,7 @@ export function PlacementActions({ trigger, close, ...props }: Props & { trigger
       <RevisionUses data={data} placement={placement} />
       <EntryForm key={placement.id} action="place_revision" data={data} buildId={placement.buildId}
         editing={placement} save={save} reload={reload} close={close} setBusy={setBusy}
-        submitLabel={t("Save changes")} remove={<RemovePlacement {...props} onBusy={setBusy} />} />
+        submitLabel={t("Save changes")} />
     </DialogContent>
   </Dialog>;
 }

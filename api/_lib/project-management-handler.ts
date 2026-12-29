@@ -3,9 +3,11 @@ import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createDriveFilesService } from "./drive-files-service.js";
+import { createProjectComponentsService } from "./project-components-service.js";
 import { createBomProjectServices } from "./bom-project-service.js";
 import { createTestingService } from "./bom-testing-service.js";
 import { createStockService } from "./bom-stock-service.js";
+import { createScheduleService } from "./schedule-service.js";
 import { createSupplyService } from "./bom-supply-service.js";
 import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
@@ -47,6 +49,20 @@ export function createProjectHandler(
         checkPostSize(req, 10000);
         const files = createDriveFilesService(neonProjectDependencies());
         return res.status(200).json(await files(token, { projectId, taskId: req.query.taskId }, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "components" || view === "my-components") {
+        checkPostSize(req, 300000);
+        const components = createProjectComponentsService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        if (view === "my-components") {
+          if (req.method !== "GET") throw new MemberCvError(405, "Method not allowed.");
+          return res.status(200).json(await components.mine(token));
+        }
+        return res.status(200).json(await components.project(token, projectId, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "schedule") {
+        checkPostSize(req, 20000);
+        const schedule = createScheduleService({ ...neonProjectDependencies(), transaction: inProjectTransaction });
+        return res.status(200).json(await schedule(token, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "bom-projects") {
         checkPostSize(req, 10000);

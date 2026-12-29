@@ -75,8 +75,8 @@ export function BomDialog({ title, description, submitLabel, primary, disabled, 
 type Entry = "create_build" | "add_revision" | "place_revision";
 type EntryProps = { action: Entry; data: BomWorkspace; buildId: string; save: SaveBom; reload?: () => void };
 
-export function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel, editing, remove }: EntryProps & {
-  editing?: BomPlacement; remove?: ReactNode;
+export function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel, editing }: EntryProps & {
+  editing?: BomPlacement;
   close: () => void; setBusy: (value: boolean) => void; submitLabel: string;
 }) {
   const { t } = useMemberLanguage();
@@ -162,7 +162,6 @@ export function EntryForm({ action, data, buildId, save, reload, close, setBusy,
         </div>;
       })}
       <DialogFooter className="mt-2 flex-wrap">
-        {!reload && remove}
         <DialogClose asChild><Button type="button" variant="outline">{t("Cancel")}</Button></DialogClose>
         {reload ? <Button type="button" onClick={reload}>{t("Reload saved version")}</Button> :
         <Button type="submit" disabled={pending || blocked}>

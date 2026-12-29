@@ -54,7 +54,9 @@ beforeAll(async () => {
     select id,'S27','member' from project_management.vehicle_components where code='LV-DASH';
     create role authenticated`);
   await db.exec(readFileSync(new URL(migration, path), "utf8"));
-  await db.exec(readFileSync(new URL("109_bom_weights.sql", path), "utf8"));
+  for (const filename of readdirSync(path).filter(name => /^\d{3}_.+\.sql$/.test(name) && name > migration).sort()) {
+    await db.exec(readFileSync(new URL(filename, path), "utf8"));
+  }
   const workspace = await services.load("manager");
   dashboard = workspace.subsystems.find(s => s.code === "LV-DASH")!.id;
   other = workspace.subsystems.find(s => s.code === "CB-FRAME")!.id;
@@ -62,7 +64,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.exec(`truncate project_management.bom_weights, project_management.bom_placements, project_management.bom_builds,
-    project_management.bom_revisions, project_management.bom_versions;
+    project_management.bom_revisions, project_management.bom_versions cascade;
     update finance.seasons set status='active' where code='S27';
     update finance.settings set setting_value='"S27"' where setting_key='current_season';
     update neon_auth."user" set banned=false;`);

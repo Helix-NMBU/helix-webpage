@@ -40,6 +40,7 @@ for (const [path, module, label] of [
   ["/companies", "PartnerDirectory", "Loading Companies"],
   ["/sponsor-pipeline", "Pipeline", "Loading Pipeline"],
   ["/production/bom", "BomPage", "Loading Bill of materials"],
+  ["/production/schedule", "SchedulePage", "Loading schedule"],
   ["/calendar", "CalendarPage", "Loading calendar"],
 ]) {
   test(`${path} shows its own layout while a slow page loads`, async ({ page }) => {

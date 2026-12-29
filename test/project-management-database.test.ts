@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createProjectServices } from "../api/_lib/project-management-service.js";
 import type { WorkspaceIdentity } from "../api/_lib/member-cv-service.js";
 import { ORGANIZATION_DEPARTMENTS, type TaskInput } from "../src/features/ProjectManagement/types.js";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const manager: WorkspaceIdentity = { userId: id(1), googleSub: "google-manager", email: "manager@helixnmbu.no", name: "Manager" };
@@ -81,6 +82,7 @@ describe("project management database and authorization", () => {
     await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/083_season_schedules.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
+    await db.exec(emptySchedule);
     departmentAccessInstalled = true;
     await db.query("insert into identity.member_roles(member_id,role_key) values($1,'project_manager')",[manager.userId]);
     await db.query("insert into project_management.department_members(department_id,member_id,access_level) select id,$1,'member' from project_management.departments where name in ('Mechanical & Production','Business & Marketing')",[member.userId]);

@@ -50,7 +50,7 @@ test("Production filters the same manufacturing records and exact drawings in bo
   await page.setViewportSize({ width: 768, height: 820 });
   const { projectId, taskId, jigId, owner } = await seed(page);
   await page.goto("/production/tasks?sort=title&project=" + projectId + "&assignee=" + owner + "#work");
-  const region = page.getByRole("region", { name: "Production tasks" });
+  const region = page.getByRole("region", { name: "Engineering tasks" });
   const settings = region.getByLabel("Project task filters and view");
   await settings.press("Enter");
   const type = page.getByRole("combobox", { name: "Task type", exact: true });
@@ -304,7 +304,7 @@ for (const [layout, query] of [["grouped list", ""], ["board", "&view=board"], [
   });
 }
 
-for (const [scope, path] of [["Production", "/production/tasks?type=manufacturing"], ["My tasks", "/tasks?status=in_progress"]]) {
+for (const [scope, path] of [["Engineering", "/production/tasks?type=manufacturing"], ["My tasks", "/tasks?status=in_progress"]]) {
   for (const layout of ["board", "list"]) {
     test(scope + " preserves an authorized draft when a filter hides the task on the " + layout, async ({ page }) => {
       const { taskId } = await seed(page);

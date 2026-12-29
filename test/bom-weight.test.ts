@@ -13,7 +13,7 @@ const branch = { id: "display", name: "Dashboard", code: "LV-DASH", systemId: "l
   archived: false, owners: [{ memberId: "engineer", name: "Engineer" }] };
 const workspace: BomWorkspace = { builds: [{ id: "car", name: "Track" }], season: "S27", viewerId: "engineer",
   editableSubsystemIds: ["display"], subsystems: [branch, { ...branch, id: "other", name: "Lights", owners: [] }],
-  placements: [root, part], revisions: [assembly, connector], version: 1, closed: false, canManage: false, members: [] };
+  placements: [root, part], stages: {}, revisions: [assembly, connector], version: 1, closed: false, canManage: false, members: [] };
 const component = { revisionId: connector.id, unit: "pcs", measuredMg: 10000, targetMg: 9000, version: 1 };
 const panel = { ...component, revisionId: assembly.id, measuredMg: 35000, targetMg: null };
 const summary = summarizeBuild(workspace, "car");

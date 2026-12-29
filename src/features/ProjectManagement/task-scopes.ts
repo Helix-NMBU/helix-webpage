@@ -1,7 +1,7 @@
 import type { Project } from "./types";
 
 export const taskScopes = {
-  production: { path: "/production/tasks", title: "Production tasks" },
+  production: { path: "/production/tasks", title: "Engineering tasks" },
   business: { path: "/business/tasks", title: "Business & Marketing tasks" },
   deliverables: { path: "/business/partner-deliverables", title: "Deliverables" },
   finance: { path: "/finance/tasks", title: "Finance tasks" },

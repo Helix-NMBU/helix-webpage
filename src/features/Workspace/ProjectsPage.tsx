@@ -84,7 +84,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
     return <Navigate to={`/projects/${outsideProjectId}`} />;
   }
   const title = uiText(moduleScope === "business" ? "Business & Marketing projects"
-    : moduleScope === "production" ? "Production projects" : "Projects");
+    : moduleScope === "production" ? "Engineering projects" : "Projects");
   const leadDepartments = data.departments
     .filter((d) => (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(data.viewerId))
     .map((d) => d.name);

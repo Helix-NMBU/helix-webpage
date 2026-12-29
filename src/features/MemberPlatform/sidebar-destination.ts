@@ -54,7 +54,7 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   }
   for (const module of ["production", "business"] as const) {
     if (personal || source !== `/${module}/projects` || !hasModuleWork(directory, module, id)) continue;
-    const label = module === "production" ? "Production projects" : "Business & Marketing projects";
+    const label = module === "production" ? "Engineering projects" : "Business & Marketing projects";
     return { activeUrl: source, breadcrumb: { href, label } };
   }
   const team = directory?.departments.find(item => source === `${departmentPath(item.name)}/${sourceKind}`);

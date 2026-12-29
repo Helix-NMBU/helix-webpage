@@ -321,7 +321,7 @@ test("project and task breadcrumbs return to the filtered module and direct deta
       : page.getByRole("button", { name: "Assemble suspension mounts", exact: true });
     await trigger.press("Enter");
     await expect(current).toHaveAttribute("href", path);
-    const back = breadcrumb.getByRole("link", { name: "Production " + kind });
+    const back = breadcrumb.getByRole("link", { name: "Engineering " + kind });
     await expect(back).toBeVisible();
     const detail = page.url();
     await back.click();

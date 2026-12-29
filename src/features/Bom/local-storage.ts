@@ -1,22 +1,23 @@
 import type { BomWorkspace } from "./types";
 
-type Records = Pick<BomWorkspace, "builds" | "placements" | "revisions" | "version">;
+type Records = Pick<BomWorkspace, "builds" | "placements" | "revisions" | "stages" | "version">;
 const key = "helix-local-bom-v1";
 
-function records(): Record<string, Records> {
+function records(): Record<string, Partial<Records>> {
   return JSON.parse(localStorage.getItem(key) ?? "{}");
 }
 
 export function localBomUsesSubsystem(id: string) {
-  return Object.values(records()).some(data => data.placements.some(row => row.subsystemId === id));
+  return Object.values(records()).some(data => data.placements?.some(row => row.subsystemId === id));
 }
 
 export function readLocalBom(season: string): Records {
-  return records()[season] ?? { version: 0, builds: [], placements: [], revisions: [] };
+  const { version = 0, builds = [], placements = [], revisions = [], stages = {} } = records()[season] ?? {};
+  return { version, builds, placements, revisions, stages };
 }
 
-export function saveLocalBom({ season, builds, placements, revisions, version }: BomWorkspace) {
-  localStorage.setItem(key, JSON.stringify({ ...records(), [season]: { version, builds, placements, revisions } }));
+export function saveLocalBom({ season, builds, placements, revisions, stages, version }: Records & Pick<BomWorkspace, "season">) {
+  localStorage.setItem(key, JSON.stringify({ ...records(), [season]: { version, builds, placements, revisions, stages } }));
 }
 
 type ProjectLinks = Record<string, { linkVersion: number; placementIds: string[]; byTask?: Record<string, string[]> }>;

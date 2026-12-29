@@ -190,6 +190,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+async function editEntry(name: string) {
+  await act(async () => button(`Actions for ${name}`).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const edit = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Edit")!;
+  // The menu hands the focus on after it has closed.
+  await act(async () => { edit.click(); await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull()); });
+  await act(async () => { await vi.waitFor(() => expect(document.getElementById("budget-entry-description")).not.toBeNull()); });
+}
 describe("project budget controls", () => {
   it("shows provider-aware invoice evidence to a read-only project budget viewer", async () => {
     const detail = await repo.detail(id);
@@ -241,7 +248,7 @@ describe("project budget controls", () => {
   it("keeps dirty entry input across focus refresh, stale saves and explicit reload", async () => {
     const mutate = vi.spyOn(repo, "mutate");
     await render();
-    await click("Edit Frame tubes");
+    await editEntry("Frame tubes");
     await act(async () =>
       input("budget-entry-description", "Keep this supplier change"),
     );
@@ -283,7 +290,7 @@ describe("project budget controls", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(container.textContent).toContain("Keep this supplier change");
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Edit Keep this supplier change",
+      "Actions for Keep this supplier change",
     );
     expect(mutate.mock.calls[mutate.mock.calls.length - 1][0]).toMatchObject({
       expectedRevision: current.revision + 1,
@@ -294,7 +301,7 @@ describe("project budget controls", () => {
     vi.spyOn(invoiceComponents,"InvoiceEvidence").mockImplementation(props=>{evidenceRefresh=props.onChanged;return null;});
     const original=repo.detail;
     vi.spyOn(repo,"detail").mockImplementation(async budgetId=>{const detail=await original(budgetId);detail.pendingVersion!.entries[0].invoices=[{documentId:"invoice",purchaseId:"purchase",purchaseRef:"2026-0001",originalName:"invoice.pdf",backend:"google_drive",transferStatus:"needs_attention",transferRevision:0,canRetry:true,viewerUrl:null}];return detail;});
-    const mutate=vi.spyOn(repo,"mutate");await render();await click("Edit Frame tubes");await act(async()=>input("budget-entry-description","Keep this unsaved invoice-era edit"));
+    const mutate=vi.spyOn(repo,"mutate");await render();await editEntry("Frame tubes");await act(async()=>input("budget-entry-description","Keep this unsaved invoice-era edit"));
     const initial=await original(id);await repo.mutate({action:"saveProjectBudgetEntry",projectBudgetId:id,expectedRevision:initial.revision,requestId:crypto.randomUUID(),entry:{...initial.pendingVersion!.entries[0],plannedNok:"12000.00"}});
     expect(evidenceRefresh).toBeTypeOf("function");await act(async()=>evidenceRefresh!());
     expect((document.getElementById("budget-entry-description") as HTMLInputElement).value).toBe("Keep this unsaved invoice-era edit");
@@ -315,7 +322,7 @@ describe("project budget controls", () => {
     localStorage.setItem("helix-member-local-projects-v1", JSON.stringify(workspace));
     role("finance");
     await render();
-    await click("Edit Frame tubes");
+    await editEntry("Frame tubes");
     await act(async () => input("budget-entry-description", "Private overlapping role quote"));
     project.leadIds = (project.leadIds ?? []).filter(actor => actor !== financeActor);
     localStorage.setItem("helix-member-local-projects-v1", JSON.stringify(workspace));
@@ -393,7 +400,7 @@ describe("project budget controls", () => {
       reason: "Revise quote",
     });
     await act(async () => window.dispatchEvent(new Event("focus")));
-    await click("Edit Frame tubes");
+    await editEntry("Frame tubes");
     vi.spyOn(repo, "load").mockRejectedValue(
       Object.assign(new Error("Assignment ended"), { status: 403 }),
     );

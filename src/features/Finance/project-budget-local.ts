@@ -22,6 +22,7 @@ import type {
   ProjectBudgetCapabilities,
   ProjectBudgetDetail,
   ProjectBudgetEntry,
+  ProjectBudgetVersion,
   ProjectBudgetMutation,
   ProjectBudgetMutationResult,
   ProjectBudgetScope,
@@ -228,6 +229,12 @@ function view(
       departmentName: department.name,
     })),
   };
+}
+/** Where an entry stands, for a component whose owners cannot open the budget itself. */
+export function localBudgetEntryStage(entryId?: string): "draft" | "review" | "approved" | null {
+  const listed = (version: ProjectBudgetVersion | null) => !!version?.entries.some(entry => entry.entryId === entryId && !entry.removed && entry.status !== "cancelled");
+  const budget = entryId ? read().budgets.find(item => listed(item.pendingVersion ?? item.approvedVersion)) : undefined;
+  return !budget ? null : listed(budget.approvedVersion) ? "approved" : budget.pendingVersion?.status === "draft" ? "draft" : "review";
 }
 export function createLocalProjectBudgetRepository(): ProjectBudgetRepository {
   enabled();

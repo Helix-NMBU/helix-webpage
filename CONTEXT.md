@@ -29,6 +29,24 @@ _Avoid_: using "role" without saying whether it means an organizational position
 **Project lead**:
 A member assigned to lead a particular project. This assignment is distinct from the platform-wide Project Manager role.
 
+**Component**:
+A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A component marked ready for production has a locked design, and the project lead can add its total to the project budget as one entry. Once it is ready, its owners add the finished parts to a car build, and each one gets a part number that follows it from then on.
+
+**Component schedule**:
+The steps that take a component from a finished design to the car, and the date it has to be finished. A planned component has a milestone in its project with the same name, whose target date is that finish date. A component gets its usual steps when it is marked ready for production.
+
+**Step**:
+A task in the milestone of a planned component. It takes a number of working days and can wait for other steps, also in other components. Its deadline is calculated from the finish date and the steps that wait for it, so nobody sets it by hand. Finishing a step moves the component's parts on in the bill of materials.
+
+**Slack**:
+The working days a step or component can slip before a finish date is missed. A step is critical when nothing in its component has less slack.
+
+**Machine**:
+A shared machine or place that a step needs and that takes one job at a time. The queue for a machine can delay a step that has slack of its own.
+
+**Possible extra**:
+An item in a component that is only bought if there is money left. The possible extras of a component form one budget entry with its own priority.
+
 **Project budget**:
 A project's planned purchases and their budgeted amounts and priorities. Its project lead submits it for department review; Head of Finance approves its included changes as part of the department budget submission.
 
@@ -57,6 +75,9 @@ A specific design version of a numbered part. Existing uses keep their selected 
 
 **BOM placement**:
 One use of an assembly or part revision in a build. Its quantity applies per parent assembly, regardless of how many projects reference it.
+
+**Part status**:
+How far a placed part has come: designed, ordered, in production or done. People set it, and purchases and deliveries that cover the whole quantity move it on. It changes without a new version of the bill of materials.
 
 **Receipt**:
 A quantity of physical goods delivered against a supply commitment. Sponsored goods can arrive without a purchase or payment.

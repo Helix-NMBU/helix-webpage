@@ -340,7 +340,8 @@ test("preserves the original subsystem when a placement moves after removal", as
   await expect(removal).toContainText("Dashboard");
   const original = await removal.innerText();
   await page.getByRole("tab", { name: "Placements" }).click();
-  await page.getByRole("button", { name: new RegExp("Edit placement · HUB.*" + first.slice(0, 8)) }).first().click();
+  await page.getByRole("button", { name: new RegExp("Actions for HUB.*" + first.slice(0, 8)) }).first().press("Enter");
+  await page.getByRole("menuitem", { name: "Edit" }).press("Enter");
   await page.getByRole("combobox", { name: "Subsystem", exact: true }).click();
   await page.getByRole("option", { name: "Spaceframe" }).click();
   await page.getByRole("button", { name: "Save changes" }).click();

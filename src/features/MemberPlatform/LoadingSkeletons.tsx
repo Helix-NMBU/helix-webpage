@@ -240,6 +240,7 @@ export function MemberRouteSkeleton() {
   else if (/^\/sponsor-pipeline\/?$/.test(pathname)) content = <PipelineSkeleton />;
   else if (/^\/partner-requests\/?$/.test(pathname)) content = <PartnerRequestsSkeleton />;
   else if (/^\/production\/bom\/?$/.test(pathname)) content = <BomSkeleton />;
+  else if (/^\/production\/schedule\/?$/.test(pathname)) content = <RowsSkeleton label="Loading schedule" columns={6} rows={8} />;
   else if (pathname.replace(/\/$/, "") === vehicleCatalogPath) content = <VehicleSystemsSkeleton />;
   else if (/^\/members\/[^/]+/.test(pathname)) content = <MemberDetailSkeleton />;
   else if (/^\/user-guide\/?$/.test(pathname)) content = <UserGuideSkeleton />;
@@ -258,7 +259,7 @@ export function MemberRouteSkeleton() {
   else if (/^\/partner-deals\/?$/.test(pathname)) content = params.get("deal") ? <AgreementDetailSkeleton /> : <AgreementsSkeleton />;
   else if (/\/(projects|members|departments)\/?$/.test(pathname)) {
     const title = pathname === "/departments" ? "Departments" : pathname === "/members" ? "Members"
-      : pathname.startsWith("/production/") ? "Production projects" : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
+      : pathname.startsWith("/production/") ? "Engineering projects" : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
     content = <div className="-m-4">
       <DirectoryHeader title={t(title)} />
       {title !== "Departments" && <Skeleton className="m-2 h-7 w-40" />}

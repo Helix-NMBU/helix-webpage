@@ -85,13 +85,10 @@ beforeAll(async () => {
     create table neon_auth.account(id uuid primary key default gen_random_uuid(),"accountId" text,"providerId" text,"userId" uuid references neon_auth."user"(id),"idToken" text,"createdAt" timestamptz default now(),"updatedAt" timestamptz default now());`);
   const path = new URL("../../../db/migrations/", import.meta.url);
   for (const filename of readdirSync(path)
-    .filter((name) => /^\d{3}_.+\.sql$/.test(name) && name < "108")
+    .filter((name) => /^\d{3}_.+\.sql$/.test(name))
     .sort()) {
     await exec(readFileSync(new URL(filename, path), "utf8"));
   }
-  await exec(readFileSync(new URL("111_bom_stock.sql", path), "utf8"));
-  await exec(readFileSync(new URL("112_bom_testing.sql", path), "utf8"));
-  await exec(readFileSync(new URL("114_bom_movement_history.sql", path), "utf8"));
   const user = (name: string) => ({
     name,
     userId: name === "lead" ? lead : id(2),

@@ -69,7 +69,7 @@ async function readIndex(db: CvDatabase, actor: WorkspaceIdentity) {
   return rows[0];
 }
 
-async function withErrors<T>(run: () => Promise<T>) {
+export async function withErrors<T>(run: () => Promise<T>) {
   try { return await run(); }
   catch (error) {
     if (error instanceof BomError) throw new MemberCvError(error.status, error.message);

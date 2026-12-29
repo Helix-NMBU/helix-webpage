@@ -23,7 +23,7 @@ const root: BomPlacement = {
 const child: BomPlacement = { ...root, id: id(10), parentId: root.id, revisionId: connector.id, quantity: 3 };
 const empty: BomWorkspace = {
   season: base.season, closed: false, version: 0, viewerId: manager.id, canManage: true,
-  editableSubsystemIds: [], members: [owner, manager], builds: [], revisions: [], placements: [],
+  editableSubsystemIds: [], members: [owner, manager], builds: [], revisions: [], placements: [], stages: {},
   subsystems: [
     { id: subsystemId, name: "Dashboard", code: "LV-DASH", systemId: id(11), systemName: "Electronics", archived: false,
       owners: [{ memberId: owner.id, name: owner.name }] },
@@ -111,6 +111,18 @@ describe("season bill of materials", () => {
 
   it.each([0, -1, 1.5, Number.NaN, Infinity, 2147483648])("rejects quantity %s", quantity => {
     expect(() => applyBomChange(existing, edit({ ...child, quantity }))).toThrow(BomError);
+  });
+
+  it("changes a status without touching the version, and drops it with the placement", () => {
+    const stage = (id: string, value: unknown) => ({ ...base, action: "set_stage", id, stage: value });
+    const done = applyBomChange(assigned, parseBomChange(stage(child.id, "done")));
+    expect(done).toEqual({ ...assigned, stages: { [child.id]: "done" } });
+    // Somebody else may have changed the bill of materials meanwhile.
+    expect(applyBomChange({ ...done, version: 7 }, parseBomChange(stage(root.id, "ordered")))).toMatchObject({ version: 7, stages: { [root.id]: "ordered", [child.id]: "done" } });
+    expect(applyBomChange(done, remove(child)).stages).toEqual({});
+    expect(() => parseBomChange(stage(child.id, "lost"))).toThrow(BomError);
+    for (const state of [{ ...assigned, closed: true }, { ...assigned, viewerId: manager.id }, { ...assigned, placements: [root] }])
+      expect(() => applyBomChange(state, parseBomChange(stage(child.id, "done")))).toThrow(BomError);
   });
 
   it("bounds both multiplied demand and the sum of matching uses per unit and build", () => {
