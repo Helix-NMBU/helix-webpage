@@ -9,7 +9,7 @@ import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { layoutNetwork } from "./network-layout";
 import type { Plan } from "./plan";
-import { canPlan, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
+import { canPlan, canReport, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
 import { Slack } from "./Slack";
 import { StepNetwork } from "./StepNetwork";
 import { StepTable } from "./StepTable";
@@ -74,7 +74,7 @@ export function ComponentSchedule({ schedule, plan, component, members, heading,
       {own.length > 0 && <StepNetwork layout={layout} steps={byId} dates={plan.steps} componentId={id} componentName={componentName}
         onOpen={step => { if (step.componentId === id) titles.current.get(step.id)?.focus(); else onOpen(step.componentId); }} />}
       <StepTable steps={own} allSteps={schedule.steps} dates={plan.steps} delays={delays} members={people} eligible={people.filter(member => project.memberIds.includes(member.id))} canEdit={canEdit}
-        canReport={step => canEdit || !schedule.closed && step.assigneeIds.includes(schedule.viewerId) && project.memberIds.includes(schedule.viewerId)}
+        canReport={step => canReport(schedule, step)}
         opensTasks={!!project.access} componentName={componentName} titles={titles}
         onEdit={(stepId, edit) => withStep(stepId, step => ({ action: "saveStep", id: step.id, expectedRevision: step.revision, fields: { ...fieldsOf(step), ...edit(step) } }))}
         onStatus={(stepId, status) => void withStep(stepId, step => ({ action: "setStatus", id: step.id, expectedRevision: step.revision, status }))}
