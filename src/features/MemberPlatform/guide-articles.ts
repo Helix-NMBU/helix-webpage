@@ -51,7 +51,7 @@ export const articles: readonly GuideTopic[] = [
       "Open My tasks near the top for your assignments. Under Workspace, choose Projects for the full project directory.",
       "If you see Modules, select a module name to show its tools. The available links depend on your access and the work in this season.",
       "Find Members and Departments under Organization. To see people you have starred, open Members and select Favorites.",
-    ], "Helix remembers which modules you expanded for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
+    ], "Opening a module closes the one that was open. Helix remembers your choice for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
     nb: article("Finn frem i sidepanelet", "Du finner lenkene du har tilgang til under Arbeidsområde, Moduler og Organisasjon.", [
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",

@@ -169,10 +169,10 @@ test("Business separates partner records from marketing work and restores the se
   await expect(current).toHaveText("Deliverables");
   await expect(page.getByRole("button", { name: other, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish workshop update", exact: true })).toHaveCount(0);
+  const marketingLinks = sidebar.locator('a[href="/business/tasks"], a[href="/business/projects"]');
+  await expect(marketingLinks).toHaveCount(0);
   await marketing.press("Space");
-  await expect(sidebar.locator('a[href="/business/tasks"], a[href="/business/projects"]')).toHaveCount(0);
-  await expect(current).toBeVisible();
-  await partnerships.press("Enter");
+  await expect(marketingLinks).toHaveCount(2);
   await expect(sidebar.getByRole("link", { name: "Agreements" })).toHaveCount(0);
   await expect(current).toHaveCount(0);
   await page.goto("/business/partner-deliverables?view=board");

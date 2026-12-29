@@ -219,7 +219,7 @@ export function ChatSidebar({
             <button type="button" aria-label={t("Toggle {name}", { name: t("Chats") })}>
               <IconChevronRight
                 aria-hidden="true"
-                className="mr-1.5 size-3 transition-transform group-data-[state=open]/chats:rotate-90"
+                className="mr-1.5 size-3 transition-transform duration-200 motion-reduce:transition-none group-data-[state=open]/chats:rotate-90"
               />
               {t("Chats")}
             </button>

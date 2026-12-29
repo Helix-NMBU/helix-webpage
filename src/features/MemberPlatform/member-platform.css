@@ -194,6 +194,24 @@ html[data-member-theme="dark"] .project-timeline-bar:hover { background: #242528
   padding-inline-end: 0.25rem;
 }
 
+/* Clip only while moving, so focus rings stay whole. Clip also prevents scrolling inside the group. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-sidebar="content"] [data-slot="collapsible-content"][data-state="open"] {
+    animation: sidebar-group-open 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  [data-sidebar="content"] [data-slot="collapsible-content"][data-state="closed"] {
+    animation: sidebar-group-close 200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+}
+@keyframes sidebar-group-open {
+  from { height: 0; opacity: 0; overflow: clip; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }
+}
+@keyframes sidebar-group-close {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }
+  to { height: 0; opacity: 0; overflow: clip; }
+}
+
 /* Keep the workspace frame fixed even when a scroll gesture reaches an edge. */
 @media (min-width: 768px) {
   html:has(.member-workspace-content),
