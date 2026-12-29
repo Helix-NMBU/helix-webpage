@@ -146,6 +146,8 @@ Rejecting moves an application to Rejected and keeps it and its files for 60 day
 
 After 60 days, recruiters can no longer open the application. A daily Vercel cron calls `/api/erase-applications`, which deletes the row, its CV and its photo. It also retries earlier files in `website.file_cleanup` and never deletes a file that an application still references. The request fails with 503 while files remain, so the cron log shows it.
 
+A rejected applicant can apply again in the same season. `122_reapply_after_rejection.sql` limits the one-application rule to applications that are not rejected. A rejected application cannot be reopened while the same person has a newer active one. Apply the migration on its own, before or after releasing the code.
+
 On 28 December 2026, `118_application_stages.sql` was applied to Neon main (`br-super-resonance-ba0eq1wt`) on its own, with its checksum recorded, and `CRON_SECRET` was set in Vercel Production. The secret must be a random value of at least 32 characters. Without it, nothing is erased and each run fails with 503. Vercel runs crons only on production deployments.
 
 ## Release checks

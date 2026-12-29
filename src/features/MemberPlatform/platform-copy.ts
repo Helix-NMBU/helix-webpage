@@ -756,6 +756,7 @@ export const platformNorwegian: Record<string, string> = {
   "Could not move application": "Kunne ikke flytte søknaden",
   "Could not delete application": "Kunne ikke slette søknaden",
   "Someone else has already moved this application. Reload to see its current stage.": "Noen andre har allerede flyttet søknaden. Last inn på nytt for å se steget.",
+  "This applicant has applied again this season. Continue with the newer application.": "Søkeren har søkt på nytt denne sesongen. Fortsett med den nye søknaden.",
   "Move requested to {list}.": "Flytting til {list} er bestilt.",
   "Move cancelled. Back in {list}.": "Flyttingen er avbrutt. Tilbake i {list}.",
   "Picked up card in {list}, position {position} of {total}.": "Løftet kortet i {list}, plass {position} av {total}.",
