@@ -11,7 +11,7 @@ async function draftJig(page: Page, title: string) {
   const type = composer.getByRole("combobox", { name: "Task type", exact: true });
   await expect(type).toHaveText("General");
   await type.press("Enter");
-  await expect(page.getByRole("option")).toHaveCount(9);
+  await expect(page.getByRole("option")).toHaveCount(10);
   await page.keyboard.press("Escape");
   await expect(type).toBeFocused();
   await type.click();

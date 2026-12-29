@@ -122,11 +122,12 @@ describe("task workflow persistence", () => {
     await db.exec(migration("088_task_creator"));
     await db.exec(migration("108_task_types"));
     await db.exec(migration("022_task_backlog_status"));
+    await db.exec(migration("126_preparation_task_type"));
   }, 60000);
   afterAll(async () => {
     await db?.close();
   });
-  it("reads legacy tasks as General and preserves all nine classifications through old clients", async () => {
+  it("reads legacy tasks as General and preserves every classification through old clients", async () => {
     const before = await service().load("verified");
     expect(before.tasks.find(task => task.id === id(102))?.taskType).toBe("general");
     expect(before.tasks.find(task => task.id === id(101))).not.toHaveProperty("taskType");
