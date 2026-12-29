@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { IconFocusCentered, IconMinus, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -15,8 +15,11 @@ import { canPlan, canReport, type Schedule, type ScheduledComponent, type Step }
 import { Day, Slack } from "./Slack";
 import { StatusSelect } from "./StepTable";
 import { READABLE_SCALE, useCanvas, type CanvasView } from "./useCanvas";
+import "./activity-ripple.css";
 
 const DOTS = 24;
+const RIPPLE = 8;
+const ripple = { "--ripple-x": 1 + 2 * RIPPLE / NODE.width, "--ripple-y": 1 + 2 * RIPPLE / NODE.height } as CSSProperties;
 const glide = "transition-[transform,background-position,background-size] duration-200 ease-out motion-reduce:transition-none";
 
 /** The closest box in the direction of an arrow key. */
@@ -70,14 +73,14 @@ const Network = memo(function Network({ layout, activities, plan, season, season
       const component = components.get(node.id), step = steps.get(node.id);
       const status: TaskStatus = step ? step.status : component!.readyAt ? "done" : "in_progress";
       const planned = step && plan.steps.get(step.id), slack = slackOf(node.id);
-      const dimmed = !!chain && !chain.has(node.id);
+      const dimmed = !!chain && !chain.has(node.id), running = !dimmed && status === "in_progress";
       const before = step ? network.get(node.id)!.map(nameOf).join(", ") : "";
       return <button key={node.id} type="button" data-activity={node.id} title={nameOf(node.id)} tabIndex={node.id === active ? 0 : -1} aria-pressed={node.id === selected}
         aria-description={before ? `${t("Waits for")}: ${before}` : undefined} onClick={() => onSelect(node.id)}
-        style={{ left: node.x, top: node.y, width: NODE.width, height: NODE.height }}
+        style={{ ...running && ripple, left: node.x, top: node.y, width: NODE.width, height: NODE.height }}
         className={cn("absolute flex flex-col justify-center gap-0.5 rounded-lg border px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring [&>span]:transition-opacity motion-reduce:[&>span]:transition-none",
           component ? "bg-muted hover:border-foreground/40" : "bg-card hover:bg-muted", !dimmed && tight(node.id) && "border-foreground/40",
-          !dimmed && slack !== null && slack < 0 && "border-destructive/60", node.id === selected && "border-primary ring-1 ring-primary dark:border-ring dark:ring-ring", dimmed && "[&>span]:opacity-35")}>
+          running && "activity-ripple border-[#E8C141] [--ripple:#E8C141]", !dimmed && slack !== null && slack < 0 && "border-destructive/60 [--ripple:var(--destructive)]", node.id === selected && "border-primary ring-1 ring-primary dark:border-ring dark:ring-ring", dimmed && "[&>span]:opacity-35")}>
         <span className="flex w-full items-center gap-1.5">
           <TaskStatusIcon status={status} /><span className="sr-only">{t(STATUS_LABELS[status])}</span>
           <span className={cn("min-w-0", far ? "line-clamp-2 text-base leading-tight" : "truncate text-sm", component ? "font-semibold" : "font-medium")}>{nameOf(node.id)}</span>

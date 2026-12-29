@@ -170,6 +170,21 @@ test("the network connects every activity to the car", async ({ page }) => {
   await expect(details).toHaveCount(0);
   await expect(make).toBeFocused();
 
+  // Work in progress ripples, unless the member prefers less motion.
+  const inspect = network.getByRole("button", { name: /Inspect Uprights/ });
+  const rings = () => inspect.evaluate(node => getComputedStyle(node, "::after").animationName);
+  expect(await rings()).toBe("none");
+  await inspect.click();
+  await schedule(page).getByRole("combobox", { name: "Status for Inspect Uprights" }).press("Enter");
+  await page.getByRole("option", { name: "In progress" }).press("Enter");
+  await expect(inspect).toContainText("In progress");
+  expect(await rings()).toBe("none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await rings()).toBe("activity-ripple");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await schedule(page).getByRole("region", { name: "Inspect Uprights" }).getByRole("button", { name: "Close" }).click();
+  await make.focus();
+
   // One tab stop, and the arrow keys follow the network.
   await page.keyboard.press("ArrowRight");
   await expect(network.getByRole("button", { name: /Inspect Uprights/ })).toBeFocused();
