@@ -14,6 +14,7 @@ import { REJECTED_RETENTION_DAYS } from "../../src/features/Recruitment/stages.j
 // An application past its erasure date is gone for recruiters, even before the daily run.
 const RETAINED = `(rejected_at is null or rejected_at > now() - interval '${REJECTED_RETENTION_DAYS} days')`;
 const STAGE_CONFLICT = "Someone else has already moved this application. Reload to see its current stage.";
+const NEWER_APPLICATION = "This applicant has applied again this season. Continue with the newer application.";
 const ERASURE_FILE_LIMIT = 200;
 
 type StoredPosition = WebsitePosition & { contactMemberId?: string };
@@ -231,8 +232,15 @@ export function createWebsiteServices(deps: {
       const expected = applicationStage(expectedValue);
       // Rejection can email the applicant, so it is only available as its own action.
       if (stage === "rejected") throw new MemberCvError(400, "Use Reject application to reject an applicant.");
-      const { rows } = await db.query<ApplicationRow>(`update website.applications set stage = $2, rejected_at = null
-        where id = $1::uuid and stage = $3 and ${RETAINED} returning *`, [applicationId(id), stage, expected]);
+      let rows: ApplicationRow[];
+      try {
+        ({ rows } = await db.query<ApplicationRow>(`update website.applications set stage = $2, rejected_at = null
+          where id = $1::uuid and stage = $3 and ${RETAINED} returning *`, [applicationId(id), stage, expected]));
+      } catch (error) {
+        // Only one application per email and season can be active.
+        if (error && typeof error === "object" && "code" in error && error.code === "23505") throw new MemberCvError(409, NEWER_APPLICATION);
+        throw error;
+      }
       if (rows[0]) return { application: rows[0] };
       const current = await readRow(id);
       if (current.stage !== stage) throw new MemberCvError(409, STAGE_CONFLICT);
