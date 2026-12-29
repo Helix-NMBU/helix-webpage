@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  applyScheduleChange, parseScheduleChange, ScheduleError, usualSteps, type Schedule, type ScheduleChange, type ScheduledComponent, type Step, type StepFields,
+  applyScheduleChange, finishDesign, followConcepts, parseScheduleChange, ScheduleError, usualSteps, type Schedule, type ScheduleChange, type ScheduledComponent, type Step, type StepFields,
 } from "../../src/features/Schedule/schedule.js";
 import { withErrors } from "./bom-project-service.js";
 import { lockBomWorkspace, type BomDependencies } from "./bom-service.js";
@@ -33,7 +33,9 @@ const scheduleSql = `
           from project_management.vehicle_subsystem_responsibilities r left join identity.members i on i.id=r.member_id
           where r.subsystem_id=c.subsystem_id and r.season_code=s.code),'[]'),
         'sources',coalesce((select jsonb_agg(distinct i.source) from project_management.project_component_items i
-          join project_management.project_component_concepts n on n.id=i.concept_id where n.component_id=c.id and n.chosen),'[]')) order by lower(v.name),c.id)
+          join project_management.project_component_concepts n on n.id=i.concept_id where n.component_id=c.id and n.chosen),'[]'),
+        'choiceStepId',c.choice_task_id,'concepts',(select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'name',n.name,'chosen',n.chosen,'stepId',n.task_id) order by n.position),'[]')
+          from project_management.project_component_concepts n where n.component_id=c.id)) order by lower(v.name),c.id)
       from project_management.project_components c join scope p on p.id=c.project_id
       join project_management.vehicle_components v on v.id=c.subsystem_id left join project_management.vehicle_components parent on parent.id=v.parent_id
       left join project_management.tasks m on m.id=c.milestone_id),'[]') as components,
@@ -43,8 +45,12 @@ const scheduleSql = `
       from project_management.schedule_steps(s.code) x join project_management.tasks t on t.id=x.id),'[]') as steps
   from season s`;
 
+/** Undefined for somebody outside the current season. */
+async function find(db: CvDatabase, actor: WorkspaceIdentity): Promise<Schedule | undefined> {
+  return (await db.query<Schedule>(scheduleSql, [actor.userId, actor.googleSub, actor.email])).rows[0];
+}
 async function read(db: CvDatabase, actor: WorkspaceIdentity): Promise<Schedule> {
-  const [schedule] = (await db.query<Schedule>(scheduleSql, [actor.userId, actor.googleSub, actor.email])).rows;
+  const schedule = await find(db, actor);
   if (!schedule) throw new MemberCvError(403, "Current season membership is required.");
   return schedule;
 }
@@ -63,6 +69,9 @@ async function saveLinks(db: CvDatabase, steps: Pick<Step, "id" | "waitsFor">[])
     await db.query("insert into project_management.task_links(task_id,waits_for) select $1,unnest($2::uuid[])", [id, waitsFor]);
   }
 }
+const removeStep = (db: CvDatabase, id: string) => db.query("delete from project_management.tasks where id=$1", [id]);
+const saveStatus = (db: CvDatabase, id: string, status: Step["status"]) => db.query(`update project_management.tasks set status=$2,blocked_reason='',
+  completed_at=case when $2='done' then coalesce(completed_at,now()) end,revision=revision+1,updated_at=now() where id=$1`, [id, status]);
 /** Steps are ordinary tasks in the component's milestone. */
 async function addStep(db: CvDatabase, actor: WorkspaceIdentity, component: ScheduledComponent, step: { id: string } & StepFields) {
   // Each step gets its own time, which keeps them in order.
@@ -107,26 +116,54 @@ async function persist(db: CvDatabase, actor: WorkspaceIdentity, change: Schedul
       await saveLinks(db, [step!]);
       return;
     case "setStatus":
-      await db.query(`update project_management.tasks set status=$2,blocked_reason='',completed_at=case when $2='done' then coalesce(completed_at,now()) end,
-        revision=revision+1,updated_at=now() where id=$1`, [change.id, change.status]);
+      await saveStatus(db, change.id, change.status);
       return;
     case "removeStep":
-      await db.query("delete from project_management.tasks where id=$1", [change.id]);
+      await removeStep(db, change.id);
       await saveLinks(db, after.steps.filter(item => !before.steps.includes(item)));
   }
+}
+
+/** Saves the steps that follow from a change to the component itself. */
+async function saveSteps(db: CvDatabase, actor: WorkspaceIdentity, component: ScheduledComponent, before: Step[], after: Step[]) {
+  const earlier = new Map(before.map(step => [step.id, step])), kept = new Set(after.map(step => step.id));
+  for (const step of after) {
+    const old = earlier.get(step.id);
+    if (!old) { await addStep(db, actor, component, step); continue; }
+    if (old.title !== step.title) await db.query("update project_management.tasks set title=$2,revision=revision+1,updated_at=now() where id=$1", [step.id, step.title]);
+    if (old.status !== step.status) await saveStatus(db, step.id, step.status);
+  }
+  for (const step of before) if (!kept.has(step.id)) await removeStep(db, step.id);
+  // Links come last, because they can lead to steps that were just added.
+  await saveLinks(db, after.filter(step => earlier.get(step.id)?.waitsFor !== step.waitsFor));
+}
+async function saveConceptSteps(db: CvDatabase, actor: WorkspaceIdentity, schedule: Schedule, component: ScheduledComponent, before?: ScheduledComponent) {
+  const { steps, concepts, choiceStepId } = followConcepts(schedule, component.id, before, randomUUID);
+  await saveSteps(db, actor, component, schedule.steps, steps);
+  for (const { id, stepId } of concepts) await db.query("update project_management.project_component_concepts set task_id=$2 where id=$1 and task_id is distinct from $2", [id, stepId]);
+  await db.query("update project_management.project_components set choice_task_id=$2 where id=$1 and choice_task_id is distinct from $2", [component.id, choiceStepId]);
 }
 
 async function change(db: CvDatabase, actor: WorkspaceIdentity, input: ScheduleChange) {
   const before = await read(db, actor);
   await persist(db, actor, input, before, applyScheduleChange(before, input));
-}
-/** Gives a component its usual steps as soon as it is ready for production, unless it is planned or has no finish date to aim for. */
-export async function planReadyComponent(db: CvDatabase, actor: WorkspaceIdentity, componentId: string) {
+  if (input.action !== "planComponent") return;
   const schedule = await read(db, actor);
-  const component = schedule.components.find(item => item.id === componentId);
-  if (!component || component.due) return;
-  const target = schedule.projects.find(project => project.id === component.projectId)?.deadline ?? schedule.seasonEnd;
-  if (target) await change(db, actor, { action: "planComponent", componentId });
+  await saveConceptSteps(db, actor, schedule, schedule.components.find(item => item.id === input.componentId)!);
+}
+/** Runs a change to the component itself, and brings its steps in line: a new component gets a plan, and the steps follow its concepts and its design. */
+export async function withComponentSteps(db: CvDatabase, actor: WorkspaceIdentity, componentId: string, run: () => Promise<unknown>) {
+  const componentIn = (schedule?: Schedule) => schedule?.components.find(item => item.id === componentId);
+  const before = componentIn(await find(db, actor));
+  await run();
+  const schedule = await find(db, actor);
+  const component = componentIn(schedule);
+  if (!schedule || !component) return;
+  if (!component.due) {
+    const target = schedule.projects.find(project => project.id === component.projectId)?.deadline ?? schedule.seasonEnd;
+    if (target) await change(db, actor, { action: "planComponent", componentId });
+  } else if (component.readyAt) await saveSteps(db, actor, component, schedule.steps, finishDesign(schedule, componentId));
+  else await saveConceptSteps(db, actor, schedule, component, before);
 }
 
 function fail(error: unknown): never {

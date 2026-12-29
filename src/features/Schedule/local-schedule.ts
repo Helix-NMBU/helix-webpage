@@ -1,12 +1,12 @@
 import { canBrowseBom } from "../Bom/access";
-import { readLocalComponents, saveLocalComponents } from "../ProjectComponents/component-storage";
+import { chosenItems, readLocalComponents, saveLocalComponents, type SavedComponent } from "../ProjectComponents/component-storage";
 import { localProjectAccess, localSubsystems } from "../ProjectComponents/local-catalog";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import type { Task } from "../ProjectManagement/types";
-import { localFinishDates, localSteps, saveLocalPlans } from "./local-plans";
+import { localConcepts, localFinishDates, localPlanned, localSteps, saveLocalPlans } from "./local-plans";
 import {
-  applyScheduleChange, parseScheduleChange, usualSteps, type Schedule, type ScheduleChange, type ScheduleRepository, type Step, type StepFields,
+  applyScheduleChange, finishDesign, followConcepts, parseScheduleChange, usualSteps, type Schedule, type ScheduleChange, type ScheduleRepository, type Step, type StepFields,
 } from "./schedule";
 
 /** Loading the workspace rechecks the dedicated loopback mode. */
@@ -17,9 +17,9 @@ async function read(): Promise<Schedule> {
   const catalog = localSubsystems(workspace);
   const finish = localFinishDates(workspace);
   const projects = new Map(workspace.projects.map(project => [project.id, project]));
-  const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, items }) => ({
-    id, projectId, readyAt, name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
-    due: finish.get(id)?.due ?? null, sources: [...new Set(items.map(item => item.source))],
+  const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, ...saved }) => ({
+    id, projectId, readyAt, ...localConcepts({ id, projectId, subsystemId, readyAt, ...saved }), name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
+    due: finish.get(id)?.due ?? null, sources: [...new Set(chosenItems(saved).map(item => item.source))],
   })).sort((a, b) => a.name.localeCompare(b.name));
   return {
     season, viewerId, closed: false, members: workspace.members.map(({ id, name }) => ({ id, name })), components,
@@ -69,12 +69,53 @@ function save(before: Schedule, change: ScheduleChange) {
   saveLocalPlans([...after.steps, ...added]);
 }
 
-/** Gives a component its usual steps as soon as it is ready for production, unless it is planned or has no finish date to aim for. */
-export async function planLocalComponent(componentId: string) {
-  const schedule = await read();
-  const component = schedule.components.find(item => item.id === componentId);
-  const project = schedule.projects.find(item => item.id === component?.projectId);
-  if (component && !component.due && (project?.deadline ?? schedule.seasonEnd)) save(schedule, { action: "planComponent", componentId });
+/** Saves the steps that follow from a change to the component itself. */
+function saveSteps(before: Schedule, componentId: string, steps: Step[]) {
+  const milestoneId = readLocalComponents().find(item => item.id === componentId)!.milestoneId!;
+  const now = new Date().toISOString();
+  const earlier = new Map(before.steps.map(step => [step.id, step])), kept = new Map(steps.map(step => [step.id, step]));
+  createLocalProjectRepository().changeTasks(({ tasks }) => {
+    const milestone = tasks.find(task => task.id === milestoneId)!;
+    const changed = tasks.filter(task => kept.has(task.id) || !earlier.has(task.id)).map(task => {
+      const step = kept.get(task.id);
+      return !step || step === earlier.get(task.id) ? task
+        : { ...task, title: step.title, status: step.status, revision: step.revision, updatedAt: now, completedAt: step.status === "done" ? task.completedAt ?? now : null };
+    });
+    return [...changed, ...steps.filter(step => !earlier.has(step.id)).map((step): Task => ({
+      ...milestone, id: step.id, creatorId: before.viewerId, title: step.title, description: "", kind: "task", taskType: step.type, milestoneId, assigneeIds: step.assigneeIds,
+      startDate: null, deadline: null, status: step.status, revision: 1, createdAt: now, updatedAt: now, completedAt: null,
+    }))];
+  });
+  saveLocalPlans(steps);
+}
+
+/** Brings the steps in line after a component is added, its concepts change or its design is finished. */
+export async function followLocalComponent(componentId: string, before?: SavedComponent) {
+  const find = (schedule: Schedule) => schedule.components.find(item => item.id === componentId);
+  let schedule = await read();
+  const component = find(schedule);
+  if (!component) return;
+  if (!component.due) {
+    if (!(schedule.projects.find(item => item.id === component.projectId)?.deadline ?? schedule.seasonEnd)) return;
+    save(schedule, { action: "planComponent", componentId });
+    schedule = await read();
+  } else if (component.readyAt) saveSteps(schedule, componentId, finishDesign(schedule, componentId));
+  if (find(schedule)!.readyAt) return;
+  followLocalConcepts(schedule, componentId, before);
+}
+function followLocalConcepts(schedule: Schedule, componentId: string, before?: SavedComponent) {
+  const { steps, concepts, choiceStepId } = followConcepts(schedule, componentId, before && localConcepts(before), () => crypto.randomUUID());
+  saveSteps(schedule, componentId, steps);
+  const stepOf = new Map(concepts.map(concept => [concept.id, concept.stepId]));
+  saveLocalComponents(readLocalComponents().map(item => item.id === componentId
+    ? { ...item, choiceStepId, concepts: item.concepts.map(concept => ({ ...concept, stepId: stepOf.get(concept.id) })) } : item));
+}
+/** Removes the steps of a deleted component, unless somebody has started or linked them. */
+export function removeLocalPlan(milestoneId: string) {
+  createLocalProjectRepository().changeTasks(({ tasks }) => {
+    const left = tasks.filter(task => task.milestoneId !== milestoneId || task.kind !== "task" || !["backlog", "todo"].includes(task.status) || !localPlanned(task));
+    return left.some(task => task.milestoneId === milestoneId) ? left : left.filter(task => task.id !== milestoneId);
+  });
 }
 
 export const localSchedule: ScheduleRepository = {
@@ -84,6 +125,7 @@ export const localSchedule: ScheduleRepository = {
     // Work and the bill of materials change under the same lock in every tab.
     return navigator.locks.request("helix-local-bom", async () => {
       save(await read(), change);
+      if (change.action === "planComponent") followLocalConcepts(await read(), change.componentId);
       return read();
     });
   },

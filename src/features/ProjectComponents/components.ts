@@ -26,18 +26,34 @@ export interface ProjectItem extends ComponentItem {
 }
 /** Somebody without a member account has only a name. */
 export interface ComponentOwner { memberId: string | null; name: string }
+/** One way to solve a component, with its own list of what it needs. */
+export interface ComponentConcept {
+  id: string;
+  /** Empty while it is the only one. */
+  name: string;
+  description: string;
+  link: string | null;
+  chosen: boolean;
+  /** Why it was chosen. */
+  reason: string;
+  items: ProjectItem[];
+}
 /** A subsystem from Vehicle systems, which holds its name and owners. */
 export interface ProjectComponent {
   id: string;
   subsystemId: string;
   name: string;
   owners: ComponentOwner[];
+  /** From the chosen concept, like the items. */
   description: string;
   link: string | null;
   readyAt: string | null;
   revision: number;
+  /** There is always one. With several, none is chosen until somebody decides. */
+  concepts: ComponentConcept[];
   /** Null when it is not in the budget. */
   budget: ComponentBudgetStage | null;
+  /** What the chosen concept needs. Empty until there is one. */
   items: ProjectItem[];
 }
 /** A subsystem the viewer can add to the project. */
@@ -57,7 +73,7 @@ export interface ProjectComponents {
 }
 export interface MemberComponent { id: string; name: string; projectId: string; projectName: string; readyAt: string | null; parts: PartProgress[] }
 
-export type ComponentFields = Pick<ProjectComponent, "description" | "link">;
+export type ComponentFields = Pick<ComponentConcept, "description" | "link" | "name">;
 export type ItemFields = Omit<ComponentItem, "id">;
 export const COMPONENT_PRIORITIES = ["P1", "P2", "P3", "P4"] as const satisfies readonly OrdinaryBudgetPriority[];
 export interface ComponentBudgetChoice {
@@ -66,12 +82,18 @@ export interface ComponentBudgetChoice {
   extraPriority: OrdinaryBudgetPriority;
 }
 type Target = { componentId: string; expectedRevision: number };
+type ConceptTarget = Target & { conceptId: string };
 export type ComponentChange =
   | { action: "createComponent"; componentId: string; subsystemId: string }
-  | { action: "updateComponent" } & Target & ComponentFields
+  | { action: "updateComponent" } & ConceptTarget & ComponentFields
   /** Changes the items that exist already and adds the others. */
-  | { action: "saveItems"; items: ComponentItem[] } & Target
-  | { action: "removeItem"; itemId: string } & Target
+  | { action: "saveItems"; items: ComponentItem[] } & ConceptTarget
+  | { action: "removeItem"; itemId: string } & ConceptTarget
+  /** The first one after the original also opens the choice between them. */
+  | { action: "addConcept"; name: string } & ConceptTarget
+  | { action: "removeConcept" } & ConceptTarget
+  | { action: "chooseConcept"; reason: string } & ConceptTarget
+  | { action: "reopenChoice" } & Target
   | { action: "setReady"; ready: boolean } & Target
   | { action: "deleteComponent" } & Target
   | { action: "addToBom"; buildId: string; itemIds: string[] } & Target
@@ -79,12 +101,19 @@ export type ComponentChange =
   /** The last change counts, so it needs no revision. */
   | { action: "setStage"; componentId: string; itemId: string; stage: PartStage }
   | { action: "addToBudget"; components: ComponentBudgetChoice[] };
+/** Changes that the schedule follows, because its steps depend on them. */
+export type PlanChange = Extract<ComponentChange, { action: "createComponent" | "setReady" | "updateComponent" | "addConcept" | "removeConcept" | "chooseConcept" | "reopenChoice" }>;
+export const changesPlan = (change: ComponentChange): change is PlanChange =>
+  ["createComponent", "setReady", "addConcept", "removeConcept", "chooseConcept", "reopenChoice"].includes(change.action) || change.action === "updateComponent" && change.name !== "";
 export interface ComponentsRepository {
   load(projectId: string): Promise<ProjectComponents>;
   change(projectId: string, change: ComponentChange): Promise<ProjectComponents>;
   mine(): Promise<MemberComponent[]>;
 }
 
+export const CONCEPT_NAME_LIMIT = 80;
+export const REASON_LIMIT = 1000;
+export const MAX_CONCEPTS = 10;
 export const COMPONENT_DESCRIPTION_LIMIT = 4000;
 export const ITEM_DESCRIPTION_LIMIT = 150;
 export const SUPPLIER_LIMIT = 120;
@@ -119,7 +148,7 @@ export function componentPermissions({ access, viewerId, closed, managesCatalog 
 }
 
 export const COMPONENT_STAGES = {
-  designing: { label: "Designing", icon: "backlog" }, ready: { label: "Ready", icon: "todo" },
+  designing: { label: "Designing", icon: "backlog" }, ready: { label: "Design finished", icon: "todo" },
   in_production: { label: "In production", icon: "in_progress" }, done: { label: "Done", icon: "done" },
 } as const;
 export type ComponentStage = keyof typeof COMPONENT_STAGES;
@@ -130,6 +159,10 @@ export function componentProgress(readyAt: string | null, parts: PartProgress[])
   const started = current.some(stage => stage !== "designed");
   return { stage: !readyAt ? "designing" : !started ? "ready" : done === parts.length ? "done" : "in_production", done, total: parts.length };
 }
+/** Several concepts, and nobody has chosen one yet. */
+export const isUndecided = ({ concepts }: { concepts: Pick<ComponentConcept, "chosen">[] }) => concepts.length > 1 && !concepts.some(concept => concept.chosen);
+/** The concepts that were not chosen are kept as they were. */
+export const conceptIsOpen = ({ readyAt, concepts }: Pick<ProjectComponent, "readyAt" | "concepts">, concept: ComponentConcept) => !readyAt && (concept.chosen || isUndecided({ concepts }));
 export const placedParts = ({ items }: Pick<ProjectComponent, "items">) => items.flatMap(item => item.part ? [item.part] : []);
 
 export function secureLink(value: unknown): string | null {
@@ -140,10 +173,20 @@ export function secureLink(value: unknown): string | null {
   if (url?.protocol !== "https:" || url.username || url.password || url.href.length > 2048) return refuse("Paste a link that starts with https://.");
   return url.href;
 }
+function conceptName(value: unknown, required = false): string {
+  const name = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  if (required && !name || name.length > CONCEPT_NAME_LIMIT) return refuse("Give the concept a name of up to 80 characters.");
+  return name;
+}
+export function choiceReason(value: unknown): string {
+  const reason = typeof value === "string" ? value.trim() : "";
+  if (!reason || reason.length > REASON_LIMIT) return refuse("Write why in up to 1,000 characters.");
+  return reason;
+}
 export function componentFields(input: Record<string, unknown>): ComponentFields {
   const description = typeof input.description === "string" ? input.description.trim() : "";
   if (description.length > COMPONENT_DESCRIPTION_LIMIT) return refuse("Shorten the design description to 4,000 characters.");
-  return { description, link: secureLink(input.link) };
+  return { description, link: secureLink(input.link), name: conceptName(input.name) };
 }
 export function itemFields(input: Record<string, unknown>): ItemFields {
   const description = typeof input.description === "string" ? input.description.trim() : "";
@@ -198,15 +241,26 @@ export function parseComponentChange(body: unknown): ComponentChange {
   if (action === "setStage" && isId(itemId)) return { action, componentId, itemId, stage: partStage(input.stage) };
   if (action === "createComponent") return isId(input.subsystemId) ? { action, componentId, subsystemId: input.subsystemId } : refuse("Check the component details.");
   const target = { componentId, expectedRevision: revision(input.expectedRevision) };
-  if (action === "updateComponent") return { action, ...target, ...componentFields(input) };
+  if (action === "reopenChoice") return { action, ...target };
+  const { conceptId } = input;
+  if (action === "updateComponent" || action === "saveItems" || action === "removeItem" || action === "addConcept" || action === "removeConcept" || action === "chooseConcept") {
+    // Pages from before concepts leave it out. The database then uses the chosen one.
+    const legacy = conceptId === undefined && (action === "updateComponent" || action === "saveItems" || action === "removeItem");
+    if (!legacy && !isId(conceptId)) return refuse("Check the component details.");
+  }
+  const concept = { ...target, conceptId: conceptId as string };
+  if (action === "updateComponent") return { action, ...concept, ...componentFields(input) };
+  if (action === "addConcept") return { action, ...concept, name: conceptName(input.name, true) };
+  if (action === "removeConcept") return { action, ...concept };
+  if (action === "chooseConcept") return { action, ...concept, reason: choiceReason(input.reason) };
   if (action === "saveItems" && Array.isArray(items) && items.length) {
     if (items.length > MAX_COMPONENT_ITEMS) return refuse("This list is full.");
-    return { action, ...target, items: items.map((value: unknown) => {
+    return { action, ...concept, items: items.map((value: unknown) => {
       const item = record(value);
       return { id: isId(item.id) ? item.id : refuse("Check the component details."), ...itemFields(item) };
     }) };
   }
-  if (action === "removeItem" && isId(itemId)) return { action, ...target, itemId };
+  if (action === "removeItem" && isId(itemId)) return { action, ...concept, itemId };
   if (action === "setReady" && typeof input.ready === "boolean") return { action, ...target, ready: input.ready };
   if (action === "addToBom" && isId(input.buildId)) {
     const { buildId, itemIds } = input;

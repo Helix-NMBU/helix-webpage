@@ -41,7 +41,7 @@ export function layoutNetwork(steps: { id: string; waitsFor: string[] }[], first
     });
     add(column(id), { id, before });
   }
-  const rows = Math.max(0, ...slots.map(slot => slot.length));
+  const rows = Math.max(0, ...Array.from(slots, slot => slot?.length ?? 0));
   const places = new Map<string, Place>();
   slots.forEach((slot, index) => {
     // Next to what it waits for, which keeps links short and mostly uncrossed.

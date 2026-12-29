@@ -1,10 +1,10 @@
-import { readLocalBom, saveLocalBom } from "../Bom/local-storage";
+import { readLocalBom, readLocalProjectLinks, saveLocalBom } from "../Bom/local-storage";
 import { PART_STAGES } from "../Bom/types";
-import { readLocalComponents } from "../ProjectComponents/component-storage";
+import { chosenItems, readLocalComponents, type SavedComponent } from "../ProjectComponents/component-storage";
 import { osloDate } from "../ProjectManagement/model";
 import type { ProjectWorkspace, Task } from "../ProjectManagement/types";
 import { withStepDeadlines } from "./deadlines";
-import { partStagesFrom, type Step } from "./schedule";
+import { partStagesFrom, stepRefusal, type ScheduledComponent, type Step } from "./schedule";
 
 const key = "helix-member-local-schedule-v1";
 type SavedPlan = Pick<Step, "days" | "machine" | "waitsFor">;
@@ -13,6 +13,9 @@ const readPlans = () => JSON.parse(localStorage.getItem(key) ?? "{}") as Record<
 export function saveLocalPlans(steps: Pick<Step, "id" | "days" | "machine" | "waitsFor">[]) {
   localStorage.setItem(key, JSON.stringify(Object.fromEntries(steps.map(({ id, days, machine, waitsFor }) => [id, { days, machine, waitsFor }]))));
 }
+
+/** Whether a task got its time from a schedule, and has no placements linked to it. */
+export const localPlanned = ({ id, projectId, season }: Task) => id in readPlans() && !(projectId && readLocalProjectLinks(season)[projectId]?.byTask?.[id]?.length);
 
 type Work = Pick<ProjectWorkspace, "tasks" | "progressEvents">;
 /** The finish date of each planned component. Its milestone can be deleted, which removes the plan. */
@@ -43,6 +46,16 @@ export function localSteps(work: Work): (Step & { due: string })[] {
 }
 export const withLocalStepDeadlines = (workspace: ProjectWorkspace) => withStepDeadlines(workspace, localSteps(workspace));
 
+export const localConcepts = ({ concepts, choiceStepId = null }: SavedComponent): Pick<ScheduledComponent, "concepts" | "choiceStepId"> =>
+  ({ choiceStepId, concepts: concepts.map(({ id, name, chosen, stepId = null }) => ({ id, name, chosen, stepId })) });
+/** Why a task cannot be saved like this before a concept is chosen for its component. */
+export function localStepRefusal(before: Task | undefined, after: Task): string | null {
+  const component = after.kind === "task" && after.milestoneId && readLocalComponents().find(item => item.milestoneId === after.milestoneId);
+  if (!component) return null;
+  const step = (task: Task) => ({ id: task.id, type: task.taskType ?? "general", status: task.status });
+  return stepRefusal(localConcepts(component), before?.milestoneId === after.milestoneId ? step(before) : undefined, step(after));
+}
+
 /** Moves the parts of a component on when a step of it gets a new status, never back. */
 export function advanceLocalParts(tasks: Task[], { season, milestoneId, taskType }: Task) {
   const component = milestoneId && readLocalComponents().find(item => item.milestoneId === milestoneId);
@@ -51,7 +64,7 @@ export function advanceLocalParts(tasks: Task[], { season, milestoneId, taskType
   const bom = readLocalBom(season);
   const known = new Set(bom.placements.map(item => item.id));
   const stages = { ...bom.stages };
-  for (const { placementId, source } of component.items) {
+  for (const { placementId, source } of chosenItems(component)) {
     const stage = reached[source];
     if (!placementId || !known.has(placementId) || !stage) continue;
     if (PART_STAGES.indexOf(stages[placementId] ?? "designed") < PART_STAGES.indexOf(stage)) stages[placementId] = stage;

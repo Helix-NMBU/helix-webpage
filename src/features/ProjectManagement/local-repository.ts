@@ -2,7 +2,7 @@ import { readLocalProjectLinks } from "../Bom/local-storage";
 import { localModuleKeys, type ModuleOverrides } from "./project-modules";
 import { recordLocalFeedback, visibleLocalWorkspace } from "./local-feedback";
 import type { MemberFeedback } from "../MemberPlatform/feedback-model";
-import { advanceLocalParts, withLocalStepDeadlines } from "../Schedule/local-plans";
+import { advanceLocalParts, localStepRefusal, withLocalStepDeadlines } from "../Schedule/local-plans";
 import s27Schedule from "./s27-schedule.json";
 import type { SeasonPhase } from "./season-schedule";
 import { projectMemberWorkspace } from "./local-member-preview";
@@ -218,6 +218,8 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       if (mutation.action !== "save_project" && mutation.action !== "save_department" && mutation.action !== "delete_project" && mutation.action !== "delete_task") {
         const saved = workspace.tasks.find(item => item.id === mutation.id)!;
         const previous = current as Task | undefined;
+        const refused = localStepRefusal(previous, saved);
+        if (refused) throw new ProjectRequestError(refused, 409);
         if (!previous || previous.status !== saved.status || previous.kind !== saved.kind || previous.category !== saved.category) workspace.progressEvents.push(progressEvent(saved, now));
         if (previous && previous.status !== saved.status) advanceLocalParts(workspace.tasks, saved);
       }

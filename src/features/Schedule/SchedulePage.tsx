@@ -41,6 +41,7 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
   // The canvas stays where it was while a component is open.
   const canvas = useRef<CanvasView>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const address = (id?: string) => {
     const next = new URLSearchParams(params);
     next.delete("step");
@@ -55,7 +56,7 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
         : <div className="flex flex-1 flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">
             <h2 ref={heading} tabIndex={-1} className="flex items-baseline gap-2 text-base font-medium outline-none">{t(view.label)}
-              <span className="text-xs font-normal tabular-nums text-muted-foreground">{view.value === "machines" ? plan.machines.length : view.value === "components" ? data.components.length : data.steps.length}</span></h2>
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">{view.value === "machines" ? plan.machines.length : data.components.length}</span></h2>
             <ViewSwitch label="View" options={views} value={view.value} onChange={value => {
               const next = new URLSearchParams(params);
               if (value !== "network") next.set("view", value); else next.delete("view");
@@ -63,7 +64,7 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
             }} />
           </div>
           {view.value === "machines" ? <MachineQueues schedule={data} plan={plan} address={address} />
-            : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected }} address={address} busy={busy} onPlan={planComponent}
+            : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected, open, onOpen: setOpen }} address={address} busy={busy} onPlan={planComponent}
               onStatus={(step, status) => void save(latest => ({ action: "setStatus", id: step.id, expectedRevision: (latest.steps.find(item => item.id === step.id) ?? step).revision, status }))} />
             : <ScheduleGrid schedule={data} plan={plan} address={address} onPlan={planComponent} />}
         </div>}

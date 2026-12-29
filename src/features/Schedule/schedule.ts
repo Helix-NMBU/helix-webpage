@@ -2,7 +2,7 @@ import { osloDate } from "../ProjectManagement/model.js";
 import { TASK_TYPES, TASK_WORKFLOW_STATUSES, type TaskStatus, type TaskType } from "../ProjectManagement/types.js";
 import type { ComponentAccess, ComponentOwner } from "../ProjectComponents/components.js";
 import type { PartStage } from "../Bom/types.js";
-import { hasCycle, makePlan, type PlannedStep } from "./plan.js";
+import { hasCycle, isFinished, makePlan, type PlannedStep, type StepDates } from "./plan.js";
 
 /** An ordinary task in the component's milestone, with what it takes to schedule it. */
 export interface Step extends PlannedStep {
@@ -13,6 +13,8 @@ export interface Step extends PlannedStep {
   assigneeIds: string[];
   revision: number;
 }
+/** A concept that is explored for a component, with the step where that happens. */
+export interface ScheduledConcept { id: string; /** Empty while it is the only one. */ name: string; chosen: boolean; stepId: string | null }
 export interface ScheduledComponent {
   id: string;
   projectId: string;
@@ -24,6 +26,9 @@ export interface ScheduledComponent {
   due: string | null;
   /** Whether its items are made, bought or both. */
   sources: ("make" | "buy")[];
+  concepts: ScheduledConcept[];
+  /** The step where one of several concepts is chosen. */
+  choiceStepId: string | null;
 }
 export interface ScheduleProject { id: string; name: string; /** Null when the viewer cannot open the project. */ access: ComponentAccess | null; deadline: string | null; /** Who can be assigned. */ memberIds: string[] }
 export interface Schedule {
@@ -57,8 +62,15 @@ export const STEP_TITLE_LIMIT = 200;
 export const MACHINE_LIMIT = 60;
 /** Blocking a task needs a reason, which belongs on the task itself. */
 export const STEP_STATUSES = TASK_WORKFLOW_STATUSES.filter(status => status !== "blocked");
-/** The columns of the overview. Steps of any other type share the last one. */
-export const STEP_COLUMNS = ["procurement", "manufacturing", "inspection", "assembly"] as const satisfies readonly TaskType[];
+/** What every component goes through on its way to the car. The type of a step decides which stage it belongs to. */
+export const STAGES = ["design", "prepare", "production", "assembly"] as const;
+export type Stage = typeof STAGES[number];
+export const STAGE_LABELS: Record<Stage, string> = { design: "Design", prepare: "Prepare", production: "Production", assembly: "Assembly" };
+const STAGE_OF: Record<TaskType, Stage> = {
+  design: "design", "design-review": "design", procurement: "prepare", preparation: "prepare",
+  manufacturing: "production", inspection: "production", general: "production", repair: "production", assembly: "assembly", testing: "assembly",
+};
+export const stageOf = ({ type }: Pick<Step, "type">): Stage => STAGE_OF[type];
 
 export class ScheduleError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -116,16 +128,30 @@ export function canReport(schedule: Schedule, step: Step): boolean {
     && schedule.projects.some(project => project.id === component.projectId && project.memberIds.includes(schedule.viewerId));
 }
 
-const USUAL_DAYS = { procurement: 10, manufacturing: 5, inspection: 1, assembly: 1 } as const;
-/** The first plan of a component. Everything can be changed afterwards. */
-export function usualSteps({ name, sources, owners }: Pick<ScheduledComponent, "name" | "sources" | "owners">, memberIds: string[], newId: () => string): Pick<Step, "id" | keyof StepFields>[] {
-  const made = sources.includes("make") || !sources.length;
+const isStarted = (status: TaskStatus) => status === "in_progress" || status === "done";
+/** Several concepts, and nobody has chosen one yet. */
+export const isUndecided = ({ concepts }: Pick<ScheduledComponent, "concepts">) => concepts.length > 1 && !concepts.some(concept => concept.chosen);
+/** Why a step cannot get its new status before a concept is chosen. Migration 127 follows the same rules. */
+export function stepRefusal(component: Pick<ScheduledComponent, "concepts" | "choiceStepId">, before: Pick<Step, "type" | "status"> | undefined, after: Pick<Step, "id" | "type" | "status">): string | null {
+  if (!isStarted(after.status) || !isUndecided(component)) return null;
+  if (after.id === component.choiceStepId) return after.status === "done" ? "Choose the concept under Design in the project." : null;
+  if (stageOf(after) === "design" || before && isStarted(before.status) && before.type === after.type) return null;
+  return "Choose a concept before starting this.";
+}
+
+const USUAL_DAYS = { design: 10, "design-review": 2, procurement: 10, preparation: 2, manufacturing: 5, inspection: 1, assembly: 1 } as const;
+const EXPLORE_DAYS = 5;
+const isMade = ({ sources }: Pick<ScheduledComponent, "sources">) => sources.includes("make") || !sources.length;
+const ownersIn = (owners: ComponentOwner[], memberIds: string[]) => owners.flatMap(({ memberId }) => memberId && memberIds.includes(memberId) ? [memberId] : []);
+/** The first plan of a component, from its design to the car. Everything can be changed afterwards. */
+export function usualSteps({ name, sources, owners, readyAt }: Pick<ScheduledComponent, "name" | "sources" | "owners" | "readyAt">, memberIds: string[], newId: () => string): Pick<Step, "id" | keyof StepFields>[] {
   const titles = [
+    ...(readyAt ? [] : [["design", `Design ${name}`], ["design-review", `Review ${name} design`]] as const),
     ["procurement", `Get parts for ${name}`],
-    ...(made ? [["manufacturing", `Make ${name}`], ["inspection", `Inspect ${name}`]] as const : []),
+    ...(isMade({ sources }) ? [["preparation", `Prepare to make ${name}`], ["manufacturing", `Make ${name}`], ["inspection", `Inspect ${name}`]] as const : []),
     ["assembly", `Assemble ${name}`],
   ] as const;
-  const assigneeIds = owners.flatMap(({ memberId }) => memberId && memberIds.includes(memberId) ? [memberId] : []);
+  const assigneeIds = ownersIn(owners, memberIds);
   let before: string[] = [];
   return titles.map(([type, title]) => {
     const step = { id: newId(), type, title: title.slice(0, STEP_TITLE_LIMIT), days: USUAL_DAYS[type], machine: "", waitsFor: before, assigneeIds };
@@ -133,6 +159,89 @@ export function usualSteps({ name, sources, owners }: Pick<ScheduledComponent, "
     return step;
   });
 }
+/** What waited for a removed step waits for whatever came before it. */
+function withoutStep(steps: Step[], id: string): Step[] {
+  const removed = steps.find(step => step.id === id);
+  return steps.filter(step => step !== removed).map(step => step.waitsFor.includes(id) ? { ...step, waitsFor: [...new Set(step.waitsFor.flatMap(item => item === id ? removed?.waitsFor ?? [] : [item]))] } : step);
+}
+const withStatus = (step: Step, status: TaskStatus): Step => step.status === status ? step : { ...step, status, startedOn: null, revision: step.revision + 1 };
+
+/** Closes the design steps when a design is finished, and drops the making of a component that turned out to be only bought. */
+export function finishDesign(schedule: Schedule, componentId: string): Step[] {
+  const component = schedule.components.find(item => item.id === componentId)!;
+  const own = schedule.steps.filter(step => step.componentId === componentId);
+  // Only steps that nobody has touched since the first plan.
+  const unused = isMade(component) ? [] : own.filter(step => ["preparation", "manufacturing", "inspection"].includes(step.type) && step.status === "todo" && step.revision === 1);
+  return unused.reduce((steps, { id }) => withoutStep(steps, id), schedule.steps)
+    .map(step => step.componentId === componentId && stageOf(step) === "design" && step.status !== "cancelled" ? withStatus(step, "done") : step);
+}
+
+/**
+ * Keeps the steps in line with the concepts: one step to explore each of them, and one to choose. The schedule has the concepts
+ * after a change, and `before` is the component as it was. A component without a plan has no steps to keep.
+ */
+export function followConcepts(schedule: Schedule, componentId: string, before: Pick<ScheduledComponent, "concepts"> | undefined, newId: () => string): Pick<ScheduledComponent, "concepts" | "choiceStepId"> & { steps: Step[] } {
+  const component = schedule.components.find(item => item.id === componentId)!;
+  const { name, owners, due } = component;
+  let { steps } = schedule, { concepts, choiceStepId } = component;
+  if (!due) return { steps, concepts, choiceStepId };
+  const memberIds = schedule.projects.find(project => project.id === component.projectId)?.memberIds ?? [];
+  const stepOf = (id: string | null) => steps.find(step => step.id === id);
+  const change = (id: string | null, edit: (step: Step) => Step) => { steps = steps.map(step => step.id === id ? edit(step) : step); };
+  const newStep = (title: string, days: number, waitsFor: string[], assigneeIds = ownersIn(owners, memberIds)): Step => ({
+    id: newId(), componentId, title: title.slice(0, STEP_TITLE_LIMIT), type: "design", status: "todo", days, machine: "", waitsFor, assigneeIds, startedOn: null, revision: 1,
+  });
+  const exploring = (concept: Pick<ScheduledConcept, "name">) => `Explore ${concept.name}`.slice(0, STEP_TITLE_LIMIT);
+  const known = new Map(before?.concepts.map(concept => [concept.id, concept]));
+
+  for (const { id, stepId } of known.values()) {
+    const step = concepts.some(concept => concept.id === id) ? undefined : stepOf(stepId);
+    if (!step || isFinished(step.status)) continue;
+    // Work that has started stays visible.
+    if (step.status === "in_progress") change(step.id, item => withStatus(item, "cancelled")); else steps = withoutStep(steps, step.id);
+  }
+  if (concepts.length < 2) {
+    if (choiceStepId) steps = withoutStep(steps, choiceStepId);
+    return { steps, concepts, choiceStepId: null };
+  }
+  for (const concept of concepts) {
+    const old = known.get(concept.id);
+    if (old && old.name !== concept.name) change(concept.stepId, step => step.title === exploring(old) ? { ...step, title: exploring(concept), revision: step.revision + 1 } : step);
+  }
+  if (isUndecided(component)) {
+    concepts = concepts.map(concept => {
+      if (stepOf(concept.stepId)) return concept;
+      // Whoever adds a concept is most likely to explore it.
+      const own = known.size > 0 && !known.has(concept.id) && ownersIn(owners, memberIds).includes(schedule.viewerId);
+      const step = newStep(exploring(concept), EXPLORE_DAYS, [], own ? [schedule.viewerId] : undefined);
+      steps = [...steps, step];
+      return { ...concept, stepId: step.id };
+    });
+    const explored = concepts.map(concept => concept.stepId!);
+    if (!stepOf(choiceStepId)) {
+      const choice = newStep(`Choose concept for ${name}`, 1, explored);
+      const own = new Set(steps.filter(step => step.componentId === componentId).map(step => step.id));
+      const first = steps.filter(step => own.has(step.id) && !explored.includes(step.id) && ["backlog", "todo"].includes(step.status) && !step.waitsFor.some(id => own.has(id)));
+      steps = [...steps, choice];
+      choiceStepId = choice.id;
+      // The rest of the plan builds on the choice.
+      for (const { id } of first) {
+        const linked = steps.map(step => step.id === id ? { ...step, waitsFor: [...step.waitsFor, choice.id] } : step);
+        if (!hasCycle(linked)) steps = linked;
+      }
+    } else {
+      const linked = steps.map(step => step.id === choiceStepId ? { ...step, waitsFor: [...new Set([...step.waitsFor, ...explored])] } : step);
+      if (!hasCycle(linked)) steps = linked;
+      change(choiceStepId, step => step.status === "done" ? withStatus(step, "todo") : step);
+      for (const id of explored) change(id, step => step.status === "cancelled" ? withStatus(step, "todo") : step);
+    }
+  } else {
+    for (const { stepId, chosen } of concepts) change(stepId, step => isFinished(step.status) ? step : withStatus(step, chosen ? "done" : "cancelled"));
+    change(choiceStepId, step => withStatus(step, "done"));
+  }
+  return { steps, concepts, choiceStepId };
+}
+
 /** The first finish date: the project's own, or else when the car has to be finished. */
 export function defaultDue(schedule: Schedule, component: ScheduledComponent): string {
   return schedule.projects.find(project => project.id === component.projectId)?.deadline ?? schedule.seasonEnd
@@ -157,18 +266,20 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
   if (!component.due) return refuse("Plan the component first.", 409);
   if (change.action === "setDue") return withComponent({ due: change.due });
   if (change.action === "setStatus") {
+    const refused = stepRefusal(component, step, { ...step!, status: change.status });
+    if (refused) return refuse(refused, 409);
     const started = change.status !== "in_progress" ? null : step!.status === "in_progress" ? step!.startedOn : today;
     return { ...schedule, steps: withStep({ status: change.status, startedOn: started }) };
   }
   if (change.action === "removeStep") {
-    // What waited for this step now waits for whatever came before it.
-    return { ...schedule, steps: schedule.steps.filter(item => item !== step).map(item => item.waitsFor.includes(step!.id)
-      ? { ...item, waitsFor: [...new Set(item.waitsFor.flatMap(id => id === step!.id ? step!.waitsFor : [id]))] } : item) };
+    return { ...schedule, steps: withoutStep(schedule.steps, step!.id) };
   }
   const project = schedule.projects.find(item => item.id === component.projectId)!;
   const { fields } = change;
   if (fields.assigneeIds.some(id => !project.memberIds.includes(id) && !step?.assigneeIds.includes(id))) return refuse("Choose people who work in this project.");
   if (fields.waitsFor.some(id => !schedule.steps.some(item => item.id === id))) return refuse("A step it waits for was removed. Reload the schedule.", 409);
+  const refused = step && stepRefusal(component, step, { ...step, type: fields.type });
+  if (refused) return refuse(refused, 409);
   // One machine keeps one spelling.
   const machine = schedule.steps.find(item => item.id !== change.id && item.machine.toLowerCase() === fields.machine.toLowerCase())?.machine ?? fields.machine;
   if (change.action === "addStep") {
@@ -184,7 +295,36 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
 export function planSchedule(schedule: Schedule, today = osloDate()) {
   return makePlan(schedule.steps, new Map(schedule.components.flatMap(({ id, due }) => due ? [[id, due]] : [])), today);
 }
-/** One status for all steps of a type. Null when there are none. */
+export interface StageProgress {
+  stage: Stage;
+  steps: Step[];
+  status: TaskStatus;
+  done: number;
+  total: number;
+  /** Everything before production is in place. */
+  readyForProduction: boolean;
+  /** For the steps that are left: the earliest dates, the last day to finish and the least slack. */
+  dates: Pick<StepDates, "start" | "finish" | "latest"> & { slack: number } | null;
+}
+/** How far a component has come in each stage. Stages without steps are left out, but there is always a design. */
+export function componentStages(component: Pick<ScheduledComponent, "id" | "readyAt">, steps: Step[], dates: ReadonlyMap<string, StepDates>): StageProgress[] {
+  const own = steps.filter(step => step.componentId === component.id);
+  return STAGES.flatMap(stage => {
+    const inStage = own.filter(step => stageOf(step) === stage);
+    const sum = columnStatus(inStage);
+    if (!sum && stage !== "design") return [];
+    let status = sum?.status ?? "in_progress";
+    // A design is finished when its owners say so.
+    if (stage === "design") status = component.readyAt ? "done" : status === "done" ? "in_progress" : status;
+    const open = inStage.flatMap(step => { const planned = dates.get(step.id); return planned && planned.slack !== null ? [planned as StepDates & { slack: number }] : []; });
+    const sorted = (key: "start" | "finish" | "latest") => open.map(item => item[key]).sort();
+    return [{
+      stage, steps: inStage, status, done: sum?.done ?? 0, total: sum?.total ?? 0, readyForProduction: stage === "prepare" && status === "done" && !!component.readyAt,
+      dates: open.length ? { start: sorted("start")[0], finish: sorted("finish").reverse()[0], latest: sorted("latest").reverse()[0], slack: Math.min(...open.map(item => item.slack)) } : null,
+    }];
+  });
+}
+/** One status for all steps of a stage. Null when there are none. */
 export function columnStatus(steps: Pick<Step, "status">[]): { status: TaskStatus; done: number; total: number } | null {
   const statuses = steps.map(step => step.status).filter(status => status !== "cancelled");
   if (!statuses.length) return null;

@@ -30,10 +30,16 @@ _Avoid_: using "role" without saying whether it means an organizational position
 A member assigned to lead a particular project. This assignment is distinct from the platform-wide Project Manager role.
 
 **Component**:
-A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A component marked ready for production has a locked design, and the project lead can add its total to the project budget as one entry. Once it is ready, its owners add the finished parts to a car build, and each one gets a part number that follows it from then on.
+A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A component with a finished design is locked, and the project lead can add its total to the project budget as one entry. Once the design is finished, its owners add the finished parts to a car build, and each one gets a part number that follows it from then on.
+
+**Concept**:
+One way to solve a component, with its own description, CAD link and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. Only the chosen concept reaches the budget and the bill of materials.
+
+**Stage**:
+One of the four parts of a component schedule: Design, Prepare, Production and Assembly. The type of a step decides its stage, so nobody sets it. Stages can overlap, but nothing after Design starts before a concept is chosen. A component is ready for production when its design is finished and every step in Prepare is done.
 
 **Component schedule**:
-The steps that take a component from a finished design to the car, and the date it has to be finished. A planned component has a milestone in its project with the same name, whose target date is that finish date. A component gets its usual steps when it is marked ready for production.
+The steps that take a component from its design to the car, and the date it has to be finished. A planned component has a milestone in its project with the same name, whose target date is that finish date. A component gets its usual steps when it is added to a project.
 
 **Step**:
 A task in the milestone of a planned component. It takes a number of working days and can wait for other steps, also in other components. Its deadline is calculated from the finish date and the steps that wait for it, so nobody sets it by hand. Finishing a step moves the component's parts on in the bill of materials.

@@ -4,15 +4,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { taskTypeName } from "../ProjectManagement/TaskFields";
+import type { PlatformLanguage } from "../MemberPlatform/MemberLanguage";
 import { STATUS_LABELS, type TaskStatus } from "../ProjectManagement/types";
+import { scheduleNorwegian } from "./copy";
 import type { Plan } from "./plan";
-import { canPlan, columnStatus, STEP_COLUMNS, type Schedule, type ScheduledComponent, type Step } from "./schedule";
+import { canPlan, componentStages, STAGES, STAGE_LABELS, type Schedule, type ScheduledComponent, type Stage } from "./schedule";
 import { Day, Slack } from "./Slack";
 
 export const rowLink = "outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
-const isColumn = (step: Step) => (STEP_COLUMNS as readonly string[]).includes(step.type);
+/** Assembly is work here, and not the noun from the bill of materials. */
+export const stageName = (stage: Stage, language: PlatformLanguage) => stage === "assembly" ? taskTypeName(stage, language) : language === "nb" ? scheduleNorwegian[STAGE_LABELS[stage]] ?? STAGE_LABELS[stage] : STAGE_LABELS[stage];
 
-/** The status of a component's steps of one type, and when the last open one has to be finished. */
+/** The status of a component's steps in one stage, and when the last open one has to be finished. */
 function Progress({ status, done = 0, total = 0, finish, late }: { status: TaskStatus; done?: number; total?: number; finish?: string; late?: boolean }) {
   const { t } = useMemberLanguage();
   return <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" title={t(STATUS_LABELS[status])}>
@@ -26,37 +29,27 @@ function Progress({ status, done = 0, total = 0, finish, late }: { status: TaskS
 export function ScheduleGrid({ schedule, plan, address, onPlan }: { schedule: Schedule; plan: Plan; address: (componentId: string) => string; onPlan: (componentId: string) => void }) {
   const { t, language } = useMemberLanguage();
   const projects = new Map(schedule.projects.map(project => [project.id, project.name]));
-  const stepsOf = new Map<string, Step[]>();
-  for (const step of schedule.steps) stepsOf.set(step.componentId, [...stepsOf.get(step.componentId) ?? [], step]);
-  const hasOther = schedule.steps.some(step => !isColumn(step));
   const rank = ({ id, due }: ScheduledComponent) => due ? plan.slack.get(id) ?? 1e6 : 1e7;
   const rows = [...schedule.components].sort((a, b) => rank(a) - rank(b) || Number(!a.readyAt) - Number(!b.readyAt) || a.name.localeCompare(b.name));
-  const cell = (steps: Step[]) => {
-    const column = columnStatus(steps);
-    if (!column) return null;
-    const open = steps.flatMap(step => { const dates = plan.steps.get(step.id); return dates && dates.slack !== null ? [dates] : []; });
-    return <Progress {...column} finish={open.map(item => item.latest).sort().reverse()[0]} late={open.some(item => item.slack! < 0)} />;
-  };
   return <Table aria-label={t("Components")} className="[&_td]:h-9 [&_td]:py-0">
     <TableHeader><TableRow className="hover:bg-transparent">
       <TableHead className="w-full">{t("Component")}</TableHead>
       <TableHead className="min-w-24 text-right">{t("Slack")}</TableHead>
       <TableHead className="pr-6 text-right">{t("Finish by")}</TableHead>
-      <TableHead>{t("Design")}</TableHead>
-      {STEP_COLUMNS.map(type => <TableHead key={type} className="min-w-24">{taskTypeName(type, language)}</TableHead>)}
-      {hasOther && <TableHead className="min-w-24">{t("Other")}</TableHead>}
+      {STAGES.map(stage => <TableHead key={stage} className="min-w-24">{stageName(stage, language)}</TableHead>)}
     </TableRow></TableHeader>
     <TableBody>{rows.map(component => {
-      const steps = stepsOf.get(component.id) ?? [];
+      const stages = new Map(componentStages(component, schedule.steps, plan.steps).map(item => [item.stage, item]));
       return <TableRow key={component.id} className="relative">
         <TableCell className="min-w-44 whitespace-normal break-words"><Link to={address(component.id)} className={rowLink}>
           <span className="font-medium">{component.name}</span> <span className="ml-1 text-muted-foreground">{projects.get(component.projectId)}</span></Link></TableCell>
         <TableCell className="text-right tabular-nums">{component.due ? <Slack days={plan.slack.get(component.id)} />
-          : component.readyAt && canPlan(schedule, component) && <Button type="button" size="sm" variant="outline" className="relative z-10 h-7" aria-label={t("Plan {name}", { name: component.name })} onClick={() => onPlan(component.id)}>{t("Create plan")}</Button>}</TableCell>
+          : canPlan(schedule, component) && <Button type="button" size="sm" variant="outline" className="relative z-10 h-7" aria-label={t("Plan {name}", { name: component.name })} onClick={() => onPlan(component.id)}>{t("Create plan")}</Button>}</TableCell>
         <TableCell className="pr-6 text-right tabular-nums">{component.due && <Day date={component.due} />}</TableCell>
-        <TableCell><Progress status={component.readyAt ? "done" : "in_progress"} /></TableCell>
-        {STEP_COLUMNS.map(type => <TableCell key={type}>{cell(steps.filter(step => step.type === type))}</TableCell>)}
-        {hasOther && <TableCell>{cell(steps.filter(step => !isColumn(step)))}</TableCell>}
+        {STAGES.map(stage => {
+          const progress = stages.get(stage);
+          return <TableCell key={stage}>{progress && <Progress {...progress} finish={progress.dates?.latest} late={!!progress.dates && progress.dates.slack < 0} />}</TableCell>;
+        })}
       </TableRow>;
     })}</TableBody>
   </Table>;
