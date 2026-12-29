@@ -46,8 +46,6 @@ import {
   locationTypes,
   languageLevels,
 } from "./profile-inputs";
-import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
-import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import {
   Dialog,
@@ -72,7 +70,7 @@ import {
 } from "./locale";
 import { memberPaths } from "../MemberPlatform/routes";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
-import { accountInitials } from "../MemberPlatform/account";
+import { AccountAvatar } from "../MemberPlatform/AccountAvatar";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { CvTemplatePreview } from "./CvTemplatePreview";
 import { EditProfileDialog } from "./EditProfileDialog";
@@ -1017,11 +1015,7 @@ export default function MemberCV() {
           <CardContent className="space-y-6 p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 items-center gap-4">
-                <Avatar className="size-16">
-                  <AvatarFallback className="text-xl" style={avatarFallbackStyle(account?.email || envelope?.identity.email || memberName)}>
-                    {accountInitials(memberName)}
-                  </AvatarFallback>
-                </Avatar>
+                <AccountAvatar name={memberName} email={envelope?.identity.email} className="size-16" fallbackClassName="text-xl" />
                 <div className="min-w-0 space-y-1">
                   <p id="mcv-contact-title" tabIndex={-1} className="break-words text-lg font-medium">{memberName}</p>
                   {helixRole && <p className="break-words text-sm text-muted-foreground">{helixRole}</p>}

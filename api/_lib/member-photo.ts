@@ -26,18 +26,20 @@ function mayHaveNewPhoto(idToken: string, storedPhoto: string | null | undefined
   }
 }
 
-/** Neon Auth copies the Google photo only when it creates a login, so keep our own current copy. Never blocks sign-in. */
-export async function syncMemberPhoto(db: CvDatabase, verifyGoogle: VerifyGoogle, source: PhotoSource): Promise<void> {
-  if (!source.idToken || !mayHaveNewPhoto(source.idToken, source.storedPhoto)) return;
+/** Neon Auth copies the Google photo only when it creates a login, so keep our own current copy. Never blocks sign-in. Returns the photo when a new one was saved. */
+export async function syncMemberPhoto(db: CvDatabase, verifyGoogle: VerifyGoogle, source: PhotoSource): Promise<string | undefined> {
+  if (!source.idToken || !mayHaveNewPhoto(source.idToken, source.storedPhoto)) return undefined;
   try {
     const claims = await verifyGoogle(source.idToken);
     const photo = googlePhoto(claims?.picture);
-    if (!claims || !photo || claims.googleSub !== source.googleSub) return;
+    if (!claims || !photo || claims.googleSub !== source.googleSub) return undefined;
     await db.query(
       "update identity.members set photo_url = $3 where auth_user_id = $1 and google_sub = $2 and photo_url is distinct from $3",
       [source.userId, source.googleSub, photo],
     );
+    return photo;
   } catch (error) {
     console.error("Member photo sync failed.", { code: (error as { code?: unknown } | null)?.code ?? null });
+    return undefined;
   }
 }

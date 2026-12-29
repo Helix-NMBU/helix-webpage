@@ -1,7 +1,5 @@
 import { IconCheckbox, IconSmartHome } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
-import { Avatar, AvatarFallback } from "@libs/components/ui/avatar";
-import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { Button } from "@libs/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@libs/components/ui/dropdown-menu";
-import { accountInitials } from "./account";
+import { AccountAvatar } from "./AccountAvatar";
 import { destinationLink } from "./destination-link";
 import { useMemberAccount } from "./MemberAccountContext";
 import { useMemberLanguage, type PlatformLanguage } from "./MemberLanguage";
@@ -56,9 +54,7 @@ export function PhoneNavigation({ disabled, onNavigate, onSignOut }: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="size-11 rounded-full p-0" aria-label={t("Account menu")}>
-            <Avatar className="size-8">
-              <AvatarFallback aria-hidden="true" data-initials={accountInitials(name)} className="before:content-[attr(data-initials)]" style={avatarFallbackStyle(account?.email || name)} />
-            </Avatar>
+            <AccountAvatar name={name} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
