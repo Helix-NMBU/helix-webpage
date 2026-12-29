@@ -11,15 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/pop
 import { MAX_TASK_ASSIGNEES, type ProjectMember, type Task } from "./types";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { avatarFallbackStyle } from "@libs/components/avatar-colors";
+import { avatarImageSource } from "@libs/components/avatar-image";
 import { IconUserPlus } from "@tabler/icons-react";
-
-function imageSource(value?: string | null): string | undefined {
-  if (!value || value.length > 2048) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
-  } catch { return undefined; }
-}
 
 export function assigneeInitials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "?";
@@ -27,7 +20,7 @@ export function assigneeInitials(name: string) {
 
 export function MemberAvatar({ member, size = "sm", children }: { member: ProjectMember; size?: "sm" | "default"; children?: ReactNode }) {
   const initials = assigneeInitials(member.name);
-  const src = imageSource(member.avatarUrl);
+  const src = avatarImageSource(member.avatarUrl);
   return <Avatar size={size} title={member.name} aria-label={member.name} role="img">
     {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />}
     <AvatarFallback aria-hidden="true" data-initials={initials} className="text-xs before:content-[attr(data-initials)]" style={avatarFallbackStyle(member.id)} />
