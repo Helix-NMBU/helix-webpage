@@ -60,6 +60,16 @@ function pendingReview(deal: WonDeal) {
   if (!deal.changes?.some(change => change.kind === kind && change.status === "pending")) return null;
   return deal.cancelledAt ? "Cancellation · Review required" : "Reopening · Review required";
 }
+/** Closed-season cash that Finance has not been asked to review for the pending cancellation or reopening. */
+function closedSeasonReviewMissing(deal: WonDeal, seasons: { id: string; status: string }[]) {
+  const change = deal.changes?.find(item => item.status === "pending" && item.kind !== "amendment");
+  if (!change) return false;
+  const settled = change.kind === "cancellation" ? ["received", "deleted", "rejected"] : ["secured", "received"];
+  return deal.contributions.some(item => item.kind === "cash" && !item.retiredAt
+    && seasons.find(season => season.id === item.seasonId)?.status === "closed"
+    && !settled.includes(item.fundingStatus ?? "")
+    && !change.manualItems?.some(manual => manual.kind === "cash" && manual.itemId === item.id));
+}
 /** An outage says nothing about access. Any other failure may mean that access has ended. */
 function isOutage(error: unknown) {
   return error instanceof TypeError || (error instanceof CvRequestError && (error.status >= 500 || error.status === 429));
@@ -228,7 +238,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
         <div className="rounded-xl border bg-card p-5"><dt className="text-sm text-muted-foreground">Products and services</dt><dd className="mt-2 text-xl font-semibold tabular-nums">{contributionTotal(deal.contributions, false)}</dd></div>
         <div className="rounded-xl border bg-card p-5"><dt className="text-sm text-muted-foreground">Contact</dt><dd className="mt-2 font-medium">{deal.contactName || "Not specified"}</dd>{deal.contactEmail ? <dd className="mt-1 break-all text-sm text-muted-foreground"><a href={`mailto:${deal.contactEmail}`} className="hover:underline">{deal.contactEmail}</a></dd> : null}</div>
       </dl>
-        {canManage && deal.contributions.some(c=>c.kind==="cash"&&!c.retiredAt&&c.fundingNeedsReview&&(!c.manualHandling||!c.manualFinanceReviewed)&&(!deal.cancelledAt||(c.manualHandling&&deal.changes?.some(change=>change.kind==="cancellation"&&change.status==="pending")))) && <Button type="button" variant="outline" onClick={()=>void requestReview()}>Request Finance review</Button>}
+        {canManage && (closedSeasonReviewMissing(deal, seasons) || deal.contributions.some(c=>c.kind==="cash"&&!c.retiredAt&&c.fundingNeedsReview&&(!c.manualHandling||!c.manualFinanceReviewed)&&(!deal.cancelledAt||(c.manualHandling&&deal.changes?.some(change=>change.kind==="cancellation"&&change.status==="pending"))))) && <Button type="button" variant="outline" onClick={()=>void requestReview()}>Request Finance review</Button>}
 
       <Tabs value={detailTab} onValueChange={setDetailTab} className="gap-5">
         <TabsList variant="line" aria-label="Agreement sections" className="w-full justify-start overflow-x-auto border-b pb-2">
@@ -244,7 +254,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
         <TabsContent value="tasks"><Card><CardContent>
         <div><h2 className="font-semibold">Tasks</h2>{deal.tasks.length || (deal.opportunityKind!=="grant" && deal.contributions.some(c => c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id))) ? <ul className="mt-2 space-y-2">{deal.tasks.map(t => <li key={t.id} className="rounded-md border p-3">{t.canOpen ? <Link to={`/tasks/${t.id}`} className="underline">{t.title}</Link> : <span>{t.title}</span>}<span> · {statusNames[t.status] ?? t.status}</span></li>)}{deal.contributions.filter(c => deal.opportunityKind!=="grant" && c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id)).map(c => <li key={`planned-${c.id}`} className="rounded-md border p-3"><p>Invoice {deal.organizationName} · {c.seasonName}</p><p>{c.manualHandling?"Handled manually":deal.cancelledAt||deal.changes?.some(change=>change.status==="pending")?"Paused":"Planned"} · {amount(c.amountOre)}</p></li>)}</ul> : <p>No tasks recorded.</p>}</div>
         </CardContent></Card></TabsContent>
-        <TabsContent value="changes"><Card><CardContent>        <AgreementChanges key={deal.id} deal={{opportunityKind:deal.opportunityKind,id:deal.id,revision:deal.revision??0,title:deal.title,contactName:deal.contactName,contactEmail:deal.contactEmail,startsOn:deal.startsOn,endsOn:deal.endsOn,agreementLink:deal.agreementLink,cancelledAt:deal.cancelledAt??null,changes:deal.changes??[],financeReviews:deal.financeReviews??[],contributions:deal.contributions,deliverables:deal.deliverables}} tierTemplates={templates} canManage={canManage} seasons={seasons} onReload={()=>void load()}/></CardContent></Card></TabsContent>
+        <TabsContent value="changes"><Card><CardContent>        <AgreementChanges key={deal.id} deal={{opportunityKind:deal.opportunityKind,organizationId:deal.organizationId,organizationName:deal.organizationName,ownerMemberId:deal.ownerMemberId,seasonId:deal.seasonId,seasonCode:deal.seasonCode,sponsorLevel:deal.sponsorLevel,id:deal.id,revision:deal.revision??0,title:deal.title,contactName:deal.contactName,contactEmail:deal.contactEmail,startsOn:deal.startsOn,endsOn:deal.endsOn,agreementLink:deal.agreementLink,cancelledAt:deal.cancelledAt??null,changes:deal.changes??[],financeReviews:deal.financeReviews??[],contributions:deal.contributions,deliverables:deal.deliverables}} tierTemplates={templates} canManage={canManage} seasons={seasons} onReload={()=>void load()}/></CardContent></Card></TabsContent>
       </Tabs>
   </section>;
 }

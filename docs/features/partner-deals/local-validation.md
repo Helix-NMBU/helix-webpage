@@ -40,3 +40,17 @@ Apply `117_company_notes.sql` after `097_invoice_on_send.sql`, and before releas
 
 - Open a company and choose Notes. Save a multiline note, reload and check that it is still there with its author and time. Delete it and check that focus returns to the note field.
 - Open a contact. Its Notes tab still lists deal notes only.
+
+## Correcting a won agreement
+
+Apply `125_won_deal_corrections.sql` after `097_invoice_on_send.sql` and before releasing the code that uses it. It replaces three agreement functions and changes no existing rows. It stops without changes if the reconciliation function is not the version it expects.
+
+On **Changes**, use **Propose amendment** to correct the company, assignee, season or sponsor level. Nothing changes until a manager reconciles the proposal, and the previous values stay in the history.
+
+- A new company needs Finance first. Finance changes the source of each linked funding record in Financing, then a manager reconciles the amendment. Open tasks and their projects get the new company name. Completed tasks and closed seasons keep the original.
+- The company cannot be changed while the agreement has cash in a closed season. Add new cash in a separate amendment.
+- An amendment that only corrects the assignee, season or sponsor level does not check funding, so imported agreements without linked funding can be corrected.
+
+When an agreement with closed-season cash is cancelled or reopened, use **Request Finance review**. Finance verifies the funding record as it stands. The manager then confirms manual handling while reconciling. Funding and tasks from the closed season are not edited. Each new cancellation or reopening needs its own review.
+
+Run `npx vitest run test/api/_lib/partner-won-deal-corrections.test.ts src/features/PartnerDeals/AgreementDetailFields.test.tsx` and `npm run verify:ui -- tests/browser/partner-agreement.pw.ts`.

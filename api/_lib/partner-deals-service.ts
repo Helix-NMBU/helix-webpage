@@ -150,6 +150,10 @@ function errorFor(error: unknown): never {
   if (message.includes("invoice_conflict")) throw new MemberCvError(409, "The invoice or payment changed. Reload the task before saving again.");
   if (message.includes("invoice_invalid_date")) throw new MemberCvError(400, "Choose valid invoice dates that are not in the future.");
 
+  if (message.includes("deal_change_company_closed")) throw new MemberCvError(409,"This agreement has cash in a closed season, so its company cannot be changed.");
+  if (message.includes("deal_change_company_finance")) throw new MemberCvError(409,"Ask Finance to change the source of the linked funding to the new company before reconciling.");
+  if (message.includes("deal_change_company_cash")) throw new MemberCvError(400,"Change the company first, then add new cash in a separate amendment.");
+  if (message.includes("deal_change_closed_finance")) throw new MemberCvError(409,"Request a Finance review of the closed-season funding before reconciling.");
   if (message.includes("deal_change_closed_season")) throw new MemberCvError(409,"A closed season still has active records. Ask Finance and Marketing to review it; this change remains unresolved.");
   if (message.includes("deal_change_cancel_finance")) throw new MemberCvError(409,"Ask Finance to retire unreceived funding before reconciling cancellation.");
   if (message.includes("deal_kind_linked")) throw new MemberCvError(409,"Ask Finance to unlink the funding before changing between Deals and Grants.");
