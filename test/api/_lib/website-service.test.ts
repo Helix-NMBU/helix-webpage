@@ -28,6 +28,8 @@ beforeAll(async () => {
   await pg.exec(readFileSync(new URL("../../../db/migrations/007_application_submission_limits.sql", import.meta.url), "utf8"));
   await pg.exec("insert into website.applications (season, full_name, email, phone, study_program, year_of_study, motivation, position_id, position_title, cv_path) values ('S26','Earlier','earlier@example.test','1','Robotics',1,'x','software','Software','x')");
   await pg.exec(readFileSync(new URL("../../../db/migrations/118_application_stages.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../db/migrations/122_reapply_after_rejection.sql", import.meta.url), "utf8"));
+  await pg.exec(migration); // repeating 005 must not restore the stricter email rule
   existingStage = (await pg.query<{ stage: string; rejected_at: Date | null }>("select stage, rejected_at from website.applications")).rows;
   await pg.exec(`alter table identity.members add column full_name text default 'Test Recruiter', add column auth_user_id text;
     create schema neon_auth;
@@ -305,6 +307,18 @@ describe("website access and submission against PostgreSQL", () => {
     await expect(f.service.file("member", id, "cv")).resolves.toMatchObject({ expiresIn: 120 });
     expect(f.storage.remove).not.toHaveBeenCalled();
     await expect(f.service.setStage("member", id, "reviewing", "rejected")).resolves.toMatchObject({ application: { stage: "reviewing", rejected_at: null } });
+  });
+  it("lets a rejected applicant apply again, with one active application per season", async () => {
+    await allow(); const f = fixture(); const { id: rejected } = await submit(f);
+    await f.service.reject("member", rejected, "new");
+    const { id: newer } = await submit(f, { ...input, email: input.email.toUpperCase() });
+    await expect(submit(f)).rejects.toMatchObject({ status: 409 });
+    await expect(f.service.setStage("member", rejected, "reviewing", "rejected")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("applied again") });
+    await expect(f.service.read("member", rejected)).resolves.toMatchObject({ stage: "rejected", rejected_at: expect.any(Date) });
+    await expect(f.service.read("member", newer)).resolves.toMatchObject({ stage: "new" });
+    // Once the newer application is rejected too, either one can be reopened.
+    await f.service.reject("member", newer, "new");
+    await expect(f.service.setStage("member", rejected, "reviewing", "rejected")).resolves.toMatchObject({ application: { stage: "reviewing" } });
   });
   it("accepts a rejection from a tab opened before stages existed", async () => {
     await allow(); const f = fixture(); const { id } = await submit(f);
