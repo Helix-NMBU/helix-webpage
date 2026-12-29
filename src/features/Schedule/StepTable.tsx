@@ -23,7 +23,7 @@ const quiet = "-ml-2 gap-1 border-transparent bg-transparent px-2 font-normal sh
 // The dates that matter most stay visible when the space is narrow.
 const wideOnly = "hidden @3xl:table-cell";
 
-function StatusSelect({ step, canChange, onChange }: { step: Step; canChange: boolean; onChange: (status: TaskStatus) => void }) {
+export function StatusSelect({ step, canChange, onChange }: { step: Step; canChange: boolean; onChange: (status: TaskStatus) => void }) {
   const { t } = useMemberLanguage();
   const name = t(STATUS_LABELS[step.status]);
   if (!canChange) return <span className="flex size-7 shrink-0 items-center justify-center" title={name}><TaskStatusIcon status={step.status} /><span className="sr-only">{name}</span></span>;

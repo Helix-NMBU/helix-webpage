@@ -8,14 +8,17 @@ export interface NetworkLayout {
   links: { from: string; to: string; via: Place[] }[];
 }
 
-/** Places steps from left to right, each one after everything it waits for. The steps must not form a circle. */
-export function layoutNetwork(steps: { id: string; waitsFor: string[] }[]): NetworkLayout {
+/**
+ * Places steps from left to right, each one after everything it waits for. The steps must not form a circle.
+ * `first` moves a step further right, for a network that shares its columns with others.
+ */
+export function layoutNetwork(steps: { id: string; waitsFor: string[] }[], first?: ReadonlyMap<string, number>): NetworkLayout {
   const byId = new Map(steps.map(step => [step.id, step]));
   const depth = new Map<string, number>();
   const column = (id: string): number => {
     const known = depth.get(id);
     if (known !== undefined) return known;
-    const result = Math.max(-1, ...byId.get(id)!.waitsFor.filter(before => byId.has(before)).map(column)) + 1;
+    const result = Math.max((first?.get(id) ?? 0) - 1, ...byId.get(id)!.waitsFor.filter(before => byId.has(before)).map(column)) + 1;
     depth.set(id, result);
     return result;
   };

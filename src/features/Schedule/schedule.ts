@@ -108,6 +108,13 @@ export function canPlan(schedule: Schedule, component: ScheduledComponent): bool
   const access = schedule.projects.find(project => project.id === component.projectId)?.access;
   return !schedule.closed && (access === "manage" || access === "member" && component.owners.some(owner => owner.memberId === schedule.viewerId));
 }
+/** Somebody assigned to a step reports on it, also when others run the component. */
+export function canReport(schedule: Schedule, step: Step): boolean {
+  const component = schedule.components.find(item => item.id === step.componentId);
+  if (!component || schedule.closed) return false;
+  return canPlan(schedule, component) || step.assigneeIds.includes(schedule.viewerId)
+    && schedule.projects.some(project => project.id === component.projectId && project.memberIds.includes(schedule.viewerId));
+}
 
 const USUAL_DAYS = { procurement: 10, manufacturing: 5, inspection: 1, assembly: 1 } as const;
 /** The first plan of a component. Everything can be changed afterwards. */
@@ -138,10 +145,7 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
   const step = "id" in change && change.action !== "addStep" ? schedule.steps.find(item => item.id === change.id) ?? refuse("This step was removed. Reload the schedule.", 404) : undefined;
   const componentId = "componentId" in change ? change.componentId : step!.componentId;
   const component = schedule.components.find(item => item.id === componentId) ?? refuse("This component was removed. Reload the schedule.", 404);
-  // Somebody assigned to a step reports on it, also when others run the component.
-  const reports = change.action === "setStatus" && step!.assigneeIds.includes(schedule.viewerId)
-    && schedule.projects.some(project => project.id === component.projectId && project.memberIds.includes(schedule.viewerId));
-  if (!canPlan(schedule, component) && !(reports && !schedule.closed)) return refuse("Only the owners of the component and project leads can change its schedule.", 403);
+  if (!(change.action === "setStatus" ? canReport(schedule, step!) : canPlan(schedule, component))) return refuse("Only the owners of the component and project leads can change its schedule.", 403);
   if (step && "expectedRevision" in change && step.revision !== change.expectedRevision) return refuse("Someone else changed this step. Check the latest version and try again.", 409);
   const withComponent = (changes: Partial<ScheduledComponent>) => ({ ...schedule, components: schedule.components.map(item => item === component ? { ...item, ...changes } : item) });
   const withStep = (changes: Partial<Step>) => schedule.steps.map(item => item === step ? { ...item, ...changes, revision: item.revision + 1 } : item);
