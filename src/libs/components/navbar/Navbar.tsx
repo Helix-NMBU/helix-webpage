@@ -118,7 +118,9 @@ export const Navbar = () => {
 
   const morphRef = useRef<HTMLDivElement>(null);
   const pillAnchorRef = useRef<HTMLDivElement>(null);
-  const pillTextRef = useRef<HTMLSpanElement>(null);
+  const pillTextRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpen = useRef(false);
   const cardContentRef = useRef<HTMLDivElement>(null);
   const isAnimating = useRef(false);
   const drawerOpenRef = useRef(false);
@@ -226,6 +228,15 @@ export const Navbar = () => {
       document.body.style.overflow = "unset";
       document.body.style.paddingRight = "";
     };
+  }, [drawerOpen]);
+
+  // Opening hides the toggle and closing hides the close button, so move focus
+  // to the visible one instead of dropping it.
+  useEffect(() => {
+    if (drawerOpen === wasDrawerOpen.current) return;
+    wasDrawerOpen.current = drawerOpen;
+    const target = drawerOpen ? closeButtonRef.current : pillTextRef.current;
+    target?.focus({ preventScroll: true });
   }, [drawerOpen]);
 
   const openDrawer = () => {
@@ -362,16 +373,22 @@ export const Navbar = () => {
         }`}
         style={{ visibility: "hidden" }}
       >
-        <span
+        <button
           ref={pillTextRef}
+          type="button"
           onClick={openDrawer}
-          className="absolute inset-0 flex items-center justify-center select-none cursor-pointer"
+          aria-label="Open menu"
+          aria-expanded={drawerOpen}
+          aria-controls="navbar-menu"
+          inert={drawerOpen || !navVisible}
+          className="absolute inset-0 flex items-center justify-center select-none cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current"
         >
           <IconMenu2 width={34} height={24} aria-hidden="true" />
-        </span>
+        </button>
 
         <div
           ref={cardContentRef}
+          id="navbar-menu"
           data-nav-overlay=""
           className="absolute inset-0 flex flex-col bg-white"
           style={{
@@ -384,6 +401,7 @@ export const Navbar = () => {
         >
           <div className="flex items-center justify-end px-8 pt-6 pb-3 md:pt-8 md:pb-4 shrink-0">
             <button
+              ref={closeButtonRef}
               onClick={closeDrawer}
               className="flex items-center justify-center text-[#00007A] hover:opacity-70 transition-opacity cursor-pointer"
               aria-label="Close menu"

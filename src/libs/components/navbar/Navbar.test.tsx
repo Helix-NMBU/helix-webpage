@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it } from "vitest";
+import gsap from "gsap";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Navbar } from "./Navbar";
 import { MemberNavProvider } from "./member-nav";
 
@@ -23,6 +24,18 @@ function renderNavbar() {
 
 beforeEach(() => {
   document.elementFromPoint = () => null;
+  // Finish drawer animations as soon as they are built, so onComplete does not wait for real time.
+  const createTimeline = gsap.timeline.bind(gsap);
+  vi.spyOn(gsap, "timeline").mockImplementation((vars) => {
+    const timeline = createTimeline(vars);
+    queueMicrotask(() => timeline.progress(1));
+    return timeline;
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
 });
 
 /** Browsers skip these for hit-testing and sequential focus. jsdom's focus() does not. */
@@ -61,22 +74,29 @@ describe("closed menu overlay", () => {
 
   it("exposes the menu only while it is open", async () => {
     const { container } = renderNavbar();
-    const toggle = container.querySelector("span.cursor-pointer");
-    expect(toggle).toBeInstanceOf(HTMLElement);
-
-    fireEvent.click(toggle as HTMLElement);
-
     const overlay = overlayOf(container);
+    const toggle = screen.getByRole("button", { name: "Open menu" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe(overlay.id);
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(overlay.hasAttribute("inert")).toBe(false);
     expect(overlay.getAttribute("aria-hidden")).toBeNull();
     expect(overlay.style.visibility).toBe("visible");
-    expect(screen.getByRole("button", { name: "Close menu" })).toBeTruthy();
+    const closeButton = screen.getByRole("button", { name: "Close menu" });
+    expect(document.activeElement).toBe(closeButton);
 
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 900));
+      fireEvent.click(closeButton);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    expect(overlay.style.visibility).toBe("hidden");
 
     expect(overlay.hasAttribute("inert")).toBe(true);
     expect(overlay.getAttribute("aria-hidden")).toBe("true");
