@@ -29,6 +29,7 @@ import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type
 import { TaskComposer } from "./TaskComposer";
 import { canManageProject, canManageTask } from "./permissions";
 import { MilestoneDateControl, MilestonePriorityControl } from "./MilestoneTableControls";
+import { taskLayouts, ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { PersonalTaskViewMenu } from "./PersonalTaskViewMenu";
 import {
   assignedTasks,
@@ -155,6 +156,12 @@ export function PersonalTasks({
               New task
             </Button>
           )}
+          <ViewSwitch
+            label="Task layout"
+            options={taskLayouts}
+            value={options.view}
+            onChange={(value) => change("view", value)}
+          />
           <PersonalTaskViewMenu
             workspace={workspace}
             assigned={assigned}

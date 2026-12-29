@@ -8,6 +8,7 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { EmptyIllustration } from "../MemberPlatform/EmptyIllustration";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "../ProjectManagement/TaskBoard";
 import { canManageTask } from "../ProjectManagement/permissions";
+import { taskLayouts, ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { ProjectTaskViewMenu } from "./ProjectTaskViewMenu";
 import { projectTaskView, visibleProjectTasks } from "./project-task-view";
 import { InlineTaskDrafts } from "../ProjectManagement/InlineTaskDrafts";
@@ -112,6 +113,12 @@ export function ProjectTaskList({
   const hidden = allTasks.length - visible.length;
   const actions = (
     <div className="ml-auto flex items-center gap-2">
+      <ViewSwitch
+        label="Task layout"
+        options={taskLayouts}
+        value={options.view}
+        onChange={(value) => change("view", value)}
+      />
       <ProjectTaskViewMenu
         workspace={workspace}
         moduleFilters={!!moduleKey}

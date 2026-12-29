@@ -9,6 +9,7 @@ import { ProjectDirectory, ProjectDetailsSheet } from "./ProjectDirectory";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "./WorkspaceContext";
 import { Search, LoadDirectory } from "./DirectoryComponents";
+import { projectLayouts, ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { ProjectViewMenu } from "./ProjectViewMenu";
 import { ProjectTimeline } from "./ProjectTimeline";
 import {
@@ -263,6 +264,13 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
                 onChange={(value) => change("search", value)}
               />
             </div>
+            <ViewSwitch
+              compact
+              label="Project layout"
+              options={projectLayouts}
+              value={scopedOptions.view}
+              onChange={(value) => change("view", value)}
+            />
             <ProjectViewMenu
               data={data}
               options={scopedOptions}

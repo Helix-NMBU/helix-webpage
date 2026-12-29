@@ -196,9 +196,7 @@ test("department shortcuts return to the selected tab at the member viewport bou
     await shortcut.press("Enter");
     await expect(page).toHaveURL(team + "/" + label.toLowerCase());
     if (label === "Projects") {
-      await page.getByRole("button", { name: "Project display settings" }).click();
       await page.getByRole("button", { name: "Board", exact: true }).click();
-      await page.keyboard.press("Escape");
       await expect(page.getByRole("region", { name: "Project board" }).getByRole("link", { name: "Chassis & assembly" })).toBeVisible();
       // Changing layout adds its own history entry.
       await page.goBack();
@@ -469,14 +467,10 @@ test("grouped projects share a header and count each project once across layouts
   await expect(links).toHaveCount(2);
   await projects.getByTitle("Chassis ready for assembly").first().hover();
   await expect(projects.getByText("1 project in current view", { exact: true })).toBeVisible();
-  await projects.getByRole("button", { name: "Project display settings" }).click();
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
-  await page.keyboard.press("Escape");
   await expect(projects.getByRole("region", { name: "Project timeline calendar" })).toBeVisible();
   await expect(search).toHaveValue("Chassis & assembly");
-  await projects.getByRole("button", { name: "Project display settings" }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
-  await page.keyboard.press("Escape");
   await expect(links).toHaveCount(2);
   await links.first().press("Enter");
   await expect(page).toHaveURL(/\/projects\/[^/?]+/);
@@ -516,9 +510,7 @@ test("project ordering, filters and layout settings are independent", async ({ p
   await page.getByRole("option", { name: "No tasks yet" }).click();
   await expect(filter).toHaveAttribute("data-active", "true");
   await expect(filter).toBeFocused();
-  await display.click();
   await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.keyboard.press("Escape");
   const board = page.getByRole("region", { name: "Project board" });
   await expect(board.getByRole("link")).toHaveCount(1);
   await expect(board.getByRole("link", { name: "Operations" })).toBeVisible();

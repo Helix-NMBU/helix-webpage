@@ -32,8 +32,7 @@ export const PROJECT_COMPLETION_OPTIONS = [
   { value: "completed", label: "Completed only" },
   { value: "empty", label: "No tasks yet" },
 ];
-export const PROJECT_LAYOUTS = { list: "List", board: "Board", timeline: "Timeline" };
-type Layout = keyof typeof PROJECT_LAYOUTS;
+type Layout = "list" | "board" | "timeline";
 
 export function defaultProjectGrouping(view: Layout) {
   return view === "timeline" ? "department" : view === "board" ? "status" : "none";

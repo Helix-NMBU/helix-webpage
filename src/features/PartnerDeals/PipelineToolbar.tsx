@@ -24,6 +24,7 @@ import {
 } from "@libs/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { cardFields, type CardField } from "./DealCard";
 import { outline, RecordSort } from "./DirectoryControls";
 import { PipelineFilters } from "./PipelineFilters";
@@ -61,23 +62,16 @@ function LayoutButtons({
   onChange: (collapsed: boolean) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label === "cards" ? "Card layout" : "Column layout"}
-      className="flex items-center rounded-[9px] bg-muted p-0.5"
-    >
-      {icons.map((icon, i) => (
-        <MemberIconButton
-          key={i}
-          size="icon-xs"
-          icon={icon}
-          label={i === 0 ? `Collapse ${label}` : `Expand ${label}`}
-          aria-pressed={collapsed === (i === 0)}
-          className="size-6 rounded-[7px] text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs focus-visible:ring-1 focus-visible:ring-primary [&_svg]:size-4 [&_svg]:stroke-[1.6]"
-          onClick={() => onChange(i === 0)}
-        />
-      ))}
-    </div>
+    <ViewSwitch
+      compact
+      label={label === "cards" ? "Card layout" : "Column layout"}
+      options={[
+        { value: "collapsed", label: `Collapse ${label}`, icon: icons[0] },
+        { value: "expanded", label: `Expand ${label}`, icon: icons[1] },
+      ]}
+      value={collapsed === undefined ? undefined : collapsed ? "collapsed" : "expanded"}
+      onChange={(value) => onChange(value === "collapsed")}
+    />
   );
 }
 

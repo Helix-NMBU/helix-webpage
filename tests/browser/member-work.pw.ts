@@ -50,9 +50,7 @@ test("project changes persist across grouped lists, board moves and reloads", as
   await expect(
     page.getByLabel("Change priority for Chassis & assembly").getByTitle("Urgent priority"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Project display settings" }).click();
   await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.keyboard.press("Escape");
   const card = page.getByRole("article", { name: "Chassis & assembly" });
   await card.focus();
   await page.keyboard.press("Space");
@@ -71,9 +69,7 @@ test("project changes persist across grouped lists, board moves and reloads", as
   ).toBeVisible();
   await link.click();
   const tasks = page.getByRole("region", { name: "Project tasks" });
-  await tasks.getByLabel("Project task filters and view").click();
   await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.keyboard.press("Escape");
   await expect(tasks.getByRole("article")).toHaveCount(3);
 });
 

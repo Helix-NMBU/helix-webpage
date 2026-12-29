@@ -81,8 +81,8 @@ test("My tasks keeps the selected status when switching straight to Board", asyn
   await page.getByRole("button", { name: "Task filters and view", exact: true }).click();
   await page.locator("#personal-status").click();
   await page.getByRole("option", { name: "In progress", exact: true }).click();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page).toHaveURL(/view=board/);
   expect(new URL(page.url()).searchParams.get("status")).toBe("in_progress");
 });

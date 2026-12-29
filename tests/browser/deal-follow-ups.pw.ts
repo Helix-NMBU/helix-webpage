@@ -40,9 +40,7 @@ test("a dated follow-up follows its deal owner in My tasks and can be completed 
   await expect(row.getByText(nextDate, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Refresh tasks" }).click();
   await expect(task).toHaveCount(1);
-  await page.getByRole("button", { name: "Task filters and view" }).click();
   await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.keyboard.press("Escape");
   const reminder = page.getByRole("article", { name: title, exact: true });
   await expect(reminder.getByTitle(nextDate)).toBeVisible();
   await task.press("Enter");

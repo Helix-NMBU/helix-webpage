@@ -5,13 +5,10 @@ const projects = (page: Page) => page.locator(".project-directory");
 const chassisLink = (page: Page) => projects(page).getByRole("link", { name: chassis, exact: true });
 
 async function layout(page: Page, name: string) {
-  await page.getByRole("button", { name: "Project display settings" }).click();
-  const menu = page.getByRole("group", { name: "Project layout" });
-  const choice = menu.getByRole("button", { name, exact: true });
+  const layouts = page.getByRole("group", { name: "Project layout" });
+  const choice = layouts.getByRole("button", { name, exact: true });
   await choice.click();
   await expect(choice).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
 }
 
 test("module scope survives grouping, all layouts, search, filter resets and reload", async ({ page }) => {
