@@ -6,13 +6,30 @@ function article(title: string, introduction: string, steps: string[], result: s
 
 export const articles: readonly GuideTopic[] = [
   {
+    id: "home", group: "Navigation",
+    links: [{ label: "Home", to: "/" }],
+    en: article("See what needs you on Home", "Home shows the work and events that matter most to you now.", [
+      "The calendar marks each day with a dot for an event and a ring for a task due. Select a day to see its events and tasks. Select it again to return to your upcoming events.",
+      "Under Needs your attention, find your overdue tasks, partner agreements to renew and any requests or approvals you can act on. Select a row to open it.",
+      "Under My tasks, see your next tasks by due date. Select the title My tasks for the complete list.",
+      "Upcoming events shows your next events from Google Calendar, if Calendar is on. Select its title to add or edit an event.",
+    ], "Home updates when you return to the page. An item leaves the list when the work is done.", "Sections depend on your access. If a section does not load, select Try again."),
+    nb: article("Se hva som trenger deg på Hjem", "Hjem viser arbeidet og avtalene som er viktigst for deg nå.", [
+      "Kalenderen markerer dagene med en prikk for avtaler og en ring for oppgavefrister. Velg en dag for å se avtalene og oppgavene. Velg den igjen for å gå tilbake til kommende avtaler.",
+      "Under Trenger oppfølging finner du forfalte oppgaver, partneravtaler som bør fornyes, og forespørsler eller godkjenninger du kan behandle. Velg en rad for å åpne den.",
+      "Under Mine oppgaver ser du de neste oppgavene etter frist. Velg tittelen Mine oppgaver for å se hele listen.",
+      "Kommende avtaler viser de neste avtalene dine fra Google Kalender hvis Kalender er slått på. Velg tittelen for å legge til eller endre en avtale.",
+    ], "Hjem oppdateres når du kommer tilbake til siden. Et punkt forsvinner når arbeidet er gjort.", "Hvilke deler du ser, avhenger av tilgangen din. Velg Prøv igjen hvis en del ikke lastes inn."),
+  },
+  {
     id: "chats", group: "Navigation",
-    en: article("Start or reopen a chat", "Members can start a conversation from Home and return to it later.", [
+    links: [{ label: "New chat", to: "/chats" }],
+    en: article("Start or reopen a chat", "Members can start a conversation from any page and return to it later.", [
       "Select New chat in the sidebar. Try a prompt such as “Draft a team update” and send it.",
       "Under Chats, select the saved conversation to read the messages or reply.",
       "Open Chat options to rename the thread. Delete chat permanently removes the thread and its messages after confirmation.",
     ], "Sending the first message adds the chat to the sidebar.", "If a message fails to save, check your connection and retry in the same thread."),
-    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale på startsiden og fortsette senere.", [
+    nb: article("Start eller åpne en samtale", "Medlemmer kan starte en samtale fra alle sider og fortsette senere.", [
       "Velg Ny samtale i sidepanelet. Prøv for eksempel å sende «Lag en oppdatering til teamet».",
       "Velg en lagret samtale under Samtaler for å lese meldingene eller svare.",
       "Åpne Samtalevalg for å endre navnet. Slett samtale fjerner samtalen og meldingene permanent når du bekrefter.",
@@ -23,11 +40,17 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Calendar", to: "/calendar" }],
     en: article("Use Google Calendar", "Calendar shows your primary Google calendar.", [
       "Open Calendar below Home and connect your Helix Google account.",
-      "Choose a day to see its schedule. Select New event or open an event to edit it.",
+      "Choose a day to see its schedule. Double-click a day, or select New event, to add an event. Select an event to edit it.",
+      "Select Week to see the hours of each day. Double-click an hour to add an event at that time. Your choice of Month or Week is remembered.",
+      "Turn on Google Meet to add a video call, and add guests by email. Google emails them the invitation. Select Join when the meeting starts.",
+      "Select an invitation to see who is invited and to accept, answer maybe or decline. For a repeating event, your answer applies to that occurrence.",
     ], "Saved changes appear in Google Calendar.", "Refresh the calendar or reconnect if access expires."),
     nb: article("Bruk Google Kalender", "Kalender viser hovedkalenderen din fra Google.", [
       "Åpne Kalender under Hjem og koble til Google-kontoen din for Helix.",
-      "Velg en dag for å se planen. Velg New event eller åpne en avtale for å redigere den.",
+      "Velg en dag for å se planen. Dobbeltklikk på en dag, eller velg Ny avtale, for å legge til en avtale. Velg en avtale for å redigere den.",
+      "Velg Uke for å se timene i hver dag. Dobbeltklikk på et klokkeslett for å legge til en avtale da. Valget mellom Måned og Uke blir husket.",
+      "Slå på Google Meet for å legge til en videosamtale, og legg til gjester med e-post. Google sender dem invitasjonen. Velg Bli med når møtet starter.",
+      "Velg en invitasjon for å se hvem som er invitert, og for å akseptere, svare kanskje eller avslå. For en gjentakende avtale gjelder svaret bare den ene gangen.",
     ], "Lagrede endringer vises i Google Kalender.", "Oppdater kalenderen eller koble til på nytt hvis tilgangen utløper."),
   },
   {
@@ -48,11 +71,13 @@ export const articles: readonly GuideTopic[] = [
     id: "sidebar", group: "Navigation",
     links: [{ label: "My tasks", to: "/tasks" }, { label: "Projects", to: "/projects" }],
     en: article("Find your way around the sidebar", "Workspace, Modules and Organization group the links you have access to.", [
+      "Select Search at the top, or press ⌘K on a Mac or Ctrl K on Windows, to find a page, project, task or person. Use the arrow keys and Enter to open a result.",
       "Open My tasks near the top for your assignments. Under Workspace, choose Projects for the full project directory.",
       "If you see Modules, select a module name to show its tools. The available links depend on your access and the work in this season.",
       "Find Members and Departments under Organization. To see people you have starred, open Members and select Favorites.",
     ], "Helix remembers which modules you expanded for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
     nb: article("Finn frem i sidepanelet", "Du finner lenkene du har tilgang til under Arbeidsområde, Moduler og Organisasjon.", [
+      "Velg Søk øverst, eller trykk ⌘K på Mac eller Ctrl K på Windows, for å finne en side, et prosjekt, en oppgave eller en person. Bruk piltastene og Enter for å åpne et treff.",
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",
       "Du finner Medlemmer og Avdelinger under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",
@@ -63,16 +88,20 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "My tasks", to: "/tasks" }],
     en: article("Find tasks and update status", "Check your assignments or open a department’s shared work.", [
       "Choose My tasks near the top of the sidebar. For department work, open Departments under Organization, choose a department and select Tasks.",
-      "If New task is available, you can choose From email and paste an excerpt you can share with the project. Check the text, project, assignees and deadline before creating the task.",
+      "Choose New task to add work. Tasks you add from My tasks are assigned to you. Project and department leads can assign tasks to others from the project. Choose From email to paste an excerpt you can share with the project.",
       "Open a task from the list or board to check the project, assignees and deadline. Use Back to return to your filtered view.",
-      "If you can edit the task, change its status to In progress or Done. For Blocked, explain what you need to continue.",
-    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers have read-only access. Ask your department lead to check your assignment and access."),
+      "If you can edit the task, change its status to In progress or Done. For Blocked, explain what you need to continue. Select the title to edit the description of a task assigned to you.",
+      "Use Comments on the task to ask a question or share an update with the project.",
+      "Under Files, open the project’s Drive folder and save your file there. Then choose Attach file, paste the link from Google Drive and enter a name.",
+    ], "A status change is visible wherever the task appears.", "Clear filters if a task disappears. Viewers can read tasks and update Files, but not change anything else. Ask your department lead to check your assignment and access."),
     nb: article("Finn oppgaver og oppdater status", "Se egne oppgaver eller arbeidet dere deler i avdelingen.", [
       "Velg Mine oppgaver øverst i sidepanelet. For å se avdelingens arbeid åpner du Avdelinger under Organisasjon, velger avdelingen og deretter Oppgaver.",
-      "Hvis du ser New task, kan du velge From email og lime inn et utdrag du kan dele med prosjektet. Sjekk teksten, prosjektet, hvem som får oppgaven og fristen før du oppretter den.",
+      "Velg New task for å legge til arbeid. Oppgaver du legger til fra Mine oppgaver, tildeles deg. Prosjekt- og avdelingsledere kan tildele oppgaver til andre fra prosjektet. Velg From email for å lime inn et utdrag du kan dele med prosjektet.",
       "Åpne en oppgave fra listen eller tavlen for å se prosjektet, hvem som er ansvarlig og fristen. Gå tilbake for å se samme utvalg.",
-      "Har du redigeringstilgang, kan du endre status når du starter eller blir ferdig. Hvis du er blokkert, forklar hva du trenger for å komme videre.",
-    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du bare se oppgavene. Be avdelingslederen sjekke tildelingen og tilgangen din."),
+      "Har du redigeringstilgang, kan du endre status når du starter eller blir ferdig. Hvis du er blokkert, forklar hva du trenger for å komme videre. Velg tittelen for å endre beskrivelsen av en oppgave du har fått.",
+      "Bruk Kommentarer på oppgaven for å stille et spørsmål eller dele en oppdatering med prosjektet.",
+      "Åpne prosjektets mappe i Google Disk under Filer, og lagre filen der. Velg deretter Legg ved fil, lim inn lenken fra Google Disk og skriv inn et navn.",
+    ], "Den nye statusen vises alle steder der oppgaven inngår.", "Fjern filtrene hvis en oppgave forsvinner. Med lesetilgang kan du se oppgavene og oppdatere Filer, men ikke endre noe annet. Be avdelingslederen sjekke tildelingen og tilgangen din."),
   },
   {
     id: "projects", group: "Work", feature: "projects",
@@ -82,12 +111,14 @@ export const articles: readonly GuideTopic[] = [
       "Use the layout buttons above the projects to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
       "Open a project and select Tasks. List and Board show the same tasks. Select a milestone to filter both layouts.",
       "Use Overview for the brief, Activity for status changes and Budget for costs you can view.",
+      "Use Files to choose the project’s folder in Google Drive and attach the files people need. Anyone who can open the project can update them. Drive still controls who can open each file.",
     ], "The same project can appear in several department groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av avdelinger eller se én avdeling om gangen.", [
       "Velg Prosjekter under Arbeidsområde. For én avdeling åpner du Avdelinger under Organisasjon og velger Prosjekter på avdelingssiden.",
       "Bytt mellom liste, tavle og tidslinje med visningsknappene over prosjektene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
       "Åpne et prosjekt og velg Tasks. Listen og tavlen viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene.",
       "Du finner prosjektbeskrivelsen under Overview, statusendringer under Activity og kostnader du har tilgang til under Budget.",
+      "Under Filer velger du prosjektets mappe i Google Disk og legger ved filene folk trenger. Alle som kan åpne prosjektet, kan oppdatere dem. Google Disk styrer fortsatt hvem som kan åpne hver fil.",
     ], "Et prosjekt kan vises under flere avdelinger og likevel bare telle én gang i totalen.", "Tøm søket, fjern filtrene og sjekk sesongen hvis du savner et prosjekt."),
   },
   {
@@ -275,12 +306,14 @@ export const articles: readonly GuideTopic[] = [
       "Select the payment method. For Unpaid invoice, enter the due date. If you choose I paid personally, enter your reimbursement details.",
       "Choose Attach receipt or invoice and wait for the upload to finish. The Project and budget section is optional. You can link the purchase later.",
       "Check the amount and choose Register purchase.",
+      "Search or filter the list to find a purchase later. Select it to see its project, payment status and files.",
     ], "Keep the purchase reference from the confirmation.", "If the budget entry is missing, check the project and ask the lead whether the budget has been approved."),
     nb: article("Registrer et kjøp eller en ubetalt faktura", "Medlemmer av Management kan registrere innkjøp med bilag.", [
       "Åpne Innkjøp under Økonomi og velg Registrer et kjøp. Oppgi hva du kjøpte, totalbeløp i NOK inkludert merverdiavgift, leverandør, kjøpsdato og formål.",
       "Velg betalingsmåte. For Unpaid invoice oppgir du forfallsdato. Velger du I paid personally, fyller du inn opplysningene for refusjon.",
       "Velg Attach receipt or invoice og vent til bilaget er lastet opp. Det er valgfritt å fylle ut Project and budget. Du kan knytte kjøpet til et prosjekt og en budsjettpost senere.",
       "Sjekk beløpet og velg Register purchase.",
+      "Søk eller filtrer i listen for å finne kjøpet igjen. Velg det for å se prosjekt, betalingsstatus og filer.",
     ], "Ta vare på kjøpsreferansen i bekreftelsen.", "Hvis du savner en budsjettpost, sjekk prosjektet og spør lederen om budsjettet er godkjent."),
   },
   {
@@ -385,26 +418,58 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Agreements", to: "/partner-deals" }],
     en: article("Follow partner agreements and deliverables", "Members with agreement access can check commitments after signing.", [
       "Under Business & Marketing, open Partnerships, then Agreements. Select the partner and season. Review the agreed contributions.",
+      "Check Status to see when an agreement ends. Expiring soon means 90 days or less are left, so contact the partner about renewing. Use Filter agreements to see one status at a time.",
       "Open Deliverables and filter the tasks by status. If you can manage deliverables, update the responsible person and due date.",
       "Check the invoicing task for the dates the invoice was sent and paid.",
     ], "You can distinguish outstanding commitments from completed work.", "Check filters and the agreement season before creating another deliverable."),
     nb: article("Følg opp partneravtaler og leveranser", "Medlemmer med avtaletilgang kan sjekke forpliktelser etter signering.", [
       "Åpne Partnerskap under Forretning og markedsføring. Velg Avtaler og finn riktig partner og sesong. Se gjennom avtalte bidrag.",
+      "Se under Status når en avtale går ut. Utløper snart betyr at det er 90 dager eller mindre igjen, så ta kontakt med partneren om fornyelse. Bruk Filtrer avtaler for å se én status om gangen.",
       "Åpne Deliverables og filtrer oppgavene etter status. Har du redigeringstilgang, kan du oppdatere ansvarlig og frist.",
       "Sjekk faktureringsoppgaven for å se når fakturaen ble sendt og betalt.",
     ], "Du ser hvilke forpliktelser som gjenstår og hvilke som er oppfylt.", "Sjekk filtre og sesong før du oppretter en ny leveranse."),
   },
   {
+    id: "partner-requests", group: "Partnerships and recruitment", feature: "partnerRequests",
+    links: [{ label: "Partner requests", to: "/partner-requests" }],
+    en: article("Answer partner requests", "Request administrators can follow up enquiries sent from the partner portal.", [
+      "Under Business & Marketing, open Partnerships, then Partner requests. Filter by status and select a request to read the conversation.",
+      "Choose Assign to me, or assign another administrator. Only the assigned administrator can reply or change the status.",
+      "Write a shared reply and send it. Change the status when you need more information or finish the follow-up.",
+    ], "The partner sees the reply, status and history in the partner portal.", "If the request changed while you were writing, reload it before sending again. Completed and declined requests are read-only."),
+    nb: article("Svar på partnerforespørsler", "Forespørselsansvarlige kan følge opp henvendelser fra partnerportalen.", [
+      "Åpne Partnerskap under Forretning og markedsføring og velg Partnerforespørsler. Filtrer etter status og velg en forespørsel for å lese samtalen.",
+      "Velg Tildel til meg, eller tildel en annen administrator. Bare den tildelte administratoren kan svare eller endre status.",
+      "Skriv et delt svar og send det. Endre status når du trenger mer informasjon eller er ferdig med oppfølgingen.",
+    ], "Partneren ser svaret, statusen og historikken i partnerportalen.", "Hvis forespørselen ble endret mens du skrev, last den inn på nytt før du sender igjen. Fullførte og avslåtte forespørsler kan bare leses."),
+  },
+  {
+    id: "partner-access", group: "Partnerships and recruitment", feature: "partnerRequests",
+    links: [{ label: "Partner access", to: "/partner-access" }],
+    en: article("Manage partner access", "Request administrators can decide who may use the partner portal.", [
+      "Under Business & Marketing, open Partnerships, then Partner access. Choose Add partner and enter the name, agreement tier, first day and last day.",
+      "Select the partner and choose Add contact. Enter the email address the contact will use to sign in. Tell the contact yourself, because no invitation is sent.",
+      "To change the agreement or remove access, select the pencil beside the partner or contact. Turn off Portal access to remove it.",
+    ], "The change applies the next time the contact opens a page or downloads a file.", "The agreement dates apply to every contact. Access lasts through the last day. Bronze includes Engagement Requests. Silver and higher tiers also include Talent Directory."),
+    nb: article("Administrer partnertilgang", "Forespørselsansvarlige kan bestemme hvem som kan bruke partnerportalen.", [
+      "Åpne Partnerskap under Forretning og markedsføring og velg Partnertilgang. Velg Legg til partner, og fyll inn navn, avtalenivå, første dag og siste dag.",
+      "Velg partneren og deretter Legg til kontakt. Skriv inn e-postadressen kontakten skal logge inn med. Gi beskjed til kontakten selv, for det sendes ingen invitasjon.",
+      "Velg blyanten ved partneren eller kontakten for å endre avtalen eller fjerne tilgang. Slå av Portaltilgang for å fjerne den.",
+    ], "Endringen gjelder neste gang kontakten åpner en side eller laster ned en fil.", "Avtaledatoene gjelder alle kontaktene. Tilgangen varer ut den siste dagen. Bronse gir tilgang til Engagement Requests. Sølv og høyere nivåer gir også tilgang til Talent Directory."),
+  },
+  {
     id: "recruiting", group: "Partnerships and recruitment", feature: "recruiting",
     links: [{ label: "Applications", to: "/recruiting/applications" }, { label: "Positions", to: "/recruiting/positions" }],
     en: article("Review applications and manage positions", "Recruiters with active access can review applicants and maintain openings.", [
-      "Under Modules, open Recruiting and choose Applications. Filter by season or position. Use display settings to group applications by position.",
-      "Open the application to review its details. Reject application and Delete application both permanently remove the application and files after confirmation. Only rejection can send an email.",
+      "Under Modules, open Recruiting and choose Applications. Filter by stage, season or position. Use the layout buttons to switch to the board, or display settings to group applications.",
+      "Change the stage in the list, or move the card on the board. The stages are New, Reviewing, Interview, Offer, Accepted and Rejected.",
+      "Open the application to review its details. Reject application moves it to Rejected after confirmation and can send an email. Rejected applications and files are deleted after 60 days. Delete application removes them permanently at once.",
       "Open Positions to filter by visibility or group by department. Check the description and visibility before saving.",
     ], "The season shows the updated applications and positions. Visible openings can appear on the public site.", "Clear the search and select All positions before recreating a missing position."),
     nb: article("Vurder søknader og administrer stillinger", "Medlemmer med aktiv rekrutteringstilgang kan vurdere søkere og vedlikeholde utlysninger.", [
-      "Åpne Rekruttering under Moduler og velg Søknader. Filtrer etter sesong eller stilling. Bruk visningsinnstillingene for å gruppere søknader etter stilling.",
-      "Åpne søknaden for å se opplysningene. Både Avslå søknad og Slett søknad sletter søknaden og filene permanent når du bekrefter. Bare avslag kan sende e-post.",
+      "Åpne Rekruttering under Moduler og velg Søknader. Filtrer etter steg, sesong eller stilling. Bruk visningsknappene for å bytte til tavle, eller visningsinnstillingene for å gruppere søknader.",
+      "Endre steget i listen, eller flytt kortet på tavlen. Stegene er Ny, Vurderes, Intervju, Tilbud, Akseptert og Avslått.",
+      "Åpne søknaden for å se opplysningene. Avslå søknad flytter den til Avslått når du bekrefter, og kan sende e-post. Avslåtte søknader og filer slettes etter 60 dager. Slett søknad sletter dem permanent med en gang.",
       "Åpne Stillinger for å filtrere etter synlighet eller gruppere etter avdeling. Sjekk beskrivelsen og synligheten før du lagrer.",
     ], "Søknader og stillinger oppdateres for sesongen. Synlige utlysninger kan vises på den offentlige nettsiden.", "Tøm søket og velg Alle stillinger før du oppretter en stilling på nytt."),
   },

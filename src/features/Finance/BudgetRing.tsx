@@ -1,9 +1,6 @@
 import { nokToOre } from "./finance-calculations";
+import { formatNok } from "./money";
 
-const money = (value: string) => {
-  const [whole, fraction = "00"] = value.split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, " ")},${fraction.padEnd(2, "0")}`;
-};
 
 export function budgetUsage(actual: string, planned: string): number {
   const a = nokToOre(actual), p = nokToOre(planned);
@@ -16,7 +13,7 @@ export function BudgetRing({ planned, actual, compact = false }: { planned: stri
   const over = actualOre > planOre;
   const percent = budgetUsage(actual, planned);
   const label = planOre === 0n ? (over ? "Over" : "—") : over ? "Over" : `${percent}%`;
-  const details = `Recorded spending ${money(actual)} of budget ${money(planned)}${over ? ", over budget" : planOre === 0n ? ", percentage unavailable for a zero budget" : `, ${percent}% used`}`;
+  const details = `Recorded spending ${formatNok(actual)} of budget ${formatNok(planned)}${over ? ", over budget" : planOre === 0n ? ", percentage unavailable for a zero budget" : `, ${percent}% used`}`;
   return <div role="img" aria-label={details} className={`relative grid shrink-0 place-items-center ${compact ? "size-20" : "size-32 sm:size-40"}`}>
     <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
       <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="8" className="text-muted" />

@@ -4,7 +4,7 @@ import { UUID_RE } from "./website-validation.js";
 import type { PositionContactMember } from "../../src/features/Recruitment/position-contact.js";
 
 type ContactRow = PositionContactMember & { links: unknown; avatarUrl?: string };
-const contactsSql = `select m.id, m.full_name as name, m.email, to_jsonb(u)->>'image' as "avatarUrl",
+const contactsSql = `select m.id, m.full_name as name, m.email, coalesce(to_jsonb(m)->>'photo_url',to_jsonb(u)->>'image') as "avatarUrl",
   coalesce(c.draft->'links', '[]'::jsonb) as links
   from identity.members m
   join project_management.department_members dm on dm.member_id=m.id and dm.access_level in ('member','lead')

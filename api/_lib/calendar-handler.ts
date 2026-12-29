@@ -1,14 +1,64 @@
+import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { bearer, MemberCvError, neonCvServices, type WorkspaceIdentity } from "./member-cv-service.js";
 import { createGmailConnectionStore } from "./gmail-connection.js";
 import { CALENDAR_SCOPE } from "./gmail-connect-handler.js";
 import { accessToken } from "./gmail-messages-handler.js";
 import { measureStage } from "./performance.js";
+import { calendarPeople, type CalendarPeople } from "./calendar-people.js";
 import { requireFeatureEnabled } from "./feature-toggles.js";
 
 const endpoint = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const fields =
-  "id,etag,summary,description,location,start,end,htmlLink,hangoutLink,recurringEventId,organizer(self),eventType,locked";
+  "id,etag,summary,description,location,start,end,htmlLink,hangoutLink,recurringEventId,organizer(self,email,displayName),eventType,locked,guestsCanSeeOtherGuests,attendeesOmitted," +
+  "attendees(email,displayName,self,organizer,optional,resource,responseStatus)," +
+  "conferenceData(createRequest(status),entryPoints(entryPointType,uri),conferenceSolution(name))";
+const responses = ["accepted", "tentative", "declined"];
+const MAX_GUESTS = 100;
+// Google makes the Meet link shortly after it saves the event.
+const MEET_WAITS_MS = [300, 700, 1200];
+
+type Attendee = { email?: string; self?: boolean; organizer?: boolean; resource?: boolean };
+type GoogleEvent = {
+  id?: string;
+  hangoutLink?: string;
+  organizer?: Attendee;
+  attendees?: Attendee[];
+  attendeesOmitted?: boolean;
+  conferenceData?: { createRequest?: { status?: { statusCode?: string } } };
+};
+
+function guestEmails(value: unknown, own: string) {
+  if (value === undefined) return;
+  if (
+    !Array.isArray(value) ||
+    value.length > MAX_GUESTS ||
+    value.some((email) => typeof email !== "string" || email.length > 254 || !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email))
+  )
+    throw new MemberCvError(400, "Check the guest email addresses.");
+  return [...new Set(value.map((email: string) => email.toLowerCase()))].filter((email) => email !== own.toLowerCase());
+}
+
+/** Changes only the member's own answer. Google replaces the whole list, so every other guest goes back unchanged. */
+function answerInvitation({ attendees = [], attendeesOmitted, organizer }: GoogleEvent, responseStatus: string) {
+  const own = attendees.find(({ self }) => self);
+  if (!own) throw new MemberCvError(400, "You are not on the guest list for this event.");
+  const answered = { ...own, responseStatus };
+  if (!attendeesOmitted) return { attendees: attendees.map((guest) => (guest === own ? answered : guest)) };
+  // Google left guests out. An attendee can still send only their own answer.
+  if (organizer?.self) throw new MemberCvError(400, "This guest list is too large. Respond in Google Calendar.");
+  return { attendeesOmitted, attendees: [answered] };
+}
+
+/** Google replaces the whole list, so keep each remaining guest's answer and any booked rooms. */
+function mergeGuests(current: Attendee[], guests: string[]) {
+  const wanted = new Set(guests);
+  const kept = current.filter(
+    ({ self, organizer, resource, email }) => self || organizer || resource || wanted.has(email?.toLowerCase() ?? ""),
+  );
+  const present = new Set(kept.map(({ email }) => email?.toLowerCase()));
+  return [...kept, ...guests.filter((email) => !present.has(email)).map((email) => ({ email }))];
+}
 function date(value: unknown, allDay = false) {
   const pattern = allDay ? /^\d{4}-\d\d-\d\d$/ : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
   if (
@@ -21,7 +71,7 @@ function date(value: unknown, allDay = false) {
   return value;
 }
 
-function eventBody(body: Record<string, unknown>) {
+function eventBody(body: Record<string, unknown>, update: boolean) {
   const allDay = body.allDay === true;
   const start = date(body.start, allDay);
   const end = date(body.end, allDay);
@@ -39,7 +89,15 @@ function eventBody(body: Record<string, unknown>) {
     throw new MemberCvError(400, "Check the event details.");
   }
   const key = allDay ? "date" : "dateTime";
-  return { summary: summary.trim(), description, location, start: { [key]: start }, end: { [key]: end } };
+  // A patch merges with the saved times, so clear the kind that no longer applies.
+  const other = update ? { [allDay ? "dateTime" : "date"]: null } : {};
+  return {
+    summary: summary.trim(),
+    description,
+    location,
+    start: { [key]: start, ...other },
+    end: { [key]: end, ...other },
+  };
 }
 
 export function createCalendarHandler(
@@ -48,6 +106,7 @@ export function createCalendarHandler(
   env = process.env,
   fetchImpl = fetch,
   getStore = () => createGmailConnectionStore(undefined, env, "calendar"),
+  findPeople: (emails: string[]) => Promise<CalendarPeople> = calendarPeople,
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "private, no-store");
@@ -106,17 +165,22 @@ export function createCalendarHandler(
           maxResults: "2500",
           fields: `nextPageToken,items(${fields})`,
         });
-        const events: unknown[] = [];
+        const events: GoogleEvent[] = [];
         for (;;) {
           const page = await google(`${endpoint}?${query}`);
           events.push(...(page.items ?? []));
           if (!page.nextPageToken) break;
           query.set("pageToken", page.nextPageToken);
         }
-        return res.json({ connected: true, events });
+        const emails = events
+          .flatMap((event) => [event.organizer, ...(event.attendees ?? [])])
+          .flatMap((guest) => guest?.email?.toLowerCase() ?? []);
+        // Photos and roles are extras. The calendar still loads without them.
+        const people = emails.length ? await findPeople([...new Set(emails)]).catch(() => ({})) : {};
+        return res.json({ connected: true, events, people });
       }
       const { id, etag, operation } = req.body ?? {};
-      if (!["create", "update", "delete"].includes(operation))
+      if (!["create", "update", "delete", "respond"].includes(operation))
         throw new MemberCvError(400, "Choose a calendar action.");
       const create = operation === "create";
       if (
@@ -128,13 +192,54 @@ export function createCalendarHandler(
       )
         throw new MemberCvError(400, "Choose a valid event.");
       const url = create ? endpoint : `${endpoint}/${id}`;
+      if (operation === "respond") {
+        const { response } = req.body;
+        if (!responses.includes(response)) throw new MemberCvError(400, "Choose accept, maybe or decline.");
+        const current: GoogleEvent = await google(`${url}?fields=organizer(self),attendeesOmitted,attendees`);
+        const event: GoogleEvent = await google(`${url}?${new URLSearchParams({ sendUpdates: "all", fields })}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "If-Match": etag },
+          body: JSON.stringify(answerInvitation(current, response)),
+        });
+        return res.json({ ok: true, event });
+      }
       const remove = operation === "delete";
-      await google(`${url}?sendUpdates=all`, {
+      const { meet } = req.body;
+      if (meet !== undefined && typeof meet !== "boolean") throw new MemberCvError(400, "Check the event details.");
+      const change: Record<string, unknown> | undefined = remove ? undefined : eventBody(req.body, !create);
+      const query = new URLSearchParams({ sendUpdates: "all" });
+      if (change) {
+        query.set("fields", fields);
+        const guests = guestEmails(req.body.guests, member.email);
+        if (guests) {
+          const current: GoogleEvent = create ? {} : await google(`${url}?fields=attendees`);
+          change.attendees = mergeGuests(current.attendees ?? [], guests);
+        }
+        // Without this version Google ignores conference data and leaves an existing call alone.
+        if (meet !== undefined && (meet || !create)) {
+          query.set("conferenceDataVersion", "1");
+          change.conferenceData = meet
+            ? { createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } }
+            : null;
+        }
+      }
+      let event: GoogleEvent = await google(`${url}?${query}`, {
         method: create ? "POST" : remove ? "DELETE" : "PATCH",
         headers: { "Content-Type": "application/json", ...(!create && { "If-Match": etag }) },
-        body: remove ? undefined : JSON.stringify(eventBody(req.body)),
+        body: change && JSON.stringify(change),
       });
-      return res.json({ ok: true });
+      if (change && meet && event.id) {
+        try {
+          for (const wait of MEET_WAITS_MS) {
+            if (event.hangoutLink || event.conferenceData?.createRequest?.status?.statusCode !== "pending") break;
+            await new Promise((resolve) => setTimeout(resolve, wait));
+            event = await google(`${endpoint}/${event.id}?${new URLSearchParams({ fields })}`);
+          }
+        } catch {
+          // The event is saved. The next refresh picks up its link.
+        }
+      }
+      return res.json({ ok: true, event: event.id ? event : undefined });
     } catch (error) {
       if (error instanceof MemberCvError) return res.status(error.status).json({ error: error.message });
       return res.status(503).json({ error: "Google Calendar is unavailable. Try again." });

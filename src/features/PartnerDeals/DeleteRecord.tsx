@@ -109,7 +109,7 @@ export function DeleteRecord({ entry, repo, onDeleted, onDenied, onRefresh }: Pr
                   "This permanently removes {email} from {company}’s contacts. The company stays in the directory.",
                   { email: contact.email, company: company.name },
                 )
-              : t("This permanently removes the company from the directory. You can’t undo this action.")}
+              : t("This permanently removes the company and its notes from the directory. You can’t undo this action.")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

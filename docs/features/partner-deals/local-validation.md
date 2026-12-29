@@ -35,3 +35,8 @@ Apply `095_pipeline_records.sql` after the directory migrations for database-bac
 Apply `096_deal_comments.sql` after `095_pipeline_records.sql` for database-backed comments. Only members with Pipeline access can read threads. They can delete only their own posts. Shared agreements exclude both threads and counts.
 
 Apply `097_invoice_on_send.sql` after `096_deal_comments.sql` to allow Won and agreement changes without an invoice date. Finance records the sent date on the linked task. Historical estimates do not count as sent dates.
+
+Apply `117_company_notes.sql` after `097_invoice_on_send.sql`, and before releasing the code that reads it. Company pages load these notes when they open. Only members with Pipeline access can read or add them. They can delete their own notes and any imported note. Imported notes have no member account. They keep the original author name, season and source document, and `import_key` prevents a repeated import from adding them twice. Deleting a company also deletes its notes. On production, apply this file alone, because [the setup command must not run there yet](../../neon-setup.md).
+
+- Open a company and choose Notes. Save a multiline note, reload and check that it is still there with its author and time. Delete it and check that focus returns to the note field.
+- Open a contact. Its Notes tab still lists deal notes only.

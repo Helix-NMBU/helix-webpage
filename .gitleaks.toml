@@ -1,0 +1,44 @@
+# Used by scripts/check-secrets.mjs. Keep exceptions narrow: match one value or one known placeholder.
+title = "Helix secret check"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-url-password"
+description = "Database URL with a password"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[^\s:/@"'`]+:([^\s@/"'`]{8,})@[^\s"'`]+'''
+secretGroup = 1
+keywords = ["postgres", "mysql", "mongodb", "redis"]
+
+[[rules.allowlists]]
+description = "Local databases, reserved test hosts and unfilled placeholders"
+regexTarget = "match"
+regexes = [
+  '''@(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)''',
+  '''@[^/:]+\.(?:invalid|test)(?:[:/]|$)''',
+  '''(?i):(?:password|<[^>]+>|\$\{[^}]+\}|\[[^\]]+\])@''',
+]
+
+[[rules]]
+id = "neon-credential"
+description = "Neon role password or API key"
+regex = '''\b(?:npg_[A-Za-z0-9]{10,}|napi_[A-Za-z0-9]{32,})\b'''
+keywords = ["npg_", "napi_"]
+
+[[rules]]
+id = "resend-api-key"
+description = "Resend API key"
+regex = '''\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}\b'''
+keywords = ["re_"]
+
+[[rules]]
+id = "google-oauth-client-secret"
+description = "Google OAuth client secret"
+regex = '''\bGOCSPX-[A-Za-z0-9_-]{20,}'''
+keywords = ["gocspx-"]
+
+[[allowlists]]
+description = "A browser storage key and a sentence in a specification"
+regexTarget = "secret"
+regexes = ['''^helix-finance-season-scenario-v1$''', '''^corrupt/mismatched$''']

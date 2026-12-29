@@ -1,5 +1,6 @@
 import type { ProjectBudgetInvoiceReference } from "./project-budget-types";
 import type { FinanceMutation, ExceptionKind, FinancePurchaseSummary } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 export const purchaseReviewLabels: Record<ExceptionKind, string> = {
   missing_approval: "Missing approval", overrun: "Over budget", line_mismatch: "Approval mismatch",
@@ -12,7 +13,7 @@ export function purchasePaymentLabel(row: FinancePurchaseSummary) {
   return row.status === "voided" ? "Voided" : row.unpaid ? "Unpaid" : row.reimbursement ? "Reimbursed" : "Paid";
 }
 export function purchaseDateLabel(value: string | null) {
-  return value ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`)) : "—";
+  return value ? dateLabel(value) : "—";
 }
 
 export type PurchaseActionRunner = (key: string, fingerprint: string, action: FinanceMutation, success: string, failure: string) => Promise<boolean>;

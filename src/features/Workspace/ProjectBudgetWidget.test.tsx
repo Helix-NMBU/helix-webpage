@@ -25,7 +25,7 @@ async function render(repo: ProjectBudgetRepository, projectId = "project", view
 it("shows approved spending with the existing circle, without loading private details or offering a refresh", async () => {
   const repo = repository(); await render(repo);
   expect(container.querySelector('[role="img"]')?.getAttribute("aria-label")).toContain("80% used");
-  expect(container.textContent).toContain("NOK 10,500.75"); expect(container.textContent).toContain("NOK 8,500.00");
+  expect(container.textContent).toContain("NOK 10\u00a0500,75"); expect(container.textContent).toContain("NOK 8\u00a0500,00");
   expect(container.textContent).not.toContain("999,999"); expect(container.textContent).not.toContain("Refresh");
   expect(repo.detail).not.toHaveBeenCalled(); expect(container.querySelector('a')).toBeNull();
   expect(repo.load).toHaveBeenCalledWith({ projectId: "project" }, expect.any(AbortSignal));
@@ -47,7 +47,7 @@ it("updates automatically on mutations, focus and cross-tab changes without dist
   const repo = repository(vi.fn().mockResolvedValueOnce(workspace()).mockResolvedValue(workspace("project", "12000.00", "9000.00")));
   await render(repo);
   for (const event of ["helix-workspace-updated", "focus", "storage"]) await act(async () => window.dispatchEvent(new Event(event)));
-  expect(container.textContent).toContain("NOK 12,000.00"); expect(container.textContent).toContain("NOK 9,000.00");
+  expect(container.textContent).toContain("NOK 12\u00a0000,00"); expect(container.textContent).toContain("NOK 9\u00a0000,00");
   expect((container.querySelector('input') as HTMLInputElement).value).toBe("Keep my input");
   expect(repo.load).toHaveBeenCalledTimes(4);
 });
@@ -59,7 +59,7 @@ it("supersedes an in-flight read when an approval arrives and ignores the old re
   await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));
   expect(signal.aborted).toBe(true);
   await act(async () => finish(workspace()));
-  expect(container.textContent).toContain("NOK 15,000.00"); expect(container.textContent).not.toContain("NOK 10,500.75");
+  expect(container.textContent).toContain("NOK 15\u00a0000,00"); expect(container.textContent).not.toContain("NOK 10\u00a0500,75");
 });
 it("clears old amounts immediately on access/session loss and rejects late account responses", async () => {
   let end!: () => void, finish!: (value: ProjectBudgetWorkspaceView) => void;
@@ -70,8 +70,8 @@ it("clears old amounts immediately on access/session loss and rejects late accou
   expect(container.textContent).not.toContain("10,500.75");
   await render(repo, "other", "different-member");
   await act(async () => finish(workspace()));
-  expect(container.textContent).toContain("NOK 200.00"); expect(container.textContent).not.toContain("10,500.75");
-  await act(async () => end()); expect(container.textContent).not.toContain("NOK 200.00");
+  expect(container.textContent).toContain("NOK 200,00"); expect(container.textContent).not.toContain("10,500.75");
+  await act(async () => end()); expect(container.textContent).not.toContain("NOK 200,00");
 });
 it("polls only visible pages and clears unavailable amounts with notification recovery", async () => {
   vi.useFakeTimers();
@@ -81,5 +81,5 @@ it("polls only visible pages and clears unavailable amounts with notification re
   await act(async () => { visibility.mockReturnValue("hidden"); await vi.advanceTimersByTimeAsync(30_000); }); expect(repo.load).toHaveBeenCalledTimes(1);
   await act(async () => { visibility.mockReturnValue("visible"); document.dispatchEvent(new Event("visibilitychange")); });
   expect(container.textContent).not.toContain("10,500.75"); expect(container.textContent).toContain("Budget unavailable");
-  await act(async () => notify.mock.calls[notify.mock.calls.length - 1][2].action.onClick()); expect(container.textContent).toContain("NOK 200.00");
+  await act(async () => notify.mock.calls[notify.mock.calls.length - 1][2].action.onClick()); expect(container.textContent).toContain("NOK 200,00");
 });

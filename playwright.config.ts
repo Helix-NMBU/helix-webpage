@@ -1,6 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:54196";
+// Set a different port for each browser-test run that happens at the same time.
+const port = Number(process.env.HELIX_UI_PORT || 54196);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+  throw new Error("HELIX_UI_PORT must be a port number from 1024 to 65535.");
+}
+const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: "./tests/browser",
   testMatch: "**/*.pw.ts",
@@ -15,7 +20,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --mode member-local --host 127.0.0.1 --port 54196 --strictPort",
+    command: `npm run dev -- --mode member-local --host 127.0.0.1 --port ${port} --strictPort`,
+    env: { HELIX_VITE_CACHE: `node_modules/.vite-ui-${port}` },
     url: baseURL,
     reuseExistingServer: false,
   },

@@ -1,5 +1,7 @@
+import type { Ref } from "react";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { IconFilter2 } from "@tabler/icons-react";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Label } from "@libs/components/ui/label";
 import {
@@ -27,41 +29,28 @@ export function PersonalTaskViewMenu({
   options,
   onChange,
   onReset,
+  triggerRef,
 }: {
   workspace: ProjectWorkspace;
   assigned: Task[];
   options: PersonalTaskView;
   onChange: (key: string, value: string) => void;
   onReset: () => void;
+  triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useMemberLanguage();
-  const active = [
-    options.area,
-    options.status,
-    options.project,
-    options.milestone,
-  ].some((value) => value !== "all");
   const projectIds = new Set(assigned.map((task) => task.projectId));
   const milestoneIds = new Set(assigned.map((task) => task.milestoneId));
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
+        <MemberIconButton
+          ref={triggerRef}
+          icon={IconAdjustmentsHorizontal}
+          label="Task filters and view"
           variant="outline"
-          size="icon-sm"
-          className="relative shrink-0"
-          aria-label="Task filters and view"
           data-tour-target="tasks"
-          title="Task filters and view"
-        >
-          <IconFilter2 aria-hidden="true" className="size-4" />
-          {active && (
-            <span
-              aria-label="Filters active"
-              className="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
-            />
-          )}
-        </Button>
+        />
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -215,7 +204,7 @@ export function PersonalTaskViewMenu({
           </div>
         </div>
         <Button variant="ghost" className="w-full border-t" onClick={onReset}>
-          Reset view and filters
+          Reset view
         </Button>
       </PopoverContent>
     </Popover>

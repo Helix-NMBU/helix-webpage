@@ -7,6 +7,10 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  # A new push replaces the running checks of its pull request. Manual runs always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   finance-postgres:

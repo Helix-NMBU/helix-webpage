@@ -111,11 +111,16 @@ export const Navbar = () => {
   const [navVisible, setNavVisible] = useState(true);
   const [isDarkBackground, setIsDarkBackground] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // The drawer panel stays mounted so it can animate. While it is fully closed it
+  // must not take clicks or appear in the accessibility tree.
+  const [menuConcealed, setMenuConcealed] = useState(true);
   const location = useLocation();
 
   const morphRef = useRef<HTMLDivElement>(null);
   const pillAnchorRef = useRef<HTMLDivElement>(null);
-  const pillTextRef = useRef<HTMLSpanElement>(null);
+  const pillTextRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpen = useRef(false);
   const cardContentRef = useRef<HTMLDivElement>(null);
   const isAnimating = useRef(false);
   const drawerOpenRef = useRef(false);
@@ -225,6 +230,15 @@ export const Navbar = () => {
     };
   }, [drawerOpen]);
 
+  // Opening hides the toggle and closing hides the close button, so move focus
+  // to the visible one instead of dropping it.
+  useEffect(() => {
+    if (drawerOpen === wasDrawerOpen.current) return;
+    wasDrawerOpen.current = drawerOpen;
+    const target = drawerOpen ? closeButtonRef.current : pillTextRef.current;
+    target?.focus({ preventScroll: true });
+  }, [drawerOpen]);
+
   const openDrawer = () => {
     if (isAnimating.current) return;
     isAnimating.current = true;
@@ -232,6 +246,7 @@ export const Navbar = () => {
     const sidebar = getSidebarPos();
     drawerOpenRef.current = true;
     setDrawerOpen(true);
+    setMenuConcealed(false);
     gsap.timeline({ onComplete: () => { isAnimating.current = false; } })
       .to(pillTextRef.current, { opacity: 0, duration: 0.08 }, 0)
       .set(morphRef.current, {
@@ -256,6 +271,7 @@ export const Navbar = () => {
       onComplete: () => {
         syncToPill();
         isAnimating.current = false;
+        setMenuConcealed(true);
         window.dispatchEvent(new CustomEvent('helix:nav-closed'));
       },
     })
@@ -357,21 +373,35 @@ export const Navbar = () => {
         }`}
         style={{ visibility: "hidden" }}
       >
-        <span
+        <button
           ref={pillTextRef}
+          type="button"
           onClick={openDrawer}
-          className="absolute inset-0 flex items-center justify-center select-none cursor-pointer"
+          aria-label="Open menu"
+          aria-expanded={drawerOpen}
+          aria-controls="navbar-menu"
+          inert={drawerOpen || !navVisible}
+          className="absolute inset-0 flex items-center justify-center select-none cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current"
         >
           <IconMenu2 width={34} height={24} aria-hidden="true" />
-        </span>
+        </button>
 
         <div
           ref={cardContentRef}
+          id="navbar-menu"
+          data-nav-overlay=""
           className="absolute inset-0 flex flex-col bg-white"
-          style={{ opacity: 0, pointerEvents: "none" }}
+          style={{
+            opacity: 0,
+            pointerEvents: "none",
+            visibility: menuConcealed ? "hidden" : "visible",
+          }}
+          inert={!drawerOpen}
+          aria-hidden={drawerOpen ? undefined : true}
         >
           <div className="flex items-center justify-end px-8 pt-6 pb-3 md:pt-8 md:pb-4 shrink-0">
             <button
+              ref={closeButtonRef}
               onClick={closeDrawer}
               className="flex items-center justify-center text-[#00007A] hover:opacity-70 transition-opacity cursor-pointer"
               aria-label="Close menu"

@@ -9,6 +9,7 @@ import { useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from "./budget-import";
 import type { BudgetImportPreview, PublicDepartmentBudget } from "./types";
+import { formatNok } from "./money";
 
 const FIELD_LABELS: Record<string, string> = {
   description: "Description", planned_nok: "Planned NOK", priority: "Priority", category: "Category",
@@ -86,9 +87,9 @@ export function BudgetImport({ departments }: { departments: PublicDepartmentBud
             <TableBody>{preview.rows.map((row, index) => <TableRow key={`${row.systemCode}-${row.line ?? `removed-${index}`}`}>
               <TableCell>{row.systemName} ({row.systemCode})</TableCell><TableCell>{row.after?.description ?? row.before?.description}</TableCell><TableCell>{row.kind}</TableCell>
               <TableCell>{row.before ? Object.entries(row.before).map(([field, value]) => <div key={field}>{FIELD_LABELS[field] ?? field}: {value ?? "—"}</div>) : "—"}</TableCell>
-              <TableCell>{row.after ? Object.entries(row.after).map(([field, value]) => <div key={field}>{FIELD_LABELS[field] ?? field}: {value ?? "—"}</div>) : "—"}</TableCell><TableCell>{row.actualNok}</TableCell>
+              <TableCell>{row.after ? Object.entries(row.after).map(([field, value]) => <div key={field}>{FIELD_LABELS[field] ?? field}: {value ?? "—"}</div>) : "—"}</TableCell><TableCell>{formatNok(row.actualNok)}</TableCell>
             </TableRow>)}</TableBody></Table>
-          <div><h3 className="font-medium">Planned totals</h3>{preview.subtotals.map((item) => <p key={item.systemCode}>{item.systemName}: {item.plannedNok} NOK</p>)}<p>Total: {preview.totalNok} NOK</p></div>
+          <div><h3 className="font-medium">Planned totals</h3>{preview.subtotals.map((item) => <p key={item.systemCode}>{item.systemName}: {formatNok(item.plannedNok)}</p>)}<p>Total: {formatNok(preview.totalNok)}</p></div>
           <div className="grid max-w-xl gap-2"><Label htmlFor="budget-import-reason">Reason for approved budget changes</Label><Input id="budget-import-reason" disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
             <Button type="button" className="justify-self-start" disabled={busy || preview.errors.length > 0} onClick={() => void applyImport()}>Import budget</Button></div>
         </div>

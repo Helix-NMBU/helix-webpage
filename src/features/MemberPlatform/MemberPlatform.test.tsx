@@ -100,6 +100,7 @@ describe("internal member platform", () => {
     gmailConnected = false;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.localStorage.removeItem("helix-member-theme");
+    localStorage.removeItem(`helix-member-view-preferences:${encodeURIComponent(signedIn.account.email.toLowerCase())}:/members`);
     for (const section of ["production", "business", "partnerships", "marketing", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
       localStorage.removeItem("helix-member-navigation-v1:member:" + section);
     }
@@ -277,7 +278,7 @@ describe("internal member platform", () => {
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/member-login?__module=workspace")).toHaveLength(2);
   });
 
-  it("uses member access for sponsor links and fetches records only on the sponsor route", async () => {
+  it("uses member access for sponsor links and fetches pipeline records only on the sponsor route", async () => {
     session.landing.mockResolvedValue(signedIn);
     const request = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
@@ -292,7 +293,7 @@ describe("internal member platform", () => {
 
     const sponsorDataRequests = () => vi.mocked(fetch).mock.calls
       .map(([url]) => String(url))
-      .filter(url => /^\/api\/partner-deals\?view=(pipeline|shared|financeReviews)$/.test(url));
+      .filter(url => /^\/api\/partner-deals\?view=(pipeline|shared)$/.test(url));
 
     await open("/");
     await act(async () => {
@@ -358,6 +359,18 @@ describe("internal member platform", () => {
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.textContent)).toEqual(["Agreements"]);
     expect(container.querySelector('a[href="/partner-deals"]')).not.toBeNull();
+  });
+
+  it("shows Partner requests to a granted administrator without other partner access", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    workspaceDirectory.projectAccess = false;
+    const access = holdRequest("/api/member-access?action=self");
+    await open("/");
+    await act(async () => access(Response.json({ ...selfAccess, sponsorPages: { requests: true } })));
+    await act(async () => sidebarItem("Business & Marketing")!.click());
+    expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => [link.textContent, link.getAttribute("href")]))
+      .toEqual([["Partner requests", "/partner-requests"], ["Partner access", "/partner-access"]]);
   });
 
   it("gates each module on authorized projects or separate capabilities, and clears stale module links", async () => {
@@ -801,7 +814,7 @@ describe("internal member platform", () => {
     }
   });
 
-  it.each(["/", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/calendar", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
+  it.each(["/", "/chats", "/chats/00000000-0000-4000-8000-000000000001", "/profile", "/settings", "/user-guide#language", "/calendar", "/mail", "/recruiting", "/admin/access", "/teams/finance/budget", "/garage"])("sends signed-out visitors at %s to /login without rendering private content", async (path) => {
     await open(path);
     expect(router.state.location.pathname).toBe("/login");
     expect(container.textContent).toContain("Log in to your account");
@@ -941,7 +954,7 @@ describe("internal member platform", () => {
     "/departments/mechanical-and-production/tasks", "/departments/business-and-marketing/projects",
     "/departments/management/vehicle-systems", "/departments/management/season-structure",
     "/production/bom", "/production/tasks", "/production/projects", "/business/tasks", "/business/projects", "/business/partner-deliverables", "/finance/tasks",
-    "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/companies", "/contacts",
+    "/recruiting", "/recruiting/applications", "/recruiting/positions", "/finance/purchases", "/sponsor-pipeline", "/partner-deals", "/partner-requests", "/partner-access", "/companies", "/contacts",
     "/teams/business-marketing/campaigns", "/teams/mechanical-production/projects", "/admin/access",
     "/finance/budgets/finance", "/finance/sponsor-reviews", "/finance/funding-applications",
   ])("preserves %s and its query and fragment through both sign-in paths", pathname => {
@@ -1179,9 +1192,9 @@ describe("internal member platform", () => {
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => String(init?.body).includes("submit_member_feedback"))).toBe(false);
   });
 
-  it("keeps an open report scoped to the member viewport across a resize", async () => {
+  it.each([["/projects", true], ["/", false]])("keeps an open report on %s scoped to the member viewport across a resize", async (path, hidden) => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open(path);
     const { dialog, title, fill } = await reportDialog();
     await fill(title, "Still editing");
     const gate = dialog.closest("[data-member-viewport-content]")!;
@@ -1192,7 +1205,7 @@ describe("internal member platform", () => {
     });
     try {
       await resize(767);
-      expect(gate.hasAttribute("inert")).toBe(true);
+      expect(gate.hasAttribute("inert")).toBe(hidden);
       await resize(768);
       expect(gate.hasAttribute("inert")).toBe(false);
       expect(document.querySelector<HTMLInputElement>("#report-title")?.value).toBe("Still editing");
@@ -1280,7 +1293,9 @@ describe("internal member platform", () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.modelProviders = { chatgpt: { connected: true, availableModels: [], monthlyUsagePercent } };
     await open("/");
-    const usage = container.querySelector<HTMLButtonElement>('[data-sidebar="footer"] button[aria-label^="Usage"]')!;
+    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Profile menu"]')!.click());
+    const usage = document.querySelector<HTMLButtonElement>('[aria-label="Account menu"] button[aria-label^="Usage"]')!;
     const valid = monthlyUsagePercent !== undefined && monthlyUsagePercent >= 0 && monthlyUsagePercent <= 100;
     expect(usage.textContent).toContain(valid ? `${monthlyUsagePercent}%` : "—");
     expect(usage.querySelector("circle[pathLength]") !== null).toBe(valid);
@@ -1293,9 +1308,9 @@ describe("internal member platform", () => {
     let release!: (landing: typeof signedIn) => void;
     session.landing.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
     await open("/");
-    expect(container.textContent).not.toContain("What are we working on");
+    expect(container.querySelector("#home-attention")).toBeNull();
     await act(async () => release(signedIn));
-    expect(container.textContent).toContain("What are we working on, Henrik?");
+    expect(container.querySelector("#home-attention")).not.toBeNull();
     expect(router.state.location.pathname).toBe("/");
   });
 
@@ -1304,6 +1319,7 @@ describe("internal member platform", () => {
     selfAccess.appConnections = { gmail: true, calendar: false };
     await open("/login");
     expect(router.state.location.pathname).toBe("/");
+    await act(async () => router.navigate("/chats"));
     const email = signedIn.account.email;
     setCachedGmailList(email, "inbox", { messages: [], nextPageToken: null });
     expect(getCachedGmailConnection(email)).toBe(true);
@@ -1375,14 +1391,14 @@ describe("internal member platform", () => {
     expect(router.state.location.pathname).toBe("/profile");
   });
 
-  it("reuses the member's connection flags on Home and refreshes them on focus", async () => {
+  it("reuses the member's connection flags in a new chat and refreshes them on focus", async () => {
     session.landing.mockResolvedValue(signedIn);
     selfAccess.appConnections = { gmail: true, calendar: false };
-    await open("/");
+    await open("/chats");
     const badges = () => container.querySelector('[role="group"][aria-label="App connections"]')!;
     expect(badges().querySelector('[aria-label="Gmail"]')).not.toBeNull();
     await act(async () => router.navigate("/members"));
-    await act(async () => router.navigate("/"));
+    await act(async () => router.navigate("/chats"));
     expect(badges().querySelector('[aria-label="Gmail"]')).not.toBeNull();
     selfAccess.appConnections = { gmail: false, calendar: true };
     await act(async () => window.dispatchEvent(new Event("focus")));
@@ -1399,14 +1415,14 @@ describe("internal member platform", () => {
   it.each([true, false, null])("only shows confirmed app badges when Gmail reports %s", async connected => {
     gmailConnected = connected;
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open("/chats");
     const input = container.querySelector('[aria-label="Ask Helix"]')!;
     const apps = container.querySelector('[role="group"][aria-label="App connections"]')!;
     const suggestions = container.querySelector('[aria-label="Helix suggestions"]')!;
     expect(input.closest("form")?.textContent).not.toContain("App connections");
     expect(input.compareDocumentPosition(apps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(apps.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector('[aria-labelledby="workspace-home-title"] img[src="/Vector.png"]')).toBeNull();
+    expect(container.querySelector('[aria-labelledby="new-chat-title"] img[src="/Vector.png"]')).toBeNull();
     const labels = [...apps.querySelectorAll("a")].map(link => link.getAttribute("aria-label"));
     expect(labels).toEqual(["View all app connections"]);
     expect(!!apps.querySelector('[aria-label="Gmail"]')).toBe(connected === true);
@@ -1419,7 +1435,7 @@ describe("internal member platform", () => {
   it("separates personal Google apps from model providers for members without admin access", async () => {
     session.landing.mockResolvedValue({ ...signedIn, account: { ...signedIn.account, role: "Member" } });
     selfAccess.features = [];
-    await open("/");
+    await open("/chats");
     const apps = container.querySelector('[role="group"][aria-label="App connections"]')!;
     await act(async () => apps.querySelector<HTMLAnchorElement>('a[aria-label="View all app connections"]')!.click());
     expect(document.activeElement?.id).toBe("app-connections");
@@ -1445,7 +1461,7 @@ describe("internal member platform", () => {
       ? Response.json({ connected: true })
       : request(input, init));
 
-    await open("/");
+    await open("/chats");
     const badges = container.querySelector('[role="group"][aria-label="App connections"]')!;
     expect(!!badges.querySelector('[aria-label="Gmail"]')).toBe(inbox);
     expect(!!badges.querySelector('img[alt="Google Calendar"]')).toBe(calendar);
@@ -1552,9 +1568,9 @@ describe("internal member platform", () => {
         availableModels: state === "empty" ? [] : [{ id: "stale", name: "Stale model" }],
       } };
     }
-    await open("/");
+    await open("/chats");
     const picker = await openModelPicker();
-    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]') !== null).toBe(state === "empty");
+    expect(container.querySelector('[data-sidebar="footer"] button[aria-label^="Usage"]')).toBeNull();
     expect(picker.textContent).toBe("Select model");
     expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
     const menu = document.querySelector('[role="menu"]')!;
@@ -1571,7 +1587,7 @@ describe("internal member platform", () => {
       { id: "a", name: "Model A" },
       { id: "b", name: "Model B" },
     ] } };
-    await open("/");
+    await open("/chats");
     const picker = await openModelPicker();
     const options = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     expect(options.map(option => option.textContent)).toEqual(["Model A", "Model B"]);
@@ -1580,14 +1596,14 @@ describe("internal member platform", () => {
     await act(async () => options[1].click());
     expect(picker.textContent).toBe("Model B");
     expect(picker.querySelector('img')?.getAttribute("src")).toBe("/openai-logo.png");
-    expect(container.querySelector('[aria-labelledby="workspace-home-title"] [aria-live="polite"]')).toBeNull();
+    expect(container.querySelector('[aria-labelledby="new-chat-title"] [aria-live="polite"]')).toBeNull();
     await openModelPicker();
     expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toBe("Model B");
   });
 
   it("sends the Helix suggestion as the message in one click", async () => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open("/chats");
     expect(container.textContent).toContain("Ask about your projects, deadlines, or team updates.");
     expect(container.querySelector("textarea")?.placeholder).toBe("Ask anything about your Helix workspace...");
     expect(container.querySelector('form [aria-label="Workspace context"]')).toBeNull();
@@ -1612,7 +1628,7 @@ describe("internal member platform", () => {
 
   it("keeps the thread clear and lets the reader return to the latest reply", async () => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open("/chats");
     const suggestion = [...container.querySelectorAll("button")].find(item => item.textContent === "Team updates")!;
     await act(async () => suggestion.click());
     expect(container.querySelector('[aria-label="Follow-up suggestions"]')).toBeNull();
@@ -1629,7 +1645,7 @@ describe("internal member platform", () => {
 
   it("continues a chat, starts a separate chat and restores both turns from the sidebar", async () => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open("/chats");
     expect(container.querySelector(".member-workspace-content > header")).toBeNull();
     const button = (label: string) => [...container.querySelectorAll("button")].find(el => el.textContent === label)!;
     const log = () => container.querySelector('[role="log"]')!;
@@ -1650,6 +1666,8 @@ describe("internal member platform", () => {
     expect(log().textContent).toContain("What needs approval?");
     const newChat = container.querySelector<HTMLButtonElement>('[data-sidebar="header"] button[aria-label="New chat"]')!;
     await act(async () => newChat.click());
+    expect(router.state.location.pathname).toBe("/chats");
+    expect(newChat.getAttribute("aria-current")).toBe("page");
     expect(container.querySelector('[role="log"]')).toBeNull();
     await act(async () => button("Plan a campaign").click());
     expect(router.state.location.pathname).not.toBe(path);
@@ -1663,13 +1681,13 @@ describe("internal member platform", () => {
 
   it("keeps temporary conversations out of persistent storage", async () => {
     session.landing.mockResolvedValue(signedIn);
-    await open("/");
+    await open("/chats");
     const suggestion = [...container.querySelectorAll("button")].find(item => item.textContent === "Team updates")!;
     await act(async () => suggestion.click());
     expect(container.querySelector('[role="log"]')).not.toBeNull();
     await act(async () => root.unmount());
     root = createRoot(container);
-    await open("/");
+    await open("/chats");
     expect(container.querySelector('[data-sidebar="content"]')?.textContent).not.toContain("Summarize Helix team updates");
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("__module=chats"))).toBe(false);
   });
@@ -1689,11 +1707,11 @@ describe("internal member platform", () => {
     await open("/");
     expect(router.state.location.pathname).toBe("/");
     expect(container.textContent).toContain("Try again");
-    expect(container.textContent).not.toContain("What are we working on");
+    expect(container.querySelector("#home-attention")).toBeNull();
     expect(reportMemberRender.mock.calls).toEqual([["/", "failed"]]);
     session.landing.mockResolvedValue(signedIn);
     await act(async () => container.querySelector("button")?.click());
-    expect(container.textContent).toContain("What are we working on, Henrik?");
+    expect(container.querySelector("#home-attention")).not.toBeNull();
   });
 
   it("changes only the internal host and rejects unsafe internal return URLs", () => {

@@ -1,6 +1,6 @@
 export type Application = "public" | "member" | "partner";
-export type ApplicationEnvironment = "production" | "preview" | "local" | "unknown";
-export type PermanentEnvironment = Extract<ApplicationEnvironment, "production">;
+export type ApplicationEnvironment = "production" | "staging" | "preview" | "local" | "unknown";
+export type PermanentEnvironment = Extract<ApplicationEnvironment, "production" | "staging">;
 
 export interface HostOptions {
   development?: boolean;
@@ -19,14 +19,21 @@ const hosts: Record<PermanentEnvironment, Record<Application, string>> = {
     member: "internal.helixnmbu.no",
     partner: "partner.helixnmbu.no",
   },
+  staging: {
+    public: "staging.helixnmbu.no",
+    member: "internal.staging.helixnmbu.no",
+    partner: "partner.staging.helixnmbu.no",
+  },
 };
 
 // All inputs are explicit so build flags cannot override a permanent domain.
 export function resolveAppHost(hostname: string, options: HostOptions = {}): ApplicationHost {
   const normalized = hostname.toLowerCase();
   if (normalized === "www.helixnmbu.no") return { application: "public", environment: "production" };
-  for (const application of ["public", "member", "partner"] as const) {
-    if (normalized === hosts.production[application]) return { application, environment: "production" };
+  for (const environment of ["production", "staging"] as const) {
+    for (const application of ["public", "member", "partner"] as const) {
+      if (normalized === hosts[environment][application]) return { application, environment };
+    }
   }
 
   if (["localhost", "127.0.0.1", "[::1]"].includes(normalized)) {
@@ -39,6 +46,17 @@ export function resolveAppHost(hostname: string, options: HostOptions = {}): App
   }
 
   return { application: null, environment: "unknown" };
+}
+
+// Only permanent environments have known addresses for all three applications.
+export function isPermanentEnvironment(environment: ApplicationEnvironment): environment is PermanentEnvironment {
+  return environment === "production" || environment === "staging";
+}
+
+export function getWebsiteUrl(hostname: string): string {
+  return resolveAppHost(hostname).environment === "staging"
+    ? getApplicationOrigin("public", "staging")
+    : "https://www.helixnmbu.no";
 }
 
 export function getApplicationOrigin(application: Application, environment: PermanentEnvironment): string {
@@ -57,7 +75,7 @@ export function getApplicationUrl(
   const source = new URL(sourceOrigin);
   const resolved = resolveAppHost(source.hostname, options);
   let origin: string;
-  if (resolved.environment === "production") {
+  if (isPermanentEnvironment(resolved.environment)) {
     origin = getApplicationOrigin(application, resolved.environment);
   } else if (
     (resolved.environment === "local" || resolved.environment === "preview")

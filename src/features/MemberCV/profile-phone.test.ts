@@ -9,7 +9,7 @@ describe("profile phone country handling", () => {
       expect(phoneCountries.find(country => country.value === code)).toMatchObject({ label, detail: calling });
     }
   });
-  it.each(["46318917", "+47 463 18 917", "0047 46318917", "office 123 ext 4", ""])("keeps an untouched stored number unchanged: %s", (original) => {
+  it.each(["41234567", "+47 412 34 567", "0047 41234567", "office 123 ext 4", ""])("keeps an untouched stored number unchanged: %s", (original) => {
     expect(savePhone(splitPhone(original), original)).toBe(original);
   });
   it("formats progressively and preserves numbers longer than eight digits", () => {
@@ -31,7 +31,7 @@ describe("profile phone country handling", () => {
   });
   it("uses the selected country and handles national trunk prefixes", () => {
     expect(savePhone({ country: "GB", national: "020 7946 0018", changed: true }, "")).toBe("+44 20 7946 0018");
-    expect(savePhone({ country: "NO", national: "46318917", changed: true }, "")).toBe("+47 463-18-917");
+    expect(savePhone({ country: "NO", national: "41234567", changed: true }, "")).toBe("+47 412-34-567");
   });
   it("rejects incomplete numbers and allows clearing the optional phone field", () => {
     expect(() => savePhone({ country: "NO", national: "123", changed: true }, "old")).toThrow("valid phone number");

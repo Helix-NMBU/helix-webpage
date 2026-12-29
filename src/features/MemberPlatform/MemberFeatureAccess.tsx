@@ -78,7 +78,8 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
         directory: localMemberHasPartnerSpace("pipeline"),
         pipeline: localMemberHasPartnerSpace("pipeline"),
         agreements: localMemberHasPartnerSpace("partner-agreements"),
-        financeReviews: false,
+        financeReviews: isLocalPlatformTester(),
+        requests: isLocalPlatformTester(),
       },
     };
   }
@@ -100,6 +101,7 @@ async function readMemberAccess(userId: string | null): Promise<MemberFeatureSta
       pipeline: body.sponsorPages?.pipeline === true,
       agreements: body.sponsorPages?.agreements === true,
       financeReviews: body.sponsorPages?.financeReviews === true,
+      requests: body.sponsorPages?.requests === true,
     },
   };
 }

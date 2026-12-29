@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useMemberFeatureAccess } from "../MemberPlatform/MemberFeatureAccess";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
+import { MEMBER_DATA_FRESH_MS } from "../MemberPlatform/member-data-cache";
 import { dealLabel } from "../PartnerDeals/deal-presentation";
 import type { DealFollowUp } from "../PartnerDeals/types";
 import type { ProjectWorkspace, Task } from "./types";
 
 // Keep private Pipeline data out of the shared project workspace and its cache.
-export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
+export function useDealFollowUps({ viewerId, season }: Pick<ProjectWorkspace, "viewerId" | "season">) {
   const { member, status } = useMemberFeatureAccess();
   const enabled = status === "ready" && member?.sponsorPages?.pipeline;
   const { t } = useMemberLanguage();
@@ -21,13 +22,17 @@ export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
       return;
     }
     let version = 0;
+    let pending = false;
+    let refreshedAt = 0;
     async function load() {
+      if (pending) return;
+      pending = true;
       const request = ++version;
       try {
         const { loadMyFollowUps } = await import("../PartnerDeals/repository");
         if (request !== version) return;
         const result = await loadMyFollowUps();
-        if (request === version) setItems(result);
+        if (request === version) { refreshedAt = Date.now(); setItems(result); }
       } catch {
         if (request !== version) return;
         setItems([]);
@@ -35,13 +40,14 @@ export function useDealFollowUps({ viewerId, season }: ProjectWorkspace) {
           variant: "error", id: "my-follow-ups", href: null,
           action: { label: t("Try again"), onClick: () => setRefresh(n => n + 1) },
         });
-      }
+      } finally { pending = false; }
     }
+    const onFocus = () => { if (!document.hidden && Date.now() - refreshedAt >= MEMBER_DATA_FRESH_MS) void load(); };
     void load();
-    window.addEventListener("focus", load);
+    window.addEventListener("focus", onFocus);
     return () => {
       version++;
-      window.removeEventListener("focus", load);
+      window.removeEventListener("focus", onFocus);
     };
   }, [enabled, viewerId, refresh, notify, t]);
 

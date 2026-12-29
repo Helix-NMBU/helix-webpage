@@ -66,7 +66,7 @@ async function measureMemberSwitches() {
     Tasks: 'button[aria-label="Refresh tasks"]:enabled',
     "Season Overview": "#progress-title",
     Notifications: "#member-notifications-title",
-    Home: "#workspace-home-title",
+    Home: "#home-attention",
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve))

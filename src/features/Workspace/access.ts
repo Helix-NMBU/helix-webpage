@@ -8,7 +8,7 @@ export const WORKSPACE_SPACES = [
   { key: "partner-agreements", label: "Agreements" },
 ] as const;
 export type WorkspaceSpace = typeof WORKSPACE_SPACES[number]["key"];
-export type SponsorPageAccess = { pipeline: boolean; directory: boolean; agreements: boolean; financeReviews: boolean };
+export type SponsorPageAccess = { pipeline: boolean; directory: boolean; agreements: boolean; financeReviews: boolean; requests: boolean };
 
 export interface WorkspaceAccessChange {
   memberId: string;

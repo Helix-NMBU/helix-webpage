@@ -30,7 +30,10 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   const panel = page.getByRole("button", { name: /^Edit placement · DASH/ });
   await panel.hover();
   await expect(page.getByRole("tooltip")).toContainText("Dashboard");
+  // Leave completely first. A late pointer exit would close the tooltip opened by focus.
   await page.mouse.move(0,0);
+  await page.mouse.move(1,1);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await panel.focus();
   await expect(page.getByRole("tooltip")).toContainText("Dashboard");
   await panel.press("Enter");
@@ -55,6 +58,8 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await changed.getByRole("button", { name: /^Edit placement/ }).click();
   await page.getByRole("button", { name: "Remove placement" }).click();
   await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // The inner dialog takes over Escape on the render after it receives focus.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Remove placement" })).toBeFocused();
   await page.keyboard.press("Enter");

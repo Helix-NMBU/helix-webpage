@@ -181,7 +181,6 @@ function DeptSection({ dept, members, navReady }: { dept: string; members: Membe
     obs.observe(el)
     return () => obs.disconnect()
   // re-run when members arrive so refs are populated
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members.length])
 
   if (!members.length) return null

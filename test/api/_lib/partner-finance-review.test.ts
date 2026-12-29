@@ -53,7 +53,7 @@ it("reports the same sponsor permissions as the protected pages for each member"
     ];
     for (const [index, expected] of cases.entries()) {
       const access = createMemberAccessServices({ db, authenticate: auth(index) });
-      expect((await access.self("test")).sponsorPages).toEqual({ ...expected, directory: false });
+      expect((await access.self("test")).sponsorPages).toEqual({ ...expected, directory: false, requests: false });
       const deals = dealService(index);
       const pipeline = deals.load("test", "pipeline");
       if (expected.pipeline) await expect(pipeline).resolves.toMatchObject({ canManage: true });

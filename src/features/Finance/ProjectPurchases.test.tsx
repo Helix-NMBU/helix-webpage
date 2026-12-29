@@ -22,5 +22,5 @@ it('makes a newly registered purchase available to link without leaving the proj
   await act(async () => element.querySelector('button')!.click());
   const select = document.querySelector<HTMLButtonElement>('[role="combobox"]')!;
   await act(async () => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-  expect([...document.querySelectorAll('[role="option"]')].some(option => option.textContent?.includes('2026-0002 · Workshop supplies · NOK 249.50'))).toBe(true);
+  expect([...document.querySelectorAll('[role="option"]')].some(option => option.textContent?.includes('2026-0002 · Workshop supplies · NOK 249,50'))).toBe(true);
 });

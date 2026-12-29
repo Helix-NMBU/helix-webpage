@@ -117,6 +117,11 @@ describe("partner deals access and persistence",()=>{
   await pg.query("update partner_deals.deals set stage='won',won_at=now(),won_by_member_id=$2 where id=$1",[dealId,business]);
   expect((await services.myFollowUps(business)).some(item => item.id === dealId)).toBe(false);
   const shared=await services.load(marketing,"shared"); expect(shared.deals).toHaveLength(1);
+  await expect(services.agreementPeriods("partner-otp")).rejects.toMatchObject({status:401});
+  await expect(services.agreementPeriods(admin)).rejects.toMatchObject({status:403});
+  const {startsOn,endsOn}=input();
+  // Only the signed agreement, and nothing beyond its partner and dates.
+  expect(await services.agreementPeriods(marketing)).toEqual({agreements:[{id:dealId,organizationId:orgId,organizationName:"Renamed partner",opportunityKind:"deal",startsOn,endsOn}]});
   expect(shared.deals[0]).toMatchObject({ contributions: expect.arrayContaining([
    expect.objectContaining({ seasonCode:"S27", seasonName:"S27" }),
    expect.objectContaining({ seasonCode:"S28", seasonName:"S28" }),
@@ -325,6 +330,37 @@ it("persists grant classification and preserves it when older clients omit the f
   expect(await services.comments(business,dealId)).toHaveLength(1);
   await services.changeComment(business,remove);
   expect(await services.comments(business,dealId)).toEqual([]);
+ });
+ it("keeps company notes private, protects other members' notes and removes them with the company",async()=>{
+  await pg.exec(readFileSync(new URL("../../../db/migrations/117_company_notes.sql",import.meta.url),"utf8"));
+  const {id:company}=await services.createOrganization(business,"Noted company");
+  const note={action:"postCompanyNote",organizationId:company,body:"  Call after the summer  ",authorId:pm};
+  await expect(services.changeCompanyNote(marketing,note)).rejects.toMatchObject({status:403});
+  await expect(services.companyNotes(marketing,company)).rejects.toMatchObject({status:403});
+  await expect(services.changeCompanyNote(business,{...note,body:"  "})).rejects.toMatchObject({status:400});
+  await expect(services.changeCompanyNote(business,{...note,body:"x".repeat(4001)})).rejects.toMatchObject({status:400});
+  const {id}=await services.changeCompanyNote(business,note);
+  const imported=(key:string,season:string)=>pg.query<{id:string}>(
+   `insert into partner_deals.company_notes(organization_id,body,season_code,imported_author,source,import_key)
+    values($1,'Met at the career fair',$2,'Robin Example','Contact list',$3) returning id`,[company,season,key]);
+  const old=(await imported("contact-list:1","S25")).rows[0].id, recent=(await imported("contact-list:2","S26")).rows[0].id;
+  await expect(imported("contact-list:1","S25")).rejects.toThrow();
+  // A note is either written by a member or imported, never something in between.
+  await expect(pg.query("insert into partner_deals.company_notes(organization_id,body) values($1,'Unknown')",[company])).rejects.toThrow();
+  const notes=await services.companyNotes(pm,company);
+  expect(notes.map(n=>n.id)).toEqual([id,recent,old]);
+  expect(notes[0]).toMatchObject({authorId:business,body:"Call after the summer",season:null,source:null});
+  expect(notes[1]).toMatchObject({authorId:null,importedAuthor:"Robin Example",season:"S26",source:"Contact list"});
+  expect(JSON.stringify(await services.load(marketing,"shared"))).not.toContain("Call after the summer");
+  const remove={action:"deleteCompanyNote",organizationId:company,noteId:id};
+  await expect(services.changeCompanyNote(pm,remove)).rejects.toMatchObject({status:404});
+  await expect(services.changeCompanyNote(business,{...remove,organizationId:orgId})).rejects.toMatchObject({status:404});
+  await expect(services.changeCompanyNote(marketing,{...remove,noteId:old})).rejects.toMatchObject({status:403});
+  await services.changeCompanyNote(pm,{...remove,noteId:old});
+  await services.changeCompanyNote(business,remove);
+  expect((await services.companyNotes(business,company)).map(n=>n.id)).toEqual([recent]);
+  await services.deleteDirectoryRecord(business,{kind:"company",id:company,organizationId:company,expectedRevision:0,confirmed:true});
+  expect((await pg.query("select 1 from partner_deals.company_notes where organization_id=$1",[company])).rows).toEqual([]);
  });
  it("rechecks account and grant revocation",async()=>{
   await pg.query("update partner_deals.member_grants set active=false where member_id=$1",[marketing]);

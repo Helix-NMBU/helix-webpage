@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { IconPencil } from "@tabler/icons-react";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
@@ -74,6 +75,8 @@ import {
   type ProjectBudgetSystemChoice,
   type ProjectBudgetWorkspaceView,
 } from "./project-budget-repository";
+import { formatNok } from "./money";
+import { dateTimeLabel } from "../MemberPlatform/dates";
 
 function BudgetWorkspaceLink({href,children,onClick}:{href:string;children:ReactNode;onClick:(event:MouseEvent<HTMLAnchorElement>)=>void}) {
   const routed=useInRouterContext();
@@ -81,10 +84,6 @@ function BudgetWorkspaceLink({href,children,onClick}:{href:string;children:React
   return routed ? <Link to={href} {...props}>{children}</Link> : <a href={href} {...props}>{children}</a>;
 }
 
-const money = (value: string) => {
-  const [whole, fraction = "00"] = value.split(".");
-  return `NOK ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
-};
 function BudgetStatusBadge({ stage }: { stage: ProjectBudgetStage }) {
   const color = stage === "approved"
     ? "bg-[var(--success)] text-[var(--success-foreground)]"
@@ -1057,7 +1056,7 @@ export function ProjectBudgetsPanel({
         </div>
       </div>
       {loading && !workspace ? (
-        <p className="text-sm text-muted-foreground">Loading budgets…</p>
+        <RowsSkeleton label="Loading budgets" />
       ) : !workspace || workspace.budgets.length === 0 ? (
         <Empty className="min-h-40 border">
           <EmptyHeader>
@@ -1147,13 +1146,13 @@ export function ProjectBudgetsPanel({
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {budget.approvedVersionId
-                      ? money(budget.approvedTotalNok)
+                      ? formatNok(budget.approvedTotalNok)
                       : "—"}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {budget.pendingTotalNok === null
                       ? "—"
-                      : money(budget.pendingTotalNok)}
+                      : formatNok(budget.pendingTotalNok)}
                   </TableCell>
                   <TableCell>
                     <Button
@@ -1187,8 +1186,8 @@ export function ProjectBudgetsPanel({
               <h3 className="text-lg font-medium">{detail.projectName}</h3>
               <BudgetStatusBadge stage={displayed.status} />
               <p className="text-sm text-muted-foreground">
-                {detail.approvedVersionId ? `Approved plan: ${money(detail.approvedTotalNok)}` : "No approved project plan"}
-                {detail.pendingTotalNok!==null ? ` · Proposed plan: ${money(detail.pendingTotalNok)}` : ""}
+                {detail.approvedVersionId ? `Approved plan: ${formatNok(detail.approvedTotalNok)}` : "No approved project plan"}
+                {detail.pendingTotalNok!==null ? ` · Proposed plan: ${formatNok(detail.pendingTotalNok)}` : ""}
               </p>
               <div className="flex flex-wrap gap-3 text-sm">
                 <BudgetWorkspaceLink href={`/projects/${detail.projectId}?tab=budget`} onClick={event=>{if(dirty.current){event.preventDefault();notify("Finish the open form","Save or cancel your current form before leaving this budget.",{variant:"warning",href:null});}}} >Open project budget</BudgetWorkspaceLink>
@@ -1217,7 +1216,7 @@ export function ProjectBudgetsPanel({
             </div>}
             {!projectId && secondaryActions}
           </div>}
-          {projectId && viewingCandidate && <p className="text-sm text-muted-foreground">Proposed budget <span className="ml-2 font-medium tabular-nums text-foreground">{money(displayed.totalNok)}</span></p>}
+          {projectId && viewingCandidate && <p className="text-sm text-muted-foreground">Proposed budget <span className="ml-2 font-medium tabular-nums text-foreground">{formatNok(displayed.totalNok)}</span></p>}
           {detail.approvedVersion && !approvedOnly && (
             <div className={projectId ? "max-w-xs space-y-2" : "max-w-md space-y-2"}>
               <Label htmlFor="project-budget-version" className={projectId ? "sr-only" : undefined}>Budget version</Label>
@@ -1317,9 +1316,9 @@ export function ProjectBudgetsPanel({
                   <TableCell>{item.priority}</TableCell>
                   {!projectId && <TableCell>{item.category.replace(/_/g, " ")}</TableCell>}
                   <TableCell className="text-right whitespace-nowrap">
-                    {money(item.plannedNok)}
+                    {formatNok(item.plannedNok)}
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">{money(item.actualNok)}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{formatNok(item.actualNok)}</TableCell>
                   {!projectId && <TableCell>{item.completion==="complete" ? "Complete" : item.completion==="partial" ? "Partially purchased" : "Not purchased"}</TableCell>}
                   {canEdit && (
                     <TableCell>
@@ -1400,7 +1399,7 @@ export function ProjectBudgetsPanel({
                           </TableCell>
                           <TableCell>{item.priority}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">
-                            {money(item.plannedNok)}
+                            {formatNok(item.plannedNok)}
                           </TableCell>
                           <TableCell>
                             <Button
@@ -1424,7 +1423,7 @@ export function ProjectBudgetsPanel({
               </BudgetDisclosure>
             )}
           {!projectId && <p className="text-right font-medium">
-            Total {money(displayed.totalNok)}
+            Total {formatNok(displayed.totalNok)}
           </p>}
           {projectId && !approvedOnly && <BudgetDisclosure compact label="More actions" locked={busy || dirty.current}>{secondaryActions}</BudgetDisclosure>}
           {!approvedOnly && <FundingBudgetProposals compact={!!projectId} budget={detail} onChanged={() => load(true)} onDirtyChange={setProposalDirty} />}
@@ -1461,7 +1460,7 @@ export function ProjectBudgetsPanel({
                       } as Record<string, string>
                     )[decision.action] ?? "Budget updated"}
                     {decision.reason ? ` · ${decision.reason}` : ""} ·{" "}
-                    {new Date(decision.createdAt).toLocaleString("en-GB")}
+                    {dateTimeLabel(decision.createdAt)}
                   </li>
                 ))}
               </ul>

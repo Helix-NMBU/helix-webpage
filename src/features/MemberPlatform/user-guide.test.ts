@@ -19,7 +19,8 @@ describe("User Guide without a browser", () => {
 
   // Active MemberPlatform routes. Redirects, sign-in and inactive previews have no workflow.
   const coverage: Record<string, string[]> = {
-    "/": ["chats", "sidebar", "feedback", "feature-toggles"],
+    "/": ["home", "sidebar", "feedback", "feature-toggles"],
+    "/chats": ["chats"],
     "/chats/:chatId": ["chats"],
     "/calendar": ["calendar"],
     "/mail": ["inbox"],
@@ -48,6 +49,8 @@ describe("User Guide without a browser", () => {
     "/contacts": ["directory"],
     "/sponsor-pipeline": ["pipeline"],
     "/partner-deals": ["agreements"],
+    "/partner-requests": ["partner-requests"],
+    "/partner-access": ["partner-access"],
     "/recruiting/applications": ["recruiting"],
     "/recruiting/positions": ["recruiting"],
     "/finance/purchases": ["purchases"],
@@ -61,7 +64,7 @@ describe("User Guide without a browser", () => {
       roles: [{ key: "platform_administrator", label: "Admin" }],
       featureToggles: resolveFeatureToggles({}),
       features: ["recruitment.manage", "member_access.manage"],
-      sponsorPages: { pipeline: true, directory: true, agreements: true, financeReviews: true },
+      sponsorPages: { pipeline: true, directory: true, agreements: true, financeReviews: true, requests: true },
     },
     workspace: {
       viewerId: "one", canAdmin: true, projectAccess: true, canManageProjects: true, members: [],
@@ -157,13 +160,13 @@ describe("User Guide without a browser", () => {
   it.each(["en", "nb"] as const)("gates module topics independently from specialist tools in %s", language => {
     const workspace = { ...fullAccess.workspace, season: "S27", canManageProjects: false, canAdmin: false, departments: [] };
     const member = { ...fullAccess.member, features: [], roles: [], sponsorPages: {
-      pipeline: false, directory: true, agreements: false, financeReviews: false,
+      pipeline: false, directory: true, agreements: false, financeReviews: false, requests: false,
     } };
     const restricted = guideAccess({ ...fullAccess, member, workspace, finance: { ...fullAccess.finance, access: "denied" } });
     const guide = guideCatalog(language, restricted);
     expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/production/projects", "/production/tasks"]);
     expect(guide.find("business-work")?.links.map(link => link.to)).toEqual(["/business/projects", "/business/tasks"]);
-    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "finance"]) {
+    for (const id of ["vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "partner-access", "finance"]) {
       expect(guide.find(id)).toBeUndefined();
     }
     expect(guide.search("Pipeline")).toEqual([]);

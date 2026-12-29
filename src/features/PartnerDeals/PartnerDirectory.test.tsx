@@ -49,6 +49,8 @@ const data: PipelineData = {
 const repo = {
   comments: vi.fn(),
   changeComment: vi.fn(),
+  companyNotes: vi.fn(),
+  changeCompanyNote: vi.fn(),
   load: vi.fn(),
   deleteRecord: vi.fn(),
   saveContact: vi.fn(),
@@ -67,6 +69,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   repo.load.mockResolvedValue(data);
+  repo.companyNotes.mockResolvedValue([]);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -94,6 +97,19 @@ async function fill(selector: string, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+it.each([["/companies", "Companies"], ["/contacts", "Contacts"]])("shows a skeleton while %s loads and a retry only after it fails", async (path, title) => {
+  let fail!: (error: Error) => void;
+  repo.load.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  await render(path);
+  const skeleton = () => container.querySelector(`[role="status"][aria-label="Loading ${title}"]`);
+  expect(skeleton()).not.toBeNull();
+  expect(button("Try again")).toBeUndefined();
+  await act(async () => fail(new Error("Offline")));
+  expect(skeleton()).toBeNull();
+  await act(async () => button("Try again").click());
+  expect(button("Try again")).toBeUndefined();
+  expect(container.textContent).toContain(company.name);
+});
 it("shows every deal, contact and the correct deal destinations on a company", async () => {
   await render("/companies");
   await act(async () => button(company.name).click());
@@ -399,4 +415,32 @@ it("dismisses a stale confirmation when a refresh changes the record", async () 
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container.textContent).toContain("Renamed");
   expect(repo.deleteRecord).not.toHaveBeenCalled();
+});
+it("shows company notes with their origin and keeps the draft when saving fails", async () => {
+  repo.companyNotes.mockRejectedValueOnce(new Error("Offline"));
+  repo.companyNotes.mockResolvedValue([
+    { id: "old", authorId: null, importedAuthor: "Robin Example", season: "S25", source: "Contact list", body: "Call back in autumn", createdAt: "2026-01-01T10:00:00Z" },
+    { id: "other", authorId: "someone-else", body: "Sent an offer", createdAt: "2026-01-02T10:00:00Z" },
+  ]);
+  await render("/companies");
+  await act(async () => button(company.name).click());
+  await act(async () => button("Add a note").click());
+  expect(button("Save note").disabled).toBe(true);
+  await act(async () => button("Retry loading notes").click());
+  const notes = container.querySelector('section[aria-label="Company notes"]')!;
+  expect(notes.textContent).toMatch(/Robin Example.*S25.*From Contact list.*Call back in autumn/);
+  // Imported notes can be removed. Another member's note cannot.
+  expect(notes.querySelectorAll('[aria-label^="Delete note"]')).toHaveLength(1);
+  const input = notes.querySelector("textarea")!;
+  expect(document.activeElement).toBe(input);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "New note");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  repo.changeCompanyNote.mockRejectedValueOnce(new Error("Offline"));
+  await act(async () => button("Save note").click());
+  expect(input.value).toBe("New note");
+  await act(async () => button("Save note").click());
+  expect(repo.changeCompanyNote).toHaveBeenLastCalledWith("org", { action: "postCompanyNote", body: "New note" });
+  expect(input.value).toBe("");
 });

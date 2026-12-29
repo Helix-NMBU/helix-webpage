@@ -10,7 +10,9 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
    const token = bearer(req.headers.authorization); const service = getServices();
    if (req.method === "GET") {
     if (req.query.view === "myFollowUps") return res.status(200).json(await service.myFollowUps(token));
+    if (req.query.view === "agreementPeriods") return res.status(200).json(await service.agreementPeriods(token));
     if (req.query.view === "comments") return res.status(200).json(await service.comments(token,req.query.dealId));
+    if (req.query.view === "companyNotes") return res.status(200).json(await service.companyNotes(token,req.query.organizationId));
     if (req.query.view === "budgetLinks") return res.status(200).json(await service.budgetLinks(token,req.query.dealId));
     if (req.query.view === "invoiceProgress") return res.status(200).json(await service.invoiceProgress(token,req.query.taskId));
     if (req.query.view === "fundingApplicationCard") return res.status(200).json(await service.fundingApplicationCard(token,req.query.dealId));
@@ -24,6 +26,8 @@ export function createDealHandler(getServices: () => DealServices = neonDealServ
    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) throw new MemberCvError(400,"Check the deal details and try again.");
    if (req.body.action === "postComment" || req.body.action === "deleteComment")
      return res.status(200).json(await service.changeComment(token,req.body));
+   if (req.body.action === "postCompanyNote" || req.body.action === "deleteCompanyNote")
+     return res.status(200).json(await service.changeCompanyNote(token,req.body));
    if (req.body.action === "saveDealBudgetLinks") return res.status(200).json(await service.saveBudgetLinks(token,req.body));
    if (req.body.action === "saveFundingApplication") return res.status(200).json(await service.saveFundingApplication(token,req.body));
    if (req.body.action === "saveInvoiceProgress") return res.status(200).json(await service.saveInvoiceProgress(token,req.body));

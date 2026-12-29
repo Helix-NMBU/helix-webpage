@@ -57,7 +57,6 @@ const Garage = () => {
 
     sectionRefs.current.forEach((el) => el && observer.observe(el));
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedCars.length]);
 
   const handleSelect = (index: number) => {

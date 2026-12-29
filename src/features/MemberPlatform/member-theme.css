@@ -112,8 +112,9 @@ html[data-member-theme="dark"] body:has(.member-platform) {
   --color-destructive: var(--destructive);
   color-scheme: dark;
 }
-/* Remove Tailwind's shadow layer without overriding the box-shadow used by focus rings. */
-html[data-member-theme="light"] body:has(.member-platform:not(.partner-portal)) [class*="shadow"] {
+/* Remove Tailwind's shadow layer without overriding the box-shadow used by focus rings.
+   Do not scope this with body:has(). Every menu would then restyle the whole page. */
+html[data-member-theme="light"]:not([data-member-shadows]) [class*="shadow"] {
   --tw-shadow: 0 0 #0000 !important;
 }
 html[data-member-theme] .mcv-page.portal-root { --muted-foreground: #65656e; --color-muted-foreground: var(--muted-foreground); }

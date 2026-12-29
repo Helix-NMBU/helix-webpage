@@ -1,5 +1,6 @@
 import { MemberCvError } from "./member-cv-error.js";
 import { isValidEmail } from "./email.js";
+import { isApplicationStage, type ApplicationStage } from "../../src/features/Recruitment/stages.js";
 
 export const MAX_CV_BYTES = 500 * 1024;
 // 500 KiB PDF becomes 683 KiB base64, leaving ample room for bounded fields.
@@ -57,6 +58,7 @@ export type ApplicationInput = {
 };
 export type ApplicationRow = Omit<ApplicationInput, "consent"> & {
   id: string; created_at: string; season: string; cv_path: string; photo_path: string | null; consent: boolean;
+  stage: ApplicationStage; rejected_at: string | null;
 };
 
 export function websiteBody(value: unknown): Record<string, unknown> {
@@ -69,6 +71,10 @@ export function websiteBody(value: unknown): Record<string, unknown> {
 }
 export function applicationId(value: unknown): string {
   if (typeof value !== "string" || !UUID_RE.test(value)) throw new MemberCvError(400, "A valid application ID is required.");
+  return value;
+}
+export function applicationStage(value: unknown): ApplicationStage {
+  if (!isApplicationStage(value)) throw new MemberCvError(400, "Choose a valid stage.");
   return value;
 }
 function text(body: Record<string, unknown>, key: string, max: number): string {

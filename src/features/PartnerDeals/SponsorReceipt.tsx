@@ -4,8 +4,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@libs/components/ui/input";
 import { useFinanceAccess } from "../MemberPlatform/FinanceAccess";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { formatOre, osloToday } from "../Finance/money";
+import { formatNok, osloToday } from "../Finance/money";
 import type { SponsorReceipt as Receipt } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 export function SponsorReceipt({ receipt, amountOre, season, onRecorded }: {
   receipt: Receipt;
@@ -52,7 +53,7 @@ export function SponsorReceipt({ receipt, amountOre, season, onRecorded }: {
     }
   }
 
-  const amount = `NOK ${formatOre(BigInt(amountOre))}`;
+  const amount = formatNok(BigInt(amountOre));
   function changeOpen(next: boolean) {
     if (saving) return;
     if (next) setDate(receipt.receivedDate ?? "");
@@ -60,7 +61,7 @@ export function SponsorReceipt({ receipt, amountOre, season, onRecorded }: {
   }
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild><Button type="button" size="sm" variant="outline">
-      {receipt.receivedDate ? <>Payment received · <time dateTime={receipt.receivedDate}>{receipt.receivedDate}</time></> : <>Record sponsor payment · {season}</>}
+      {receipt.receivedDate ? <>Payment received · <time dateTime={receipt.receivedDate}>{dateLabel(receipt.receivedDate)}</time></> : <>Record sponsor payment · {season}</>}
     </Button></DialogTrigger>
     <DialogContent>
       <DialogHeader>

@@ -24,6 +24,10 @@ export function DatePicker({
   className,
   onOpen,
   onError,
+  locale = "en-GB",
+  format,
+  clearable = true,
+  text = (value) => value,
 }: {
   label: string;
   value: string | null;
@@ -33,6 +37,13 @@ export function DatePicker({
   className?: string;
   onOpen?: () => void;
   onError?: (error: unknown) => void;
+  locale?: string;
+  /** Replaces the default "20 Oct 2026" on the button. */
+  format?: (value: string) => string;
+  /** Turn off for a date that must have a value. */
+  clearable?: boolean;
+  /** Translates the picker's own wording. */
+  text?: (value: string) => string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false),
@@ -84,7 +95,7 @@ export function DatePicker({
           )}
         >
           <span id={id + "-date"}>{value
-            ? new Intl.DateTimeFormat("en-GB", {
+            ? format?.(value) ?? new Intl.DateTimeFormat(locale, {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
@@ -96,7 +107,7 @@ export function DatePicker({
         ref={content}
         align="start"
         className="w-72 p-3"
-        aria-label={`${label} calendar`}
+        aria-label={`${label} ${text("calendar")}`}
         onOpenAutoFocus={(event) => {
           const day = content.current?.querySelector<HTMLElement>(
             '[role="gridcell"][tabindex="0"]',
@@ -108,12 +119,12 @@ export function DatePicker({
         }}
       >
         <Calendar
-          aria-label={`${label} calendar`}
+          aria-label={`${label} ${text("calendar")}`}
           value={selected}
           onValueChange={(next) => {
             if (typeof next === "string") void choose(next);
           }}
-          locale="en-GB"
+          locale={locale}
           weekStartsOn={1}
           fixedWeeks
           disabled={disabled || saving}
@@ -121,14 +132,14 @@ export function DatePicker({
           <div className="mb-2 flex items-center justify-between">
             <CalendarPrevious
               render={<Button type="button" variant="ghost" size="icon-xs" />}
-              aria-label="Previous month"
+              aria-label={text("Previous month")}
             >
               <IconChevronLeft aria-hidden="true" />
             </CalendarPrevious>
-            <CalendarHeading className="text-sm font-medium" />
+            <CalendarHeading className="text-sm font-medium first-letter:uppercase" />
             <CalendarNext
               render={<Button type="button" variant="ghost" size="icon-xs" />}
-              aria-label="Next month"
+              aria-label={text("Next month")}
             >
               <IconChevronRight aria-hidden="true" />
             </CalendarNext>
@@ -152,7 +163,7 @@ export function DatePicker({
             </CalendarWeeks>
           </CalendarGrid>
         </Calendar>
-        {value && (
+        {value && clearable && (
           <Button
             type="button"
             variant="ghost"
@@ -161,7 +172,7 @@ export function DatePicker({
             disabled={disabled || saving}
             onClick={() => void choose(null)}
           >
-            Clear date
+            {text("Clear date")}
           </Button>
         )}
       </PopoverContent>

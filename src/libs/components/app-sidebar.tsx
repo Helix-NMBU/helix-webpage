@@ -23,16 +23,19 @@ import {
   IconAddressBook,
   IconCheckbox,
   IconInbox,
+  IconKey,
+  IconMessages,
   IconReceipt,
   IconWallet,
   IconUsersGroup,
+  IconUser,
+  IconSettings,
   IconSitemap,
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
 import { preloadMemberPage } from "@/features/MemberPlatform/member-pages";
 import { NavMain, type Destination, type NavItem } from "@libs/components/nav-main";
 import { NavUser } from "@libs/components/nav-user";
-import { TeamSwitcher } from "@libs/components/team-switcher";
 import {
   Sidebar,
   SidebarContent,
@@ -44,9 +47,9 @@ import {
   SidebarSeparator,
 } from "@libs/components/ui/sidebar";
 import { MemberIconButton } from "@/features/MemberPlatform/MemberIconButton";
+import { MemberSearch, type SearchPage } from "@/features/MemberPlatform/MemberSearch";
 import { ChatSidebar } from "@/features/MemberPlatform/MemberChats";
 import { MemberFeedbackTrigger } from "@/features/MemberPlatform/MemberFeedbackDialog";
-import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
 import { hasModuleWork } from "@/features/MemberPlatform/sidebar-destination";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { useRecruitmentAccess } from "@/features/MemberPlatform/RecruitmentAccess";
@@ -56,6 +59,10 @@ import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
 import { canBrowseBom } from "@/features/Bom/access";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "@/features/VehicleCatalog/access";
+
+function modulePages(item: NavItem, section?: string): SearchPage[] {
+  return "items" in item ? item.items.flatMap(child => modulePages(child, item.title)) : [{ ...item, section }];
+}
 
 export type MemberSidebarActions = {
   getStarted?: React.ReactNode;
@@ -108,6 +115,10 @@ export function AppSidebar({
     );
   }
   if (sponsor?.agreements) partnerships.push({ title: "Agreements", url: "/partner-deals", icon: IconContract });
+  if (sponsor?.requests) partnerships.push(
+    { title: "Partner requests", url: "/partner-requests", icon: IconMessages },
+    { title: "Partner access", url: "/partner-access", icon: IconKey },
+  );
   if (hasModuleWork(workspace, "deliverables")) {
     partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
   }
@@ -139,6 +150,31 @@ export function AppSidebar({
       { title: "Positions", url: "/recruiting/positions", icon: IconBriefcase },
     ],
   });
+  const personal: Destination[] = [
+    { title: "Home", url: "/", icon: IconSmartHome },
+    ...(toggles?.calendar ? [{ title: "Calendar", url: "/calendar", icon: IconCalendar }] : []),
+    { title: "My tasks", url: "/tasks", icon: IconCheckbox },
+  ];
+  const work: Destination[] = [
+    ...(workspace?.projectAccess ? [{ title: "Season Overview", url: "/season-overview", icon: IconLayoutDashboard }] : []),
+    { title: "Projects", url: "/projects", icon: IconCube },
+  ];
+  const organization: Destination[] = [
+    { title: "Members", url: "/members", icon: IconUsers },
+    { title: "Departments", url: "/departments", icon: IconUserSquare },
+  ];
+  // Search offers the same destinations as the sidebar, so it never lists a page the member cannot open.
+  const searchPages: SearchPage[] = [
+    ...personal,
+    ...(toggles?.inbox ? [{ title: "Inbox", url: "/mail", icon: IconInbox }] : []),
+    ...work,
+    ...modules.flatMap(item => modulePages(item)),
+    ...organization,
+    { title: "New chat", url: "/chats", icon: IconEdit },
+    { title: "Profile", url: "/profile", icon: IconUser },
+    { title: "Settings", url: "/settings", icon: IconSettings },
+    { title: "User Guide", url: "/user-guide", icon: IconFileText },
+  ];
   const nav = {
     activeUrl,
     pathname: location.pathname,
@@ -155,9 +191,9 @@ export function AppSidebar({
   ]);
   return (
     <Sidebar className="member-sidebar" {...props}>
-      <SidebarHeader className="shrink-0 flex-row items-center justify-between py-2">
-        <TeamSwitcher />
-        <div className="flex shrink-0 items-center gap-0.5">
+      <SidebarHeader className="shrink-0 flex-row items-center justify-between gap-3 py-2">
+        <MemberSearch pages={searchPages} companies={!!sponsor?.pipeline && !!sponsor.directory} disabled={disabled} onNavigate={onNavigate} />
+        <div className="flex shrink-0 items-center gap-1.5">
           {toggles?.inbox && <MemberIconButton
             icon={IconInbox}
             data-tour-target="inbox"
@@ -174,30 +210,20 @@ export function AppSidebar({
             icon={IconEdit}
             label="New chat"
             className="size-7 rounded-full border-sidebar-border bg-background text-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent"
+            aria-current={/^\/chats\/?$/.test(location.pathname) ? "page" : undefined}
             disabled={disabled}
-            onClick={event => onNavigate("/", event.currentTarget)}
+            onClick={event => onNavigate("/chats", event.currentTarget)}
           />
         </div>
       </SidebarHeader>
       <SidebarContent ref={content} className="gap-1">
-        <NavMain {...nav} items={[
-          { title: "Home", url: "/", icon: IconSmartHome },
-          ...(toggles?.calendar ? [{ title: "Calendar", url: "/calendar", icon: IconCalendar }] : []),
-          { title: "My tasks", url: "/tasks", icon: IconCheckbox },
-        ]} />
-        <NavMain {...nav} section="Workspace" items={[
-          ...(workspace?.projectAccess ? [{ title: "Season Overview", url: "/season-overview", icon: IconLayoutDashboard }] : []),
-          { title: "Projects", url: "/projects", icon: IconCube },
-        ]} />
+        <NavMain {...nav} items={personal} />
+        <NavMain {...nav} section="Workspace" items={work} />
         <NavMain {...nav} section="Modules" items={modules} />
-        <NavMain {...nav} section="Organization" items={[
-          { title: "Members", url: "/members", icon: IconUsers },
-          { title: "Departments", url: "/departments", icon: IconUserSquare },
-        ]} />
+        <NavMain {...nav} section="Organization" items={organization} />
         <ChatSidebar disabled={disabled} onNavigate={onNavigate} />
       </SidebarContent>
       <SidebarFooter className="no-scrollbar max-h-[50svh] shrink-0 gap-1.5 overflow-y-auto py-1">
-        <ProviderUsage disabled={disabled} onNavigate={onNavigate} />
         <SidebarMenu className="text-sidebar-foreground/85 [&_svg]:text-sidebar-foreground/70">
           {getStarted}
           <SidebarMenuItem>

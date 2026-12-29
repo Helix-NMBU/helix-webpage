@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createSponsorAccess, type SponsorDatabase } from "../../../api/_lib/sponsor-access.js";
 import { createSponsorRequestsHandler } from "../../../api/_lib/sponsor-requests.js";
@@ -58,12 +58,14 @@ async function fixture() {
   async function mutate(request: RequestDetail, operation: string, extra: Record<string, unknown>, user = USER) {
     return call(user, "request", "POST", { id: request.id, expectedRevision: request.revision, operation, ...extra });
   }
+  const notifyRequest = vi.fn(async (_request: RequestDetail, _event: "created" | "reply") => {});
   const partner = createPartnerServices({
+    notifyRequest,
     db: db as unknown as Parameters<typeof createPartnerServices>[0]["db"],
     verify: async () => ({ userId: PARTNER_USER }),
     storage: () => ({ presign: async () => "https://storage.example.test/signed" }),
   });
-  return { db, access, call, create, mutate, partner };
+  return { db, access, call, create, mutate, partner, notifyRequest };
 }
 
 describe("sponsor requests with real SQL", () => {
@@ -77,6 +79,19 @@ describe("sponsor requests with real SQL", () => {
     expect((await call(ADMIN)).result).toMatchObject({ requests: [{ id: result.request.id, organizationId: PARTNER_ORG, organizationName: "Partner Example" }] });
     await expect(partner.request(OTHER_PARTNER_USER, OTHER_PARTNER_ORG, result.request.id)).rejects.toMatchObject({ status: 404 });
     await expect(partner.requests(OTHER_PARTNER_USER, OTHER_PARTNER_ORG)).resolves.toMatchObject({ requests: [] });
+  });
+  it("notifies Helix once for a saved request and a partner reply, but not for a rejected or cancelled change", async () => {
+    const { partner, notifyRequest } = await fixture();
+    const change = (request: RequestDetail, extra: Record<string, unknown>) => partner.mutateRequest(PARTNER_USER, PARTNER_ORG, request.id,
+      { id: request.id, organizationId: PARTNER_ORG, expectedRevision: request.revision, ...extra });
+    const { request } = await partner.createRequest(PARTNER_USER, PARTNER_ORG, { type: "recruitment", title: "New roles", body: "Discuss recruitment." });
+    expect(notifyRequest.mock.calls).toEqual([[request, "created"]]);
+    await expect(partner.createRequest(PARTNER_USER, OTHER_PARTNER_ORG, { type: "recruitment", title: "Denied", body: "Denied" })).rejects.toMatchObject({ status: 403 });
+    const replied = (await change(request, { operation: "reply", body: "Next week?" })).request;
+    expect(notifyRequest).toHaveBeenLastCalledWith(replied, "reply");
+    await expect(change(request, { operation: "reply", body: "Stale" })).rejects.toMatchObject({ status: 409 });
+    await change(replied, { operation: "status", status: "cancelled" });
+    expect(notifyRequest).toHaveBeenCalledTimes(2);
   });
   it("keeps the administrator response private to the submitting partner after handoff", async () => {
     const { db, partner, mutate } = await fixture();

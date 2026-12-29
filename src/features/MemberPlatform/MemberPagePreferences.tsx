@@ -12,7 +12,9 @@ const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   [/^\/projects\/[^/]+\/?$/, ["view", "tab", "status", "priority", "completed", "sort", "group", "columns", "search"]],
   [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "completed", "sort", "group", "columns", "search"]],
   [/^\/departments\/[^/]+\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
+  [/^\/calendar\/?$/, ["view"]],
   [/^\/season-overview\/?$/, ["startEvent", "endEvent", "events", "overviewProjectColumns", "overviewMilestoneColumns"]],
+  [/^\/members\/?$/, ["columns", "sort", "direction", "group"]],
   [/^\/departments\/?$/, ["search"]],
   [/^\/departments\/[^/]+\/?$/, ["tab"]],
 ];
@@ -53,6 +55,7 @@ export function MemberPagePreferences() {
   const location = useLocation();
   const navigate = useNavigate();
   const handledPath = useRef<string | null>(null);
+  const handledVisit = useRef<string | null>(null);
   const user =
     account?.email.trim().toLowerCase() ||
     account?.name.trim().toLowerCase() ||
@@ -70,7 +73,13 @@ export function MemberPagePreferences() {
     const key = preferenceKey(user, location.pathname);
     const current = new URLSearchParams(location.search);
     const routeIdentity = `${user}:${location.pathname}`;
-    if (handledPath.current !== routeIdentity) {
+    // A quick return can skip rendering the page in between, so the path alone can
+    // look unchanged. The shell marks each arrival. Without this, the bare address
+    // looks like a reset and deletes the saved choices.
+    const visit = typeof location.state?.visit === "string" ? location.state.visit : null;
+    const newVisit = visit !== null && visit !== handledVisit.current;
+    if (newVisit) handledVisit.current = visit;
+    if (newVisit || handledPath.current !== routeIdentity) {
       handledPath.current = routeIdentity;
       // Keep deep-link parameters in the URL. Restore only known preferences
       // and never carry setup switches into later navigation.

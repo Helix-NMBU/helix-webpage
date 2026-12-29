@@ -22,6 +22,8 @@ Authorized Helix administrators can read the request queue. A new request can st
 
 The assigned administrator owns follow-up. Other authorized administrators may reassign a request before replying or changing status. A developer account does not receive administrator powers unless it has an explicit administrator grant.
 
+Administrators work in the member platform under **Business & Marketing → Partnerships → Partner requests** (`/partner-requests`). The page appears only for a member whose verified email has an active `sponsor.staff` row with the `admin` role. The Platform administrator role does not grant it. `/api/sponsor` checks the same grant on every call. See [Neon setup](../../neon-setup.md#partner-administrators) to add or remove an administrator.
+
 The portal has shared replies and shared history only. There are no private administrator notes. Authors and timestamps appear with replies. The initial message and replies are immutable. There is no reply-edit or reply-delete flow in this MVP.
 
 ## Status transitions
@@ -41,7 +43,7 @@ Each successful creation, assignment, status change and reply appends shared his
 
 ## Notifications and scope
 
-Sponsors follow progress and exchange replies in the portal. The request flow sends no email notifications in the MVP. The invitation-only one-time login email is a separate authentication function and remains required.
+Sponsors follow progress and exchange replies in the portal. A new partner portal request and each partner reply send an email to `post@helixnmbu.no`, using the website email settings (`WEBSITE_EMAIL_ENABLED`, `RESEND_API_KEY`, `HELIX_ENVIRONMENT`). The email reply address is the partner contact, and an email reply is not saved in the portal. Delivery is best effort: a failure is logged and never blocks the saved request. Partners receive no email notifications. The invitation-only one-time login email is a separate authentication function and remains required.
 
 A Thesis/project proposal is a request to Helix. It does not publish an opportunity or create a member application flow. Opportunity boards, member responses, booking, billing and proposal credits remain outside the MVP.
 

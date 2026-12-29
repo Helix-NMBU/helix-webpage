@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { returningMember } from "./returning-member";
+
+test.beforeEach(({ page }) => returningMember(page));
 
 test("contact and nested company dialogs blur the layer behind them", async ({ page }) => {
   test.setTimeout(120_000);
@@ -14,6 +17,8 @@ test("contact and nested company dialogs blur the layer behind them", async ({ p
   await expect(overlays.last()).toHaveCSS("backdrop-filter", /blur\([1-9]/);
   const company = page.getByRole("dialog", { name: "Create Company" });
   await expect(company.getByRole("textbox", { name: "Company name" })).toBeFocused();
+  // Until the outer dialog knows it is covered, Escape would close it instead.
+  await expect(page.locator('[data-slot="dialog-content"]').first()).toHaveCSS("pointer-events", "none");
   await page.keyboard.press("Escape");
   await expect(overlays).toHaveCount(1);
   await expect(addCompany).toBeFocused();
@@ -139,10 +144,7 @@ test("directory deletion protects links, confirms the target and returns focus t
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/contacts");
-  await button("View settings").click();
-  await page.getByRole("menuitem", { name: "Search contacts" }).click();
-  await expect(page.getByRole("searchbox")).toBeFocused();
-  await page.getByRole("searchbox").fill("Rory Lee");
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("Rory Lee");
   await button("Rory Lee").click();
   const dialog = page.getByRole("dialog");
   await button("Delete contact").press("Enter");
@@ -332,6 +334,12 @@ test("company cells edit in place, cancel on Escape and filter together", async 
   await button("Add filter").press("Enter");
   await page.keyboard.press("Escape");
   await expect(button("Add filter")).toBeFocused();
+  await button("Filter 1 options").press("Enter");
+  await menu("Duplicate filter").press("Enter");
+  await button("Filter 2 options").press("Enter");
+  await menu("Delete filter").press("Enter");
+  await expect(button("Filter 2 options")).toHaveCount(0);
+  await expect(button("Add filter")).toBeFocused();
   await page.reload();
   await expect(button(name)).toBeVisible();
   await expect(button("Atlas mobility")).toHaveCount(0);
@@ -406,7 +414,8 @@ test("record pages share navigation, notes and task links across companies and c
   await tab("Notes").click();
   const add = page.getByRole("button", { name: "Add a deal note" });
   await add.focus();
-  await expect(page.getByRole("tooltip")).toHaveText("Add a deal note");
+  // The previous tooltip can still be fading out.
+  await expect(page.getByRole("tooltip", { name: "Add a deal note" })).toBeVisible();
   await add.press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Add a comment").fill("Follow up with Casey");
@@ -426,6 +435,40 @@ test("record pages share navigation, notes and task links across companies and c
   await tab("Company").click();
   await panel.getByRole("link", { name: /Atlas mobility/ }).click();
   await expect(record).toBeVisible();
+});
+
+test("company notes can be written, kept and deleted beside earlier notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/companies?memberRole=platform_tester&testData=full");
+  await page.getByRole("button", { name: "Atlas mobility", exact: true }).press("Enter");
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("Interested in a workshop visit.")).toBeVisible();
+  await panel.getByRole("button", { name: "Add a note", exact: true }).press("Enter");
+  const input = page.getByRole("textbox", { name: "Add a note" });
+  await expect(input).toBeFocused();
+  await input.fill("Called Casey.\nSend the proposal in January.");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const notes = page.getByRole("region", { name: "Company notes" });
+  await expect(notes.getByRole("article")).toHaveCount(3);
+  await expect(notes.getByRole("article").first()).toContainText("Send the proposal in January.");
+  await expect(input).toHaveValue("");
+  await page.reload();
+  await page.getByRole("tab", { name: /^Notes/ }).click();
+  await expect(notes.getByRole("article").first()).toContainText("Send the proposal in January.");
+  const remove = notes.getByRole("article").first().getByRole("button", { name: /^Delete note from/ });
+  await remove.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Delete note?" });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // The delete button's tooltip takes Escape until it has finished closing.
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  await remove.press("Enter");
+  await dialog.getByRole("button", { name: "Delete note", exact: true }).click();
+  await expect(notes.getByRole("article")).toHaveCount(2);
+  await expect(input).toBeFocused();
 });
 
 test("contact phone editors share a searchable country picker and national formatting", async ({ page }) => {
@@ -453,8 +496,8 @@ test("contact phone editors share a searchable country picker and national forma
   // Wait for the first picker to finish closing before moving focus to the phone field.
   await expect(search).toHaveCount(0);
   await expect(country).toBeFocused();
-  await phone.fill("0047 46318917");
-  await expect(phone).toHaveValue("463-18-917");
+  await phone.fill("0047 41234567");
+  await expect(phone).toHaveValue("412-34-567");
   await expect(country).toContainText("+47");
   await country.click();
   await expect(search).toBeFocused();
@@ -549,4 +592,35 @@ test("season and type filters drive pipeline creation and CSV actions", async ({
   expect((await download).suggestedFilename()).toBe("grants.csv");
   await button("Remove season filter").click();
   await expect(button("All seasons")).toBeVisible();
+});
+
+test("companies and contacts can be searched directly, and fast typing keeps every letter", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/companies?memberRole=platform_tester&testData=full");
+  const rows = (name: string) => page.getByRole("table", { name }).locator("button[data-record-id]");
+  const companies = page.getByRole("searchbox", { name: "Search companies" });
+  await companies.focus();
+  await page.keyboard.type("summit engineering");
+  await expect(companies).toHaveValue("summit engineering");
+  await expect(rows("Companies")).toHaveCount(1);
+  await page.reload();
+  await expect(companies).toHaveValue("summit engineering");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(companies).toHaveValue("");
+  await expect(companies).toBeFocused();
+  await expect(rows("Companies")).not.toHaveCount(1);
+
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("option", { name: "Name", exact: true }).click();
+  await page.getByRole("option", { name: "contains", exact: true }).click();
+  await expect(page.getByLabel("Value 1")).toBeFocused();
+  await page.keyboard.type("summit engineering");
+  await expect(page.getByLabel("Value 1")).toHaveValue("summit engineering");
+  await expect(rows("Companies")).toHaveCount(1);
+
+  await page.goto("/contacts");
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("summit");
+  await expect(rows("Contacts").first()).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search contacts" }).fill("zzzz");
+  await expect(page.getByText("No matches")).toBeVisible();
 });

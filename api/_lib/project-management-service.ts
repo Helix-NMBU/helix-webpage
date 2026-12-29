@@ -34,7 +34,7 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
   coalesce((select jsonb_agg(jsonb_build_object('taskId',e.task_id,'recordedAt',e.recorded_at,
     'category',e.category,'kind',e.kind,'status',e.status) order by e.recorded_at,e.event_id)
     from project_management.task_progress_events e where e.season = project_management.current_season() and (project_management.is_department_manager(viewer.id) or project_management.can_access_task(viewer.id,e.task_id))),'[]'::jsonb) as "progressEvents",
-  coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',m.full_name,'avatarUrl',to_jsonb(u)->>'image') order by m.full_name,m.id)
+  coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',m.full_name,'avatarUrl',coalesce(to_jsonb(m)->>'photo_url',to_jsonb(u)->>'image')) order by m.full_name,m.id)
     from identity.members m left join project_management.access eligible on m.id=eligible.member_id
     left join neon_auth."user" u on u.id = m.auth_user_id
     where (eligible.active or exists(select 1 from project_management.department_members dm where dm.member_id=m.id)) and ((m.auth_user_id is null and m.google_sub is null) or (u.banned is not true and u."emailVerified" is true and lower(u.email) = m.email
@@ -45,7 +45,7 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     and lower(auth.email) = viewer.email and auth."emailVerified" is true and auth.banned is not true
     and exists(select 1 from neon_auth.account linked where linked."userId" = auth.id and linked."providerId" = 'google' and linked."accountId" = viewer.google_sub)`;
 
-function projectError(error: unknown): never {
+export function projectError(error: unknown): never {
   if (error instanceof MemberCvError) throw error;
   const message = error instanceof Error ? error.message : "";
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Open the invoice task and record both the invoice sent date and payment received date before marking it done.");
@@ -61,7 +61,7 @@ function projectError(error: unknown): never {
   if (message.includes("project_department_exists")) throw new MemberCvError(400, "A department with this name already exists.");
   if (message.includes("project_department_name")) throw new MemberCvError(400, "Department names cannot be changed after creation.");
   if (message.includes("project_department_member")) throw new MemberCvError(400, "Choose active platform members and a Lead who belongs to the department.");
-  if (message.includes("project_task_lead_required")) throw new MemberCvError(403, "A Department Lead grant for this area is required to create, edit or assign tasks.");
+  if (message.includes("project_task_lead_required")) throw new MemberCvError(403, "Only Leads for this project or department can edit or assign tasks. Members can add tasks for themselves.");
   if (message.includes("project_forbidden")) throw new MemberCvError(403, "Project management access is required. Contact your project manager.");
   if (message.includes("project_not_found")) throw new MemberCvError(404, "This task or project is no longer available.");
   if (message.includes("season_schedule_conflict")) throw new MemberCvError(409, "The season schedule changed or is closed. Reload Season Overview before saving.");

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createWebsiteHandler } from "../../../api/_lib/website-handler.js";
 import type { WebsiteServices } from "../../../api/_lib/website-service.js";
@@ -11,7 +11,7 @@ function fixture() {
     positions: vi.fn(async () => [{ id: "software", title: "Software Engineer", department: "Software", tasks: ["Build"], applyUrl: "", about: "Join", achieve: [], contact: { name: "Recruiter", email: "test@example.test" } }]),
     contactMembers: vi.fn(async () => []), savePosition: vi.fn(), managedPositions: vi.fn(async () => []), createPosition: vi.fn(), updatePosition: vi.fn(), setPositionVisibility: vi.fn(), deletePosition: vi.fn(),
     submit: vi.fn(async () => ({ id, emailStatus: "skipped" as const })),
-    session: vi.fn(), list: vi.fn(), read: vi.fn(), file: vi.fn(), remove: vi.fn(), confirmation: vi.fn(),
+    session: vi.fn(), list: vi.fn(), read: vi.fn(), file: vi.fn(), setStage: vi.fn(), reject: vi.fn(), remove: vi.fn(), eraseExpired: vi.fn(), confirmation: vi.fn(),
   };
   return { services, get: vi.fn(() => services) };
 }
@@ -31,6 +31,11 @@ describe("website HTTP boundaries", () => {
     expect(r.status).toBe(200); expect(r.headers["Cache-Control"]).toBe("no-store");
     expect(r.result).toMatchObject({ positions: [{ tasks: ["Build"], applyUrl: "", about: "Join", achieve: [], contact: { name: "Recruiter", email: "test@example.test" } }] });
     expect(f.services.session).not.toHaveBeenCalled();
+  });
+  it("never lets a missing asset inherit the permanent asset cache", async () => {
+    const f = fixture(); const r = await call(createWebsiteHandler(f.get), { query: { action: "missing-asset" } });
+    expect(r.status).toBe(404); expect(r.headers["Cache-Control"]).toBe("no-store");
+    expect(f.get).not.toHaveBeenCalled();
   });
   it("passes a keyed digest of Vercel's client IP to anonymous application submissions", async () => {
     const f = fixture();
@@ -68,7 +73,7 @@ describe("website HTTP boundaries", () => {
     for (const action of ["session", "applications", "application", "file", "contact-members"]) {
       expect((await call(handler, { query: { action, id, kind: "cv" } })).status).toBe(401);
     }
-    for (const action of ["delete", "reject", "confirmation"]) {
+    for (const action of ["delete", "reject", "set-stage", "confirmation"]) {
       expect((await call(handler, { method: "POST", body: { action, application_id: id } })).status).toBe(401);
     }
     expect(f.get).not.toHaveBeenCalled();
@@ -90,18 +95,20 @@ describe("website HTTP boundaries", () => {
     expect(f.services.submit).not.toHaveBeenCalled(); expect(f.services.remove).not.toHaveBeenCalled();
   });
   it("passes only the application ID and server-checked member token to rejection", async () => {
-    const f = fixture(); vi.mocked(f.services.remove).mockResolvedValue({ emailStatus: "skipped", cleanupPending: false });
+    const f = fixture();
     const response = await call(createWebsiteHandler(f.get, "reject"), { method: "POST", token: "jwt", body: {
       application_id: id, to_email: "forged@example.test", cv_path: "another/file.pdf", applicant_name: "Forged",
     } });
-    expect(response.status).toBe(200); expect(f.services.remove).toHaveBeenCalledExactlyOnceWith("jwt", id, true);
+    expect(response.status).toBe(200); expect(f.services.reject).toHaveBeenCalledExactlyOnceWith("jwt", id, undefined);
+    expect(f.services.remove).not.toHaveBeenCalled();
   });
   it("routes rewritten rejection and confirmation URLs through query actions and keeps them POST-only", async () => {
     const f = fixture(); const handler = createWebsiteHandler(f.get);
     const reject = await call(handler, { method: "POST", query: { action: "reject" }, token: "jwt", body: { application_id: id } });
     const confirmation = await call(handler, { method: "POST", query: { action: "confirmation" }, token: "jwt", body: { application_id: id } });
     expect(reject.status).toBe(200);
-    expect(f.services.remove).toHaveBeenCalledExactlyOnceWith("jwt", id, true);
+    expect(f.services.reject).toHaveBeenCalledExactlyOnceWith("jwt", id, undefined);
+    expect(f.services.remove).not.toHaveBeenCalled();
     expect(confirmation.status).toBe(200);
     expect(f.services.confirmation).toHaveBeenCalledExactlyOnceWith("jwt", id);
     expect((await call(handler, { query: { action: "reject" } })).status).toBe(405);
@@ -125,6 +132,25 @@ describe("website HTTP boundaries", () => {
   });
 });
 
+describe("scheduled erasure", () => {
+  const secret = "test-cron-credential".repeat(2);
+  afterEach(() => vi.unstubAllEnvs());
+  const run = (f: ReturnType<typeof fixture>, token?: string) => call(createWebsiteHandler(f.get), { token, query: { action: "erase-expired" } });
+  it("runs only with the configured secret", async () => {
+    const f = fixture(); vi.mocked(f.services.eraseExpired).mockResolvedValue({ erased: 2, pendingFiles: 0 });
+    vi.stubEnv("CRON_SECRET", "");
+    expect((await run(f, "")).status).toBe(503);
+    vi.stubEnv("CRON_SECRET", secret);
+    for (const token of [undefined, "jwt", secret + "x"]) expect((await run(f, token)).status).toBe(401);
+    expect(f.get).not.toHaveBeenCalled();
+    expect(await run(f, secret)).toMatchObject({ status: 200, result: { erased: 2, pendingFiles: 0 } });
+  });
+  it("fails visibly while files remain", async () => {
+    const f = fixture(); vi.mocked(f.services.eraseExpired).mockResolvedValue({ erased: 1, pendingFiles: 1 });
+    vi.stubEnv("CRON_SECRET", secret);
+    expect((await run(f, secret)).status).toBe(503);
+  });
+});
 
 describe("public website cross-origin access", () => {
   it("permits only the two public Helix origins to preflight JSON submissions", async () => {

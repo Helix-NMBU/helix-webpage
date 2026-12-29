@@ -6,7 +6,9 @@ import { RecruitmentPageSkeleton } from "./LoadingSkeletons";
 import { createRecruitmentApi } from "../Recruitment/website-api";
 import type { ApplicationRow } from "../Recruitment/website-api";
 import type { RecruitmentPosition } from "../Recruitment/positions";
+import type { ApplicationStage } from "../Recruitment/stages";
 import { useNotify } from "./MemberNotifications";
+import { useMemberLanguage } from "./MemberLanguage";
 
 function errorStatus(error: unknown): number {
   return error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : 0;
@@ -32,7 +34,9 @@ type RecruitmentSession = RecruitmentState & {
   retry: () => void;
   deny: () => void;
   refresh: () => Promise<void>;
-  removeApplication: (id: string, reject: boolean) => ReturnType<ReturnType<typeof createRecruitmentApi>["reject"]>;
+  /** Saves the stage. Moving to Rejected keeps the application and may email the applicant. */
+  moveApplication: (row: ApplicationRow, stage: ApplicationStage) => Promise<void>;
+  removeApplication: (id: string) => ReturnType<ReturnType<typeof createRecruitmentApi>["remove"]>;
   savePosition: (position: Omit<RecruitmentPosition, "id"> & { id?: string }) => Promise<void>;
   setPositionVisibility: (id: string, visible: boolean) => Promise<void>;
   deletePosition: (id: string) => Promise<void>;
@@ -54,6 +58,7 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
   const bootstrap = useRef<Promise<{ access: "allowed" | "denied" | "unavailable"; error?: unknown }> | null>(null);
   const refreshPending = useRef<Promise<void> | null>(null);
   const notify = useNotify();
+  const { t } = useMemberLanguage();
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
   useEffect(() => { navigateRef.current = navigate; }, [navigate]);
@@ -63,13 +68,13 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     setState({ ...initialState, access: "denied", loading: false });
   }, []);
   const recovery = useRef<() => void>(() => undefined);
-  const failure = useCallback((error: unknown) => {
+  const failure = useCallback((error: unknown, title = "Could not load recruiting data") => {
     const status = errorStatus(error);
     if (status === 401 || status === 403) {
       deny();
       if (status === 401) navigateRef.current("/login", { replace: true });
     }
-    notify("Could not load recruiting data", error instanceof Error ? error.message : "Please try again.", {
+    notify(title, error instanceof Error ? error.message : "Please try again.", {
       id: "recruitment-data", variant: "error", href: null,
       ...(![401, 403].includes(status) ? { action: { label: "Try again", onClick: () => recovery.current() } } : {}),
     });
@@ -94,11 +99,11 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     });
     return () => { active.current = false; generation.current += 1; };
   }, [api, failure, attempt]);
-  const refresh = useCallback(() => {
+  const refresh = useCallback((quiet = false) => {
     if (refreshPending.current) return refreshPending.current;
     const current = generation.current;
     const revision = dataRevision.current;
-    setState(value => ({ ...value, loading: true }));
+    if (!quiet) setState(value => ({ ...value, loading: true }));
     const run = readData().then(data => {
       if (active.current && generation.current === current && dataRevision.current === revision) setState(value => ({ ...value, ...data, ready: true }));
     }).catch(error => { if (active.current && generation.current === current) failure(error); }).finally(() => {
@@ -109,18 +114,38 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
     return run;
   }, [readData, failure]);
   useEffect(() => { recovery.current = state.access === "unavailable" ? retry : () => { void refresh(); }; }, [state.access, retry, refresh]);
-  const removeApplication = useCallback(async (id: string, reject: boolean) => {
+  const applicationFailure = useCallback((error: unknown, title: string) => {
+    if ([401, 403].includes(errorStatus(error))) return failure(error, title);
+    // Reload in place so the recruiter keeps their filters and layout.
+    notify(t(title), t(error instanceof Error ? error.message : "Please try again."), {
+      id: "recruitment-data", variant: "error", href: null, action: { label: t("Reload"), onClick: () => { void refresh(true); } },
+    });
+  }, [failure, notify, refresh, t]);
+  const moveApplication = useCallback(async (row: ApplicationRow, stage: ApplicationStage) => {
     const current = generation.current;
     dataRevision.current += 1;
     try {
-      const result = await (reject ? api.reject(id) : api.remove(id));
+      const saved = stage === "rejected" ? (await api.reject(row.id, row.stage)).application : await api.setStage(row.id, stage, row.stage);
+      if (!active.current || generation.current !== current) return;
+      dataRevision.current += 1;
+      setState(value => ({ ...value, applications: value.applications.map(item => item.id === saved.id ? saved : item) }));
+    } catch (error) {
+      if (active.current && generation.current === current) applicationFailure(error, "Could not move application");
+      throw error;
+    }
+  }, [api, applicationFailure]);
+  const removeApplication = useCallback(async (id: string) => {
+    const current = generation.current;
+    dataRevision.current += 1;
+    try {
+      const result = await api.remove(id);
       if (active.current && generation.current === current) {
         dataRevision.current += 1;
         setState(value => ({ ...value, applications: value.applications.filter(row => row.id !== id) }));
       }
       return result;
-    } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
-  }, [api, failure]);
+    } catch (error) { if (active.current && generation.current === current) applicationFailure(error, "Could not delete application"); throw error; }
+  }, [api, applicationFailure]);
   const savePosition = useCallback(async (position: Omit<RecruitmentPosition, "id"> & { id?: string }) => {
     const current = generation.current;
     const version = nextPositionVersion(positionVersions.current, position.id);
@@ -154,8 +179,8 @@ export function RecruitmentAccessProvider({ children, userId }: { children: Reac
       setState(value => ({ ...value, positions: value.positions.filter(row => row.id !== id) }));
     } catch (error) { if (active.current && generation.current === current) failure(error); throw error; }
   }, [api, failure]);
-  const value = useMemo(() => ({ ...state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility }),
-    [state, api, retry, deny, refresh, removeApplication, savePosition, deletePosition, setPositionVisibility]);
+  const value = useMemo(() => ({ ...state, api, retry, deny, refresh, moveApplication, removeApplication, savePosition, deletePosition, setPositionVisibility }),
+    [state, api, retry, deny, refresh, moveApplication, removeApplication, savePosition, deletePosition, setPositionVisibility]);
   return <RecruitmentContext.Provider value={value}>{children}</RecruitmentContext.Provider>;
 }
 

@@ -1,3 +1,4 @@
+import { PipelineSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconPlus } from "@tabler/icons-react";
@@ -10,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
-import { formatOreNb } from "../Finance/money";
+import { formatNok } from "../Finance/money";
 import { InlineDealFields } from "./InlineDealFields";
 import { usePipelineScrolling } from "./use-pipeline-scrolling";
 import { defaultView, PipelineToolbar } from "./PipelineToolbar";
@@ -77,7 +78,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
  }
  const [kind,setKind]=useState<OpportunityKind>("deal");
  const repo=useMemo(()=>repository??pipelineRepository(),[repository]); const requestVersion=useRef(0);
- const [latestConflict,setLatestConflict]=useState<Deal|null>(null); const [data,setData]=useState<PipelineData|null>(null); const [editor,setEditor]=useState<Deal|null|undefined>(undefined); const [confirm,setConfirm]=useState<Deal|null>(null); const [busy,setBusy]=useState(false); const [reviewFunding,setReviewFunding]=useState(false);
+ const [latestConflict,setLatestConflict]=useState<Deal|null>(null); const [data,setData]=useState<PipelineData|null>(null); const [failed,setFailed]=useState(false); const [editor,setEditor]=useState<Deal|null|undefined>(undefined); const [confirm,setConfirm]=useState<Deal|null>(null); const [busy,setBusy]=useState(false); const [reviewFunding,setReviewFunding]=useState(false);
  usePipelineScrolling(pipelineRoot, boardScroller, Boolean(data));
  useLayoutEffect(() => {
    const destination = arrival.current;
@@ -101,8 +102,8 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
  }, [workspace]);
  const { t } = useMemberLanguage();
  const notify=useNotify(); const navigate=useNavigate();
- const report=useCallback((error:unknown,title:string)=>{const denied=error instanceof PipelineError&&[401,403].includes(error.status);if(denied){setData(null);setEditor(undefined);setConfirm(null);setSelectedId(null);setLatestConflict(null);setPendingWonInput(null);}notify(title,error instanceof Error?error.message:"Please try again.",{variant:"error",href:null,...(error instanceof PipelineError&&error.status===401?{action:{label:"Sign in",onClick:()=>navigate("/login")}}:{})});},[navigate,notify]);
- const refresh=useCallback(async()=>{const version=++requestVersion.current;try{const result=await repo.load();if(version===requestVersion.current){setData(result);return result;}}catch(error){if(version===requestVersion.current)report(error,"Could not load pipeline");}},[repo,report]);
+ const report=useCallback((error:unknown,title:string)=>{const denied=error instanceof PipelineError&&[401,403].includes(error.status);if(denied){setData(null);setFailed(true);setEditor(undefined);setConfirm(null);setSelectedId(null);setLatestConflict(null);setPendingWonInput(null);}notify(title,error instanceof Error?error.message:"Please try again.",{variant:"error",href:null,...(error instanceof PipelineError&&error.status===401?{action:{label:"Sign in",onClick:()=>navigate("/login")}}:{})});},[navigate,notify]);
+ const refresh=useCallback(async()=>{const version=++requestVersion.current;setFailed(false);try{const result=await repo.load();if(version===requestVersion.current){setData(result);return result;}}catch(error){if(version===requestVersion.current){setFailed(true);report(error,"Could not load pipeline");}}},[repo,report]);
  useEffect(()=>{void refresh();const load=()=>void refresh();window.addEventListener("focus",load);return()=>{requestVersion.current++;window.removeEventListener("focus",load);};},[refresh]);
  const [search,setSearch]=useSearchParams();
  const [defaults,setDefaults]=useState<Pick<DealInput,"organizationId"|"contactId"|"contactName"|"contactEmail">>();
@@ -196,7 +197,9 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
    notify("Review existing funding", data?.canReviewFunding ? "Funding needs review before confirming this deal." : "Request a limited review from Finance before confirming.", {variant:"warning",href:null,...(data?.canReviewFunding ? {action:{label:"Review funding",onClick:()=>setReviewFunding(true)}} : {action:{label:"Request review",onClick:()=>void requestFinanceReview()}})});
   } else if(error instanceof PipelineError&&error.status===409&&/this deal changed/i.test(error.message)) {const id=target.id;notify("Deal changed","Review the latest agreement before confirming.",{variant:"warning",href:null,action:{label:"Review latest",onClick:()=>void reviewLatest(id,false)}});} else report(error,"Could not confirm deal");
  }finally{setBusy(false);}}
- if(!data) return <main className="min-h-40" aria-label="Pipeline" />;
+ if(!data) return failed
+   ? <Button variant="outline" className="self-start" onClick={() => void refresh()}>{t("Try again")}</Button>
+   : <PipelineSkeleton />;
  const selectedDeal = data.deals.find(deal => deal.id === selectedId);
  const visibleDeals = orderPipeline(data.deals.filter(deal =>
    matchesPipelineFilters(deal,kind,view.filters,workspace?.viewerId) &&
@@ -219,7 +222,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
      parse={source => importLeads(source,kind,data)}
      preview={({input,summary}) => <>{kind === "grant" && input.title+" · "}{summary}</>}
      saveRecord={({input}) => repo.save(input)}
-     refresh={refresh} onDenied={() => setData(null)}
+     refresh={refresh} onDenied={() => { setData(null); setFailed(true); }}
      exportCsv={visibleDeals.length ? () => exportPipeline(groups.flatMap(([,deals])=>deals),kind,data.seasons) : undefined}
    />} />
  <p className="sr-only" id="pipeline-instructions">{kind==="grant"?"Drag a grant between columns, or open a card to change its stage. Moving to Approved requires confirmation.":"Drag a deal between columns, or open a card to change its stage. Moving to Won requires confirmation."} To move a focused card, press Space, then Left or Right, then Space again.</p>
@@ -315,7 +318,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
        </ScrollArea>
        <div className="shrink-0 pt-4">
          <p aria-label={`${label} cash total`} className="border-t border-border/60 pt-3 text-right text-sm font-medium tabular-nums">
-           Value: NOK {formatOreNb(deals.reduce((total, deal) => total + dealCashOre(deal), 0n))}
+           Value: {formatNok(deals.reduce((total, deal) => total + dealCashOre(deal), 0n))}
          </p>
        </div>
        </>}
@@ -335,7 +338,7 @@ export function SponsorPipeline({repository}:{repository?:PipelineRepository}) {
  </Sheet>
  {editor===null&&<DealComposer defaultSeasonId={view.seasonId || undefined} defaults={defaults} kind={kind} defaultStage={createStage} data={data} members={members} busy={busy} submitRef={editorSubmit} onReturnFocus={() => { if (!confirmRef.current) {if(busyRef.current)pendingEditorFocus.current=true;else editorOpener.current?.focus();} }} onClose={() => setEditor(undefined)} onSave={createOpportunity} onCreatePartner={createPartner} onInvalid={message => notify("Check deal details", message, { variant: "error", href: null })} />}
 
- {confirm&&<Dialog open onOpenChange={open=>{if(!open&&!busy){setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={event => { event.preventDefault(); const target = editorSubmit.current ?? detailStageControl.current ?? editorOpener.current ?? cardTriggers.current.get(detailTriggerId.current ?? ""); target?.focus(); }}><DialogHeader><DialogTitle>{confirm.opportunityKind==="grant"?"Confirm grant as approved":"Confirm deal as won"}</DialogTitle><DialogDescription>{confirm.opportunityKind==="grant"?`Confirm that ${confirm.organizationName} has awarded this funding. No invoicing task will be created.`:`Confirm that ${confirm.organizationName} has agreed to this deal. The agreed work and financing will be prepared for the relevant teams.`}</DialogDescription></DialogHeader><div className="grid gap-3 text-sm"><p className="font-medium">{dealLabel(confirm)}</p><div><span className="font-medium">Contributions</span>{confirm.contributions.length?<ul className="mt-1 list-disc pl-5">{confirm.contributions.map((c,i)=><li key={i}>{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}: {c.kind}{c.amountOre?` · NOK ${formatOreNb(BigInt(c.amountOre))}`:""}{c.description?` · ${c.description}`:""}</li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div><div><span className="font-medium">Deliverables</span>{confirm.deliverables.length?<ul className="mt-1 list-disc pl-5">{confirm.deliverables.map((d,i)=><li key={i}><span>{d.title}</span>{d.description&&<p>{d.description}</p>}<p>Owner: {d.ownerMemberId?(members.find(m=>m.id===d.ownerMemberId)?.name??"Member not available"):"Unassigned"} · Due: {d.dueDate??"Not specified"}</p></li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div>{data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <div className="space-y-4"><Button type="button" variant="outline" onClick={()=>setReviewFunding(!reviewFunding)}>{reviewFunding?"Hide funding review":"Review existing funding"}</Button>{reviewFunding&&confirm.contributions.filter(c=>c.kind==="cash"&&c.id).map(c=><div key={c.id} className="rounded-md border p-3"><p className="mb-3 text-sm font-medium">{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}</p><FundingRecovery contributionId={c.id!}/></div>)}</div>}</div><WonBudgetReview key={`${confirm.id}:${confirm.revision}`} deal={confirm} isNew={!!pendingWonInput} busy={busy} onConfirm={()=>void win()} onReviewLatest={()=>void reviewLatest(confirm.id,false)}>{!data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <Button type="button" variant="outline" disabled={busy} onClick={()=>void requestFinanceReview()}>Request Finance review</Button>}<Button variant="outline" disabled={busy} onClick={()=>{setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}>Cancel</Button></WonBudgetReview></DialogContent></Dialog>}
+ {confirm&&<Dialog open onOpenChange={open=>{if(!open&&!busy){setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={event => { event.preventDefault(); const target = editorSubmit.current ?? detailStageControl.current ?? editorOpener.current ?? cardTriggers.current.get(detailTriggerId.current ?? ""); target?.focus(); }}><DialogHeader><DialogTitle>{confirm.opportunityKind==="grant"?"Confirm grant as approved":"Confirm deal as won"}</DialogTitle><DialogDescription>{confirm.opportunityKind==="grant"?`Confirm that ${confirm.organizationName} has awarded this funding. No invoicing task will be created.`:`Confirm that ${confirm.organizationName} has agreed to this deal. The agreed work and financing will be prepared for the relevant teams.`}</DialogDescription></DialogHeader><div className="grid gap-3 text-sm"><p className="font-medium">{dealLabel(confirm)}</p><div><span className="font-medium">Contributions</span>{confirm.contributions.length?<ul className="mt-1 list-disc pl-5">{confirm.contributions.map((c,i)=><li key={i}>{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}: {c.kind}{c.amountOre?` · ${formatNok(BigInt(c.amountOre))}`:""}{c.description?` · ${c.description}`:""}</li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div><div><span className="font-medium">Deliverables</span>{confirm.deliverables.length?<ul className="mt-1 list-disc pl-5">{confirm.deliverables.map((d,i)=><li key={i}><span>{d.title}</span>{d.description&&<p>{d.description}</p>}<p>Owner: {d.ownerMemberId?(members.find(m=>m.id===d.ownerMemberId)?.name??"Member not available"):"Unassigned"} · Due: {d.dueDate??"Not specified"}</p></li>)}</ul>:<p className="text-muted-foreground">None recorded</p>}</div>{data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <div className="space-y-4"><Button type="button" variant="outline" onClick={()=>setReviewFunding(!reviewFunding)}>{reviewFunding?"Hide funding review":"Review existing funding"}</Button>{reviewFunding&&confirm.contributions.filter(c=>c.kind==="cash"&&c.id).map(c=><div key={c.id} className="rounded-md border p-3"><p className="mb-3 text-sm font-medium">{data.seasons.find(s=>s.id===c.seasonId)?.code??"Season"}</p><FundingRecovery contributionId={c.id!}/></div>)}</div>}</div><WonBudgetReview key={`${confirm.id}:${confirm.revision}`} deal={confirm} isNew={!!pendingWonInput} busy={busy} onConfirm={()=>void win()} onReviewLatest={()=>void reviewLatest(confirm.id,false)}>{!data.canReviewFunding && confirm.contributions.some(c=>c.kind==="cash"&&c.id) && <Button type="button" variant="outline" disabled={busy} onClick={()=>void requestFinanceReview()}>Request Finance review</Button>}<Button variant="outline" disabled={busy} onClick={()=>{setConfirm(null);setReviewFunding(false);setPendingWonInput(null);}}>Cancel</Button></WonBudgetReview></DialogContent></Dialog>}
  </main>;
 }
 export default SponsorPipeline;

@@ -15,10 +15,19 @@
 - When a shared control does not cover the interaction, use `node_modules/@ui-sdk/react/docs/llms.txt` to find the SDK's components and behaviors before writing custom keyboard navigation, focus, selection, dismissal, or drag and drop. Reuse the smallest component or behavior that fits. For custom composition, use the component authoring guidance in `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md`.
 - Use Helix components and theme tokens for presentation. Keep workflow rules and persistence in the feature. Verify the affected keyboard and pointer flows, including focus and dismissal where applicable.
 
+## Branch names
+
+- Name branches `<type>/<short-name>`, for example `feat/calendar-week-view`. Use the same type as the PR title: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `build`, `ci` or `chore`.
+- Write the short name in English as two to five lowercase words joined by hyphens. Describe the outcome. When there is a Linear issue, put its ID first: `feat/helix-148-phone-tasks`.
+- Never use an agent, tool or person as the prefix, such as `codex/`, `claude/`, `copilot/`, `cursor/` or `t3/`. If a tool created the branch with such a name, rename it with `git branch -m` before the first push. Do not rename a branch that is already pushed.
+
 ## Local validation and delivery
 
+- Use the [verify skill](.agents/skills/verify/SKILL.md) before calling a visible change done. It runs `npm run verify:quick`, opens the affected screen with `npm run verify:screen`, and shows the evidence.
+- `eslint-suppressions.json` records findings that predate TypeScript linting. Fix new findings instead of adding them.
 - Validate changes locally using an untracked `.env` or `.env.local` file. Hosted staging is no longer part of the delivery workflow.
 - Keep Hobby deployments below Vercel's 12-function cap: target at most 11 functions and consolidate API entrypoints before adding another. `scripts/check-vercel-functions.mjs` enforces this budget against both source routes and generated deployment functions.
+- Keep real people, partner deals and internal notes out of scripts, seeds, tests and docs. Run one-off imports from files outside the repository. `npm run check:secrets` blocks credentials in commits and CI, but it cannot recognize personal data.
 - Use Neon for application data, authentication, and object storage. Do not add Supabase dependencies or import legacy Supabase records.
 - Keep partner email OTP access separate from Google Workspace member authorization. A valid authentication session alone does not grant partner, recruiter, or administrator permissions.
 - Run relevant checks and inspect changed interfaces locally before a production release. Publishing and deploying require the user's authorization.

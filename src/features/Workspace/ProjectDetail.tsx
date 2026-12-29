@@ -5,7 +5,7 @@ import { canEditProject } from "./access";
 import { ProjectPurchases } from "../Finance/ProjectPurchases";
 import { isManagementMember } from "../Finance/purchase-access";
 import { ProjectBudgetsPanel } from "../Finance/ProjectBudgetsPanel";
-import { canManageProject } from "../ProjectManagement/permissions";
+import { canAddTask, canManageProjectWork } from "../ProjectManagement/permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
@@ -50,6 +50,7 @@ import { type TaskStatus } from "../ProjectManagement/types";
 import { ProjectTaskList } from "./ProjectTaskList";
 import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManagement/TaskBoard";
 import { ProjectSidebar } from "./ProjectSidebar";
+import { DriveFilesSection } from "../ProjectManagement/DriveFilesSection";
 
 function InlineProjectField({
   label,
@@ -144,10 +145,10 @@ export function ProjectDetail({
   const showBom = canBrowseProjectBom(directory, project.id);
   const selectedTab = params.get("tab");
   const tab =
-    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
+    selectedTab === "overview" || selectedTab === "activity" || selectedTab === "files" || selectedTab === "budget" || (selectedTab === "bom" && showBom)
       ? selectedTab
       : "tasks";
-  const stackOnNarrow = tab === "budget" || tab === "bom";
+  const stackOnNarrow = tab === "files" || tab === "budget" || tab === "bom";
   const directorySession = useWorkspace();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -234,7 +235,8 @@ export function ProjectDetail({
         ? !item.milestoneId
         : item.milestoneId === selectedMilestone),
   );
-  const canCreate = !!workspace && canManageProject(project, workspace);
+  const canCreate = !!workspace && canAddTask(project, workspace);
+  const canCreateMilestone = !!workspace && canManageProjectWork(project, workspace);
   const canEdit = canEditProject(project, directory);
   function updateView(next: URLSearchParams) {
     navigate({ search: next.toString(), hash: location.hash }, {
@@ -387,6 +389,7 @@ export function ProjectDetail({
             ["overview", "Overview"],
             ["activity", "Activity"],
             ["tasks", "Tasks"],
+            ["files", t("Files")],
             ["budget", "Budget"],
             ...(showBom ? [["bom", t("Bill of materials")]] : []),
           ].map(([value, label]) => (
@@ -429,6 +432,8 @@ export function ProjectDetail({
                 </section>
               ) : tab === "bom" ? (
                 <ProjectBom key={project.id} projectId={project.id} />
+              ) : tab === "files" ? (
+                <div className="mx-auto max-w-4xl py-4"><DriveFilesSection key={project.id} target={{ projectId: project.id }} /></div>
               ) : tab === "budget" ? (
                 <ProjectBudgetsPanel projectId={project.id} title="Budget" />
               ) : loading && !workspace ? (
@@ -484,14 +489,14 @@ export function ProjectDetail({
               onSelect={selectMilestone}
               onSaveProject={saveProjectProperties}
               canEdit={canEdit}
-              canCreate={canCreate}
+              canCreate={canCreateMilestone}
               busy={busy}
               onCreateMilestone={() => setComposer("milestone")}
             />
           </div>
         </TabsContent>
       </Tabs>
-      {composer && workspace && canCreate && (
+      {composer && workspace && (composer === "milestone" ? canCreateMilestone : canCreate) && (
         <TaskComposer
           initialKind={composer}
           initialStatus={composer === "task" ? initialStatus : "todo"}
