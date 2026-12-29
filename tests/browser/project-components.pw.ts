@@ -163,6 +163,7 @@ test("text is edited where it is shown", async ({ page }) => {
   await expect(design(page).getByRole("row", { name: /^Total/ })).toContainText(/1\s800/);
 
   await act(page, "Mechanical steering", "Delete");
+  await expect(dialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(design(page).getByRole("button", { name: "Actions for Mechanical steering" })).toBeFocused();
   await act(page, "Mechanical steering", "Delete");
