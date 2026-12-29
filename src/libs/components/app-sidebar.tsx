@@ -189,6 +189,12 @@ export function AppSidebar({
     activeUrl, location.pathname, production.length, partnerships.length, marketing.length, financeLinks.length,
     recruitingAllowed, workspace?.projectAccess, toggles?.calendar,
   ]);
+  // Opening a group animates its height, so its current page is only in place at the end.
+  function revealAfterOpening(event: React.AnimationEvent<HTMLElement>) {
+    const group = event.target as HTMLElement;
+    if (group.dataset.slot === "collapsible-content" && group.dataset.state === "open"
+      && group.querySelector('[aria-current="page"]')) revealCurrentPage();
+  }
   return (
     <Sidebar className="member-sidebar" {...props}>
       <SidebarHeader className="shrink-0 flex-row items-center justify-between gap-3 py-2">
@@ -216,7 +222,7 @@ export function AppSidebar({
           />
         </div>
       </SidebarHeader>
-      <SidebarContent ref={content} className="gap-1">
+      <SidebarContent ref={content} className="gap-1" onAnimationEnd={revealAfterOpening}>
         <NavMain {...nav} items={personal} />
         <NavMain {...nav} section="Workspace" items={work} />
         <NavMain {...nav} section="Modules" items={modules} />

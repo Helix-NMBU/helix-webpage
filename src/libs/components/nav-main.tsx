@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { IconChevronRight, type TablerIcon } from "@tabler/icons-react";
 import { destinationLink } from "@/features/MemberPlatform/destination-link";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
-import { useSidebarExpansion, type SidebarSection } from "@/features/MemberPlatform/sidebar-expansion";
+import { useSidebarAccordion, type SidebarModule } from "@/features/MemberPlatform/sidebar-expansion";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
 import {
   SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton,
@@ -12,7 +12,7 @@ import {
 } from "@libs/components/ui/sidebar";
 
 export type Destination = { title: string; url: string; icon?: TablerIcon };
-type Module = { id: Exclude<SidebarSection, "chats">; title: string; icon: TablerIcon; items: NavItem[] };
+type Module = { id: SidebarModule; title: string; icon: TablerIcon; items: NavItem[] };
 export type NavItem = Destination | Module;
 
 type Navigation = {
@@ -58,24 +58,37 @@ function containsDestination(item: NavItem, url: string): boolean {
   return "items" in item ? item.items.some(child => containsDestination(child, url)) : item.url === url;
 }
 
-function NavModule({ item, nested = false, ...nav }: Navigation & { item: Module; nested?: boolean }) {
+function useModuleAccordion(nav: Navigation, level: "modules" | SidebarModule, items: NavItem[], openFirst = false) {
+  const modules = items.filter(item => "items" in item);
+  const active = modules.find(item => containsDestination(item, nav.activeUrl));
+  return useSidebarAccordion(nav.owner, level, active?.id ?? null, nav.pathname, openFirst ? modules[0]?.id : undefined);
+}
+
+function NavModule({ item, nested = false, open, onOpenChange, ...nav }: Navigation & {
+  item: Module;
+  nested?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useMemberLanguage();
   const active = containsDestination(item, nav.activeUrl);
-  const { open, toggle } = useSidebarExpansion(nav.owner, item.id, active ? nav.pathname : null, nested);
+  const { openId, toggle } = useModuleAccordion(nav, item.id, item.items, true);
   return (
-    <Collapsible open={open} onOpenChange={toggle} className={nested ? "member-subgroup" : undefined}>
+    <Collapsible open={open} onOpenChange={onOpenChange} className={nested ? "member-subgroup" : undefined}>
       <CollapsibleTrigger asChild>
         <SidebarMenuButton className="h-auto! min-h-7.5" disabled={nav.disabled} isActive={active && !open}>
           <item.icon aria-hidden="true" />
           <span className="leading-tight">{t(item.title)}</span>
-          <IconChevronRight aria-hidden="true" className={open ? "ml-auto size-4 rotate-90 transition-transform" : "ml-auto size-4 transition-transform"} />
+          <IconChevronRight aria-hidden="true" className={`ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         </SidebarMenuButton>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <SidebarMenuSub className="mr-0 border-l-0 pr-0">
           {item.items.map(child => (
             <SidebarMenuSubItem key={"items" in child ? child.id : child.url}>
-              {"items" in child ? <NavModule item={child} nested {...nav} /> : <NavDestination item={child} nested {...nav} />}
+              {"items" in child
+                ? <NavModule item={child} nested open={openId === child.id} onOpenChange={open => toggle(child.id, open)} {...nav} />
+                : <NavDestination item={child} nested {...nav} />}
             </SidebarMenuSubItem>
           ))}
         </SidebarMenuSub>
@@ -87,6 +100,7 @@ function NavModule({ item, nested = false, ...nav }: Navigation & { item: Module
 export function NavMain({ section, items, ...nav }: Navigation & { section?: string; items: NavItem[] }) {
   const { t } = useMemberLanguage();
   const visible = items.filter(item => !("items" in item) || item.items.length);
+  const { openId, toggle } = useModuleAccordion(nav, "modules", visible);
   if (!visible.length) return null;
   return (
     <SidebarGroup>
@@ -94,7 +108,9 @@ export function NavMain({ section, items, ...nav }: Navigation & { section?: str
       <SidebarMenu>
         {visible.map(item => (
           <SidebarMenuItem key={"items" in item ? item.id : item.url}>
-            {"items" in item ? <NavModule item={item} {...nav} /> : <NavDestination item={item} {...nav} />}
+            {"items" in item
+              ? <NavModule item={item} open={openId === item.id} onOpenChange={open => toggle(item.id, open)} {...nav} />
+              : <NavDestination item={item} {...nav} />}
           </SidebarMenuItem>
         ))}
       </SidebarMenu>

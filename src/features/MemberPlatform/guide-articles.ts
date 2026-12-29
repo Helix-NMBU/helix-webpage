@@ -75,13 +75,13 @@ export const articles: readonly GuideTopic[] = [
       "Open My tasks near the top for your assignments. Under Workspace, choose Projects for the full project directory.",
       "If you see Modules, select a module name to show its tools. The available links depend on your access and the work in this season.",
       "Find Members and Departments under Organization. To see people you have starred, open Members and select Favorites.",
-    ], "Helix remembers which modules you expanded for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
+    ], "Opening a module closes the one that was open. Helix remembers your choice for this account on this device.", "Following a link can open a collapsed module. If a tool is missing, check your access with the department lead."),
     nb: article("Finn frem i sidepanelet", "Du finner lenkene du har tilgang til under Arbeidsområde, Moduler og Organisasjon.", [
       "Velg Søk øverst, eller trykk ⌘K på Mac eller Ctrl K på Windows, for å finne en side, et prosjekt, en oppgave eller en person. Bruk piltastene og Enter for å åpne et treff.",
       "Åpne Mine oppgaver øverst for å se det du har fått tildelt. Velg Prosjekter under Arbeidsområde for å se hele prosjektlisten.",
       "Hvis du ser Moduler, velger du modulnavnet for å vise verktøyene. Hvilke lenker du ser, avhenger av tilgangen din og arbeidet i denne sesongen.",
       "Du finner Medlemmer og Avdelinger under Organisasjon. Velg Favoritter i medlemslisten for å se dem du har merket med stjerne.",
-    ], "Helix husker hvilke moduler du har åpnet for denne kontoen på denne enheten.", "En lenke kan åpne en lukket modul. Hvis du savner et verktøy, kan du be avdelingslederen sjekke tilgangen din."),
+    ], "Når du åpner en modul, lukkes den som var åpen. Helix husker valget ditt for denne kontoen på denne enheten.", "En lenke kan åpne en lukket modul. Hvis du savner et verktøy, kan du be avdelingslederen sjekke tilgangen din."),
   },
   {
     id: "tasks", group: "Work", feature: "projects",

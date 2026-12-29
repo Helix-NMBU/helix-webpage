@@ -19,7 +19,8 @@ describe("member navigation", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     for (const owner of ["alice", "bob"]) {
-      for (const section of ["modules", "finance"]) localStorage.removeItem(`helix-member-navigation-v1:${owner}:${section}`);
+      localStorage.removeItem(`helix-member-navigation-v1:${owner}:modules`);
+      for (const level of ["modules", "business"]) localStorage.removeItem(`helix-member-navigation-v2:${owner}:${level}`);
     }
     container.remove();
     vi.useRealTimers();
@@ -93,5 +94,37 @@ describe("member navigation", () => {
     expect(finance().getAttribute("aria-expanded")).toBe("false");
     expect(localStorage.getItem(legacyKey)).toBe("closed");
     expect(container.querySelector("[aria-keyshortcuts]")).toBeNull();
+  });
+  it("keeps at most one module open at each level", async () => {
+    const render = async (activeUrl: string) => {
+      await act(async () => root.render(<TooltipProvider><SidebarProvider>
+        <NavMain owner="alice" activeUrl={activeUrl} pathname={activeUrl}
+          disabled={false} onNavigate={vi.fn()} onIntent={vi.fn()} items={[
+            { title: "Business", id: "business", icon: IconWallet, items: [
+              { title: "Partnerships", id: "partnerships", icon: IconWallet, items: [{ title: "Pipeline", url: "/pipeline" }] },
+              { title: "Marketing", id: "marketing", icon: IconWallet, items: [{ title: "Tasks", url: "/business/tasks" }] },
+            ] },
+            { title: "Finance", id: "finance", icon: IconWallet, items: [{ title: "Budgets", url: "/finance/budgets" }] },
+          ]} />
+      </SidebarProvider></TooltipProvider>));
+    };
+    const expanded = () => [...container.querySelectorAll('[aria-expanded="true"]')].map(button => button.textContent);
+    const click = (title: string) => act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(button => button.textContent === title)!.click();
+    });
+    await render("/");
+    expect(expanded()).toEqual([]);
+    await click("Business");
+    expect(expanded()).toEqual(["Business", "Partnerships"]);
+    await click("Marketing");
+    expect(expanded()).toEqual(["Business", "Marketing"]);
+    await click("Finance");
+    expect(expanded()).toEqual(["Finance"]);
+    await render("/pipeline");
+    expect(expanded()).toEqual(["Business", "Partnerships"]);
+    await click("Finance");
+    expect(expanded()).toEqual(["Finance"]);
+    await click("Finance");
+    expect(expanded()).toEqual([]);
   });
 });

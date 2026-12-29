@@ -103,6 +103,7 @@ describe("internal member platform", () => {
     localStorage.removeItem(`helix-member-view-preferences:${encodeURIComponent(signedIn.account.email.toLowerCase())}:/members`);
     for (const section of ["production", "business", "partnerships", "marketing", "finance", "recruiting", "workspace", "modules", "organization", "chats"]) {
       localStorage.removeItem("helix-member-navigation-v1:member:" + section);
+      localStorage.removeItem("helix-member-navigation-v2:member:" + section);
     }
     vi.stubEnv("VITE_MEMBER_PLATFORM", "true");
     recruitment.session.mockReset().mockRejectedValue(new RecruitmentRequestError("Recruiter access required", 403));
@@ -296,10 +297,7 @@ describe("internal member platform", () => {
       .filter(url => /^\/api\/partner-deals\?view=(pipeline|shared)$/.test(url));
 
     await open("/");
-    await act(async () => {
-      sidebarItem("Business & Marketing")!.click();
-      sidebarItem("Finance")!.click();
-    });
+    await act(async () => sidebarItem("Business & Marketing")!.click());
     for (const href of ["/sponsor-pipeline", "/companies", "/contacts", "/partner-deals"]) {
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
       await act(async () => link.focus());
@@ -384,11 +382,11 @@ describe("internal member platform", () => {
       { id: "old", season: "S26", moduleKeys: ["production"] },
     ];
     await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
+    const moduleLinks = () => [...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"));
     await act(async () => sidebarItem("Production")!.click());
+    expect(moduleLinks()).toEqual(["/production/projects", "/production/tasks", "/production/bom"]);
     await act(async () => sidebarItem("Business & Marketing")!.click());
-    expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"))).toEqual([
-      "/production/projects", "/production/tasks", "/production/bom", "/business/projects", "/business/tasks",
-    ]);
+    expect(moduleLinks()).toEqual(["/business/projects", "/business/tasks"]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
     const revoked = holdRequest("/api/member-login?__module=workspace");
     await act(async () => window.dispatchEvent(new Event("helix-workspace-updated")));

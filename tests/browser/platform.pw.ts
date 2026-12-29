@@ -98,14 +98,17 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(content.locator("[aria-keyshortcuts]")).toHaveCount(0);
   await button("Production").press("Enter");
   await expect(button("Production")).toBeFocused();
+  const links = content.locator('[data-sidebar="menu-sub-button"]');
+  await expect(links).toHaveText(["Projects", "Tasks", "Bill of materials", "Vehicle systems"]);
   await button("Business & Marketing").click();
-  await button("Finance").press("Space");
+  await expect(button("Production")).toHaveAttribute("aria-expanded", "false");
+  await expect(links).toHaveText(["Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Partner access", "Deliverables"]);
+  await button("Marketing").click();
+  await expect(links).toHaveText(["Projects", "Tasks"]);
   await button("Recruiting").press("Enter");
-  await expect(content.locator('[data-sidebar="menu-sub-button"]')).toHaveText([
-    "Projects", "Tasks", "Bill of materials", "Vehicle systems", "Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Partner access", "Deliverables", "Projects", "Tasks",
-    "Income & Spend", "Budgets", "Purchases", "Tasks", "Applications", "Positions",
-  ]);
-  await button("Production").click();
+  await expect(links).toHaveText(["Applications", "Positions"]);
+  await button("Finance").press("Space");
+  await expect(links).toHaveText(["Income & Spend", "Budgets", "Purchases", "Tasks"]);
   const labels = content.locator('h2[data-sidebar="group-label"]');
   await expect(labels).toHaveText(["Workspace", "Modules", "Organization"]);
   await expect(labels.locator("svg, button")).toHaveCount(0);
@@ -123,7 +126,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(labels).toHaveText(["Arbeidsområde", "Moduler", "Organisasjon"]);
   await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "true");
   await expect(content.getByRole("link", { name: "Stykkliste", exact: true })).toHaveAttribute("href", "/production/bom");
-  await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "false");
   const active = content.locator('[aria-current="page"]');
   await expect(active).toHaveText("Oppgaver");
   await expect(active).toBeInViewport();
@@ -131,7 +134,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await content.getByRole("link", { name: "Hjem", exact: true }).click();
   await expect(content.getByRole("link", { name: "Avdelinger", exact: true })).toBeVisible();
   await expect(button("Produksjon")).toHaveAttribute("aria-expanded", "false");
-  await expect(button("Forretning og markedsføring")).toHaveAttribute("aria-expanded", "true");
+  await expect(button("Økonomi")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("recruiting pages and management purchase registration work from the sidebar", async ({ page }) => {
