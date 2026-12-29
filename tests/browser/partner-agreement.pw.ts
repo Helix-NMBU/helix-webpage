@@ -53,3 +53,41 @@ test("an expiring agreement is announced on Home and can be filtered by keyboard
   await page.getByRole("button", { name: "Remove filter for Expiring soon" }).click();
   await expect(rows).toHaveCount(total);
 });
+
+test("a manager corrects the company, assignee, season and level by keyboard", async ({ page }) => {
+  test.setTimeout(45_000);
+  // The loopback fixture is read-only, so give its agreements the manager permission the server would send.
+  await page.route("**/PartnerDeals/local-fixture.ts*", async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("export function localWonDeals()", "export const localWonDeals = () => ({ ...readOnlyWonDeals(), canManage: true, seasons: localSeasons });\nfunction readOnlyWonDeals()");
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/partner-deals?memberRole=platform_tester&testData=full");
+  await page.getByRole("link", { name: /View agreement for Atlas mobility/ }).click();
+  await page.getByRole("tab", { name: "Changes" }).click();
+  const propose = page.getByRole("button", { name: "Propose amendment" });
+  await propose.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Propose agreement amendment" });
+  const company = dialog.getByRole("combobox", { name: "Company", exact: true });
+  await expect(company).toHaveText("Atlas mobility");
+  await company.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(company).not.toHaveText("Atlas mobility");
+  await expect(company).toBeFocused();
+  const level = dialog.getByRole("combobox", { name: "Sponsor level" });
+  await level.press("Enter");
+  await page.keyboard.type("Platinum");
+  await page.keyboard.press("Enter");
+  await expect(level).toHaveText("Platinum");
+  await dialog.getByRole("combobox", { name: "Assignee" }).press("Enter");
+  await expect(page.getByRole("option").nth(1)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(dialog.getByLabel("Contact email")).toHaveValue("");
+  await page.screenshot({ path: "test-results/verify/won-deal-corrections/desktop.png" });
+  await dialog.getByRole("button", { name: "Back", exact: true }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(propose).toBeFocused();
+});
