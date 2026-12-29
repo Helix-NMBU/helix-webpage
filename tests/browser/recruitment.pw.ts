@@ -5,9 +5,7 @@ const url = "/recruiting/applications?memberRole=platform_tester&testData=full";
 const column = (page: Page, stage: string) => page.getByRole("region", { name: `${stage} column` });
 const card = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
 async function showBoard(page: Page) {
-  await page.getByRole("button", { name: "Application display settings" }).click();
   await page.getByRole("button", { name: "Board", exact: true }).click();
-  await page.keyboard.press("Escape");
 }
 
 test.beforeEach(({ page }) => returningMember(page));

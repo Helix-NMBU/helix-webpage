@@ -108,14 +108,14 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Projects", to: "/projects" }],
     en: article("Explore projects and milestones", "Compare projects across departments or focus on one department.", [
       "Choose Projects under Workspace. For one department, open Organization, select Departments and choose Projects on the department page.",
-      "Use Project display settings to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
+      "Use the layout buttons above the projects to switch between List, Board and Timeline. If you can edit a project, drag its card or press Space, use the left or right arrow and press Space to drop it.",
       "Open a project and select Tasks. List and Board show the same tasks. Select a milestone to filter both layouts.",
       "Use Overview for the brief, Activity for status changes and Budget for costs you can view.",
       "Use Files to choose the project’s folder in Google Drive and attach the files people need. Anyone who can open the project can update them. Drive still controls who can open each file.",
     ], "The same project can appear in several department groups and still count once in the total.", "Clear the search and filters, then check the season if a project is missing."),
     nb: article("Finn prosjekter og milepæler", "Sammenlign prosjekter på tvers av avdelinger eller se én avdeling om gangen.", [
       "Velg Prosjekter under Arbeidsområde. For én avdeling åpner du Avdelinger under Organisasjon og velger Prosjekter på avdelingssiden.",
-      "Bytt mellom liste, tavle og tidslinje i visningsinnstillingene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
+      "Bytt mellom liste, tavle og tidslinje med visningsknappene over prosjektene. Har du redigeringstilgang, kan du dra et kort eller trykke mellomrom, flytte det med piltastene og trykke mellomrom igjen.",
       "Åpne et prosjekt og velg Tasks. Listen og tavlen viser de samme oppgavene. Velg en milepæl for å filtrere begge visningene.",
       "Du finner prosjektbeskrivelsen under Overview, statusendringer under Activity og kostnader du har tilgang til under Budget.",
       "Under Filer velger du prosjektets mappe i Google Disk og legger ved filene folk trenger. Alle som kan åpne prosjektet, kan oppdatere dem. Google Disk styrer fortsatt hvem som kan åpne hver fil.",
@@ -154,13 +154,13 @@ export const articles: readonly GuideTopic[] = [
     en: article("Plan a project and assign tasks", "Department leads and project managers can plan work within their scope.", [
       "In Projects, select New project. Enter a name, assign a lead and check the area, department and dates. Choose Create project.",
       "Open the project. Select the plus (+) beside Milestones, enter a title and due date and choose Create milestone.",
-      "Open Tasks, switch to List under Project task filters and view and select New task.",
+      "Open Tasks, select List above the tasks and select New task.",
       "Enter a title, select the milestone, assignee and due date and choose Backlog for future work or Todo for work ready to start. Select Create task.",
     ], "The task appears in the project’s task list. You can also find it on the department’s Tasks board.", "If you cannot select a milestone, create one in the same project before adding the task."),
     nb: article("Planlegg et prosjekt og fordel oppgaver", "Avdelingsledere og prosjektansvarlige kan planlegge arbeid på sine områder.", [
       "Velg Nytt prosjekt i Prosjekter. Skriv navn, velg prosjektleder og sjekk område, avdeling og datoer. Velg Create project.",
       "Åpne prosjektet og velg plusstegnet (+) ved Milestones. Skriv inn tittel og frist og velg Create milestone.",
-      "Åpne Tasks, velg Liste under Filtre og visning for prosjektoppgaver og deretter New task.",
+      "Åpne Tasks, velg Liste over oppgavene og deretter New task.",
       "Skriv tittel og velg milepæl, ansvarlig og frist. Bruk Backlog for senere arbeid eller Todo for oppgaver som kan startes nå. Velg Create task.",
     ], "Du finner oppgaven i oppgavelisten for prosjektet og på tavlen under Oppgaver i avdelingen.", "Hvis du ikke kan velge en milepæl, opprett en i samme prosjekt før du legger til oppgaven."),
   },
@@ -461,13 +461,13 @@ export const articles: readonly GuideTopic[] = [
     id: "recruiting", group: "Partnerships and recruitment", feature: "recruiting",
     links: [{ label: "Applications", to: "/recruiting/applications" }, { label: "Positions", to: "/recruiting/positions" }],
     en: article("Review applications and manage positions", "Recruiters with active access can review applicants and maintain openings.", [
-      "Under Modules, open Recruiting and choose Applications. Filter by stage, season or position. Use display settings to group applications or switch to the board.",
+      "Under Modules, open Recruiting and choose Applications. Filter by stage, season or position. Use the layout buttons to switch to the board, or display settings to group applications.",
       "Change the stage in the list, or move the card on the board. The stages are New, Reviewing, Interview, Offer, Accepted and Rejected.",
       "Open the application to review its details. Reject application moves it to Rejected after confirmation and can send an email. Rejected applications and files are deleted after 60 days. Delete application removes them permanently at once.",
       "Open Positions to filter by visibility or group by department. Check the description and visibility before saving.",
     ], "The season shows the updated applications and positions. Visible openings can appear on the public site.", "Clear the search and select All positions before recreating a missing position."),
     nb: article("Vurder søknader og administrer stillinger", "Medlemmer med aktiv rekrutteringstilgang kan vurdere søkere og vedlikeholde utlysninger.", [
-      "Åpne Rekruttering under Moduler og velg Søknader. Filtrer etter steg, sesong eller stilling. Bruk visningsinnstillingene for å gruppere søknader eller bytte til tavle.",
+      "Åpne Rekruttering under Moduler og velg Søknader. Filtrer etter steg, sesong eller stilling. Bruk visningsknappene for å bytte til tavle, eller visningsinnstillingene for å gruppere søknader.",
       "Endre steget i listen, eller flytt kortet på tavlen. Stegene er Ny, Vurderes, Intervju, Tilbud, Akseptert og Avslått.",
       "Åpne søknaden for å se opplysningene. Avslå søknad flytter den til Avslått når du bekrefter, og kan sende e-post. Avslåtte søknader og filer slettes etter 60 dager. Slett søknad sletter dem permanent med en gang.",
       "Åpne Stillinger for å filtrere etter synlighet eller gruppere etter avdeling. Sjekk beskrivelsen og synligheten før du lagrer.",

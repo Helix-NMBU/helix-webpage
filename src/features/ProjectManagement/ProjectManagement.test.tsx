@@ -472,8 +472,11 @@ describe("project management interface", () => {
   });
   it("switches My tasks to Board while retaining filters, properties and task-only assignment scope", async () => {
     const router = await open("overview", true, "?status=blocked&columns=milestone&group=due");
+    const layout = (name: string) => container.querySelector<HTMLButtonElement>(`[aria-label="Task layout"] [aria-label="${name}"]`)!;
+    expect(layout("List").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => layout("Board").click());
+    expect(layout("Board").getAttribute("aria-pressed")).toBe("true");
     await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Task filters and view"]')!.click());
-    await click("Board");
     expect(new URLSearchParams(router.state.location.search).get("view")).toBe("board");
     const board = container.querySelector('[aria-label="Task board"]')!;
     expect(board.querySelectorAll('[role="article"]')).toHaveLength(1);
@@ -481,7 +484,7 @@ describe("project management interface", () => {
     expect(board.querySelector('a[href*="?milestone="]')).not.toBeNull();
     expect(board.querySelector('[aria-label^="Assigned to"]')).toBeNull();
     expect(document.querySelector<HTMLButtonElement>('#personal-group')?.disabled).toBe(true);
-    await click("List");
+    await act(async () => layout("List").click());
     expect(container.querySelector('tbody[aria-label="Overdue"]')).not.toBeNull();
     expect(new URLSearchParams(router.state.location.search).get("group")).toBe("due");
   });

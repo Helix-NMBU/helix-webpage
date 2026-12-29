@@ -21,11 +21,11 @@ test("task filter chips clear independently of layout and view settings", async 
   await settings.press("Enter");
   await page.locator("#personal-status").click();
   await page.getByRole("option", { name: "Blocked", exact: true }).click();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(settings).toBeFocused();
   const chip = page.getByRole("button", { name: "Remove Status filter" });
   await expect(chip).toHaveText("Status: Blocked");
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   await chip.press("Enter");
   await expect(chip).toHaveCount(0);
   await expect(settings).toBeFocused();
@@ -35,8 +35,8 @@ test("task filter chips clear independently of layout and view settings", async 
   await page.locator("#personal-status").click();
   await page.getByRole("option", { name: "Done", exact: true }).click();
   await page.getByRole("switch", { name: "Completed tasks" }).click();
-  await page.getByRole("button", { name: "List", exact: true }).click();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByText("No matching tasks", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).last().press("Enter");
   await expect(settings).toBeFocused();

@@ -8,9 +8,6 @@ import {
   IconCalendar,
   IconCircleCheck,
   IconCircleDotted,
-  IconLayoutGridFilled,
-  IconMenu2,
-  IconTimeline,
   IconUser,
 } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -24,7 +21,6 @@ import {
   defaultProjectGrouping,
   PROJECT_COLUMNS,
   PROJECT_COMPLETION_OPTIONS,
-  PROJECT_LAYOUTS,
   PROJECT_ORDER,
   type ProjectView,
 } from "./project-view";
@@ -32,7 +28,6 @@ import type { WorkspaceDirectory } from "./types";
 
 type Choices = ComponentProps<typeof Choice>["options"];
 type FilterKey = "department" | "lead" | "priority" | "completion" | "status" | "due";
-const layoutIcons = { list: IconMenu2, board: IconLayoutGridFilled, timeline: IconTimeline };
 
 export function ProjectViewMenu({
   data,
@@ -143,25 +138,7 @@ export function ProjectViewMenu({
         onReset={() => onReset("filters")}
       />
       <DirectoryDisplayMenu label="Project display settings" customized={customized} onReset={() => onReset("display")}>
-        <div role="group" aria-label={t("Project layout")} className="grid grid-cols-3 gap-1.5 px-2.5 pt-4 pb-5">
-          {(Object.keys(layoutIcons) as ProjectView["view"][]).map((value) => {
-            const Icon = layoutIcons[value];
-            return (
-              <Button
-                key={value}
-                size="xs"
-                variant="secondary"
-                aria-pressed={value === options.view}
-                className="h-7"
-                onClick={() => onChange("view", value)}
-              >
-                <Icon aria-hidden="true" className="size-4!" />
-                {t(PROJECT_LAYOUTS[value])}
-              </Button>
-            );
-          })}
-        </div>
-        <div className="project-settings grid gap-2 px-4 pb-3">
+        <div className="project-settings grid gap-2 px-4 py-3">
           {field("group", "Grouping", [
             ...(options.view === "board" ? [] : [{ value: "none", label: t("No grouping") }]),
             { value: "status", label: t("Status") },

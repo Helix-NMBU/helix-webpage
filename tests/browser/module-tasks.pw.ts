@@ -16,12 +16,12 @@ test("module filters, layout and task focus survive detail and Back", async ({ p
   await expect(opener).toBeVisible();
   await expect(region.getByRole("button", { name: other, exact: true })).toHaveCount(0);
   const settings = region.getByLabel("Project task filters and view");
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   await settings.press("Enter");
   for (const [id, value] of [["project", "Chassis & assembly"], ["team", "Electronics"], ["assignee", "Sam Example"], ["deadline", "Next 7 days"]]) {
     await page.locator("#project-task-" + id).click();
     await page.getByRole("option", { name: value, exact: true }).click();
   }
-  await page.getByRole("button", { name: "Board", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(settings).toBeFocused();
   await expect(region.getByRole("article")).toHaveCount(1);

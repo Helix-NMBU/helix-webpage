@@ -12,6 +12,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@libs/components/ui/pop
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from "@libs/components/ui/command";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Input } from "@libs/components/ui/input";
+import { taskLayouts, ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { fieldNames, properties, projectProperties, type Fields, type Field } from "./profile-view";
 
@@ -99,6 +100,15 @@ export function ProfileControls({
   );
   return (
     <>
+      {!projects && (
+        <ViewSwitch
+          compact
+          label="Task layout"
+          options={taskLayouts}
+          value={board ? "board" : "list"}
+          onChange={(view) => change("view", view)}
+        />
+      )}
       <Popover open={open} onOpenChange={toggle}>
         <PopoverTrigger asChild>
           <Button
@@ -169,22 +179,6 @@ export function ProfileControls({
           align="end"
           className="max-h-[75svh] w-[302px] space-y-3 overflow-y-auto text-xs [&_[data-slot=select-trigger]]:h-7 [&_[data-slot=select-trigger]]:text-xs"
         >
-          {!projects && (
-            <div className="flex gap-2">
-              {["list", "board"].map((view) => (
-                <Button
-                  key={view}
-                  variant="outline"
-                  size="sm"
-                  className={pill + " flex-1 capitalize"}
-                  aria-pressed={view === (board ? "board" : "list")}
-                  onClick={() => change("view", view)}
-                >
-                  {view === "list" ? "List" : "Board"}
-                </Button>
-              ))}
-            </div>
-          )}
           {!projects && !board && (
             <>
               {field("group", "Grouping", grouping, "status")}
