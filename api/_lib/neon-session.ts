@@ -41,7 +41,7 @@ export async function verifyGoogleIdToken(
   idToken: string,
   env: NodeJS.ProcessEnv = process.env,
   jwksUrl = GOOGLE_JWKS_URL,
-): Promise<Pick<WorkspaceProof, "email" | "emailVerified" | "hd" | "googleSub"> | null> {
+): Promise<(Pick<WorkspaceProof, "email" | "emailVerified" | "hd" | "googleSub"> & { picture?: string }) | null> {
   const audience = env.GOOGLE_CLIENT_ID;
   if (!audience) throw new MemberCvError(503, "Member Google sign-in is not configured.");
   try {
@@ -57,6 +57,7 @@ export async function verifyGoogleIdToken(
       email: email.toLowerCase(),
       emailVerified: payload.email_verified === true,
       hd: typeof payload.hd === "string" ? payload.hd : undefined,
+      ...(typeof payload.picture === "string" ? { picture: payload.picture } : {}),
     };
   } catch (error) {
     if (error instanceof MemberCvError) throw error;

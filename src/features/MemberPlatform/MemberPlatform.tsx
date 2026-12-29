@@ -1,5 +1,5 @@
 import { lazy, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { ProfileContentSkeleton, WorkspaceShellSkeleton } from "./LoadingSkeletons";
+import { ProfileContentSkeleton, ReviewCardsSkeleton, WorkspaceShellSkeleton } from "./LoadingSkeletons";
 import {
   Navigate,
   Outlet,
@@ -31,17 +31,19 @@ import { MemberAccountProvider } from "./MemberAccountContext";
 import { MemberLanguageProvider } from "./MemberLanguage";
 import { isLocalMemberMode } from "./local-mode";
 import { selectLocalMemberProfile } from "./local-member-profile-selection";
-import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature } from "./MemberFeatureAccess";
+import { MemberFeatureAccessProvider, RequireEnabledFeature, RequireMemberFeature, useMemberFeatureAccess } from "./MemberFeatureAccess";
 import { clearGmailSessionCache } from "./gmail-session-cache";
+import { clearMemberSessionState } from "./member-session-state";
 import { RecruitmentAccess, RecruitmentAccessProvider } from "./RecruitmentAccess";
 import { FinanceAccessProvider, FinanceGate } from "./FinanceAccess";
 import { taskScopeKeys, taskScopes } from "../ProjectManagement/task-scopes";
 import { financeRoutes } from "../Finance/routes";
+import { HomePage } from "../MemberHome/HomePage";
 import { WorkspaceProvider } from "../Workspace/WorkspaceContext";
 import {
+  ChatPage,
   MemberSettingsPreview,
   TeamWorkspacePreview,
-  WorkspaceHomePreview,
 } from "./WorkspacePreview";
 import "@fontsource-variable/geist";
 import "./member-platform.css";
@@ -54,6 +56,8 @@ const FinanceReviews = lazy(() => import("../PartnerDeals/FinanceReviews"));
 const WonDeals = lazy(memberPages.WonDeals);
 const PartnerDirectory = lazy(memberPages.PartnerDirectory);
 const SponsorPipeline = lazy(memberPages.SponsorPipeline);
+const PartnerRequests = lazy(memberPages.PartnerRequests);
+const PartnerAccess = lazy(memberPages.PartnerAccess);
 const UserGuide = lazy(() => import("./UserGuide"));
 const CalendarPage = lazy(memberPages.CalendarPage);
 const MailWorkspace = lazy(memberPages.MailWorkspace);
@@ -137,13 +141,14 @@ export function MemberAccess({ children }: { children?: ReactNode }) {
     };
   }, [attempt]);
   // Explicit sign-out can leave the member routes before the session watcher
-  // observes expiry. Keep mail across page changes only within this workspace.
-  useEffect(() => () => clearGmailSessionCache(), []);
+  // observes expiry. Keep mail, drafts and filters only within this workspace.
+  useEffect(() => () => { clearGmailSessionCache(); clearMemberSessionState(); }, []);
   useEffect(() => {
     // The CV editor manages its own session expiry and unsaved input.
     if (location.pathname === "/profile") return;
     return watchMemberSession(() => {
       clearGmailSessionCache();
+      clearMemberSessionState();
       navigate("/login", { replace: true });
     }, undefined, { current: landing?.userId ?? null });
   }, [navigate, location.pathname, landing?.userId]);
@@ -210,6 +215,14 @@ function RecruitmentFeatureRoute() {
   return <RequireMemberFeature feature="recruitment.manage"><RecruitmentAccess><RecruitmentPortal /></RecruitmentAccess></RequireMemberFeature>;
 }
 
+function FinanceReviewsRoute() {
+  const { member, status, reload } = useMemberFeatureAccess();
+  if (status === "loading") return <ReviewCardsSkeleton label="Loading funding reviews" />;
+  if (status === "unavailable") return <Button variant="outline" className="self-start" onClick={reload}>Try again</Button>;
+  if (!member?.sponsorPages.financeReviews) return <Navigate to="/" replace />;
+  return <FinanceGate page="overview"><FinanceReviews /></FinanceGate>;
+}
+
 export default function MemberPlatform() {
   return (
     <MemberThemeProvider>
@@ -221,8 +234,9 @@ export default function MemberPlatform() {
             <Route path="/login" element={<CVBankLogin />} />
             <Route path="/" element={<MemberAccess />}>
               <Route element={<MemberShell />}>
-                <Route index element={<WorkspaceHomePreview />} />
-                <Route path="chats/:chatId" element={<WorkspaceHomePreview />} />
+                <Route index element={<HomePage />} />
+                <Route path="chats" element={<ChatPage />} />
+                <Route path="chats/:chatId" element={<ChatPage />} />
                 <Route path="profile" element={<MemberProfileRoute />} />
                 <Route path="calendar" element={<RequireEnabledFeature feature="calendar"><CalendarPage /></RequireEnabledFeature>} />
                 <Route path="recruiting" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
@@ -232,8 +246,10 @@ export default function MemberPlatform() {
                 <Route path="contacts" element={<PartnerDirectory key="contacts" kind="contact" />} />
                 <Route path="sponsor-pipeline" element={<SponsorPipeline />} />
                 <Route path="partner-deals" element={<WonDeals />} />
+                <Route path="partner-requests" element={<PartnerRequests />} />
+                <Route path="partner-access" element={<PartnerAccess />} />
                 <Route path="finance/funding-applications" element={<FundingApplications />} />
-                <Route path="finance/sponsor-reviews" element={<FinanceReviews />} />
+                <Route path="finance/sponsor-reviews" element={<FinanceReviewsRoute />} />
                 <Route path="finance" element={<FinanceEntry page="overview" />} />
                 <Route path={financeRoutes.purchases} element={<ManagementPurchasesPage />} />
                 <Route path="departments/management/purchases" element={<LegacyMemberRedirect to={financeRoutes.purchases} />} />

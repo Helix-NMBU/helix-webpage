@@ -81,7 +81,7 @@ describe("installed Neon SDK OTP and session contract", () => {
     const auth = authClient();
     const invalidate = vi.fn();
     const reload = vi.fn();
-    const stop = watchPartnerAuthSession(invalidate, reload, auth);
+    const stop = watchPartnerAuthSession(invalidate, reload, vi.fn(), auth);
     expect(invalidate).toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
     expect(reload).toHaveBeenCalled();
@@ -95,6 +95,41 @@ describe("installed Neon SDK OTP and session contract", () => {
     expect(invalidate).not.toHaveBeenCalled();
     // Nanostores defers its on-unmount cleanup. Keep fetch mocked until the
     // SDK has stopped its refresh manager and aborted any pending query.
+    await vi.advanceTimersByTimeAsync(1500);
+    vi.useRealTimers();
+  });
+
+  it("revalidates the same user silently and invalidates a changed or ended session", async () => {
+    vi.useFakeTimers();
+    let user: { id: string } | null = { id: "first" };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(user && { user, session: { id: "session-" + user.id } })));
+    const auth = authClient();
+    const invalidate = vi.fn();
+    const reload = vi.fn();
+    const revalidate = vi.fn();
+    const stop = watchPartnerAuthSession(invalidate, reload, revalidate, auth);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenLastCalledWith(true);
+    invalidate.mockClear();
+    reload.mockClear();
+    revalidate.mockClear();
+
+    await auth.useSession.get().refetch();
+    expect(revalidate).toHaveBeenCalledOnce();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    user = { id: "second" };
+    await auth.useSession.get().refetch();
+    expect(invalidate).toHaveBeenCalled();
+    expect(reload).toHaveBeenLastCalledWith(true);
+
+    invalidate.mockClear();
+    user = null;
+    await auth.useSession.get().refetch();
+    expect(invalidate).toHaveBeenCalled();
+    expect(reload).toHaveBeenLastCalledWith(false);
+    stop();
     await vi.advanceTimersByTimeAsync(1500);
     vi.useRealTimers();
   });

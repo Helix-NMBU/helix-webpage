@@ -6,9 +6,16 @@ import { MemberCvError } from "./member-cv-error.js";
 import { withVerifyFullSsl } from "./pg-ssl.js";
 import { createWebsiteStorage, type WebsiteStorage } from "./website-storage.js";
 import { createWebsiteMailer, type EmailStatus, type WebsiteMailer } from "./website-email.js";
-import { applicationId, isApplicationPath, parseApplication, parseCv, parseWebsitePosition, type ApplicationRow, type ManagedWebsitePosition, type WebsitePosition } from "./website-validation.js";
+import { applicationId, applicationStage, isApplicationPath, parseApplication, parseCv, parseWebsitePosition, type ApplicationRow, type ManagedWebsitePosition, type WebsitePosition } from "./website-validation.js";
 import { positionContactMembers, selectedPositionContact } from "./position-contacts.js";
 import { memberContact, type PositionContactMember } from "../../src/features/Recruitment/position-contact.js";
+import { REJECTED_RETENTION_DAYS } from "../../src/features/Recruitment/stages.js";
+
+// An application past its erasure date is gone for recruiters, even before the daily run.
+const RETAINED = `(rejected_at is null or rejected_at > now() - interval '${REJECTED_RETENTION_DAYS} days')`;
+const STAGE_CONFLICT = "Someone else has already moved this application. Reload to see its current stage.";
+const NEWER_APPLICATION = "This applicant has applied again this season. Continue with the newer application.";
+const ERASURE_FILE_LIMIT = 200;
 
 type StoredPosition = WebsitePosition & { contactMemberId?: string };
 
@@ -26,7 +33,10 @@ export interface WebsiteServices {
   list(token: string, offset: number): Promise<{ applications: ApplicationRow[]; nextOffset: number | null }>;
   read(token: string, id: string): Promise<ApplicationRow>;
   file(token: string, id: string, kind: "cv" | "photo"): Promise<{ url: string; expiresIn: number }>;
-  remove(token: string, id: string, reject: boolean): Promise<{ emailStatus: EmailStatus; cleanupPending: boolean }>;
+  setStage(token: string, id: string, stage: unknown, expected: unknown): Promise<{ application: ApplicationRow }>;
+  reject(token: string, id: string, expected?: unknown): Promise<{ application: ApplicationRow; emailStatus: EmailStatus; cleanupPending: false }>;
+  remove(token: string, id: string): Promise<{ emailStatus: "skipped"; cleanupPending: boolean }>;
+  eraseExpired(): Promise<{ erased: number; pendingFiles: number }>;
   confirmation(token: string, id: string): Promise<{ emailStatus: EmailStatus }>;
 }
 export function applicationSeason(now: Date): string {
@@ -73,7 +83,7 @@ export function createWebsiteServices(deps: {
     });
   }
   async function readRow(id: string): Promise<ApplicationRow> {
-    const row = (await db.query<ApplicationRow>("select * from website.applications where id = $1::uuid", [applicationId(id)])).rows[0];
+    const row = (await db.query<ApplicationRow>(`select * from website.applications where id = $1::uuid and ${RETAINED}`, [applicationId(id)])).rows[0];
     if (!row) throw new MemberCvError(404, "Application not found.");
     return row;
   }
@@ -81,6 +91,15 @@ export function createWebsiteServices(deps: {
     const keys = [row.cv_path, row.photo_path].filter((p): p is string => Boolean(p));
     if (keys.some(path => !isApplicationPath(row, path))) throw new MemberCvError(409, "Application file ownership could not be verified. Contact Helix.");
     return keys;
+  }
+  async function removeQueuedFile(path: string): Promise<boolean> {
+    try {
+      const used = await db.query("select id from website.applications where cv_path = $1 or photo_path = $1 limit 1", [path]);
+      if (used.rows.length) return false;
+      await deps.storage().remove(path);
+      await db.query("delete from website.file_cleanup where path = $1", [path]);
+      return true;
+    } catch { return false; }
   }
   return {
     positions: visiblePositions,
@@ -195,7 +214,7 @@ export function createWebsiteServices(deps: {
     async list(token, offset) {
       await authorize(token);
       if (!Number.isSafeInteger(offset) || offset < 0) throw new MemberCvError(400, "Invalid page.");
-      const { rows } = await db.query<ApplicationRow>("select * from website.applications order by created_at desc, id limit 101 offset $1", [offset]);
+      const { rows } = await db.query<ApplicationRow>(`select * from website.applications where ${RETAINED} order by created_at desc, id limit 101 offset $1`, [offset]);
       return { applications: rows.slice(0, 100), nextOffset: rows.length > 100 ? offset + 100 : null };
     },
     async read(token, id) { await authorize(token); return readRow(id); },
@@ -207,26 +226,64 @@ export function createWebsiteServices(deps: {
       if (!isApplicationPath(row, path)) throw new MemberCvError(403, "Application file ownership could not be verified.");
       return { url: await deps.storage().download(path, kind), expiresIn: 120 };
     },
-    async remove(token, id, reject) {
+    async setStage(token, id, stageValue, expectedValue) {
       await authorize(token);
+      const stage = applicationStage(stageValue);
+      const expected = applicationStage(expectedValue);
+      // Rejection can email the applicant, so it is only available as its own action.
+      if (stage === "rejected") throw new MemberCvError(400, "Use Reject application to reject an applicant.");
+      let rows: ApplicationRow[];
+      try {
+        ({ rows } = await db.query<ApplicationRow>(`update website.applications set stage = $2, rejected_at = null
+          where id = $1::uuid and stage = $3 and ${RETAINED} returning *`, [applicationId(id), stage, expected]));
+      } catch (error) {
+        // Only one application per email and season can be active.
+        if (error && typeof error === "object" && "code" in error && error.code === "23505") throw new MemberCvError(409, NEWER_APPLICATION);
+        throw error;
+      }
+      if (rows[0]) return { application: rows[0] };
+      const current = await readRow(id);
+      if (current.stage !== stage) throw new MemberCvError(409, STAGE_CONFLICT);
+      return { application: current };
+    },
+    async reject(token, id, expectedValue) {
+      await authorize(token);
+      // Tabs opened before stages existed do not send the stage they saw.
+      const expected = expectedValue === undefined ? undefined : applicationStage(expectedValue);
       const row = await readRow(id);
-      const ownedPaths = paths(row);
-      const emailStatus = reject ? await deps.mail(row, "rejection") : "skipped";
+      if (row.stage === "rejected") return { application: row, emailStatus: "skipped", cleanupPending: false };
+      if (expected && row.stage !== expected) throw new MemberCvError(409, STAGE_CONFLICT);
+      const emailStatus = await deps.mail(row, "rejection");
+      // The applicant may now have been told, so a concurrent move must not undo the outcome.
+      const { rows } = await db.query<ApplicationRow>(`update website.applications
+        set stage = 'rejected', rejected_at = coalesce(rejected_at, now()) where id = $1::uuid returning *`, [id]);
+      if (!rows[0]) throw new MemberCvError(404, "Application not found.");
+      return { application: rows[0], emailStatus, cleanupPending: false };
+    },
+    async remove(token, id) {
+      await authorize(token);
+      const ownedPaths = paths(await readRow(id));
       const deleted = await db.query<{ path: string }>(`with removed as (
         delete from website.applications where id = $1::uuid returning cv_path, photo_path
       ), keys as (select cv_path as path from removed union select photo_path from removed where photo_path is not null)
       insert into website.file_cleanup (path) select path from keys on conflict do nothing returning path`, [id]);
       let cleanupPending = false;
       for (const { path } of deleted.rows) {
-        if (!ownedPaths.includes(path)) { cleanupPending = true; continue; }
-        try {
-          const used = await db.query("select id from website.applications where cv_path = $1 or photo_path = $1 limit 1", [path]);
-          if (used.rows.length) { cleanupPending = true; continue; }
-          await deps.storage().remove(path);
-          await db.query("delete from website.file_cleanup where path = $1", [path]);
-        } catch { cleanupPending = true; }
+        if (!ownedPaths.includes(path) || !await removeQueuedFile(path)) cleanupPending = true;
       }
-      return { emailStatus, cleanupPending };
+      return { emailStatus: "skipped", cleanupPending };
+    },
+    async eraseExpired() {
+      // Rows and their file queue commit together. A file that cannot be deleted stays queued for the next run.
+      const { rows } = await db.query<{ erased: number }>(`with removed as (
+        delete from website.applications where not ${RETAINED} returning cv_path, photo_path
+      ), keys as (select cv_path as path from removed union select photo_path from removed where photo_path is not null),
+      queued as (insert into website.file_cleanup (path) select path from keys on conflict do nothing)
+      select count(*)::int as erased from removed`);
+      const queue = await db.query<{ path: string }>("select path from website.file_cleanup order by created_at, path limit $1", [ERASURE_FILE_LIMIT]);
+      for (const { path } of queue.rows) await removeQueuedFile(path);
+      const left = await db.query<{ count: number }>("select count(*)::int as count from website.file_cleanup");
+      return { erased: rows[0].erased, pendingFiles: left.rows[0].count };
     },
     async confirmation(token, id) { await authorize(token); return { emailStatus: await deps.mail(await readRow(id), "confirmation") }; },
   };

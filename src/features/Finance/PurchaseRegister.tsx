@@ -18,6 +18,8 @@ import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import type { ExceptionKind, FinanceMutation, FinanceMutationResult, FinancePurchaseSummary } from "./types";
+import { formatNok } from "./money";
+import { dateLabel } from "../MemberPlatform/dates";
 
 const EXCEPTION_LABELS: Record<ExceptionKind, string> = {
   missing_approval: "Historical missing approval",
@@ -200,26 +202,26 @@ export function PurchaseRegister({
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>{[row.supplierName, row.buyerName, row.requesterName].filter(Boolean).join(" · ")}</p>
-          <p>{row.purchaseDate} · {row.totalNok} NOK</p>
+          <p>{dateLabel(row.purchaseDate)} · {formatNok(row.totalNok)}</p>
           <p>{row.justification}</p>
           {row.voidReason ? <p>Void reason: {row.voidReason}</p> : null}
           {row.invoice ? (
             <p>
-              Invoice {row.documentNumber ?? row.invoice.dueDate ?? "—"}
-              {row.invoice.dueDate ? ` due ${row.invoice.dueDate}` : ""}
+              Invoice {row.documentNumber ?? (row.invoice.dueDate ? dateLabel(row.invoice.dueDate) : "—")}
+              {row.invoice.dueDate ? ` due ${dateLabel(row.invoice.dueDate)}` : ""}
               {" · "}
-              {row.invoice.paid ? `Paid ${row.invoice.paidOn ?? ""}` : "Unpaid"}
+              {row.invoice.paid ? `Paid ${row.invoice.paidOn ? dateLabel(row.invoice.paidOn) : ""}` : "Unpaid"}
             </p>
           ) : null}
           {row.reimbursement ? (
-            <p>Outlay reimbursement · {row.reimbursement.paid ? `Paid ${row.reimbursement.paidOn ?? ""}` : "Unpaid"}</p>
+            <p>Outlay reimbursement · {row.reimbursement.paid ? `Paid ${row.reimbursement.paidOn ? dateLabel(row.reimbursement.paidOn) : ""}` : "Unpaid"}</p>
           ) : null}
           {row.refundAccount ? <p>Refund account {row.refundAccount}</p> : null}
           {row.refundPhone ? <p>Refund phone {row.refundPhone}</p> : null}
           {row.lines.length > 0 ? (
             <ul className="space-y-1">
               {row.lines.map((line) => (
-                <li key={line.id}>{line.systemName}{line.itemName ? ` · ${line.itemName}` : ""} · {line.description} · {line.amountNok} · allocated {line.allocationNok}</li>
+                <li key={line.id}>{line.systemName}{line.itemName ? ` · ${line.itemName}` : ""} · {line.description} · {formatNok(line.amountNok)} · allocated {formatNok(line.allocationNok)}</li>
               ))}
             </ul>
           ) : null}
@@ -380,7 +382,7 @@ export function PurchaseRegister({
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <p className="text-base font-medium tabular-nums">{projectBudgetMoney(row.totalNok)}</p>
               <time className="text-xs text-muted-foreground" dateTime={row.purchaseDate}>
-                {new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${row.purchaseDate}T12:00:00Z`))}
+                {dateLabel(row.purchaseDate)}
               </time>
             </div>
             <div className="flex flex-wrap gap-2">

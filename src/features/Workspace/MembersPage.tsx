@@ -6,7 +6,8 @@ import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
 import { departmentAccess } from "../ProjectManagement/permissions";
 import { useRef, useState } from "react";
 import { IconAdjustmentsHorizontal, IconArrowDown, IconArrowUp, IconFilter2, IconPencil, IconX } from "@tabler/icons-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@libs/components/ui/tabs";
 import { useMemberFeatureAccess } from "../MemberPlatform/MemberFeatureAccess";
 import { MemberAccessEditor } from "./MemberAccessEditor";
@@ -182,7 +183,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
   const restoreFocus = (event: Event) => { event.preventDefault(); opener.current?.focus(); };
   const [editing, setEditing] = useState<WorkspaceMember | null>(null);
   const [busy, setBusy] = useState(false);
-  const [params, setParams] = useSearchParams();
+  const { params, latestParams, updateParams: replaceParams } = useLatestSearchParams();
   const search = params.get("search") ?? "";
   const options = memberView(params);
   const favorites = useProfileFavorites(data);
@@ -190,18 +191,26 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
   const canEdit = data.canAdmin || canManageAccess;
   const groups = memberGroups(favoritesOnly ? { ...data, members: favorites } : data, options, search);
   const columnCount = 1 + options.columns.length + (canEdit ? 1 : 0);
-  const changeView = (key: string, value: string) => setParams(previous => {
-    const next = new URLSearchParams(previous);
+  const changeView = (key: string, value: string) => {
+    const next = new URLSearchParams(latestParams.current);
     if (!value && key !== "columns") next.delete(key);
     else next.set(key, value);
-    return next;
-  }, { replace: true });
-  const sortBy = (key: string) => setParams(previous => {
-    const next = new URLSearchParams(previous);
+    replaceParams(next);
+  };
+  // Toggles build on the newest choice, which may not be on screen yet.
+  const latestView = () => memberView(latestParams.current);
+  const toggleDirection = () => changeView("direction", latestView().direction === "asc" ? "desc" : "asc");
+  const toggleColumn = (key: string) => {
+    const { columns } = latestView();
+    changeView("columns", MEMBER_COLUMNS.map(([item]) => item).filter(item => columns.includes(item) !== (item === key)).join(","));
+  };
+  const sortBy = (key: string) => {
+    const next = new URLSearchParams(latestParams.current);
+    const current = memberView(next);
     next.set("sort", key);
-    next.set("direction", options.sort === key && options.direction === "asc" ? "desc" : "asc");
-    return next;
-  }, { replace: true });
+    next.set("direction", current.sort === key && current.direction === "asc" ? "desc" : "asc");
+    replaceParams(next);
+  };
   const sortHeading = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring" aria-label={t("Order by {label}", { label: t(label) })} onClick={() => sortBy(key)}>{t(label)}{options.sort === key && (options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-3.5" /> : <IconArrowUp aria-hidden="true" className="size-3.5" />)}</button>;
   const visibleCount = new Set(groups.flatMap(group => group.members.map(member => member.id))).size;
   const sortAria = (key: string) => options.sort === key ? (options.direction === "asc" ? "ascending" as const : "descending" as const) : undefined;
@@ -226,8 +235,8 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
       <section aria-label={t("Members")} className="people-directory">
         <DirectoryHeader title={t("Members")} count={visibleCount}
           countLabel={t(visibleCount === 1 ? "{count} member in current view" : "{count} members in current view", { count: visibleCount })} />
-        <div data-tour-target="members" className="people-directory-toolbar">
-          <div className="min-w-0 flex-1"><Search label={t("Find members")} value={search} onChange={value => changeView("search", value)} /></div>
+        <div className="people-directory-toolbar">
+          <div data-tour-target="members" className="min-w-0 flex-1"><Search label={t("Find members")} value={search} onChange={value => changeView("search", value)} /></div>
           <div className="flex items-center gap-1.5">
             <Button
               variant={favoritesOnly ? "secondary" : "outline"}
@@ -249,7 +258,7 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
                 className="relative rounded-full data-[active=true]:after:absolute data-[active=true]:after:right-0.5 data-[active=true]:after:top-0.5 data-[active=true]:after:size-1.5 data-[active=true]:after:rounded-full data-[active=true]:after:bg-primary"
               />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>{t("Role")}</DropdownMenuLabel>{(["Admin", "Member"] as const).map(role => <DropdownMenuCheckboxItem key={role} checked={options.roles.includes(role)} onSelect={event => event.preventDefault()} onCheckedChange={checked => changeView("roles", (["Admin", "Member"] as const).filter(item => item === role ? checked : options.roles.includes(item)).join(","))}>{role}<span className="ml-auto text-xs text-muted-foreground">{data.members.filter(member => member.role === role).length}</span></DropdownMenuCheckboxItem>)}{options.roles.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => changeView("roles", "")}>{t("Clear role filter")}</DropdownMenuItem></>}</DropdownMenuContent>
+            <DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>{t("Role")}</DropdownMenuLabel>{(["Admin", "Member"] as const).map(role => <DropdownMenuCheckboxItem key={role} checked={options.roles.includes(role)} onSelect={event => event.preventDefault()} onCheckedChange={checked => changeView("roles", (["Admin", "Member"] as const).filter(item => item === role ? checked : latestView().roles.includes(item)).join(","))}>{role}<span className="ml-auto text-xs text-muted-foreground">{data.members.filter(member => member.role === role).length}</span></DropdownMenuCheckboxItem>)}{options.roles.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => changeView("roles", "")}>{t("Clear role filter")}</DropdownMenuItem></>}</DropdownMenuContent>
           </DropdownMenu>
         <Popover>
           <PopoverTrigger asChild>
@@ -259,10 +268,10 @@ function MemberDirectory({ data, canManageAccess }: { data: WorkspaceDirectory; 
             <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
               <Field id="members-group" label={t("Grouping")}><Choice id="members-group" value={options.group} onChange={value => changeView("group", value)} options={[{ value: "none", label: t("No grouping") }, { value: "department", label: t("Department") }, { value: "role", label: t("Role") }]} /></Field>
               <Field id="members-sort" label={t("Ordering")}><Choice id="members-sort" value={options.sort} onChange={value => changeView("sort", value)} options={[{ value: "name", label: t("Name") }, ...MEMBER_COLUMNS.map(([value, label]) => ({ value, label: t(label) }))]} /></Field>
-              <div><Label className="text-xs text-muted-foreground">{t("Direction")}</Label><Button variant="ghost" size="sm" aria-label={t("Direction")} title={t(options.direction === "asc" ? "Ascending" : "Descending")} onClick={() => changeView("direction", options.direction === "asc" ? "desc" : "asc")}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{t(options.direction === "asc" ? "Ascending" : "Descending")}</Button></div>
+              <div><Label className="text-xs text-muted-foreground">{t("Direction")}</Label><Button variant="ghost" size="sm" aria-label={t("Direction")} title={t(options.direction === "asc" ? "Ascending" : "Descending")} onClick={toggleDirection}>{options.direction === "asc" ? <IconArrowDown aria-hidden="true" className="size-4" /> : <IconArrowUp aria-hidden="true" className="size-4" />}{t(options.direction === "asc" ? "Ascending" : "Descending")}</Button></div>
             </div>
-            <div className="space-y-3 border-t pt-4"><p className="text-sm font-medium">{t("Display properties")}</p><div role="group" aria-label={t("Member display columns")} className="flex flex-wrap gap-2">{MEMBER_COLUMNS.map(([key, label]) => <Button key={key} type="button" size="sm" className="rounded-full" variant={options.columns.includes(key) ? "secondary" : "outline"} aria-pressed={options.columns.includes(key)} onClick={() => changeView("columns", MEMBER_COLUMNS.map(([item]) => item).filter(item => item === key ? !options.columns.includes(item) : options.columns.includes(item)).join(","))}>{t(label)}</Button>)}</div></div>
-            <Button variant="ghost" className="w-full border-t" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); for (const key of ["group", "sort", "direction", "columns", "collapsed"]) next.delete(key); return next; }, { replace: true })}>{t("Reset view")}</Button>
+            <div className="space-y-3 border-t pt-4"><p className="text-sm font-medium">{t("Display properties")}</p><div role="group" aria-label={t("Member display columns")} className="flex flex-wrap gap-2">{MEMBER_COLUMNS.map(([key, label]) => <Button key={key} type="button" size="sm" className="rounded-full" variant={options.columns.includes(key) ? "secondary" : "outline"} aria-pressed={options.columns.includes(key)} onClick={() => toggleColumn(key)}>{t(label)}</Button>)}</div></div>
+            <Button variant="ghost" className="w-full border-t" onClick={() => { const next = new URLSearchParams(latestParams.current); for (const key of ["group", "sort", "direction", "columns", "collapsed"]) next.delete(key); replaceParams(next); }}>{t("Reset view")}</Button>
           </PopoverContent>
         </Popover></div>
         </div>

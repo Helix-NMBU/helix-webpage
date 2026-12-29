@@ -68,7 +68,10 @@ describe("full local workspace", () => {
     expect(contact).toMatchObject({id:workspace.viewerId,email:"alex@example.invalid"});
     const position=(await api.positions())[0]; await api.savePosition({...position,title:"Edited position",contactMemberId:contact.id});
     expect((await createRecruitmentApi({current:null}).positions()).find(item=>item.id===position.id)?.title).toBe("Edited position");
-    expect(await api.reject((await api.list())[0].id)).toEqual({emailStatus:"skipped",cleanupPending:false});
+    const [first, second]=await api.list();
+    expect((await api.reject(first.id,first.stage)).application.stage).toBe("rejected");
+    expect(await createRecruitmentApi({current:null}).list()).toHaveLength(18);
+    expect(await api.remove(second.id)).toEqual({emailStatus:"skipped",cleanupPending:false});
     expect(await createRecruitmentApi({current:null}).list()).toHaveLength(17);
     const inbox=await (await memberGmailRequest("/api/gmail?action=messages&folder=inbox",{current:null})).json();expect(inbox.messages.length).toBeGreaterThan(5);
     await memberGmailRequest("/api/gmail?action=messageAction",{current:null},{method:"POST",body:JSON.stringify({action:"send",to:"recipient@example.invalid",subject:"Local test",body:"Test message"})});

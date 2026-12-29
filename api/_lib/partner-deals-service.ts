@@ -1,4 +1,4 @@
-import type { DealComment, DealFollowUp } from "../../src/features/PartnerDeals/types.js";
+import type { CompanyNote, DealComment, DealFollowUp } from "../../src/features/PartnerDeals/types.js";
 import { companyDomain, validPhone } from "../../src/features/PartnerDeals/directory-fields.js";
 import { loadDealBudgetLinks, saveDealBudgetLinks } from "./partner-budget-links.js";
 import type { DealBudgetLinks } from "../../src/features/PartnerDeals/deal-budget-links-types.js";
@@ -20,10 +20,14 @@ export class FundingReviewNoMatchesError extends MemberCvError { readonly code =
 export type DealWorkspace = { canManage: boolean; canReviewFunding: boolean; canViewFinance: boolean; deals: unknown[]; contacts?: {id:string; organizationId:string; name:string; email:string; revision:number; phone?:string; jobTitle?:string}[]; organizations: unknown[]; seasons: unknown[] };
 export type FundingCandidate = { id: string; revision: number; reference: string; status: string; amountOre: string; expectedDate: string | null };
 export type FundingCandidates = { contributionId: string; amountOre: string; linkedFundingId: string | null; candidates: FundingCandidate[] };
+export type AgreementPeriodRow = { id: string; organizationId: string; organizationName: string; opportunityKind: "deal" | "grant"; startsOn: string | null; endsOn: string | null };
 export interface DealServices {
+  agreementPeriods(token: string): Promise<{ agreements: AgreementPeriodRow[] }>;
   myFollowUps(token: string): Promise<DealFollowUp[]>;
   comments(token:string, dealId:unknown): Promise<DealComment[]>;
   changeComment(token:string, body:Record<string,unknown>): Promise<{id:string}>;
+  companyNotes(token:string, organizationId:unknown): Promise<CompanyNote[]>;
+  changeCompanyNote(token:string, body:Record<string,unknown>): Promise<{id:string}>;
   budgetLinks(token:string,dealId:unknown):Promise<DealBudgetLinks>;
   saveBudgetLinks(token:string,body:Record<string,unknown>):Promise<{ok:true;dealRevision:number;applicationRevision:number}>;
   invoiceProgress(token: string, taskId: unknown): Promise<InvoiceProgress | null>;
@@ -136,6 +140,7 @@ function errorFor(error: unknown): never {
   if (error instanceof MemberCvError) throw error;
   const message = error instanceof Error ? error.message : "";
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (message.includes("note_unavailable")) throw new MemberCvError(404, "This note is unavailable or belongs to another member.");
   if (message.includes("comment_unavailable")) throw new MemberCvError(404, "This comment is unavailable or belongs to another member.");
   if (message.includes("invoice_completion_required")) throw new MemberCvError(409, "Record the invoice sent date and payment received date in the invoice task before marking it done. Reopen a completed task before clearing either date.");
   if (message.includes("invoice_payment_forbidden")) throw new MemberCvError(403, "Finance access is required to record money received.");
@@ -204,6 +209,24 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
   }
 
   return {
+    // Home shows which agreements to renew. It needs dates, never contributions, contacts or notes.
+    async agreementPeriods(token) {
+      try {
+        const actor = await identity(token);
+        const result = await deps.db.query<{ agreements: AgreementPeriodRow[] }>(
+          `select coalesce((select jsonb_agg(jsonb_build_object(
+             'id', d.id, 'organizationId', d.organization_id, 'organizationName', o.name,
+             'opportunityKind', coalesce(to_jsonb(d)->>'opportunity_kind','deal'),
+             'startsOn', d.starts_on, 'endsOn', d.ends_on) order by d.ends_on, d.id)
+           from partner_deals.deals d join partner.organizations o on o.id=d.organization_id
+           where d.stage='won' and d.cancelled_at is null), '[]'::jsonb) as agreements
+           from partner_deals.capabilities($1::uuid,$2,$3) caps where caps.shared`,
+          [actor.userId, actor.googleSub, actor.email],
+        );
+        if (!result.rows[0]) throw new MemberCvError(403, "You do not have access to partner agreements.");
+        return result.rows[0];
+      } catch (error) { return errorFor(error); }
+    },
     async myFollowUps(token) {
       try {
         const actor = await identity(token);
@@ -251,6 +274,41 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
         const result = await deps.db.query<{id:string}>(
           "select partner_deals.change_comment($1::uuid,$2,$3,$4::uuid,$5::uuid,$6) as id",
           [actor.userId, actor.googleSub, actor.email, dealId, action === "deleteComment" ? commentId : null, action === "postComment" ? text : null]);
+        return result.rows[0];
+      } catch (error) { return errorFor(error); }
+    },
+    async companyNotes(token, organizationId) {
+      try {
+        const actor = await identity(token);
+        if (typeof organizationId !== "string" || !uuid.test(organizationId)) throw new MemberCvError(400, "Choose a valid company.");
+        // Notes written here come first. Imported notes follow, latest season first.
+        const result = await deps.db.query<{notes:CompanyNote[]}>(
+          `select coalesce((select jsonb_agg(jsonb_build_object('id',n.id,'authorId',n.author_id,
+             'importedAuthor',n.imported_author,'season',n.season_code,'source',n.source,
+             'body',n.body,'createdAt',n.created_at)
+             order by n.author_id is null,n.season_code desc nulls last,n.created_at desc,n.id)
+             from partner_deals.company_notes n where n.organization_id=$4::uuid),'[]'::jsonb) as notes
+           from partner_deals.capabilities($1::uuid,$2,$3) caps where caps.pipeline`,
+          [actor.userId, actor.googleSub, actor.email, organizationId]);
+        if (!result.rows[0]) throw new MemberCvError(403, "You do not have access to company notes.");
+        return result.rows[0].notes;
+      } catch (error) { return errorFor(error); }
+    },
+    async changeCompanyNote(token, body) {
+      try {
+        const actor = await identity(token);
+        const {organizationId, noteId, action} = body;
+        const text = typeof body.body === "string" ? body.body.trim() : "";
+        if (typeof organizationId !== "string" || !uuid.test(organizationId)) throw new MemberCvError(400, "Choose a valid company.");
+        const remove = action === "deleteCompanyNote";
+        if (remove) {
+          if (typeof noteId !== "string" || !uuid.test(noteId)) throw new MemberCvError(400, "Choose a note to delete.");
+        } else if (action !== "postCompanyNote" || !text || text.length > 4000) {
+          throw new MemberCvError(400, "Enter a note of up to 4,000 characters.");
+        }
+        const result = await deps.db.query<{id:string}>(
+          "select partner_deals.change_company_note($1::uuid,$2,$3,$4::uuid,$5::uuid,$6) as id",
+          [actor.userId, actor.googleSub, actor.email, organizationId, remove ? noteId : null, remove ? null : text]);
         return result.rows[0];
       } catch (error) { return errorFor(error); }
     },

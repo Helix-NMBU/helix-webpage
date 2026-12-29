@@ -17,7 +17,7 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { FinanceRecoveryPanel } from "./FinanceRecoveryPanel";
 import { PurchaseRegister } from "./PurchaseRegister";
 import { requiresLateReason } from "./request-domain";
-import { parseNokToOre } from "./money";
+import { formatNok, parseNokToOre } from "./money";
 import type {
   BudgetChoiceItem,
   BudgetChoiceSystem,
@@ -30,6 +30,7 @@ import type {
   PurchaseLineInput,
   RequestDraftLine,
 } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type UploadState = { localId: string; uploadId: string; name: string; status: "uploading" | "ready" | "failed" };
 
@@ -669,8 +670,8 @@ export function PurchasesBoard() {
                     <Button type="button" variant="link" className="h-auto p-0" onClick={() => openRequest(row)}>{row.publicRef}</Button>
                   </TableCell>
                   <TableCell>{row.status}</TableCell>
-                  <TableCell>{row.plannedDate ?? "—"}</TableCell>
-                  <TableCell className="text-right">{row.remainingNok}</TableCell>
+                  <TableCell>{row.plannedDate ? dateLabel(row.plannedDate) : "—"}</TableCell>
+                  <TableCell className="text-right">{formatNok(row.remainingNok)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -693,7 +694,7 @@ export function PurchasesBoard() {
               <div key={item.revisionId} className="rounded-md border p-4 space-y-2">
                 <p className="font-medium">{item.publicRef} · {item.supplierName}</p>
                 <p className="text-sm text-muted-foreground">{item.justification}</p>
-                <p className="text-sm">Planned {item.plannedDate} · estimated {item.totalEstimatedNok} NOK</p>
+                <p className="text-sm">Planned {dateLabel(item.plannedDate)} · estimated {formatNok(item.totalEstimatedNok)}</p>
                 {item.lateReason ? <p className="text-sm">Late reason: {item.lateReason}</p> : null}
                 <div className="space-y-3">
                   {item.lines.map((line) => {
@@ -702,7 +703,7 @@ export function PurchasesBoard() {
                       <div key={line.id} className="grid max-w-xl gap-2">
                         <p className="text-sm">{line.systemName} · {line.budgetItemPublicRef} · {line.budgetItemDescription}</p>
                         <Label htmlFor={inputId}>Approved amount for {line.description} (NOK)</Label>
-                        <p className="text-sm text-muted-foreground">Estimated {line.estimatedNok} NOK</p>
+                        <p className="text-sm text-muted-foreground">Estimated {formatNok(line.estimatedNok)}</p>
                         <Input id={inputId} inputMode="decimal" value={decisionAmounts[item.revisionId]?.[line.id] ?? line.estimatedNok}
                           onChange={(event) => setDecisionAmounts((current) => ({
                             ...current,
@@ -727,7 +728,7 @@ export function PurchasesBoard() {
           <CardHeader>
             <CardTitle>{detail.publicRef}</CardTitle>
             <CardDescription>
-              Open approval · approved {detail.approvedNok ?? "—"} · fulfilled {detail.fulfilledNok} · remaining {detail.remainingNok}
+              Open approval · approved {detail.approvedNok ? formatNok(detail.approvedNok) : "—"} · fulfilled {formatNok(detail.fulfilledNok)} · remaining {formatNok(detail.remainingNok)}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -736,10 +737,10 @@ export function PurchasesBoard() {
                 <p className="font-medium">Linked purchases</p>
                 {detail.fulfillments?.map((row) => (
                   <div key={row.publicRef} className="rounded-md border p-3">
-                    <p>{row.publicRef} · {row.purchaseDate} · {row.totalNok}</p>
+                    <p>{row.publicRef} · {dateLabel(row.purchaseDate)} · {formatNok(row.totalNok)}</p>
                     <ul className="mt-1 text-muted-foreground">
                       {row.lines.map((line, index) => (
-                        <li key={`${row.publicRef}-${index}`}>{line.description}: {line.amountNok}</li>
+                        <li key={`${row.publicRef}-${index}`}>{line.description}: {formatNok(line.amountNok)}</li>
                       ))}
                     </ul>
                   </div>

@@ -239,10 +239,10 @@ describe("project budget overview", () => {
         .click(),
     );
     expect(container.textContent).toContain(
-      "Approved plan: NOK 100.00 · Proposed plan: NOK 150.00",
+      "Approved plan: NOK 100,00 · Proposed plan: NOK 150,00",
     );
     expect(container.textContent).toContain("Partially purchased");
-    expect(container.textContent).toContain("NOK 0.00");
+    expect(container.textContent).toContain("NOK 0,00");
     expect(container.textContent).toContain("Old invoice.pdf");
     expect(container.textContent).toContain("New invoice.pdf");
     expect(

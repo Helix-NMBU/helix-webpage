@@ -8,7 +8,10 @@ import { isManagementMember } from './purchase-access';
 import { normalizePurchaseInput, verifyFileSignature } from './purchase-domain';
 import { formatOre, parseNokToOre, osloToday } from './money';
 import type { ManagementPurchaseRepository } from './management-purchase-repository';
-import type { ManagementPurchaseLine } from './management-purchase-types';
+import { localPurchaseObligations } from './local-finance-projection';
+import { localInvoiceReference } from './local-invoice-reference';
+import { purchaseInvoiceReference } from './invoice-link';
+import type { ManagementPurchaseDetails, ManagementPurchaseLine } from './management-purchase-types';
 import type { FinanceMutationResult } from './types';
 
 export const MANAGEMENT_PURCHASES_KEY='helix-member-local-management-purchases-v1';
@@ -67,6 +70,31 @@ function visibleLines({ lines, platformPurchaseIds }: State) {
   const hidden = new Set(platformPurchaseIds);
   return lines.filter(line => !hidden.has(line.purchaseId));
 }
+function localDetails(purchaseIds: ReadonlySet<string>): ManagementPurchaseDetails[] {
+  const { records = {}, overrides = {}, evidence = {} } = ledger();
+  return [...purchaseIds].flatMap(purchaseId => {
+    if (!records[purchaseId]) return [];
+    const record = { ...records[purchaseId], ...overrides[purchaseId] };
+    const { purchase } = record;
+    const { invoice, reimbursement } = localPurchaseObligations(purchase);
+    const unpaid = (invoice && !record.invoicePaid) || (reimbursement && !record.refundPaid);
+    return [{
+      purchaseId,
+      paymentMethod: purchase.paymentMethod,
+      documentKind: purchase.documentKind,
+      documentNumber: purchase.documentNumber || null,
+      payment: {
+        status: unpaid ? 'unpaid' as const : reimbursement ? 'reimbursed' as const : 'paid' as const,
+        dueDate: (invoice && purchase.invoiceDueDate) || null,
+        paidOn: (unpaid ? null : reimbursement ? record.refundPaidOn : record.invoicePaidOn) ?? null,
+      },
+      invoices: [
+        ...Object.values(evidence).filter(row => row.purchaseId === purchaseId).map(row => localInvoiceReference(row, true)),
+        ...(record.invoiceViewerUrl ? [purchaseInvoiceReference(purchaseId, record.publicRef, record.invoiceViewerUrl)] : []),
+      ],
+    }];
+  });
+}
 function saveLedger(value:LocalPurchaseState){localStorage.setItem('helix-project-purchases-local-v1',JSON.stringify(value));}
 function updateBudgetActuals(details:ProjectBudgetDetail[],lines:ManagementPurchaseLine[]) {
   const value=JSON.parse(localStorage.getItem('helix-project-budgets-local-v1')??'{"version":0,"budgets":[],"requests":{}}') as {version:number;budgets:ProjectBudgetDetail[]};
@@ -81,7 +109,8 @@ export function localManagementPurchases():ManagementPurchaseRepository {
       const { projects, items } = await choices();
       const purchases = visibleLines(state()).filter(line =>
         line.projectId === null || projects.some(project => project.id === line.projectId));
-      return { seasonCode: 'S27', projects, items, purchases };
+      const details = localDetails(new Set(purchases.map(line => line.purchaseId)));
+      return { seasonCode: 'S27', projects, items, purchases, details };
     },
     async upload(file,signal){await context();if(signal?.aborted)throw new DOMException('Upload cancelled','AbortError');const bytes=new Uint8Array(await file.arrayBuffer());if(!verifyFileSignature(bytes,file.name,file.type))throw new Error('The file contents do not match a supported PDF or image.');const id=crypto.randomUUID();await evidenceStore(store=>store.put(file,id),'readwrite');return id;},
     async register(purchase,requestId){

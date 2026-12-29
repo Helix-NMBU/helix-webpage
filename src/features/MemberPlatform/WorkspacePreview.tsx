@@ -182,7 +182,7 @@ const suggestions = [
   { icon: IconSpeakerphone, label: "Plan a campaign", prompt: "Help plan Helix's next campaign" },
 ];
 
-export function WorkspaceHomePreview() {
+export function ChatPage() {
   const { chat, chatId } = useChats();
   const location = useLocation();
   if (chatId && !chat) return <Skeleton className="mx-auto mt-6 h-20 w-full max-w-2xl" />;
@@ -217,12 +217,12 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
   return (
     <section
       className={chat ? "flex min-h-0 flex-1 flex-col gap-3" : "mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-2 py-8 sm:px-6"}
-      aria-labelledby={chat ? undefined : "workspace-home-title"}
+      aria-labelledby={chat ? undefined : "new-chat-title"}
       aria-label={chat?.title}
     >
       {chat ? <ChatThread chat={chat} /> : (
         <div className="space-y-2 text-center">
-          <h1 id="workspace-home-title" className="text-3xl font-semibold tracking-tight text-balance wrap-anywhere">
+          <h1 id="new-chat-title" className="text-3xl font-semibold tracking-tight text-balance wrap-anywhere">
             {firstName ? uiText("What are we working on, {name}?", { name: firstName }) : uiText("What are we working on?")}
           </h1>
           <p className="text-sm text-balance text-muted-foreground">
@@ -232,7 +232,7 @@ function ChatWorkspace({ chat }: { chat: Chat | null }) {
       )}
 
       <div className={chat ? "mx-auto w-full max-w-3xl shrink-0 px-6 pb-1" : "space-y-3"}>
-        <form data-tour-target="home" onSubmit={event => { event.preventDefault(); void send(text); }}>
+        <form onSubmit={event => { event.preventDefault(); void send(text); }}>
           <InputGroup className={chat
             ? "rounded-2xl border-border/80 bg-card shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-sidebar-primary/40 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"
             : "rounded-3xl border-border/80 bg-card shadow-sm outline-2 outline-solid outline-muted has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card"}

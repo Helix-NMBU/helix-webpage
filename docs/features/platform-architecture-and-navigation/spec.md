@@ -14,12 +14,21 @@ The source is Henrik's 20 December PRD v1.0, sections 3 to 7, 9 and 12 to 14, na
 
 Henrik’s local review of PR #208 on 20 December updated three navigation decisions. Use Departments, list Applications and Positions under Recruiting, and move purchase registration to Finance → Purchases. Live configuration, access changes and deployment require separate instructions.
 
+## Search
+
+Search replaced the Helix NMBU name at the top of the sidebar on 27 December 2026. Select it, or press ⌘K or Ctrl K, to open the search dialog. The shortcut does nothing while another modal is open.
+
+- An empty search lists the pages in the sidebar plus Inbox, New chat, Profile, Settings and User Guide. A page the member cannot open is not listed.
+- Typing also finds projects, members and departments from the loaded workspace. Tasks need project access. Companies and contacts need Pipeline and directory access. Tasks, companies and contacts load on the first keystroke through their existing endpoints and are discarded when the dialog is reopened.
+- Every word must match the title, the detail beside it or a hidden keyword such as an email address. Case and accents are ignored. Each group shows six results at most, with finished tasks last.
+- Opening a result goes through the shell, so an editor with unsaved changes still asks before leaving. Closing returns focus to where the member was.
+
 ## Layout and access
 
 Keep the current member shell. The following is the expanded desktop tree when every listed destination is available.
 
 ```text
-Helix NMBU                         [Inbox] [New chat]
+[Search                    ⌘K]     [Inbox] [New chat]
 Home
 Calendar
 My tasks
@@ -62,7 +71,7 @@ Account
 
 | Destination | Route and visibility |
 | --- | --- |
-| Personal, chats and help | Keep Home, New chat, chat history, profile and settings. Inbox stays in the header at `/mail`. Calendar stays at `/calendar`. Preserve the independent Inbox, Calendar and feedback toggles. My tasks is the existing assigned view at `/tasks`. |
+| Personal, chats and help | Home (`/`) shows a month calendar with the next events above work that needs the member and their next tasks. It fits a desktop window without page scrolling. New chat opens `/chats` and saved chats stay at `/chats/:chatId`. Keep chat history, profile and settings. Inbox stays in the header at `/mail`. Calendar stays at `/calendar`. Preserve the independent Inbox, Calendar and feedback toggles. My tasks is the existing assigned view at `/tasks`. |
 | Workspace | Keep the current Projects directory at `/projects`. Season Overview at `/season-overview` requires existing project access. Retain its schedule, milestones, progress history and financial widgets. |
 | Module work | Use `/production/projects`, `/production/tasks`, `/business/projects` and `/business/tasks`. Show both links for a module when the viewer has project access and at least one authorized matching project, before personal filters. A project with no tasks still qualifies. A permitted direct visit with no matches shows an empty view. |
 | Vehicle systems | Keep `/departments/management/vehicle-systems` and its existing management check. An authorized catalogue manager can see it without a Production project. Activate Production on this path, ahead of generic department matching. |

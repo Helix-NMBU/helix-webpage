@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { MemberRouteSkeleton } from "./LoadingSkeletons";
 import { IconCube } from "@tabler/icons-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { MemberPageBoundary } from "./MemberPageBoundary";
 import { MemberFeedbackDialog } from "./MemberFeedbackDialog";
 import { AppSidebar } from "@libs/components/app-sidebar";
@@ -37,6 +37,8 @@ import { useWorkspace, useWorkAccessKey } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
 import { MemberPagePreferences } from "./MemberPagePreferences";
+import { useMemberViewport } from "./MemberViewport";
+import { PhoneNavigation } from "./PhoneNavigation";
 
 const titles: Record<string, string> = {
   "/companies": "Companies",
@@ -47,6 +49,8 @@ const titles: Record<string, string> = {
   "/finance/funding-applications": "Funding applications",
   "/sponsor-pipeline": "Pipeline",
   "/partner-deals": "Agreements",
+  "/partner-requests": "Partner requests",
+  "/partner-access": "Partner access",
   "/tasks": "My tasks",
   "/profile": "Profile",
   "/user-guide": "User Guide",
@@ -63,15 +67,16 @@ function MemberRouteTiming() {
   const needsDirectory = pathname === "/" || !!taskScopeForPath(pathname) || /^\/(projects|members|departments|(?:production|business)\/projects)\/*$/i.test(pathname);
   const directory = !needsDirectory || workspace?.data ? "ready" : workspace?.loading ? "loading" : "unavailable";
   const recruiting = /^\/recruiting\/(applications|positions)\/*$/i.test(pathname);
-  const access = pathname === "/" || recruiting ? member.status : "ready";
+  const chat = /^\/chats\/*$/i.test(pathname);
+  const access = pathname === "/" || chat || recruiting ? member.status : "ready";
   useLayoutEffect(() => {
     // Mail and Profile signal their own list or deferred module readiness.
     if (/^\/(mail|profile)\/*$/i.test(pathname)) return;
     if (recruiting && access !== "unavailable") return;
-    if (!needsDirectory && !recruiting) return reportMemberRender(pathname, "rendered");
+    if (!needsDirectory && !recruiting && !chat) return reportMemberRender(pathname, "rendered");
     if (access === "unavailable" || directory === "unavailable") return reportMemberRender(pathname, "failed");
     if (access === "ready" && directory === "ready") return reportMemberRender(pathname, "usable");
-  }, [pathname, needsDirectory, recruiting, access, directory]);
+  }, [pathname, needsDirectory, recruiting, chat, access, directory]);
   return null;
 }
 
@@ -81,6 +86,12 @@ function Workspace({ children }: { children?: ReactNode }) {
   const navigate = useNavigate();
   const contentScroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (contentScroll.current) contentScroll.current.scrollTop = 0; }, [location.pathname]);
+  const { compact, showPage } = useMemberViewport();
+  const navigationType = useNavigationType();
+  // The phone layout scrolls the whole page. Going back keeps the browser's restored position.
+  useLayoutEffect(() => {
+    if (compact && navigationType !== "POP") window.scrollTo({ top: 0 });
+  }, [compact, navigationType, location.pathname]);
   const { setOpenMobile, isMobile } = useSidebar();
   const navigation = useMemberNavigation();
   const [busy, setBusy] = useState(false);
@@ -128,20 +139,27 @@ function Workspace({ children }: { children?: ReactNode }) {
   const content = (
     <MemberPageBoundary path={location.pathname} translate={uiText}>
       <Suspense key={workKey} fallback={<MemberRouteSkeleton />}>
-        {children ?? <Outlet />}
-        <MemberRouteTiming />
+        {showPage && <>
+          {children ?? <Outlet />}
+          <MemberRouteTiming />
+        </>}
       </Suspense>
     </MemberPageBoundary>
   );
 
-  const tour = useGetStarted(go, disabled, breadcrumb?.href);
+  const tour = useGetStarted(go, disabled, breadcrumb?.href, compact || !showPage);
   function go(to: string, opener?: HTMLElement, replace = false, from?: string) {
     if (disabled) return;
     if (isMobile) setOpenMobile(false);
     if (navigation?.editor) navigation.editor.navigate(to, opener);
     else {
       const source = from && sidebarDestination(to.split(/[?#]/, 1)[0], from, directory, finance.access === "allowed").breadcrumb?.href;
-      navigate(to, { replace, state: source && source === from ? { from } : undefined });
+      // The browser address is current even when React has not rendered the page yet.
+      const arriving = to.split(/[?#]/, 1)[0] !== window.location.pathname;
+      navigate(to, { replace, state: {
+        ...(source && source === from ? { from } : {}),
+        ...(arriving ? { visit: crypto.randomUUID() } : {}),
+      } });
       window.scrollTo({ top: 0 });
     }
   }
@@ -165,18 +183,18 @@ function Workspace({ children }: { children?: ReactNode }) {
     <>
       <MemberPagePreferences />
       <MemberFeedbackDialog>
-        <AppSidebar
+        {!compact && showPage && <AppSidebar
           getStarted={tour.sidebar}
           activeUrl={activeUrl}
           variant="inset"
           onNavigate={go}
           onSignOut={() => void logout()}
           disabled={disabled}
-        />
+        />}
       </MemberFeedbackDialog>
-      <div className="flex min-w-0 flex-1 flex-col md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0">
-      {tour.panel}
-      <SidebarInset className={`member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
+      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "" : "md:m-2 md:ml-0 md:h-[calc(100svh-1rem)] md:min-h-0"}`}>
+      {compact ? <PhoneNavigation disabled={disabled} onNavigate={go} onSignOut={() => void logout()} /> : tour.panel}
+      <SidebarInset className={compact ? "min-w-0" : `member-workspace-content min-w-0 md:min-h-0 md:overflow-clip md:rounded-xl md:border md:border-border/70 md:shadow-sm ${chatId ? "bg-card dark:bg-background" : ""}`}>
         {mail || /^\/members\/[^/]+/.test(location.pathname) ? (
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             {content}
@@ -190,7 +208,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
-            ) : location.pathname !== "/" && !directoryIndex && !directoryRecord && (
+            ) : !compact && !/^\/(?:chats\/?)?$/.test(location.pathname) && !directoryIndex && !directoryRecord && (
             <header className="flex h-member-header shrink-0 items-center border-b">
               <div className="flex min-w-0 items-center gap-2 px-5">
                 <Breadcrumb className="min-w-0">
@@ -236,7 +254,7 @@ function Workspace({ children }: { children?: ReactNode }) {
               </div>
             </header>
             )}
-            <div ref={contentScroll} data-slot="member-page-content" className={`flex min-h-0 flex-1 flex-col gap-4 p-4 ${bounded ? "md:overflow-hidden" : "md:overflow-y-auto md:overscroll-none"}`}>
+            <div ref={contentScroll} data-slot="member-page-content" className={compact ? "member-phone-page flex flex-1 flex-col gap-4 p-4" : `flex min-h-0 flex-1 flex-col gap-4 p-4 ${bounded ? "md:overflow-hidden" : "md:overflow-y-auto md:overscroll-none"}`}>
               {content}
             </div>
           </>

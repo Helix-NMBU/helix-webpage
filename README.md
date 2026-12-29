@@ -1,5 +1,28 @@
 # Helix Webpage
 
+## Working with coding agents
+
+Type `/start` with the outcome you want, check the evidence, then type `/ship` to open a pull request. Merging stays a separate decision.
+
+| Skill | Use it to |
+|---|---|
+| `/start` | Take a bug, feature or refactor to a proven result |
+| `/verify` | See a change working in the running app |
+| `/ship` | Check, review and open a pull request |
+| `/clarify` | Hear your goal restated before work begins |
+| `/impact` | Find what a change could break |
+| `/catch-up` | See what changed and what needs your decision |
+| `/prevent` | Turn a repeated mistake into an automatic check |
+| `/update-verify` | Keep `/verify` accurate as the app changes |
+
+The skills are in [.agents/skills](.agents/skills), with links in `.claude/skills` for Claude Code.
+
+## Secret check
+
+`npm ci` turns on a pre-commit hook that stops a commit containing a credential. `npm run check:secrets` checks the whole branch history and your uncommitted changes to tracked files. CI runs the same check, and `verify` fails if it finds anything.
+
+The first run downloads a pinned [gitleaks](https://github.com/gitleaks/gitleaks) release and verifies its checksum. If a real credential is found, replace it at the provider, even if it was never pushed. Add a false positive to [.gitleaks.toml](.gitleaks.toml) as narrowly as possible.
+
 ## Local sponsor portal
 
 Run `npm run dev:sponsor`, then open http://127.0.0.1:5192/sponsor?account=sponsor. Use `?account=admin` for administration and request follow-up. Bronze, expired, developer and unentitled fixture accounts are documented in [the pilot checklist](docs/features/sponsor-portal-mvp/pilot.md).

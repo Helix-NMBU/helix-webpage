@@ -27,7 +27,7 @@ import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Skeleton } from "@libs/components/ui/skeleton";
-import { SignatureSkeleton } from "./LoadingSkeletons";
+import { MailConnectionSkeleton, SignatureSkeleton } from "./LoadingSkeletons";
 import {
   Dialog,
   DialogClose,
@@ -55,6 +55,7 @@ import {
   SidebarMenuButton,
   SidebarProvider,
 } from "@libs/components/ui/sidebar";
+import { MemberIconButton } from "./MemberIconButton";
 import { memberGmailRequest } from "./gmail-api";
 import { recordAppVisit } from "./app-usage";
 import { useMemberAccount } from "./MemberAccountContext";
@@ -66,13 +67,18 @@ import {
   getCachedGmailConnection,
   getCachedGmailList,
   getCachedGmailMessage,
+  getMailDraft,
   loadCachedGmailMessage,
+  mailDraftKey,
+  type MailDraft,
   removeCachedGmailMessage,
   setCachedGmailConnection,
   setCachedGmailList,
   setCachedGmailMessage,
+  setMailDraft,
   updateCachedGmailUnread,
 } from "./gmail-session-cache";
+import { dateLabel, dateTimeLabel, shortDateLabel, timeLabel } from "./dates";
 
 type MailFolder = {
   id: string;
@@ -209,11 +215,11 @@ function ConnectedMailSidebar({
     prefetchTimer.current = null;
   }, []);
 
-  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly, loading]);
+  useEffect(() => cancelPrefetch, [cancelPrefetch, activeFolder, search, unreadOnly]);
 
   function schedulePrefetch(messageId: string) {
     cancelPrefetch();
-    if (loading || messageId === selectedMessageId) return;
+    if (messageId === selectedMessageId) return;
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null;
       onMessagePrefetch(messageId);
@@ -346,7 +352,6 @@ function ConnectedMailSidebar({
                       aria-label={`${message.from}, ${message.subject}`}
                       aria-description={message.unread ? "Unread" : undefined}
                       aria-current={selectedMessageId === message.id ? "true" : undefined}
-                      disabled={loading}
                       className={`block w-full px-4 py-3 text-left transition-colors hover:bg-sidebar-accent ${selectedMessageId === message.id ? "bg-sidebar-accent" : ""}`}
                       onMouseEnter={() => schedulePrefetch(message.id)}
                       onMouseLeave={cancelPrefetch}
@@ -380,18 +385,14 @@ function formatMessageDate(value: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  const sameDay = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(undefined, sameDay ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" }).format(date);
+  return dateLabel(value) === dateLabel(new Date().toISOString()) ? timeLabel(value) : shortDateLabel(value);
 }
 
 function formatMessageDetailDate(value: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value.replace(/\s*\+\d{4}\s*$/, "");
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+  return dateTimeLabel(value);
 }
 
 function displaySender(from: string): string {
@@ -453,6 +454,8 @@ function MessageComposer({
   signature,
   signatureLoading,
   sending,
+  hasDraft,
+  onDiscard,
   onSend,
 }: {
   mode: ComposeMode;
@@ -469,6 +472,8 @@ function MessageComposer({
   signature: SignatureSnapshot | null;
   signatureLoading: boolean;
   sending: boolean;
+  hasDraft: boolean;
+  onDiscard: () => void;
   onSend: () => void;
 }) {
   const label = mode === "new" ? "New message" : mode === "reply" ? "Reply" : "Forward";
@@ -509,12 +514,22 @@ function MessageComposer({
         </div>
       </div>
       <DialogFooter className="shrink-0 border-t px-5 py-3">
+        {hasDraft && <MemberIconButton icon={IconTrash} label="Discard draft" size="icon" className="text-muted-foreground" disabled={sending} onClick={onDiscard} />}
         <Button type="submit" size="icon" aria-label="Send" title="Send" disabled={sending || signatureLoading || !signature || !to.trim() || !subject.trim()}>
           {sending ? <IconLoader2 className="size-4 animate-spin" /> : <IconSend className="size-4" />}
         </Button>
       </DialogFooter>
     </form>
   );
+}
+
+function composeStart(mode: ComposeMode | null, quoted: GmailMessage | null): MailDraft {
+  return {
+    to: mode === "reply" ? quoted?.replyTo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? "" : "",
+    cc: "",
+    subject: quoted?.subject ?? "",
+    body: "",
+  };
 }
 
 export function MailWorkspace({ connected: connectedOverride }: { connected?: boolean }) {
@@ -546,6 +561,10 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const [composeSubject, setComposeSubject] = useState("");
   const [composeBody, setComposeBody] = useState("");
   const [quotedMessage, setQuotedMessage] = useState<GmailMessage | null>(null);
+  const [draftKey, setDraftKey] = useState("");
+  const composeDefaults = composeStart(composeMode, quotedMessage);
+  const hasDraft = composeMode !== null && Boolean(composeBody.trim() || composeCc.trim()
+    || composeTo !== composeDefaults.to || composeSubject !== composeDefaults.subject);
   const [signatureSnapshot, setSignature] = useState<SignatureSnapshot | null>(null);
   const signature = signatureSnapshot?.member.email.toLowerCase() === accountEmail.toLowerCase() ? signatureSnapshot : null;
   const [signatureLoading, setSignatureLoading] = useState(false);
@@ -566,6 +585,12 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   const [readPending, setReadPending] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   const refreshMail = useCallback(() => setRefreshVersion((value) => value + 1), []);
+
+  // Closing the composer or leaving the page keeps unsent text until it is sent or discarded.
+  useEffect(() => {
+    if (composeMode === null) return;
+    setMailDraft(draftKey, hasDraft ? { to: composeTo, cc: composeCc, subject: composeSubject, body: composeBody } : null);
+  }, [composeMode, draftKey, hasDraft, composeTo, composeCc, composeSubject, composeBody]);
 
   useEffect(() => {
     window.addEventListener("focus", refreshMail);
@@ -641,7 +666,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
 
   useLayoutEffect(() => {
     if (connectionState === "checking") return;
-    // The first render precedes the list request. Cached rows are disabled during refresh.
+    // The first render precedes the list request. Report the list once Gmail has confirmed it.
     if (connected && (currentList.current?.context !== listContext || listLoading)) return;
     // Keep the connect prompt out of the Inbox list distribution.
     return reportMemberRender("/mail", connectionState === "unavailable" || listError ? "failed" : connected ? "usable" : "rendered");
@@ -857,14 +882,22 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   }
 
   function startCompose(mode: ComposeMode) {
+    const quoted = mode === "new" ? null : selectedMessage;
+    const key = mailDraftKey(accountEmail, mode, quoted?.id);
+    const draft = getMailDraft(key) ?? composeStart(mode, quoted);
     setComposeMode(mode);
-    setQuotedMessage(mode === "new" ? null : selectedMessage);
+    setQuotedMessage(quoted);
+    setDraftKey(key);
     void loadSignature();
-    setComposeSubject(mode === "new" ? "" : selectedMessage?.subject ?? "");
-    setComposeCc("");
-    setComposeBody("");
-    const emailAddress = selectedMessage?.replyTo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? "";
-    setComposeTo(mode === "reply" ? emailAddress : "");
+    setComposeTo(draft.to);
+    setComposeCc(draft.cc);
+    setComposeSubject(draft.subject);
+    setComposeBody(draft.body);
+  }
+
+  function discardDraft() {
+    setMailDraft(draftKey, null);
+    setComposeMode(null);
   }
 
   async function sendMessage() {
@@ -885,6 +918,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
       });
       const result = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(result?.error || "Could not send this message.");
+      setMailDraft(draftKey, null);
       setComposeMode(null);
       setComposeTo("");
       setComposeCc("");
@@ -947,9 +981,7 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       {connectionState === "checking" && connectedOverride === undefined ? (
-        <main className="flex min-w-0 flex-1 items-center justify-center" aria-live="polite">
-          <p className="text-sm text-muted-foreground">Checking your Gmail connection…</p>
-        </main>
+        <MailConnectionSkeleton />
       ) : connectionState === "unavailable" ? (
         <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4" aria-live="polite">
           <p className="text-sm text-muted-foreground">Couldn’t check your Gmail connection.</p>
@@ -1038,6 +1070,8 @@ export function MailWorkspace({ connected: connectedOverride }: { connected?: bo
                   signature={signature}
                   signatureLoading={signatureLoading}
                   sending={sending}
+                  hasDraft={hasDraft}
+                  onDiscard={discardDraft}
                   onSend={() => void sendMessage()}
                 />
               </DialogContent>

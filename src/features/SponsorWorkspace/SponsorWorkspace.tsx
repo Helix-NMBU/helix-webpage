@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Alert, AlertDescription } from "@libs/components/ui/alert";
 import { Button } from "@libs/components/ui/button";
+import { resolveAppHost } from "@libs/lib/app-hosts";
 import { MemberThemeProvider } from "../MemberPlatform/MemberTheme";
 import SponsorLogin from "./SponsorLogin";
 import AdminPanel from "./AdminPanel";
@@ -60,13 +61,13 @@ function Workspace() {
     return () => { active = false; window.removeEventListener("focus", check); };
   }, [context?.authUserId, request]);
   if (login) return <SponsorLogin />;
-  if (ended) return <Navigate to={window.location.hostname === "partner.helixnmbu.no" ? "/login" : "/sponsor/login"} replace />;
+  if (ended) return <Navigate to={resolveAppHost(window.location.hostname).application === "partner" ? "/login" : "/sponsor/login"} replace />;
   if (!context) return <main className="mx-auto max-w-lg px-6 py-20">{error ? <Alert variant="destructive"><AlertDescription>{error}<Button className="mt-3" variant="outline" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Try again</Button></AlertDescription></Alert> : <p role="status">Verifying your sponsor access…</p>}</main>;
   const selected = location.pathname.endsWith("/admin") ? "admin" : location.pathname.endsWith("/requests") ? "requests" : "directory";
   const page = selected === "directory" && !context.directory ? context.portal ? "requests" : context.role === "admin" ? "admin" : "access" : selected;
   return <SponsorShell context={context} page={page} signingOut={signingOut} onSignOut={() => {
       setSigningOut(true);
-      void (local ? localSponsorSignOut() : sponsorSignOut()).then(() => { setContext(null); setEnded(true); navigate(window.location.hostname === "partner.helixnmbu.no" ? "/login" : "/sponsor/login", { replace: true }); }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : "Could not sign out. Try again.")).finally(() => setSigningOut(false));
+      void (local ? localSponsorSignOut() : sponsorSignOut()).then(() => { setContext(null); setEnded(true); navigate(resolveAppHost(window.location.hostname).application === "partner" ? "/login" : "/sponsor/login", { replace: true }); }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : "Could not sign out. Try again.")).finally(() => setSigningOut(false));
     }}>
         {error && <Alert className="mb-5" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {page === "admin" ? context.role === "admin" ? <AdminPanel key={context.authUserId} request={request} /> : <p role="alert">Administrator access is required.</p>

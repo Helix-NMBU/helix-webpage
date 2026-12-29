@@ -9,6 +9,8 @@ const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
+    // Servers sharing this cache invalidate each other's modules.
+    cacheDir: process.env.HELIX_VITE_CACHE || 'node_modules/.vite',
     plugins: [react(), localApiPlugin()],
     define: {
       // Preserve the actual browser revision across deployments and long-lived tabs.

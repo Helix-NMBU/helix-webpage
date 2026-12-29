@@ -1,11 +1,14 @@
+import { TextSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useRecordOpener, ProjectLink } from "../Workspace/ProjectLink";
 import { useDealFollowUps } from "./useDealFollowUps";
 import { TaskTypeLabel } from "./TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup, useListGroups } from "./ListGroup";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { IconCube, IconRefresh } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { IconCube, IconRefresh, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import {
   Table,
@@ -27,15 +30,17 @@ import { PriorityIndicator } from "./MilestoneTableControls";
 import { InlineTaskDrafts } from "./InlineTaskDrafts";
 import { BoardAssignees, TaskBoard, MilestonePill, type SaveBoardAssignees, type SaveTaskProperties } from "./TaskBoard";
 import { TaskComposer } from "./TaskComposer";
-import { canManageProject, canManageTask } from "./permissions";
+import { canAddTask, canManageTask } from "./permissions";
 import { MilestoneDateControl, MilestonePriorityControl } from "./MilestoneTableControls";
+import { PhoneTaskList } from "./PhoneTaskList";
+import { useMemberViewport, WideOnly } from "../MemberPlatform/MemberViewport";
 import { PersonalTaskViewMenu } from "./PersonalTaskViewMenu";
 import {
   assignedTasks,
   personalTaskGroups,
   personalTaskView,
 } from "./personal-task-view";
-import { type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
+import { CATEGORY_LABELS, STATUS_LABELS, type ProjectMutation, type ProjectWorkspace, type Task } from "./types";
 import { osloDate } from "./model";
 import { projectDateLabel } from "./ProjectIndicators";
 
@@ -60,15 +65,11 @@ export function PersonalTasks({
   onSaveAssignees: SaveBoardAssignees;
   onSaveProperties: SaveTaskProperties;
 }) {
-  const [params, setParams] = useSearchParams();
-  // Each click must see the preceding change even before the router renders it.
-  const latestParams = useRef(params);
-  useLayoutEffect(() => { latestParams.current = params; }, [params]);
-  function replaceParams(next: URLSearchParams) {
-    latestParams.current = next;
-    setParams(next, { replace: true });
-  }
+  const { params, latestParams, updateParams: replaceParams } = useLatestSearchParams();
   const { t, language } = useMemberLanguage();
+  const { compact } = useMemberViewport();
+  // The phone layout is fully translated. The wide layout keeps its current wording.
+  const text = (value: string) => compact ? t(value) : value;
   const followUps = useDealFollowUps(projectWorkspace);
   const onStatusChange: SaveTaskStatus = (task, status, reason) => {
     if (!task.followUpDealId) return saveProjectStatus(task, status, reason);
@@ -84,8 +85,8 @@ export function PersonalTasks({
   const [creating, setCreating] = useState<Task["status"]>();
   const boardOpener = useRef<HTMLButtonElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const manageable = workspace.projects.filter(project => canManageProject(project, workspace));
-  const selected = manageable.find(project => project.id === options.project);
+  const addable = workspace.projects.filter(project => canAddTask(project, workspace));
+  const selected = addable.find(project => project.id === options.project);
   const today = osloDate();
   const assigned = assignedTasks(workspace);
   const disclosure = useListGroups();
@@ -93,13 +94,13 @@ export function PersonalTasks({
     tasks: assigned,
     clearFilters() {
       const next = new URLSearchParams(latestParams.current);
-      for (const key of ["status", "area", "project", "milestone", "completed", "collapsed"]) next.delete(key);
+      for (const key of ["status", "area", "project", "milestone", "completed"]) next.delete(key);
       replaceParams(next);
     },
   };
   const groups = personalTaskGroups(
     workspace,
-    options.view === "board" ? { ...options, group: "status" } : options,
+    options.view === "board" && !compact ? { ...options, group: "status" } : options,
     today,
   );
   const projects = new Map(
@@ -110,6 +111,23 @@ export function PersonalTasks({
       .filter((task) => task.kind === "milestone")
       .map((task) => [task.id, task]),
   );
+  const activeFilters = [
+    ...(options.area !== "all" ? [{ key: "area", label: t("Area"), value: options.area === "pipeline" ? t("Pipeline") : t(CATEGORY_LABELS[options.area as keyof typeof CATEGORY_LABELS] ?? options.area) }] : []),
+    ...(options.status !== "all" ? [{ key: "status", label: t("Status"), value: t(STATUS_LABELS[options.status as keyof typeof STATUS_LABELS]) }] : []),
+    ...(options.project !== "all" ? [{ key: "project", label: t("Project"), value: projects.get(options.project)?.name ?? t("No project") }] : []),
+    ...(options.milestone !== "all" ? [{ key: "milestone", label: t("Milestone"), value: milestones.get(options.milestone)?.title ?? t("No milestone") }] : []),
+    ...(!options.completed ? [{ key: "completed", label: t("Completed tasks"), value: t("Hidden") }] : []),
+  ];
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  function clearFilters() {
+    recovery.clearFilters();
+    filterTrigger.current?.focus();
+  }
+  function resetView() {
+    const next = new URLSearchParams(latestParams.current);
+    for (const key of ["view", "group", "sort", "columns", "collapsed"]) next.delete(key);
+    replaceParams(next);
+  }
   const location = useLocation();
   useEffect(() => {
     const next = new URLSearchParams(location.search);
@@ -141,41 +159,54 @@ export function PersonalTasks({
     <section
       ref={region}
       tabIndex={-1}
-      className={`mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
+      className={compact ? "flex w-full min-w-0 flex-col" : `mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col ${options.view === "board" ? "pt-5" : "max-w-7xl py-5"}`}
       aria-labelledby="my-tasks-title"
       aria-busy={busy || loading || followUps.loading}
     >
-      <div className="mb-5 flex shrink-0 items-center justify-end gap-3">
-        <h1 id="my-tasks-title" className="sr-only">
-          My tasks
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <h1 id="my-tasks-title" className={compact ? "text-xl font-medium" : "sr-only"}>
+          {text("My tasks")}
         </h1>
-        <div className="flex items-center gap-2">
-          {manageable.length > 0 && (
+        <div className={`min-w-0 flex-wrap items-center gap-1.5 ${compact ? activeFilters.length ? "order-last flex basis-full" : "hidden" : "flex flex-1"}`} aria-label={t("Active task filters")}>
+          {activeFilters.map(filter => <Button key={filter.key} variant="secondary" size="sm" className="h-7 max-w-64 rounded-full"
+            aria-label={t("Remove {label} filter", { label: filter.label })}
+            onClick={() => {
+              const next = new URLSearchParams(latestParams.current);
+              next.delete(filter.key);
+              if (filter.key === "project") next.delete("milestone");
+              replaceParams(next);
+              filterTrigger.current?.focus();
+            }}>
+            <span className="truncate">{filter.label}: {filter.value}</span><IconX aria-hidden="true" />
+          </Button>)}
+          {activeFilters.length > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("Clear filters")}</Button>}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {addable.length > 0 && (
             <Button ref={trigger} size="sm" disabled={busy || loading} onClick={() => setCreating("todo")}>
-              New task
+              {text("New task")}
             </Button>
           )}
-          <PersonalTaskViewMenu
+          {!compact && <PersonalTaskViewMenu
             workspace={workspace}
             assigned={assigned}
             options={options}
             onChange={change}
-            onReset={() => replaceParams(new URLSearchParams())}
-          />
-          <Button
+            onReset={resetView}
+            triggerRef={filterTrigger}
+          />}
+          <MemberIconButton
+            icon={IconRefresh}
+            label="Refresh tasks"
             variant="outline"
-            size="icon-sm"
             disabled={busy || loading}
             onClick={() => { followUps.reload(); onRefresh(); }}
-            aria-label="Refresh tasks"
-            title="Refresh tasks"
-          >
-            <IconRefresh aria-hidden="true" className="size-4" />
-          </Button>
+          />
         </div>
       </div>
-      {creating && manageable.length > 0 && (
+      {creating && addable.length > 0 && (
         <TaskComposer
+          personal
           workspace={projectWorkspace}
           projectId={selected?.id ?? null}
           initialStatus={creating}
@@ -186,26 +217,28 @@ export function PersonalTasks({
           onCloseAutoFocus={event => { event.preventDefault(); (boardOpener.current ?? trigger.current)?.focus(); boardOpener.current = null; }}
         />
       )}
-      {!manageable.length && (
+      {!addable.length && !assigned.length && (
         <p className="mb-4 text-sm text-muted-foreground">
           {workspace.canManage
-            ? "Create a project before adding tasks."
-            : "Ask your department lead or a project manager to create and assign tasks."}
+            ? text("Create a project before adding tasks.")
+            : text("Ask your department lead or a project manager to create and assign tasks.")}
         </p>
       )}
       <div
         className={
-          options.view === "board"
+          compact
+            ? "overflow-hidden rounded-xl border bg-background"
+            : options.view === "board"
             ? "flex min-h-0 min-w-0 flex-1 flex-col"
             : "min-h-0 overflow-auto rounded-xl border bg-background [&>[data-slot=table-container]]:max-h-full [&>[data-slot=table-container]]:scroll-pt-10"
         }
       >
         {followUps.loading && !groups.length && !assigned.length ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">{t("Loading tasks")}</p>
-        ) : options.view === "board" ? (
-          <TaskBoard
+          <TextSkeleton label="Loading tasks" className="p-4" />
+        ) : <>
+          {options.view === "board" && <WideOnly className="flex min-h-0 min-w-0 flex-1 flex-col"><TaskBoard
             recovery={recovery}
-            onCreate={manageable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
+            onCreate={addable.length ? (status, button) => { boardOpener.current = button; setCreating(status); } : undefined}
             tasks={groups.flatMap((group) => group.tasks)}
             workspace={workspace}
             busy={busy || loading}
@@ -214,11 +247,11 @@ export function PersonalTasks({
             onStatusChange={onStatusChange}
             onSaveAssignees={onSaveAssignees}
             onSaveProperties={onSaveProperties}
-          />
-        ) : (
-          <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
+          /></WideOnly>}
+          {(options.view !== "board" || compact) && <InlineTaskDrafts recovery={recovery} workspace={workspace} canAssign={show("assignee")}
             tasks={groups.flatMap(group => !group.label || disclosure.isOpen(group.id) ? group.tasks : [])}>
-          {groups.length ? <Table>
+          {groups.length ? compact ? <PhoneTaskList groups={groups} disclosure={disclosure} workspace={workspace}
+            busy={busy || loading} today={today} onOpen={onOpen} onStatusChange={onStatusChange} /> : <Table>
             <TableHeader className="sticky top-0 z-20 bg-background">
               <TableRow>
                 <TableHead className="min-w-64 px-4">Task</TableHead>
@@ -356,25 +389,20 @@ export function PersonalTasks({
             <EmptyHeader>
               <EmptyTitle>
                 {assigned.length
-                  ? "No matching tasks"
-                  : "No tasks assigned to you"}
+                  ? text("No matching tasks")
+                  : text("No tasks assigned to you")}
               </EmptyTitle>
               <EmptyDescription>
                 {assigned.length
-                  ? "Adjust the filters or view settings."
-                  : "Tasks assigned to you will appear here."}
+                  ? text(compact ? "Clear the filters to see all your tasks." : "Adjust the filters or view settings.")
+                  : text("Tasks assigned to you will appear here.")}
               </EmptyDescription>
             </EmptyHeader>
+            {activeFilters.length > 0 && <Button variant="outline" onClick={clearFilters}>{t("Clear filters")}</Button>}
           </Empty>)}
-          </InlineTaskDrafts>
-        )}
+          </InlineTaskDrafts>}
+        </>}
       </div>
-      {options.view !== "board" && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t("Select a status icon to update a task for all its assignees.")}{" "}
-          {followUps.tasks.length > 0 && t("Open the Pipeline card to change or clear a follow-up.")}
-        </p>
-      )}
     </section>
   );
 }

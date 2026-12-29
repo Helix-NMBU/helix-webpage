@@ -6,12 +6,12 @@ import { formatOre, osloToday } from '../Finance/money';
 import { dealConfidence } from "./confidence";
 import type { WonIncomeRecord, PipelineIncomeRecord, FundingRecord } from '../Finance/types';
 import type { Project, Task } from '../ProjectManagement/types';
-import type { Deal, DealComment, DealContact, Organization, PipelineData, Season } from './types';
+import type { CompanyNote, Deal, DealComment, DealContact, Organization, PipelineData, Season } from './types';
 
 const KEY='helix-member-local-partner-deals-v1';
 const PROJECT_KEY='helix-member-local-projects-v1';
 type LocalTaskLink = { taskId:string; dealId:string; kind:'marketing'|'invoice'; deliverableId:string|null; seasonId:string|null; contributionId?:string|null; invoiceProgress?: Pick<InvoiceProgress, 'sentDate' | 'receivedDate' | 'revision' | 'fundingRevision'> };
-type LocalState = { comments?:Record<string, DealComment[]>; contacts?:DealContact[]; organizations:Organization[]; deals:Deal[]; projects:Project[]; tasks:Task[]; taskLinks:LocalTaskLink[]; version:number };
+type LocalState = { companyNotes?:Record<string, CompanyNote[]>; comments?:Record<string, DealComment[]>; contacts?:DealContact[]; organizations:Organization[]; deals:Deal[]; projects:Project[]; tasks:Task[]; taskLinks:LocalTaskLink[]; version:number };
 export const localSeasons:Season[]=[{id:'s27',code:'S27',name:'Season 2027',startDate:'2026-08-01',endDate:'2027-07-31',status:'active'},{id:'s28',code:'S28',name:'Season 2028',startDate:'2027-08-01',endDate:'2028-07-31',status:'planning'}];
 function assertLocal() {
  if (!isLocalMemberMode() || !localMemberSignedIn()) throw new Error('Local data requires a signed-in member on the loopback development server.');

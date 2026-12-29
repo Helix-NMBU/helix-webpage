@@ -13,7 +13,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { attributeIcons, outline } from "./DirectoryControls";
 import { DirectoryProperty, type DirectoryActions } from "./DirectoryProperty";
-import { Domain, Relation, Seasons, Status, dateLabel } from "./DirectoryRecord";
+import { Domain, Relation, Seasons, Status } from "./DirectoryRecord";
 import { RecordIcon } from "./RecordIcon";
 import { RecordOverview } from "./RecordOverview";
 import { dealLabel } from "./deal-presentation";
@@ -30,6 +30,7 @@ import {
 import { labels, type Field } from "./directory-filters";
 import { callLink, mailLink, recordModel, type RecordModel } from "./record-model";
 import { stageLabels, type Season } from "./types";
+import { dateLabel } from "../MemberPlatform/dates";
 
 function SidebarGroup({ title, children }: { title: string; children: ReactNode }) {
   return (

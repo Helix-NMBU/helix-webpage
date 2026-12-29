@@ -4,6 +4,8 @@ import { Button } from "@libs/components/ui/button";
 import { memberSessionToken } from "../MemberCV/session";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
+import { formatNok } from "../Finance/money";
+import { dateLabel } from "../MemberPlatform/dates";
 
 type Candidate = { id: string; revision: number; reference: string; status: string; amountOre: string; expectedDate: string | null };
 type CandidateResult = { contributionId: string; amountOre: string; linkedFundingId: string | null; candidates: Candidate[] };
@@ -13,7 +15,6 @@ export interface FundingRecoveryApi {
   unlink(contributionId: string): Promise<void>;
   approveSeparate(contributionId: string, candidates: Candidate[]): Promise<void>;
 }
-function amount(value: string) { const ore = BigInt(value); return `${(ore / 100n).toString()},${String(ore % 100n).padStart(2, "0")} NOK`; }
 function apiFor(owner: { current: string | null }): FundingRecoveryApi {
   async function request(query: string, payload?: unknown) {
     const token = await memberSessionToken(owner);
@@ -77,8 +78,8 @@ export function FundingRecovery({ contributionId, api, onResolved }: { contribut
     {result && !result.linkedFundingId && result.candidates.length ? <>
       <p>Review these existing records before linking one or creating a separate record for this deal.</p>
       <ul className="space-y-2">{result.candidates.map(candidate => <li className="rounded-md border p-3" key={candidate.id}>
-        <p>{candidate.reference} · {candidate.status} · {amount(candidate.amountOre)}</p>
-        {candidate.expectedDate ? <p>Expected payment: {candidate.expectedDate}</p> : null}
+        <p>{candidate.reference} · {candidate.status} · {formatNok(BigInt(candidate.amountOre))}</p>
+        {candidate.expectedDate ? <p>Expected payment: {dateLabel(candidate.expectedDate)}</p> : null}
         <Button type="button" variant="outline" disabled={busy || candidate.amountOre !== result.amountOre || !["secured", "received"].includes(candidate.status)} onClick={() => void act(() => client.link(contributionId, candidate.id, candidate.revision), "Funding linked")}>Link this record</Button>
       </li>)}</ul>
       <label className="flex items-start gap-2"><Checkbox checked={acknowledged} onCheckedChange={value => setAcknowledged(value === true)} /> <span>I reviewed these records and confirm this agreement needs a separate funding record.</span></label>

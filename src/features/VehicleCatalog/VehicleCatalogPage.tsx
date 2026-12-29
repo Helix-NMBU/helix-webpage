@@ -7,7 +7,7 @@ import { Card } from "@libs/components/ui/card";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Label } from "@libs/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@libs/components/ui/sheet";
-import { Skeleton } from "@libs/components/ui/skeleton";
+import { VehicleSystemsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { PropertyWidget } from "../MemberPlatform/PropertyWidget";
@@ -214,7 +214,7 @@ export default function VehicleCatalogPage() {
     }
   };
 
-  if ((!viewerId && directory?.loading) || (allowed && loading && !catalog)) return <section aria-label="Loading vehicle systems" className="space-y-4"><Skeleton className="h-8 w-40" /><Skeleton className="h-60 w-full" /></section>;
+  if ((!viewerId && directory?.loading) || (allowed && loading && !catalog)) return <VehicleSystemsSkeleton />;
   if (!directory?.data) return <Button variant="outline" onClick={() => void directory?.refresh()}>Try again</Button>;
   if (!allowed) return null;
   if (!catalog) return <Button variant="outline" onClick={() => void load()}>Try again</Button>;

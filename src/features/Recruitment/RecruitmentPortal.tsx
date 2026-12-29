@@ -1,8 +1,8 @@
 import { reportMemberRender } from "../MemberPlatform/performance";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { useLocation, useNavigate } from "react-router-dom";
-import { IconBriefcase, IconCalendar, IconChevronRight } from "@tabler/icons-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { IconBriefcase, IconCalendar, IconChevronRight, IconProgress } from "@tabler/icons-react";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useRecruitmentAccess } from "../MemberPlatform/RecruitmentAccess";
 import { Button } from "@libs/components/ui/button";
@@ -12,10 +12,15 @@ import { NoResults } from "../Workspace/DirectoryComponents";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { RecruitmentPageSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useRecruitmentDialogFocus } from "./use-recruitment-dialog-focus";
-import { RecruitmentDirectory } from "./RecruitmentDirectory";
+import { RecordDirectory } from "../Workspace/RecordDirectory";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { currentSeason } from "../../libs/lib/season";
 import { PositionsPanel } from "./PositionsPanel";
+import { ApplicationBoard } from "./ApplicationBoard";
+import { ApplicationDetails } from "./ApplicationDetails";
+import { ApplicationStageControl, StageDot } from "./ApplicationStageControl";
+import { APPLICATION_STAGES, REJECTED_RETENTION_DAYS, STAGE_LABELS, type ApplicationStage } from "./stages";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@libs/components/ui/sheet";
 import type { ApplicationRow } from "./website-api";
 
 const dateOptions = { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Oslo" } as const;
@@ -29,9 +34,14 @@ export default function RecruitmentPortal() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const notify = useNotify();
-  const { deny, api, applications, positions, ready, loading, refresh: load, removeApplication, savePosition, deletePosition, setPositionVisibility } = useRecruitmentAccess();
+  const { deny, api, applications, positions, ready, loading, refresh: load, moveApplication, removeApplication, savePosition, deletePosition, setPositionVisibility } = useRecruitmentAccess();
   const { heading, opener, restoreFocus } = useRecruitmentDialogFocus();
+  const [search, setSearch] = useSearchParams();
+  const boardView = search.get("view") === "board";
   const [openId, setOpenId] = useState<string | null>(null);
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const sheetOpener = useRef<HTMLElement | null>(null);
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set());
   const [target, setTarget] = useState<{ row: ApplicationRow; reject: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -74,14 +84,33 @@ export default function RecruitmentPortal() {
     const current = generation.current;
     mutation.current = true; setBusy(true);
     try {
-      const result = await removeApplication(target.row.id, target.reject);
+      if (target.reject) {
+        // After a conflict and reload, retry from the stage that is now saved.
+        await moveApplication(applications.find(row => row.id === target.row.id) ?? target.row, "rejected");
+        if (active.current && current === generation.current) setTarget(null);
+        return;
+      }
+      const result = await removeApplication(target.row.id);
       if (!active.current || current !== generation.current) return;
       setTarget(null);
-      notify("Application removed", result.emailStatus === "sent" ? "Rejection email sent." : "No email was sent.", { variant: "success", href: null });
+      setSheetId(null);
       if (result.cleanupPending) notify("File deletion pending", "Contact Helix to complete cleanup.", { variant: "warning", href: null });
     } catch { /* The session provider reports failures and retains the application. */ }
     finally { mutation.current = false; if (active.current) setBusy(false); }
   };
+  const formatDate = (date: Date) => submittedDate[language].format(date);
+  const askToReject = (row: ApplicationRow, from: HTMLElement | null) => { opener.current = from; setTarget({ row, reject: true }); };
+  const askToDelete = (row: ApplicationRow, from: HTMLElement | null) => { opener.current = from; setTarget({ row, reject: false }); };
+  const move = async (row: ApplicationRow, stage: ApplicationStage, from: HTMLElement | null) => {
+    if (stage === row.stage || moving.has(row.id)) return;
+    if (stage === "rejected") return askToReject(row, from);
+    setMoving(ids => new Set(ids).add(row.id));
+    try { await moveApplication(row, stage); }
+    catch { /* The session provider reports failures and the saved stage stays visible. */ }
+    finally { if (active.current) setMoving(ids => new Set([...ids].filter(id => id !== row.id))); }
+  };
+  const details = (row: ApplicationRow) => <ApplicationDetails row={row} busy={busy || moving.has(row.id)} downloading={downloading}
+    formatDate={formatDate} onDownload={(item, kind) => void download(item, kind)} onDelete={askToDelete} onReject={askToReject} />;
   if (loading) return <RecruitmentPageSkeleton />;
   if (!ready) return <Button className="self-start" variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
   if (pathname.replace(/\/$/, "") === "/recruiting/positions") {
@@ -94,13 +123,33 @@ export default function RecruitmentPortal() {
     const id = row.position_id || row.position_title;
     if (!titles.has(id)) titles.set(id, row.position_title);
   }
+  const sheetRow = applications.find(row => row.id === sheetId);
   return (
-    <RecruitmentDirectory
+    <RecordDirectory
+      columnCount={6}
+      board={{
+        active: boardView,
+        onChange: active => setSearch(previous => {
+          const next = new URLSearchParams(previous);
+          if (active) next.set("view", "board"); else next.delete("view");
+          return next;
+        }, { replace: true }),
+        render: rows => <ApplicationBoard rows={rows} isMoving={id => moving.has(id)} formatDate={formatDate}
+          onOpen={(row, from) => { sheetOpener.current = from; setSheetId(row.id); }} onMove={(row, stage, from) => void move(row, stage, from)} />,
+      }}
       headingRef={heading}
       title="Applications"
+      labels={{ all: "All applications", search: "Search applications", filter: "Filter applications", display: "Application display settings" }}
       rows={applications}
       initialFilters={{ season: currentSeason() }}
       filters={[
+        {
+          key: "stage", label: t("Stage"), icon: IconProgress, value: row => row.stage,
+          choices: [
+            { value: "all", label: t("All stages") },
+            ...APPLICATION_STAGES.map(value => ({ value, label: t(STAGE_LABELS[value]), icon: <StageDot stage={value} /> })),
+          ],
+        },
         {
           key: "position", label: t("Position"), icon: IconBriefcase, value: row => row.position_id || row.position_title,
           choices: [
@@ -117,11 +166,12 @@ export default function RecruitmentPortal() {
       columns={
         <TableHeader>
           <TableRow>
-            <TableHead className="@2xl:w-[40%]! @4xl:w-[34%]!">{t("Name")}</TableHead>
+            <TableHead className="@2xl:w-[34%]! @4xl:w-[30%]!">{t("Name")}</TableHead>
             <TableHead className="hidden w-[27%] @2xl:table-cell">{t("Position")}</TableHead>
             <TableHead className="hidden @4xl:table-cell">{t("Study program")}</TableHead>
             <TableHead className="hidden @2xl:table-cell">{t("Season")}</TableHead>
-            <TableHead className="text-right">{t("Submitted")}</TableHead>
+            <TableHead>{t("Stage")}</TableHead>
+            <TableHead className="hidden text-right @2xl:table-cell">{t("Submitted")}</TableHead>
           </TableRow>
         </TableHeader>
       }
@@ -143,34 +193,26 @@ export default function RecruitmentPortal() {
                       <span aria-hidden="true"><MemberAvatar member={{ id: row.id, name: row.full_name }} /></span>
                       <span className="wrap-anywhere">
                         {row.full_name}
-                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground @2xl:hidden">{row.position_title} · {row.season}</span>
+                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground @2xl:hidden">{row.position_title} · {row.season} · {formatDate(new Date(row.created_at))}</span>
                       </span>
                     </button>
                   </TableCell>
                   <TableCell className="hidden wrap-anywhere whitespace-normal text-muted-foreground @2xl:table-cell">{row.position_title}</TableCell>
                   <TableCell className="hidden wrap-anywhere whitespace-normal text-muted-foreground @4xl:table-cell">{row.study_program_other || row.study_program}</TableCell>
                   <TableCell className="hidden text-muted-foreground @2xl:table-cell">{row.season}</TableCell>
-                  <TableCell className="text-right text-muted-foreground tabular-nums">
-                    <time dateTime={row.created_at}>{submittedDate[language].format(new Date(row.created_at))}</time>
+                  <TableCell>
+                    <div className="relative z-10 w-fit">
+                      <ApplicationStageControl row={row} busy={busy || moving.has(row.id)} onMove={(item, stage, from) => void move(item, stage, from)} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden text-right text-muted-foreground tabular-nums @2xl:table-cell">
+                    <time dateTime={row.created_at}>{formatDate(new Date(row.created_at))}</time>
                   </TableCell>
                 </TableRow>
                 {expanded && (
                   <TableRow id={detailsId} className="bg-muted/30 hover:bg-muted/30">
-                    <TableCell colSpan={5} className="wrap-anywhere whitespace-normal">
-                      <dl className="grid gap-4 py-3 text-sm @2xl:grid-cols-2">
-                        <div><dt className="text-muted-foreground">{t("Email")}</dt><dd><a className="underline" href={`mailto:${row.email}`}>{row.email}</a></dd></div>
-                        <div><dt className="text-muted-foreground">{t("Phone")}</dt><dd>{row.phone}</dd></div>
-                        <div><dt className="text-muted-foreground">{t("Study program")}</dt><dd>{row.study_program_other || row.study_program}</dd></div>
-                        <div><dt className="text-muted-foreground">{t("Study year")}</dt><dd>{row.year_of_study}</dd></div>
-                        <div className="@2xl:col-span-2"><dt className="text-muted-foreground">{t("Motivation")}</dt><dd className="max-w-prose whitespace-pre-wrap">{row.motivation}</dd></div>
-                        <div className="@2xl:col-span-2"><dt className="text-muted-foreground">{t("Other departments")}</dt><dd>{row.interested_departments.join(", ") || t("None selected")}</dd></div>
-                      </dl>
-                      <div className="flex flex-wrap gap-2 py-2">
-                        <Button size="sm" variant="outline" disabled={downloading !== null} onClick={() => void download(row, "cv")}>{t(downloading === row.id + "-cv" ? "Preparing CV…" : "Download CV")}</Button>
-                        {row.photo_path && <Button size="sm" variant="outline" disabled={downloading !== null} onClick={() => void download(row, "photo")}>{t(downloading === row.id + "-photo" ? "Preparing photo…" : "Download photo")}</Button>}
-                        <Button size="sm" variant="outline" disabled={busy} onClick={event => { opener.current = event.currentTarget; setTarget({ row, reject: false }); }}>{t("Delete application")}</Button>
-                        <Button size="sm" variant="destructive" className="text-[color:color-mix(in_srgb,var(--destructive)_68%,var(--foreground))]" disabled={busy} onClick={event => { opener.current = event.currentTarget; setTarget({ row, reject: true }); }}>{t("Reject application")}</Button>
-                      </div>
+                    <TableCell colSpan={6} className="wrap-anywhere whitespace-normal">
+                      {details(row)}
                     </TableCell>
                   </TableRow>
                 )}
@@ -178,29 +220,47 @@ export default function RecruitmentPortal() {
             );
       }}
       empty={
-            <NoResults columns={5}>
+            <NoResults columns={6}>
               <EmptyTitle className="text-sm font-medium tracking-normal">{t("No applications found.")}</EmptyTitle>
               {t("Try changing your filters or search.")}
             </NoResults>
       }
     >
+      <Sheet open={!!sheetRow} onOpenChange={open => { if (!open) setSheetId(null); }}>
+        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+          onCloseAutoFocus={event => { event.preventDefault(); (sheetOpener.current?.isConnected ? sheetOpener.current : heading.current)?.focus(); }}>
+          {sheetRow && <>
+            <SheetHeader>
+              <SheetTitle>{sheetRow.full_name}</SheetTitle>
+              <SheetDescription>{sheetRow.position_title} · {sheetRow.season}</SheetDescription>
+            </SheetHeader>
+            <div className="grid gap-2 px-4 pb-4 text-sm wrap-anywhere">
+              <div><span className="text-muted-foreground">{t("Stage")}</span>
+                <ApplicationStageControl row={sheetRow} busy={busy || moving.has(sheetRow.id)} onMove={(item, stage, from) => void move(item, stage, from)} /></div>
+              {details(sheetRow)}
+            </div>
+          </>}
+        </SheetContent>
+      </Sheet>
       <Dialog open={target !== null} onOpenChange={open => { if (!open && !busy) setTarget(null); }}>
         <DialogContent onCloseAutoFocus={restoreFocus} showCloseButton={!busy} onEscapeKeyDown={e => { if (busy) e.preventDefault(); }} onPointerDownOutside={e => { if (busy) e.preventDefault(); }}>
           <DialogHeader>
             <DialogTitle>{t(target?.reject ? "Reject {name}?" : "Delete {name}?", { name: target?.row.full_name ?? "" })}</DialogTitle>
             <DialogDescription>
-              {t("This removes the application and its files. This cannot be undone.")}{" "}
+              {target?.reject
+                ? t("The application and its files are kept for {days} days, then deleted automatically.", { days: REJECTED_RETENTION_DAYS })
+                : t("This removes the application and its files. This cannot be undone.")}{" "}
               {t(target?.reject ? "A rejection email is sent only when email delivery is enabled for this recipient." : "No email will be sent.")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setTarget(null)}>{t("Cancel")}</Button>
             <Button variant="destructive" className="text-[color:color-mix(in_srgb,var(--destructive)_68%,var(--foreground))]" disabled={busy} onClick={() => void confirm()}>
-              {t(busy ? "Removing…" : target?.reject ? "Reject application" : "Delete application")}
+              {t(busy ? target?.reject ? "Rejecting…" : "Removing…" : target?.reject ? "Reject application" : "Delete application")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </RecruitmentDirectory>
+    </RecordDirectory>
   );
 }

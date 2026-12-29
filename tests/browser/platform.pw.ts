@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
+import { returningMember } from "./returning-member";
 
 test.beforeEach(async ({ page, baseURL }) => {
+  await returningMember(page);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== baseURL) return route.abort();
@@ -83,6 +85,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(button("Recruiting")).toBeVisible();
   await expect(button("Finance")).toBeVisible();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization"]);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Team updates", exact: true }).click();
   await expect(content.locator('[data-sidebar="group-label"]')).toHaveText(["Workspace", "Modules", "Organization", "Chats"]);
   await content.getByRole("link", { name: "Home", exact: true }).click();
@@ -99,7 +102,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await expect(links).toHaveText(["Projects", "Tasks", "Bill of materials", "Vehicle systems"]);
   await button("Business & Marketing").click();
   await expect(button("Production")).toHaveAttribute("aria-expanded", "false");
-  await expect(links).toHaveText(["Pipeline", "Companies", "Contacts", "Agreements", "Deliverables"]);
+  await expect(links).toHaveText(["Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Partner access", "Deliverables"]);
   await button("Marketing").click();
   await expect(links).toHaveText(["Projects", "Tasks"]);
   await button("Recruiting").press("Enter");
@@ -344,7 +347,7 @@ test("workspace and partner page headers match Projects", async ({ page }) => {
   for (const route of [
     "projects", "members", "departments", "contacts", "companies", "sponsor-pipeline", "tasks",
     "production/tasks", "business/tasks", "finance/tasks", "business/partner-deliverables", "season-overview", "calendar", "user-guide", "settings", "profile",
-    "partner-deals", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
+    "partner-deals", "partner-requests", "partner-access", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
     "finance", "finance/budgets", "finance/purchases", "recruiting/applications", "recruiting/positions",
   ]) {
     await page.goto(`/${route}?memberRole=platform_tester&testData=full`);
@@ -480,6 +483,8 @@ test("grouped projects share a header and count each project once across layouts
   await projects.getByRole("button", { name: "Project display settings" }).click();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.keyboard.press("Escape");
+  // Closing the settings moves focus. Wait for it before using the keyboard on a link.
+  await expect(projects.getByRole("button", { name: "Project display settings" })).toBeFocused();
   await expect(links).toHaveCount(2);
   await links.first().press("Enter");
   await expect(page).toHaveURL(/\/projects\/[^/?]+/);

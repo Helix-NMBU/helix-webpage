@@ -8,6 +8,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { publicPositions } from "../Recruitment/positions";
+import { REJECTED_RETENTION_DAYS } from "../Recruitment/stages";
 import { cvBase64 } from "../Recruitment/website-api";
 import { publicWebsiteApiUrl } from "./public-api";
 import { currentSeason } from "../../libs/lib/season";
@@ -721,7 +722,8 @@ export default function ApplicationFormPage() {
                           />
                           <span style={{ fontSize: "14px", color: "rgba(12,12,12,0.7)", lineHeight: 1.6 }}>
                             I consent to Helix NMBU storing the information in this application, including my CV,
-                            {" "}for recruitment purposes during the current season.
+                            {" "}for recruitment purposes during the current season. If my application is rejected, Helix keeps it
+                            {" "}for {REJECTED_RETENTION_DAYS} days and then deletes it and my CV.
                           </span>
                         </label>
                         {errors.consent && <p style={errorTextStyle}>{errors.consent}</p>}

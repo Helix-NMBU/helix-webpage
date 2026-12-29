@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
+import { createDriveFilesService } from "./drive-files-service.js";
 import { createBomProjectServices } from "./bom-project-service.js";
 import { createTestingService } from "./bom-testing-service.js";
 import { createStockService } from "./bom-stock-service.js";
@@ -9,6 +10,7 @@ import { createSupplyService } from "./bom-supply-service.js";
 import { createBomServices } from "./bom-service.js";
 import { inProjectTransaction, neonProjectDependencies, neonProjectServices, type ProjectServices } from "./project-management-service.js";
 import { createCostingService } from "./bom-costing-service.js";
+import { createTaskCommentsService } from "./task-comments-service.js";
 import { createVehicleCatalogServices } from "./vehicle-catalog-service.js";
 
 function checkPostSize(req: VercelRequest, maxBytes: number) {
@@ -25,6 +27,7 @@ export function createProjectHandler(
   getBomServices = () => createBomServices({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
   getBomProjectServices = () => createBomProjectServices({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
   getTestingService = () => createTestingService({ ...neonProjectDependencies(), transaction: inProjectTransaction }),
+  getTaskComments = () => createTaskCommentsService(neonProjectDependencies()),
 ) {
   return async (req: VercelRequest, res: VercelResponse) => {
     res.setHeader("Cache-Control", "no-store");
@@ -35,6 +38,16 @@ export function createProjectHandler(
     try {
       const token = bearer(req.headers.authorization);
       const { view, projectId } = req.query ?? {};
+      if (view === "task-comments") {
+        checkPostSize(req, 20000);
+        const comments = getTaskComments();
+        return res.status(200).json(await comments(token, req.query.taskId, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "drive-files") {
+        checkPostSize(req, 10000);
+        const files = createDriveFilesService(neonProjectDependencies());
+        return res.status(200).json(await files(token, { projectId, taskId: req.query.taskId }, req.method === "POST" ? req.body ?? null : undefined));
+      }
       if (view === "bom-projects") {
         checkPostSize(req, 10000);
         const links = getBomProjectServices();

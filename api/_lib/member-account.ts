@@ -11,5 +11,6 @@ export function memberAccount(identity: WorkspaceIdentity): MemberAccount {
     email,
     role: ADMIN_EMAILS.has(email) ? "Admin" : "Member",
     helixRole: identity.helixRole?.trim() || null,
+    ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
   };
 }

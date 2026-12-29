@@ -10,7 +10,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
 import { NoResults } from "../Workspace/DirectoryComponents";
 import { useRecruitmentDialogFocus } from "./use-recruitment-dialog-focus";
-import { RecruitmentDirectory } from "./RecruitmentDirectory";
+import { RecordDirectory } from "../Workspace/RecordDirectory";
 import { Switch } from "@libs/components/ui/switch";
 import { Textarea } from "@libs/components/ui/textarea";
 import type { RecruitmentPosition } from "./positions";
@@ -100,9 +100,10 @@ export function PositionsPanel({ positions, loading, onSave, onDelete, onVisibil
     finally { pending.current = false; setBusy(false); }
   };
   const availableDepartments = [...new Set(positions.map(position => position.department))].sort();
-  return <RecruitmentDirectory
+  return <RecordDirectory
     headingRef={heading}
     title="Positions"
+    labels={{ all: "All positions", search: "Search positions", filter: "Filter positions", display: "Position display settings" }}
     rows={positions}
     action={
       <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" disabled={loading || busy} onClick={event => { opener.current = event.currentTarget; setDraft(emptyDraft()); }}>
@@ -190,5 +191,5 @@ export function PositionsPanel({ positions, loading, onSave, onDelete, onVisibil
         <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>{t("Cancel")}</Button><Button variant="destructive" className="text-[color:color-mix(in_srgb,var(--destructive)_68%,var(--foreground))]" disabled={busy} onClick={() => void remove()}>{t(busy ? "Deleting…" : "Delete position")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-  </RecruitmentDirectory>;
+  </RecordDirectory>;
 }

@@ -11,6 +11,13 @@ function readLanguage(key: string): PlatformLanguage {
   try { return localStorage.getItem(key) === "nb" ? "nb" : "en"; }
   catch { return "en"; }
 }
+/** The language to use before the account is known: Bokmål only when every account in this browser chose it. */
+export function browserLanguage(): PlatformLanguage {
+  try {
+    const keys = Object.keys(localStorage).filter(key => key.startsWith(`${MEMBER_LANGUAGE_KEY}:`));
+    return keys.length && keys.every(key => readLanguage(key) === "nb") ? "nb" : "en";
+  } catch { return "en"; }
+}
 export function platformText(language: PlatformLanguage, text: string, values?: Record<string, string | number>) {
   const template = language === "nb" ? platformNorwegian[text] ?? text : text;
   return values ? template.replace(/\{(\w+)\}/g, (placeholder, key: string) => key in values ? String(values[key]) : placeholder) : template;

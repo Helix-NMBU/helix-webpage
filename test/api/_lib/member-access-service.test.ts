@@ -118,8 +118,38 @@ describe("member role and feature access", () => {
     await db.query("insert into identity.member_roles (member_id, role_key) values ($1, 'team_member')", [memberId]);
     await expect(services.self("member")).resolves.toMatchObject({
       email: "member@example.test", departmentId: "electrical", roles: [{ key: "team_member", label: "Team Member" }], features: ["team.electrical"],
-      sponsorPages: { pipeline: false, directory: false, agreements: false, financeReviews: false },
+      sponsorPages: { pipeline: false, directory: false, agreements: false, financeReviews: false, requests: false },
     });
+  });
+
+  it("shows partner requests only to an active administrator bound to the same account", async () => {
+    const requests = async (token = "member") => (await services.self(token)).sponsorPages.requests;
+    // The platform administrator role does not manage partner requests by itself.
+    expect(await requests("admin")).toBe(false);
+    await pg.exec(`
+      alter table identity.members add column auth_user_id uuid;
+      create schema neon_auth; create table neon_auth."user"(id uuid primary key);
+    `);
+    try {
+      await pg.exec(readFileSync(new URL("../../../db/migrations/003_sponsor_portal.sql", import.meta.url), "utf8"));
+      expect(await requests("admin")).toBe(false);
+      const [own, other] = ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"];
+      await pg.query('insert into neon_auth."user" values ($1), ($2)', [own, other]);
+      await pg.query("update identity.members set auth_user_id = $1 where id = $2", [own, memberId]);
+      await pg.exec("insert into sponsor.staff(email, role) values ('member@example.test', 'developer')");
+      expect(await requests()).toBe(false);
+      await pg.exec("update sponsor.staff set role = 'admin'");
+      expect(await requests()).toBe(true);
+      expect(await requests("admin")).toBe(false);
+      await pg.query("update sponsor.staff set auth_user_id = $1", [own]);
+      expect(await requests()).toBe(true);
+      await pg.query("update sponsor.staff set auth_user_id = $1", [other]);
+      expect(await requests()).toBe(false);
+      await pg.query("update sponsor.staff set auth_user_id = $1, active = false", [own]);
+      expect(await requests()).toBe(false);
+    } finally {
+      await pg.exec("drop schema if exists sponsor cascade; drop schema neon_auth cascade; alter table identity.members drop column auth_user_id");
+    }
   });
 
   it("reports only the current member's connection booleans, without credentials", async () => {

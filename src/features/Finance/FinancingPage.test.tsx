@@ -163,14 +163,14 @@ describe("financing page", () => {
   it("shows funding totals, linked parts, and a negative remainder", async () => {
     await render();
     expect(document.body.textContent).toContain("Example source");
-    expect(document.body.textContent).toContain("1000.00 NOK");
+    expect(document.body.textContent).toContain("NOK 1\u00a0000,00");
     expect(document.querySelector("[role=dialog]")).toBeNull();
     await click("View funding");
-    expect(document.body.textContent).toContain("-500.00 NOK. Unrestricted remainder is negative.");
+    expect(document.body.textContent).toContain("NOK -500,00. Unrestricted remainder is negative.");
     expect(document.body.textContent).toContain("Frame work");
     expect(document.body.textContent).toContain("Private condition text");
     expect(document.body.textContent).toContain("System Frame");
-    expect(document.body.textContent).toContain("Must return 1100.00 NOK");
+    expect(document.body.textContent).toContain("Must return NOK 1\u00a0100,00");
     expect(document.body.textContent).toContain("Frame tube (BI-S27-001)");
     expect(document.body.textContent).not.toContain("Retired source");
     expect(button("Delete part")).toBeUndefined();
@@ -187,8 +187,8 @@ describe("financing page", () => {
     });
     expect(container.querySelector("tbody")?.textContent).toContain("Paid sponsor");
     expect(container.querySelector("tbody")?.textContent).not.toContain("Example source");
-    expect(container.querySelector("dl")?.textContent).toContain("Received2000.00 NOK");
-    expect(container.querySelector("dl")?.textContent).toContain("Awaiting payment1000.00 NOK");
+    expect(container.querySelector("dl")?.textContent).toContain("ReceivedNOK 2\u00a0000,00");
+    expect(container.querySelector("dl")?.textContent).toContain("Awaiting paymentNOK 1\u00a0000,00");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(search,"unknown");
       search.dispatchEvent(new Event("input",{bubbles:true}));
@@ -274,7 +274,7 @@ describe("financing page", () => {
     await fill("part-amount", "1500.00");
     api.mutate.mockResolvedValueOnce({
       ...saved,
-      warnings: [{ message: "Earmarked parts exceed this funding by 500.00 NOK." }],
+      warnings: [{ message: "Earmarked parts exceed this funding by NOK 500,00." }],
     });
     await submit();
     expect(api.mutate.mock.calls[0][0]).toMatchObject({
@@ -285,7 +285,7 @@ describe("financing page", () => {
     });
     expect(notify).toHaveBeenCalledWith(
       "Earmarked part saved",
-      "Earmarked parts exceed this funding by 500.00 NOK.",
+      "Earmarked parts exceed this funding by NOK 500,00.",
       expect.objectContaining({ variant: "warning" }),
     );
 

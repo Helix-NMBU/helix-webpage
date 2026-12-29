@@ -10,15 +10,17 @@ const layouts = [
 export function TaskLayoutSwitch({
   value,
   onChange,
+  label: groupLabel = "Task layout",
 }: {
   value: string;
   onChange: (value: string) => void;
+  label?: string;
 }) {
   const { t } = useMemberLanguage();
   return (
     <div
       role="group"
-      aria-label={t("Task layout")}
+      aria-label={t(groupLabel)}
       className="grid grid-cols-2 gap-2"
     >
       {layouts.map(([key, label, Icon]) => (

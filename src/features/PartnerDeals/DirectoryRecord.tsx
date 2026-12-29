@@ -116,13 +116,6 @@ export function Status({ value }: { value: string }) {
     </span>
   );
 }
-export function dateLabel(value: string) {
-  return new Date(value + "T12:00:00").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 const fieldStyle =
   "h-8 rounded-[9px] border-border/75 bg-transparent px-2 text-sm shadow-none placeholder:text-muted-foreground hover:border-input focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/10";
 

@@ -3,6 +3,7 @@ import { escapeHtml } from "./email.js";
 import type { CvDatabase } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { ApplicationRow } from "./website-validation.js";
+import { mayEmail } from "./email-environment.js";
 
 export type EmailStatus = "skipped" | "sent";
 export type WebsiteEmailMessage = { from: string; to: string } & (
@@ -44,10 +45,7 @@ export function createWebsiteMailer(db: CvDatabase, env: NodeJS.ProcessEnv = pro
   },
 ): WebsiteMailer {
   return async (row, kind) => {
-    const recipients = (env.WEBSITE_EMAIL_TEST_RECIPIENTS ?? "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
-    const enabled = env.WEBSITE_EMAIL_ENABLED === "true" && Boolean(env.RESEND_API_KEY)
-      && (env.HELIX_ENVIRONMENT === "production" || (["local", "development"].includes(env.HELIX_ENVIRONMENT ?? "") && recipients.includes(row.email.toLowerCase())));
-    if (!enabled) {
+    if (!mayEmail(env, row.email)) {
       await db.query("insert into website.email_events (application_id, kind, status) values ($1, $2, 'skipped') on conflict do nothing", [row.id, kind]);
       return "skipped";
     }

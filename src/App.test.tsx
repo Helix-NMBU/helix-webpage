@@ -73,6 +73,14 @@ it("exchanges a callback verifier once and removes it from the URL", async () =>
   expect(fetch).toHaveBeenCalledOnce();
 });
 
+it.each(["/", "/tasks/00000000-0000-4000-8000-000000000001"])("starts session work on a phone for %s", async path => {
+  vi.stubGlobal("innerWidth", 390);
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  await open(path);
+  expect((await ensureMemberLanding()).phase).toBe("signed-in");
+  expect(startup.getSession).toHaveBeenCalledOnce();
+});
+
 it.each(["narrow", "phone", "hidden", "public", "/sponsor", "/login", "/login?error=denied"])(
   "skips speculative session work for %s",
   async scenario => {
@@ -80,7 +88,7 @@ it.each(["narrow", "phone", "hidden", "public", "/sponsor", "/login", "/login?er
     if (scenario === "phone") vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
     if (scenario === "hidden") vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     if (scenario === "public") vi.stubEnv("VITE_MEMBER_PLATFORM", "false");
-    await open(scenario.startsWith("/") ? scenario : "/");
+    await open(scenario.startsWith("/") ? scenario : ["narrow", "phone"].includes(scenario) ? "/projects" : "/");
     expect(startup.getSession).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   },

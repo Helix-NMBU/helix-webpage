@@ -18,10 +18,10 @@ it("renders one chart widget with approved totals and keeps the request separate
   const render = (packet?: DepartmentBudgetPackage) => root.render(<DepartmentBudgetChart department={budgets.departments[0]} budgetStatus={budgets.budgetStatus} seasonCode="S27" pendingPackage={packet} />);
   await act(async () => render(pending));
   expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
-  expect(container.textContent).toContain("80% of the approved department budget spent."); expect(container.textContent).toContain("NOK 20.00");
+  expect(container.textContent).toContain("80% of the approved department budget spent."); expect(container.textContent).toContain("NOK 20,00");
   expect(container.textContent).toContain("Requested department budget"); expect(container.querySelectorAll('.recharts-pie-sector')).toHaveLength(2);
   expect(container.textContent).not.toContain('By project'); expect(container.textContent).not.toContain('Frame');
-  expect(container.querySelector('svg desc')?.textContent).toContain("Approved department budget NOK 100.00");
+  expect(container.querySelector('svg desc')?.textContent).toContain("Approved department budget NOK 100,00");
   expect(container.textContent).not.toContain("9,999.00");
   await act(async () => render());
   expect(container.textContent).not.toContain("Requested department budget"); expect(container.querySelectorAll('.recharts-pie-sector')).toHaveLength(2);
@@ -30,7 +30,7 @@ it("shows overspending without hiding costs or inventing an approved allocation"
   const budgets = dashboardBudgetFixture([]); budgets.departments[0].actualNok = "20.00";
   await act(async () => root.render(<DepartmentBudgetChart department={budgets.departments[0]} budgetStatus="absent" seasonCode="S27" />));
   expect(container.textContent).toContain("No approved allocation yet"); expect(container.textContent).toContain("Over budget");
-  expect(container.textContent).toContain("NOK 20.00"); expect(container.textContent).not.toContain("Infinity");
+  expect(container.textContent).toContain("NOK 20,00"); expect(container.textContent).not.toContain("Infinity");
 });
 it("uses a clear empty state before budgets and purchases exist", async () => {
   const budgets = dashboardBudgetFixture([]); budgets.departments[0].actualNok = "0.00";
@@ -44,6 +44,6 @@ it("keeps the exact overage visible when spending exceeds a nonzero budget", asy
   budgets.departments[0].actualNok = "125.25";
   await act(async () => root.render(<DepartmentBudgetChart department={budgets.departments[0]} budgetStatus={budgets.budgetStatus} seasonCode="S27" />));
   expect(container.textContent).toContain("125.3% of the approved department budget spent.");
-  expect(container.textContent).toContain("Over budget"); expect(container.textContent).toContain("NOK 25.25");
-  expect(container.querySelector('svg[role="img"] desc')?.textContent).toContain("Recorded spending NOK 125.25");
+  expect(container.textContent).toContain("Over budget"); expect(container.textContent).toContain("NOK 25,25");
+  expect(container.querySelector('svg[role="img"] desc')?.textContent).toContain("Recorded spending NOK 125,25");
 });

@@ -79,6 +79,19 @@ describe("member CV schema", () => {
     finally { await db.query('update neon_auth."user" set banned=false where id=$1', [authUser]); }
   });
 
+  it("onboards a linked member again only while their CV document is missing", async () => {
+    const statements: string[] = [];
+    const recorded: typeof db.query = (sql, ...rest) => { statements.push(sql); return db.query(sql, ...rest); };
+    const services = createCvServices({ db: { query: recorded }, storage: { putPdf: async () => undefined, remove: async () => undefined, presign: async () => "unused" }, verifySession: async () => ({ userId: otherAuth }) });
+    const identity = await services.authenticate("verified");
+    expect(statements).toHaveLength(1);
+    await db.query("delete from cv.documents where member_id = $1", [other]);
+    statements.length = 0;
+    expect(await services.authenticate("verified")).toEqual(identity);
+    expect(statements).toHaveLength(3);
+    expect((await db.query("select 1 from cv.documents where member_id = $1", [other])).rows).toHaveLength(1);
+  });
+
   it("refuses an account that is not the linked Google identity", async () => {
     await expect(onboard(authUser, "made-up", "ase@helixnmbu.no", "Åse")).rejects.toThrow("Identity mismatch");
     await expect(onboard(otherAuth, "google-other", "person@gmail.com", "Other")).rejects.toThrow("Identity mismatch");

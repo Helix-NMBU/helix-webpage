@@ -27,6 +27,7 @@ import type { ReactNode, Ref } from "react";
 import type { Deal } from "./types";
 import type { Field } from "./InlineDealFields";
 import { Badge } from "@libs/components/ui/badge";
+import { dateLabel } from "../MemberPlatform/dates";
 export type DealView = "agreement" | "tasks" | "comments";
 export const cardFields = [
   "Website",
@@ -291,7 +292,7 @@ export function DealCard({
           <time
             className="ml-auto inline-flex shrink-0 items-center gap-1 pr-1 text-[11px]"
             dateTime={deal.createdAt}
-            title={`Created ${new Date(createdAt).toLocaleDateString()}`}
+            title={`Created ${dateLabel(deal.createdAt!)}`}
             aria-label={`Created ${days} days ago`}
           >
             <IconClock size={14} stroke={1.5} aria-hidden />

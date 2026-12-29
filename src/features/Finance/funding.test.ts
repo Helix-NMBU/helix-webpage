@@ -8,7 +8,6 @@ import {
   stableJson,
   statusDeleteHasOtherChanges,
 } from "./funding";
-import { formatOre } from "./money";
 
 const fundingId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const partId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -161,7 +160,7 @@ describe("earmark totals and deadlines", () => {
     expect(excess).toBe(50050n);
     expect(fundingOre - earmarked).toBe(-50050n);
     expect(fundingWarnings(excess, 0)).toEqual([
-      { message: `Earmarked parts exceed this funding by ${formatOre(excess)} NOK.` },
+      { message: "Earmarked parts exceed this funding by NOK 500,50." },
     ]);
     expect(fundingWarnings(0n, 1)[0]?.message).toBe("This funding still pays for 1 budget item that is not cancelled.");
     expect(fundingWarnings(0n, 2)[0]?.message).toBe("This funding still pays for 2 budget items that are not cancelled.");

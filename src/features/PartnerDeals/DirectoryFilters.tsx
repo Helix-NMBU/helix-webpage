@@ -1,5 +1,5 @@
-import { Fragment, useRef, useState } from "react";
-import { IconDotsVertical, IconFilter2, IconPlus, IconSearch } from "@tabler/icons-react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { IconDotsVertical, IconFilter2, IconPlus } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import {
   Command,
@@ -16,10 +16,10 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@libs/components/ui/dropdown-menu";
-import { Input } from "@libs/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { SearchableSelect } from "@libs/components/ui/searchable-select";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { AddressInput } from "./AddressInput";
 import type { Kind } from "./directory-model";
 import { Attribute, AttributeList, dashed, segment } from "./DirectoryControls";
 import {
@@ -42,8 +42,6 @@ type Props = {
   companies: Organization[];
   lifetime: boolean;
   onChange: (rules: Rule[], any: boolean) => void;
-  onSearch?: () => void;
-  onSearchClose?: (event: Event) => void;
   depth?: number;
 };
 const chip =
@@ -132,7 +130,7 @@ function FilterParts({
             }
           />
         ) : (
-          <Input
+          <AddressInput
             aria-label={label}
             type={field === "upcoming" ? "date" : "text"}
             inputMode={amountField(field) ? "decimal" : "text"}
@@ -140,7 +138,7 @@ function FilterParts({
             maxLength={200}
             placeholder={amountField(field) ? "NOK" : "Enter value…"}
             className="h-[26px] w-32 min-w-14 rounded-none border-0 bg-transparent px-2 shadow-none hover:bg-muted focus-visible:ring-inset md:text-sm dark:bg-transparent"
-            onChange={(e) => update({ ...rule, value: e.target.value })}
+            onValueChange={(v) => update({ ...rule, value: v })}
           />
         ))}
     </>
@@ -148,12 +146,23 @@ function FilterParts({
 }
 
 export function DirectoryFilters(props: Props) {
-  const { kind, rules, any, lifetime, onChange, onSearch, depth = 0 } = props;
+  const { kind, rules, any, lifetime, onChange, depth = 0 } = props;
   const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<Field>();
   const trigger = useRef<HTMLButtonElement>(null);
   const nextFocus = useRef<number | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  // A removed filter can stay on screen until the page address changes. Do not return focus to it.
+  const removing = useRef(false);
+  function focusTrigger() {
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('[role="menu"]')) trigger.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (!removing.current) return;
+    removing.current = false;
+    focusTrigger();
+  }, [rules.length]);
   function toggle(open: boolean) {
     setAdding(open);
     if (open) setChosen(undefined);
@@ -216,7 +225,6 @@ export function DirectoryFilters(props: Props) {
                     <DirectoryFilters
                       {...props}
                       depth={depth + 1}
-                      onSearch={undefined}
                       rules={rule.group}
                       any={rule.any}
                       onChange={(group, matchAny) =>
@@ -242,9 +250,12 @@ export function DirectoryFilters(props: Props) {
                   align="end"
                   className="w-52"
                   onCloseAutoFocus={(event) => {
-                    if (!container.current?.querySelector('[aria-label="Filter ' + number + '"]')) {
+                    if (
+                      removing.current ||
+                      !container.current?.querySelector('[aria-label="Filter ' + number + '"]')
+                    ) {
                       event.preventDefault();
-                      trigger.current?.focus();
+                      focusTrigger();
                     }
                   }}
                 >
@@ -268,9 +279,23 @@ export function DirectoryFilters(props: Props) {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => remove(i)}>Delete filter</DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      removing.current = true;
+                      remove(i);
+                    }}
+                  >
+                    Delete filter
+                  </DropdownMenuItem>
                   {rules.length > 1 && (
-                    <DropdownMenuItem onSelect={() => onChange([], false)}>Clear filters</DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        removing.current = true;
+                        onChange([], false);
+                      }}
+                    >
+                      Clear filters
+                    </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -301,8 +326,6 @@ export function DirectoryFilters(props: Props) {
           aria-label="Add filter"
           className="w-64 p-0"
           onCloseAutoFocus={(e) => {
-            props.onSearchClose?.(e);
-            if (e.defaultPrevented) return;
             const value = nextFocus.current;
             nextFocus.current = null;
             if (value === null) return;
@@ -341,21 +364,7 @@ export function DirectoryFilters(props: Props) {
               </CommandList>
             </Command>
           ) : (
-            <AttributeList fields={fieldsFor(kind)} lifetime={lifetime} onChoose={setChosen}>
-              {onSearch && (
-                <CommandGroup className="border-t">
-                  <CommandItem
-                    onSelect={() => {
-                      toggle(false);
-                      onSearch();
-                    }}
-                  >
-                    <IconSearch aria-hidden />
-                    Search {kind === "contact" ? "contacts" : "companies"}
-                  </CommandItem>
-                </CommandGroup>
-              )}
-            </AttributeList>
+            <AttributeList fields={fieldsFor(kind)} lifetime={lifetime} onChoose={setChosen} />
           )}
         </PopoverContent>
       </Popover>

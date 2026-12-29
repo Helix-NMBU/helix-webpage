@@ -18,7 +18,7 @@ function fixture() {
   return { call, authenticate, sendLink };
 }
 describe("sponsor API composition", () => {
-  it.each(["admin", "directory", "profile", "cv", "requests", "request", "session"])("denies anonymous %s access without invoking services", async (action) => {
+  it.each(["admin", "partner-access", "directory", "profile", "cv", "requests", "request", "session"])("denies anonymous %s access without invoking services", async (action) => {
     const f = fixture(); const result = await f.call(action);
     expect(result.status).toBe(401); expect(f.authenticate).not.toHaveBeenCalled(); expect(result.headers["Cache-Control"]).toBe("no-store");
   });

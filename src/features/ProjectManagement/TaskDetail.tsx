@@ -1,11 +1,17 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useMemberViewport, WideOnly } from "../MemberPlatform/MemberViewport";
+import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
+import { InlineTaskDrafts } from "./InlineTaskDrafts";
+import { PhoneTaskProperties } from "./PhoneTaskProperties";
 import { canBrowseProjectBom } from "../Bom/access";
 import { ProjectBom } from "../Bom/ProjectBom";
+import { CommentThread } from "../PartnerDeals/CommentThread";
+import type { CommentRepository } from "../PartnerDeals/types";
 import { InvoiceTaskProgress } from "../PartnerDeals/InvoiceTaskProgress";
-import { canManageTask, canUpdateTaskStatus } from "./permissions";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { canCommentOnTask, canManageTask, canUpdateTaskStatus } from "./permissions";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { IconCube, IconDiamonds } from "@tabler/icons-react";
+import { IconCube, IconDiamonds, IconPencil } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { TaskDetailSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { PropertyWidget } from "../MemberPlatform/PropertyWidget";
@@ -14,6 +20,7 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
 import { CATEGORY_LABELS, TASK_PRIORITIES, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
+import { taskComments } from "./task-comments";
 import { TaskStatusControl } from "./TaskStatus";
 import { taskTypeName } from "./TaskFields";
 import { TaskEditor } from "./TaskEditor";
@@ -29,6 +36,7 @@ import { Input } from "@libs/components/ui/input";
 import { Textarea } from "@libs/components/ui/textarea";
 import { Label } from "@libs/components/ui/label";
 import { formatDate, osloDate } from "./model";
+import { DriveFilesSection } from "./DriveFilesSection";
 import { memberSessionToken } from "../MemberCV/session";
 import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { localTaskDealId } from "../PartnerDeals/local-fixture";
@@ -43,14 +51,17 @@ async function lookupTaskDeal(taskId: string, owner: { current: string | null })
   return typeof value.dealId === "string" && /^[0-9a-f-]{36}$/i.test(value.dealId) ? value.dealId : null;
 }
 
-export default function TaskDetailPage({ repository, loadPartnerDeal }: { repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
+export default function TaskDetailPage({ repository, loadPartnerDeal, comments }: { comments?: CommentRepository; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
   const { taskId = "" } = useParams();
-  return <TaskDetail key={taskId} taskId={taskId} repository={repository} loadPartnerDeal={loadPartnerDeal} />;
+  return <TaskDetail key={taskId} taskId={taskId} repository={repository} loadPartnerDeal={loadPartnerDeal} comments={comments} />;
 }
 
-function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId: string; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
+function TaskDetail({ taskId, repository: supplied, loadPartnerDeal, comments = taskComments }: { comments?: CommentRepository; taskId: string; repository?: ProjectRepository; loadPartnerDeal?: (taskId: string) => Promise<string | null> }) {
   const [workspace, setWorkspace] = useState<ProjectWorkspace | null>(null);
   const { t, language } = useMemberLanguage();
+  const { compact } = useMemberViewport();
+  // The phone layout is fully translated. The wide layout keeps its current wording.
+  const text = (value: string) => compact ? t(value) : value;
   const [partnerDealId, setPartnerDealId] = useState<string | null>(null);
   const dealOwner = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,6 +84,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
   const location = useLocation();
   const navigate = useNavigate();
   const getRepository = useCallback(() => repository.current ??= supplied ? Promise.resolve(supplied) : projectRepository(), [supplied]);
+  const reportComments = useCallback((error: unknown, title: string) =>
+    notify(t(title), t(error instanceof Error ? error.message : "Please try again."), { variant: "error", href: null }), [notify, t]);
   const clearTask = useCallback(() => {
     // A project may still be visible after its task moved outside this member's scope.
     clearProjectWorkspaceCache();
@@ -130,12 +143,13 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
     let active = true;
     setPartnerDealId(null);
     dealOwner.current = null;
-    if (visibleTask) {
+    // Agreements do not open on phones, so the phone layout does not ask for one.
+    if (visibleTask && !compact) {
       const request = loadPartnerDeal ? loadPartnerDeal(taskId) : lookupTaskDeal(taskId, dealOwner);
       void request.then(dealId => { if (active) setPartnerDealId(dealId); }).catch(() => { if (active) setPartnerDealId(null); });
     }
     return () => { active = false; };
-  }, [taskId, visibleTask?.id, workspace?.viewerId, access, loadPartnerDeal]);
+  }, [taskId, visibleTask?.id, workspace?.viewerId, access, loadPartnerDeal, compact]);
 
   async function save(change: ProjectMutation) {
     if (saving.current || change.action === "save_season_schedule" || change.id !== taskId || !["save_task", "set_status", "delete_task", "estimate_history"].includes(change.action)) return false;
@@ -168,7 +182,7 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
 
   if (loading && !workspace) return <TaskDetailSkeleton />;
   const task = visibleTask;
-  if (!task || !workspace) return <Empty className="min-h-64"><EmptyHeader><EmptyTitle>{denied || !access ? "Task access required" : workspace ? "Task not found" : "Could not load task"}</EmptyTitle><EmptyDescription>{denied || !access ? "Ask a platform administrator for project access." : workspace ? "This task may have been removed or is no longer available to you." : "Try loading this task again."}</EmptyDescription></EmptyHeader><div className="flex gap-2"><Button variant="outline" asChild><Link to="/tasks">My tasks</Link></Button>{!denied && !workspace && <Button onClick={reloadTask}>Try again</Button>}</div></Empty>;
+  if (!task || !workspace) return <Empty className="min-h-64"><EmptyHeader><EmptyTitle>{denied || !access ? text("Task access required") : workspace ? text("Task not found") : text("Could not load task")}</EmptyTitle><EmptyDescription>{denied || !access ? text("Ask a platform administrator for project access.") : workspace ? text("This task may have been removed or is no longer available to you.") : text("Try loading this task again.")}</EmptyDescription></EmptyHeader><div className="flex gap-2"><Button variant="outline" asChild><Link to="/tasks">{text("My tasks")}</Link></Button>{!denied && !workspace && <Button onClick={reloadTask}>{text("Try again")}</Button>}</div></Empty>;
   const canLead = canManageTask(task, workspace);
   const canUpdate = canUpdateTaskStatus(task, workspace);
   const from = (location.state as { from?: unknown } | null)?.from;
@@ -177,20 +191,47 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
   const milestone = workspace.tasks.find(item => item.kind === "milestone" && item.id === task.milestoneId && item.projectId === task.projectId);
   const members = directory?.data?.members ?? workspace.members;
   const saveProperties = (changes: Partial<TaskInput>) => save({ action: "save_task", id: task.id, expectedRevision: task.revision, task: { ...task, ...changes } });
-  return <section aria-label="Task details" aria-busy={busy} className="flex min-h-0 min-w-0 flex-1 flex-col">
-    <div className="grid min-w-0 flex-1 gap-6 md:min-h-0 md:grid-cols-[minmax(0,1fr)_18rem] md:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <article tabIndex={0} aria-label="Task content" className="min-w-0 space-y-7 px-2 pb-8 pt-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:px-6">
-        <h1 className="max-w-4xl break-words text-2xl font-semibold tracking-tight">{canUpdate ? <button type="button" className="rounded text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Edit task details" onClick={() => setEditing(true)}>{task.title}</button> : task.title}</h1>
-        <p className="max-w-4xl whitespace-pre-wrap break-words text-base leading-7 text-foreground/90">{task.description || "No description yet."}</p>
+  const statusControl = <TaskStatusControl task={task} workspace={workspace} busy={busy || loading} showLabel onSave={(task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason })} />;
+  // Both layouts use the same keyed parts, so resizing a window moves them without losing a comment or an open form.
+  const files = project && !task.followUpDealId && <DriveFilesSection key={task.id} target={{ taskId: task.id }} />;
+  const thread = !task.followUpDealId && <CommentThread embedded recordId={task.id} repo={comments} report={reportComments}
+          canPost={canCommentOnTask(task, workspace)} />;
+  const wideParts = <WideOnly key="wide" className="space-y-7 empty:hidden">
         <InvoiceTaskProgress taskId={task.id} />
         {project && !task.followUpDealId && canBrowseProjectBom(directory?.data, project.id) && project.season === task.season &&
           <ProjectBom key={project.id} projectId={project.id} taskId={task.id} taskRevision={task.revision}
             onTaskUnavailable={clearTask} onReloadTask={reloadTask} />}
+  </WideOnly>;
+  const description = <p className="max-w-4xl whitespace-pre-wrap break-words text-base leading-7 text-foreground/90">{task.description || text("No description yet.")}</p>;
+  const content = compact ? [
+    <div key="status" className="space-y-3">
+      {statusControl}
+      {task.status === "blocked" && task.blockedReason && <p className="text-sm whitespace-pre-wrap wrap-anywhere"><span className="text-muted-foreground">{t("Blocked reason")}: </span>{task.blockedReason}</p>}
+    </div>,
+    <div key="description" className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">{description}</div>
+      {canUpdate && <MemberIconButton icon={IconPencil} label="Edit description" className="-mt-2" disabled={busy || loading} onClick={() => setEditing(true)} />}
+    </div>,
+    <Fragment key="comments">{thread}</Fragment>,
+    <PhoneTaskProperties key="properties" task={task} workspace={workspace} members={members} />,
+    <Fragment key="files">{files}</Fragment>,
+    wideParts,
+  ] : [
+    <Fragment key="description">{description}</Fragment>,
+    <Fragment key="files">{files}</Fragment>,
+    wideParts,
+    <Fragment key="comments">{thread}</Fragment>,
+  ];
+  return <InlineTaskDrafts workspace={workspace} tasks={[task]} canAssign><section aria-label={text("Task details")} aria-busy={busy} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className={compact ? "min-w-0" : "grid min-w-0 flex-1 gap-6 md:min-h-0 md:grid-cols-[minmax(0,1fr)_18rem] md:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]"}>
+      <article tabIndex={compact ? undefined : 0} aria-label={text("Task content")} className={compact ? "min-w-0 space-y-6" : "min-w-0 space-y-7 px-2 pb-8 pt-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:px-6"}>
+        <h1 className="max-w-4xl break-words text-2xl font-semibold tracking-tight">{canUpdate && !compact ? <button type="button" className="rounded text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Edit task details" onClick={() => setEditing(true)}>{task.title}</button> : task.title}</h1>
+        {content}
       </article>
-      <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
+      {!compact && <aside tabIndex={0} aria-label="Task properties" className="min-w-0 space-y-3 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain md:pb-2 md:pr-2">
         <PropertyWidget title="Properties">
         <dl className="space-y-2 text-sm [&_dt]:text-muted-foreground [&_dd]:min-w-0 [&_dd]:break-words [&_dd>div]:max-w-full">
-          <div><dt className="sr-only">Status</dt><dd><TaskStatusControl task={task} workspace={workspace} busy={busy || loading} showLabel onSave={(task, status, blockedReason) => save({ action: "set_status", id: task.id, expectedRevision: task.revision, status, blockedReason })} /></dd></div>
+          <div><dt className="sr-only">Status</dt><dd>{statusControl}</dd></div>
           <div><dt className="sr-only">Priority</dt><dd>{canLead ? <Select value={task.priority} disabled={busy} onValueChange={priority => void saveProperties({ priority: priority as TaskInput["priority"] })}>
             <SelectTrigger aria-label="Task priority" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={task.priority} /><SelectValue>{task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1)}</SelectValue></SelectTrigger>
             <SelectContent position="popper" align="start">{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priority === "normal" ? "Medium" : priority[0].toUpperCase() + priority.slice(1)}</span></SelectItem>)}</SelectContent>
@@ -218,10 +259,10 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal }: { taskId:
           {task.blockedReason && <div><dt>Blocked reason</dt><dd className="whitespace-pre-wrap">{task.blockedReason}</dd></div>}
         </dl>
         </PropertyWidget>
-      </aside>
+      </aside>}
     </div>
-    {canLead && <div className="px-2 pb-4"><Button variant="outline" size="sm" disabled={busy} onClick={() => { setEstimatedCreated(task.historicalEstimate?.createdDate ?? ""); setEstimatedCompleted(task.historicalEstimate?.completedDate ?? ""); setEstimateBasis(task.historicalEstimate?.basis ?? ""); setEstimating(true); }}>Set estimated historical dates</Button></div>}
+    {canLead && !compact && <div className="px-2 pb-4"><Button variant="outline" size="sm" disabled={busy} onClick={() => { setEstimatedCreated(task.historicalEstimate?.createdDate ?? ""); setEstimatedCompleted(task.historicalEstimate?.completedDate ?? ""); setEstimateBasis(task.historicalEstimate?.basis ?? ""); setEstimating(true); }}>Set estimated historical dates</Button></div>}
     {estimating && <Dialog open onOpenChange={open => { if (!open && !busy) setEstimating(false); }}><DialogContent><DialogHeader><DialogTitle>Estimated historical dates</DialogTitle><DialogDescription>Use estimates for work completed before it was recorded. The original event history remains unchanged. Saving marks this task done and displays estimates in progress.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={event => { event.preventDefault(); void save({ action: "estimate_history", id: task.id, expectedRevision: task.revision, createdDate: estimatedCreated, completedDate: estimatedCompleted, basis: estimateBasis }); }}><div className="space-y-2"><Label htmlFor="estimated-created">Estimated creation date</Label><Input id="estimated-created" type="date" required min="2000-01-01" max={estimatedCompleted || osloDate()} value={estimatedCreated} onChange={event => setEstimatedCreated(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="estimated-completed">Estimated completion date</Label><Input id="estimated-completed" type="date" required min={estimatedCreated || "2000-01-01"} max={osloDate()} value={estimatedCompleted} onChange={event => setEstimatedCompleted(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="estimate-basis">Basis for estimate</Label><Textarea id="estimate-basis" required maxLength={1000} value={estimateBasis} onChange={event => setEstimateBasis(event.target.value)} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setEstimating(false)}>Cancel</Button><Button type="submit" disabled={busy}>Save estimates</Button></DialogFooter></form></DialogContent></Dialog>}
     {editing && canUpdate && <TaskEditor key={[workspace.viewerId, workspace.season, task.id, canLead].join(":")} task={task} workspace={{ ...workspace, members }} category={task.category} statusOnly={personalOrigin} busy={busy || loading} onReload={needsReload ? reloadTask : undefined} onSave={save} onClose={() => setEditing(false)} />}
-  </section>;
+  </section></InlineTaskDrafts>;
 }

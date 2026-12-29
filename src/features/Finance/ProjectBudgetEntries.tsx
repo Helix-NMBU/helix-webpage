@@ -1,7 +1,7 @@
 import { Checkbox } from '@libs/components/ui/checkbox';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@libs/components/ui/input-group';
 import { Label } from '@libs/components/ui/label';
-import { formatOre, parseNokToOre } from './money';
+import { formatNok, parseNokToOre } from "./money";
 import type { ManagementPurchaseChoices } from './management-purchase-types';
 import type { BudgetEntryAllocation } from './purchase-allocation';
 
@@ -39,6 +39,6 @@ export function ProjectBudgetEntries({ id, items, selected, amountNok, disabled,
       })}
       {unavailable.map(entry => <div key={entry.itemId} className="flex items-center gap-3 border-t px-3 py-2.5"><Checkbox id={`${id}-${entry.itemId}`} checked disabled={disabled} onCheckedChange={() => onChange(selected.filter(value => value.itemId !== entry.itemId))} /><Label htmlFor={`${id}-${entry.itemId}`} className="font-normal">Unavailable budget entry. Uncheck to remove.</Label></div>)}
     </div> : <p className="py-2 text-sm text-muted-foreground">No approved budget entries are linked to this project yet. You can still register the purchase.</p>}
-    {split && <p className="text-xs text-muted-foreground">{remaining === null ? 'Enter the payment total and an amount for each selected entry.' : remaining >= 0n ? `Left to allocate: NOK ${formatOre(remaining)}` : `Over the payment total by NOK ${formatOre(-remaining)}`}</p>}
+    {split && <p className="text-xs text-muted-foreground">{remaining === null ? 'Enter the payment total and an amount for each selected entry.' : remaining >= 0n ? `Left to allocate: ${formatNok(remaining)}` : `Over the payment total by ${formatNok(-remaining)}`}</p>}
   </fieldset>;
 }

@@ -22,7 +22,7 @@ describe("email signature settings", () => {
     mocks.request.mockReset();
     mocks.request.mockImplementation(async (_owner, change) => {
       const settings = change?.settings ?? { ...defaultSignatureSettings, enabled: true };
-      const profile = { ...member, role: member.helixRole, phone: "+47 900 88 573" };
+      const profile = { ...member, role: member.helixRole, phone: "+47 900 00 001" };
       return { settings, revision: change ? 2 : 1, signature: renderSignature(settings, profile), member: profile };
     });
     container = document.createElement("div");
@@ -65,7 +65,7 @@ describe("email signature settings", () => {
     await fill("Signature line 1", "Best regards, {member.name}");
     expect(container.querySelector<HTMLIFrameElement>("iframe")!.srcdoc).toContain("Best regards, Åse Example");
     expect(container.querySelector<HTMLIFrameElement>("iframe")!.srcdoc).toContain("Mechanical lead");
-    expect(container.querySelector<HTMLIFrameElement>("iframe")!.srcdoc).toContain("Tlf: +47 900 88 573");
+    expect(container.querySelector<HTMLIFrameElement>("iframe")!.srcdoc).toContain("Tlf: +47 900 00 001");
     await toggleLine();
     await toggleLine();
     expect(container.querySelector<HTMLInputElement>('[aria-label="Signature line 1"]')!.value).toBe("Best regards, {member.name}");

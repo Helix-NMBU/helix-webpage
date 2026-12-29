@@ -3,7 +3,7 @@ import { Costing } from "./costing/Costing";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
-import { Skeleton } from "@libs/components/ui/skeleton";
+import { BomSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { WeightTab } from "./weight/WeightTab";
 import { useWeightText } from "./weight/copy";
 import { summarizeBuild } from "./build-summary";
@@ -209,10 +209,10 @@ export default function BomPage() {
     return () => { generation.current++; saving.current = false; };
   }, [allowed, run]);
 
-  if (!directory?.data) return directory?.loading ? <Skeleton className="h-40" /> :
+  if (!directory?.data) return directory?.loading ? <BomSkeleton /> :
     <Button variant="outline" onClick={() => void directory?.refresh()}>{t("Try again")}</Button>;
   if (!allowed) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
-  if (!data) return loading ? <Skeleton className="h-40" /> :
+  if (!data) return loading ? <BomSkeleton /> :
     <Button variant="outline" onClick={() => void run()}>{t("Try again")}</Button>;
   return <BuildView onDenied={onDenied} key={data.season} data={data} save={run} refresh={refresh} loading={loading} conflict={conflict} />;
 }

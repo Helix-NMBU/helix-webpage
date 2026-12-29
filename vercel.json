@@ -4,6 +4,7 @@
   "devCommand": "npm run dev",
   "installCommand": "npm ci",
   "framework": "vite",
+  "regions": ["fra1"],
   "images": {
     "sizes": [128],
     "qualities": [75],
@@ -72,15 +73,35 @@
       "destination": "/api/website?action=reject"
     },
     {
+      "source": "/api/erase-applications",
+      "destination": "/api/website?action=erase-expired"
+    },
+    {
       "source": "/api/apply-confirmation",
       "destination": "/api/website?action=confirmation"
+    },
+    {
+      "source": "/assets/(.*)",
+      "destination": "/api/website?action=missing-asset"
     },
     {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],
+  "crons": [{ "path": "/api/erase-applications", "schedule": "23 4 * * *" }],
   "ignoreCommand": "sh scripts/ignore-docs-build.sh",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "(?:internal\\.|partner\\.)?staging\\.helixnmbu\\.no" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ],
   "redirects": [
     {
       "source": "/P1010055%201.png",
