@@ -105,6 +105,7 @@ test("the overview puts the tightest component first and shows who waits for a m
   await expect(slack(page, "Make Pedal box")).toHaveText("1 day late");
 
   await schedule(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  await schedule(page).getByRole("button", { name: "Components", exact: true }).press("Enter");
   const rows = schedule(page).getByRole("table", { name: "Components" }).getByRole("row");
   await expect(rows.nth(1)).toContainText(/Pedal box.*1 day late/);
   await expect(rows.nth(2)).toContainText(/Uprights.*9 days/);
@@ -139,10 +140,70 @@ test("finishing steps moves the parts on, and other members only read", async ({
 
   // Somebody else is responsible for the hubs.
   await readyComponent(page, "Wheel hubs");
-  await page.goto("/production/schedule?memberRole=project_member");
+  await page.goto("/production/schedule?view=components&memberRole=project_member");
   await schedule(page).getByRole("link", { name: /^Wheel hubs/ }).click();
   await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Wheel hubs");
   await expect(schedule(page).getByRole("textbox")).toHaveCount(0);
   await expect(schedule(page).getByRole("combobox")).toHaveCount(0);
   await expect(schedule(page).getByRole("button", { name: "Finish by" })).toHaveCount(0);
+});
+
+test("the network connects every activity to the car", async ({ page }) => {
+  await readyComponent(page, "Uprights");
+  await readyComponent(page, "Pedal box");
+  await page.goto("/production/schedule?memberRole=default");
+  const network = schedule(page).getByRole("group", { name: "Activity network" });
+  await expect(network.getByRole("button")).toHaveCount(10);
+  await expect(network.getByRole("region", { name: "S27 car" })).toContainText("0 of 8 steps");
+
+  // Selecting an activity shows its details, where its status can change.
+  const make = network.getByRole("button", { name: /Make Uprights/ });
+  await make.click();
+  await expect(make).toHaveAttribute("aria-pressed", "true");
+  await expect(make).toHaveAccessibleDescription("Waits for: Get parts for Uprights");
+  const details = schedule(page).getByRole("region", { name: "Make Uprights" });
+  await details.getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
+  await page.getByRole("option", { name: "Done" }).press("Enter");
+  await expect(network.getByRole("region", { name: "S27 car" })).toContainText("1 of 8 steps");
+  await expect(details.getByRole("combobox", { name: "Status for Make Uprights" })).toBeFocused();
+  await details.getByRole("button", { name: "Close" }).press("Enter");
+  await expect(details).toHaveCount(0);
+  await expect(make).toBeFocused();
+
+  // One tab stop, and the arrow keys follow the network.
+  await page.keyboard.press("ArrowRight");
+  await expect(network.getByRole("button", { name: /Inspect Uprights/ })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(network.getByRole("button", { name: /Inspect Pedal box/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(schedule(page).getByRole("region", { name: "Inspect Pedal box" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(schedule(page).getByRole("region", { name: "Inspect Pedal box" })).toHaveCount(0);
+
+  await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
+  // Dragging from a box moves the canvas without selecting it, and scrolling with Ctrl zooms.
+  const before = (await make.boundingBox())!;
+  await page.mouse.move(before.x + 20, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 80, before.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(make).toHaveAttribute("aria-pressed", "false");
+  const moved = (await make.boundingBox())!;
+  expect(moved.x - before.x).toBeCloseTo(60, 0);
+  expect(moved.y - before.y).toBeCloseTo(40, 0);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -40);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await make.boundingBox())!.width).toBeGreaterThan(before.width * 1.2);
+
+  // The canvas is where it was after a component has been open.
+  const zoomed = (await make.boundingBox())!;
+  await make.click();
+  await schedule(page).getByRole("link", { name: "Open component" }).click();
+  await expect(schedule(page).getByRole("heading", { name: "Uprights", exact: true })).toBeVisible();
+  await schedule(page).getByRole("link", { name: "Schedule" }).click();
+  await expect(make).toHaveAttribute("aria-pressed", "true");
+  expect((await make.boundingBox())!.x).toBeCloseTo(zoomed.x, 0);
+  await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
+  await expect.poll(async () => (await make.boundingBox())!.width).toBeCloseTo(before.width, 0);
 });

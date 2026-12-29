@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { IconList, IconTool } from "@tabler/icons-react";
+import { IconList, IconSchema, IconTool } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { canBrowseBom } from "../Bom/access";
 import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
@@ -10,12 +10,14 @@ import { ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { osloDate } from "../ProjectManagement/model";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
+import { CarCanvas } from "./CarCanvas";
 import { ComponentSchedule } from "./ComponentSchedule";
 import { scheduleRepository } from "./repository";
 import { planSchedule, type Schedule, type ScheduleChange } from "./schedule";
 import { MachineQueues, ScheduleGrid } from "./ScheduleGrid";
+import type { CanvasView } from "./useCanvas";
 
-const views = [{ value: "components", label: "Components", icon: IconList }, { value: "machines", label: "Machines", icon: IconTool }] as const;
+const views = [{ value: "network", label: "Activity network", icon: IconSchema }, { value: "components", label: "Components", icon: IconList }, { value: "machines", label: "Machines", icon: IconTool }] as const;
 const record = { id: "schedule-load", loadError: "Could not load the schedule", saveError: "Could not save the schedule", ...scheduleRepository };
 
 function ScheduleView({ members }: { members: ProjectMember[] }) {
@@ -35,29 +37,35 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
     shown.current = componentId;
     heading.current?.focus();
   }, [componentId, data]);
-  const machines = params.get("view") === "machines";
+  const view = views.find(item => item.value === params.get("view")) ?? views[0];
+  // The canvas stays where it was while a component is open.
+  const canvas = useRef<CanvasView>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const address = (id?: string) => {
     const next = new URLSearchParams(params);
     next.delete("step");
     if (id) next.set("component", id); else next.delete("component");
     return `?${next}`;
   };
+  const planComponent = (id: string) => void save(() => ({ action: "planComponent", componentId: id }));
   if (!data || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
-  return <section aria-label={t("Schedule")} aria-busy={busy}>
+  return <section aria-label={t("Schedule")} aria-busy={busy} className="flex flex-1 flex-col">
     {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} onOpen={id => void navigate(address(id))} />
       : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p></div>
-        : <div className="space-y-3">
+        : <div className="flex flex-1 flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">
-            <h2 ref={heading} tabIndex={-1} className="flex items-baseline gap-2 text-base font-medium outline-none">{t(machines ? "Machines" : "Components")}
-              <span className="text-xs font-normal tabular-nums text-muted-foreground">{machines ? plan.machines.length : data.components.length}</span></h2>
-            <ViewSwitch label="View" options={views} value={machines ? "machines" : "components"} onChange={view => {
+            <h2 ref={heading} tabIndex={-1} className="flex items-baseline gap-2 text-base font-medium outline-none">{t(view.label)}
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">{view.value === "machines" ? plan.machines.length : view.value === "components" ? data.components.length : data.steps.length}</span></h2>
+            <ViewSwitch label="View" options={views} value={view.value} onChange={value => {
               const next = new URLSearchParams(params);
-              if (view === "machines") next.set("view", view); else next.delete("view");
+              if (value !== "network") next.set("view", value); else next.delete("view");
               setParams(next, { replace: true });
             }} />
           </div>
-          {machines ? <MachineQueues schedule={data} plan={plan} address={address} />
-            : <ScheduleGrid schedule={data} plan={plan} address={address} onPlan={id => void save(() => ({ action: "planComponent", componentId: id }))} />}
+          {view.value === "machines" ? <MachineQueues schedule={data} plan={plan} address={address} />
+            : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected }} address={address} busy={busy} onPlan={planComponent}
+              onStatus={(step, status) => void save(latest => ({ action: "setStatus", id: step.id, expectedRevision: (latest.steps.find(item => item.id === step.id) ?? step).revision, status }))} />
+            : <ScheduleGrid schedule={data} plan={plan} address={address} onPlan={planComponent} />}
         </div>}
   </section>;
 }

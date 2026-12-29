@@ -141,14 +141,14 @@ export const articles: readonly GuideTopic[] = [
     id: "component-schedule", group: "Work", feature: "componentSchedule",
     links: [{ label: "Schedule", to: "/production/schedule" }],
     en: article("Plan when components are finished", "The schedule shows how far each component has come and how much time it has to spare.", [
-      "Under Modules, expand Engineering and choose Schedule. Slack is the number of working days a component can slip before it misses its finish date.",
+      "Under Modules, expand Engineering and choose Schedule. The network shows every activity on the way to the finished car. Drag to move, scroll with Ctrl or ⌘ to zoom, and select an activity to see what it depends on and what waits for it. Slack is the number of working days a component can slip before it misses its finish date.",
       "A component gets its usual steps when it is ready for production. Open it to change the days, people and machine for each step and what it waits for. You can change components you are responsible for and projects you lead.",
-      "Switch to Machines to see what waits for each shared machine and which steps the queue delays.",
+      "Switch to Components for a table with the least slack first, or to Machines to see what waits for each shared machine and which steps the queue delays.",
     ], "The steps are ordinary tasks in the project, and the schedule sets their deadlines.", "If a component has no steps, open it and choose Create plan. Its project needs a target date first."),
     nb: article("Planlegg når komponentene blir ferdige", "Planen viser hvor langt hver komponent har kommet, og hvor god tid den har.", [
-      "Åpne Teknisk under Moduler og velg Plan. Slakk er antall arbeidsdager en komponent kan forsinkes før den ikke lenger rekker sluttdatoen.",
+      "Åpne Teknisk under Moduler og velg Plan. Nettverket viser alle aktiviteter fram til ferdig bil. Dra for å flytte, rull med Ctrl eller ⌘ for å zoome, og velg en aktivitet for å se hva den avhenger av, og hva som venter på den. Slakk er antall arbeidsdager en komponent kan forsinkes før den ikke lenger rekker sluttdatoen.",
       "En komponent får de vanlige stegene når den er klar for produksjon. Åpne den for å endre dager, personer og maskin for hvert steg og hva det venter på. Du kan endre komponenter du har ansvar for, og prosjekter du leder.",
-      "Bytt til Maskiner for å se hva som venter på hver felles maskin, og hvilke steg køen forsinker.",
+      "Bytt til Komponenter for en tabell med minst slakk øverst, eller til Maskiner for å se hva som venter på hver felles maskin, og hvilke steg køen forsinker.",
     ], "Stegene er vanlige oppgaver i prosjektet, og planen setter fristene.", "Har en komponent ingen steg, åpner du den og velger Lag plan. Prosjektet må ha en måldato først."),
   },
   {
