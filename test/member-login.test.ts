@@ -53,6 +53,12 @@ describe("Neon member sign-in", () => {
     });
   });
 
+  it("returns the member's photo for the signed-in account", async () => {
+    const avatarUrl = "https://lh3.googleusercontent.com/a/photo";
+    const f = fixture(vi.fn(async () => ({ userId: "member", googleSub: "google-ase", email: "ase@helixnmbu.no", name: "Åse", avatarUrl })));
+    expect(await f.request({ authorization: "Bearer neon-session" })).toMatchObject({ result: { account: { avatarUrl } } });
+  });
+
   it("returns 401 and logs no_session_cookie when the request has no bearer token", async () => {
     const logged = loggedFailures();
     const f = fixture(vi.fn());

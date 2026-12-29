@@ -3,6 +3,7 @@ export type MemberAccount = {
   email: string;
   role: "Admin" | "Member";
   helixRole?: string | null;
+  avatarUrl?: string;
 };
 
 export function readMemberAccount(value: unknown): MemberAccount | null {
@@ -17,6 +18,7 @@ export function readMemberAccount(value: unknown): MemberAccount | null {
     role: account.role,
     ...(account.helixRole === null || typeof account.helixRole === "string"
       ? { helixRole: account.helixRole?.trim() || null } : {}),
+    ...(typeof account.avatarUrl === "string" && account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}),
   };
 }
 
