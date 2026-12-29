@@ -11,14 +11,15 @@ import {
 
 /** Loading the workspace rechecks the dedicated loopback mode. */
 async function read(): Promise<Schedule> {
-  const workspace = await createLocalProjectRepository().load();
+  const workspace = createLocalProjectRepository().readPlanned();
   const { viewerId, season, departments, canManage } = workspace;
   if (!canBrowseBom({ viewerId, season, departments, canManageProjects: canManage })) throw new ProjectRequestError("Current season membership is required.", 403);
   const catalog = localSubsystems(workspace);
   const finish = localFinishDates(workspace);
   const projects = new Map(workspace.projects.map(project => [project.id, project]));
-  const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, ...saved }) => ({
+  const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, confirmations = [], ...saved }) => ({
     id, projectId, readyAt, ...localConcepts({ id, projectId, subsystemId, readyAt, ...saved }), name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
+    confirmations: confirmations.map(({ memberId, ...rest }) => ({ ...rest, name: workspace.members.find(member => member.id === memberId)?.name ?? null })),
     due: finish.get(id)?.due ?? null, sources: [...new Set(chosenItems(saved).map(item => item.source))],
   })).sort((a, b) => a.name.localeCompare(b.name));
   return {
@@ -40,7 +41,7 @@ function save(before: Schedule, change: ScheduleChange) {
     priority: "normal", partnerName: "", blockedReason: "", revision: 1, createdAt: now, updatedAt: now, completedAt: null, ...extra,
   });
   const milestones = new Map(readLocalComponents().flatMap(({ id, milestoneId }) => milestoneId ? [[id, milestoneId]] : []));
-  let added: ({ id: string } & StepFields)[] = [];
+  let added: Pick<Step, "id" | "suggested" | keyof StepFields>[] = [];
   createLocalProjectRepository().changeTasks(({ tasks, projects }) => {
     const milestoneOf = (componentId: string) => tasks.find(task => task.id === milestones.get(componentId))!;
     const stepTask = (milestone: Task, { id, title, type, assigneeIds }: Pick<Step, "id" | "title" | "type" | "assigneeIds">) =>
@@ -60,6 +61,13 @@ function save(before: Schedule, change: ScheduleChange) {
         return [...tasks, ...existing ? [] : [milestone], ...added.map(step => stepTask(milestone, step))];
       }
       case "setDue": return edit(milestoneOf(change.componentId).id, { deadline: change.due });
+      case "confirmStage": {
+        const { componentId, stage } = change, earlier = new Set(before.steps);
+        const confirmed = new Set(after.steps.filter(step => !earlier.has(step)).map(step => step.id));
+        saveLocalComponents(readLocalComponents().map(item => item.id !== componentId ? item
+          : { ...item, confirmations: [...(item.confirmations ?? []).filter(old => old.stage !== stage), { stage, memberId: before.viewerId, at: now }] }));
+        return tasks.map(task => confirmed.has(task.id) ? { ...task, revision: task.revision + 1, updatedAt: now } : task);
+      }
       case "addStep": return [...tasks, stepTask(milestoneOf(change.componentId), { id: change.id, ...change.fields })];
       case "saveStep": return edit(change.id, { title: change.fields.title, taskType: change.fields.type, assigneeIds: change.fields.assigneeIds });
       case "setStatus": return edit(change.id, { status: change.status, blockedReason: "", completedAt: change.status === "done" ? now : null });

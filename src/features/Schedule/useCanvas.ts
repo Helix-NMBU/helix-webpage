@@ -5,6 +5,8 @@ export interface Box { x: number; y: number; width: number; height: number }
 export const MIN_SCALE = 0.2, MAX_SCALE = 1.5;
 /** Below this only large text can be read. */
 export const READABLE_SCALE = 0.6;
+/** Large enough to edit text. */
+export const EDITING_SCALE = 0.9;
 const MARGIN = 24;
 
 /** Zooms while the content under the point stays where it is. */
@@ -79,13 +81,20 @@ export function useCanvas(area: RefObject<HTMLDivElement | null>, content: { wid
     return () => element.removeEventListener("wheel", wheel);
   }, [area, move]);
 
-  const reveal = useCallback((box: Box) => move(current => revealBox(current, box, size()), true), [move, size]);
+  /** Moves to a box, and zooms in when it would be shown smaller than `scale`. */
+  const reveal = useCallback((box: Box, scale = 0) => move(current => {
+    const near = current.scale < scale ? zoomAt(current, scale / current.scale, current.x + box.x * current.scale, current.y + box.y * current.scale) : current;
+    return revealBox(near, box, size());
+  }, true), [move, size]);
   const release = (event: PointerEvent) => {
     pointers.current.delete(event.pointerId);
     if (!pointers.current.size) setDragging(false);
   };
   const handlers = {
     onPointerDown(event: PointerEvent) {
+      const target = event.target as Element;
+      // Menus inside the canvas open elsewhere on the page, and dragging in a field selects its text.
+      if (!event.currentTarget.contains(target) || target.closest("input, textarea")) { travelled.current = 0; return; }
       if (event.pointerType === "mouse" && event.button > 1) return;
       // The middle button would start automatic scrolling.
       if (event.button === 1) event.preventDefault();

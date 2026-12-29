@@ -7,11 +7,12 @@ import { withStepDeadlines } from "./deadlines";
 import { partStagesFrom, stepRefusal, type ScheduledComponent, type Step } from "./schedule";
 
 const key = "helix-member-local-schedule-v1";
-type SavedPlan = Pick<Step, "days" | "machine" | "waitsFor">;
+type PlanFields = "days" | "machine" | "waitsFor" | "suggested";
+type SavedPlan = Pick<Step, Exclude<PlanFields, "suggested">> & Partial<Pick<Step, "suggested">>;
 
 const readPlans = () => JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, SavedPlan>;
-export function saveLocalPlans(steps: Pick<Step, "id" | "days" | "machine" | "waitsFor">[]) {
-  localStorage.setItem(key, JSON.stringify(Object.fromEntries(steps.map(({ id, days, machine, waitsFor }) => [id, { days, machine, waitsFor }]))));
+export function saveLocalPlans(steps: Pick<Step, "id" | PlanFields>[]) {
+  localStorage.setItem(key, JSON.stringify(Object.fromEntries(steps.map(({ id, days, machine, waitsFor, suggested }) => [id, { days, machine, waitsFor, suggested }]))));
 }
 
 /** Whether a task got its time from a schedule, and has no placements linked to it. */
@@ -37,10 +38,10 @@ export function localSteps(work: Work): (Step & { due: string })[] {
   const known = new Set(tasks.map(({ task }) => task.id));
   const started = (id: string) => osloDate(new Date(work.progressEvents.filter(event => event.taskId === id && event.status === "in_progress").reduce((last, { recordedAt }) => recordedAt > last ? recordedAt : last, "2000-01-01")));
   return tasks.map(({ task, planned }) => {
-    const { days, machine, waitsFor } = plans[task.id] ?? { days: 1, machine: "", waitsFor: [] };
+    const { days, machine, waitsFor, suggested = false } = plans[task.id] ?? { days: 1, machine: "", waitsFor: [] };
     return {
       ...planned, id: task.id, title: task.title, type: task.taskType ?? "general", status: task.status, assigneeIds: task.assigneeIds, revision: task.revision,
-      days, machine, waitsFor: waitsFor.filter(id => known.has(id)), startedOn: task.status === "in_progress" ? started(task.id) : null,
+      days, machine, suggested, waitsFor: waitsFor.filter(id => known.has(id)), startedOn: task.status === "in_progress" ? started(task.id) : null,
     };
   });
 }
@@ -48,11 +49,11 @@ export const withLocalStepDeadlines = (workspace: ProjectWorkspace) => withStepD
 
 export const localConcepts = ({ concepts, choiceStepId = null }: SavedComponent): Pick<ScheduledComponent, "concepts" | "choiceStepId"> =>
   ({ choiceStepId, concepts: concepts.map(({ id, name, chosen, stepId = null }) => ({ id, name, chosen, stepId })) });
-/** Why a task cannot be saved like this before a concept is chosen for its component. */
+/** Why a task cannot be saved like this before its plan is confirmed or a concept is chosen for its component. */
 export function localStepRefusal(before: Task | undefined, after: Task): string | null {
   const component = after.kind === "task" && after.milestoneId && readLocalComponents().find(item => item.milestoneId === after.milestoneId);
   if (!component) return null;
-  const step = (task: Task) => ({ id: task.id, type: task.taskType ?? "general", status: task.status });
+  const step = (task: Task) => ({ id: task.id, type: task.taskType ?? "general", status: task.status, suggested: !!readPlans()[task.id]?.suggested });
   return stepRefusal(localConcepts(component), before?.milestoneId === after.milestoneId ? step(before) : undefined, step(after));
 }
 

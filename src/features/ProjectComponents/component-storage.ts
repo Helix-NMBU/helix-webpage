@@ -1,3 +1,4 @@
+import type { Stage } from "../Schedule/schedule";
 import type { ComponentConcept, ComponentItem, ProjectComponent } from "./components";
 
 const key = "helix-member-local-components-v2";
@@ -5,6 +6,7 @@ type SavedItem = ComponentItem & { revisionId?: string; placementId?: string };
 export type SavedConcept = Omit<ComponentConcept, "items"> & { items: SavedItem[]; stepId?: string | null };
 export type SavedComponent = Pick<ProjectComponent, "id" | "subsystemId" | "readyAt" | "revision"> & {
   projectId: string; concepts: SavedConcept[]; entryId?: string; extraEntryId?: string; milestoneId?: string; choiceStepId?: string | null;
+  confirmations?: { stage: Stage; memberId: string; at: string }[];
 };
 export const newConcept = (id: string, changes: Partial<SavedConcept> = {}): SavedConcept => ({ id, name: "", description: "", link: null, chosen: false, reason: "", items: [], ...changes });
 export const chosenConcept = ({ concepts }: Pick<SavedComponent, "concepts">) => concepts.find(concept => concept.chosen);

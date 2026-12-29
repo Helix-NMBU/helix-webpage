@@ -35,7 +35,7 @@ const snapshotSql = `with actor as (select m.id ${eligible} and m.id=$1::uuid an
  coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'season',p.season,'name',p.name,'description',p.description,'category',p.category,'departments',p.departments,
     'moduleKeys',project_management.project_module_keys(p.id,p.category),
  'startDate',p.start_date,'deadline',p.deadline,'revision',p.revision,'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,
- 'total',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status<>'cancelled'),
+ 'total',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status<>'cancelled' and not project_management.is_suggested(t.id)),
  'done',(select count(*) from project_management.tasks t where t.project_id=p.id and t.kind='task' and t.status='done'),
  'milestones',coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'deadline',t.deadline,'priority',t.priority) order by t.deadline nulls last,t.id) from project_management.tasks t where t.project_id=p.id and t.kind='milestone' and t.status not in ('done','cancelled')),'[]'::jsonb)) order by lower(p.name),p.id) from project_management.projects p where p.season=project_management.current_season() and project_management.can_access_project($1::uuid,p.departments)),'[]'::jsonb) as projects where exists(select 1 from actor)`;
 

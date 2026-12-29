@@ -38,8 +38,11 @@ One way to solve a component, with its own description, CAD link and list of par
 **Stage**:
 One of the four parts of a component schedule: Design, Prepare, Production and Assembly. The type of a step decides its stage, so nobody sets it. Stages can overlap, but nothing after Design starts before a concept is chosen. A component is ready for production when its design is finished and every step in Prepare is done.
 
+**Suggested plan**:
+The usual steps of a stage before anybody has agreed to them. They count in the dates of the schedule, but they are not tasks: nobody sees them outside the schedule or can start them. An owner of the component or a project lead confirms each stage when enough is known, and nothing after Design before a concept is chosen. A confirmed stage stays confirmed and can still be edited.
+
 **Component schedule**:
-The steps that take a component from its design to the car, and the date it has to be finished. A planned component has a milestone in its project with the same name, whose target date is that finish date. A component gets its usual steps when it is added to a project.
+The steps that take a component from its design to the car, and the date it has to be finished. A planned component has a milestone in its project with the same name, whose target date is that finish date. A component gets a suggested plan with its usual steps when it is added to a project.
 
 **Step**:
 A task in the milestone of a planned component. It takes a number of working days and can wait for other steps, also in other components. Its deadline is calculated from the finish date and the steps that wait for it, so nobody sets it by hand. Finishing a step moves the component's parts on in the bill of materials.

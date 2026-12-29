@@ -30,7 +30,7 @@ export function createTestingService(deps: BomDependencies) {
         const { rows: tasks } = await db.query<FollowUp>(`
           select t.id,t.title,t.revision,p.name as project,p.id as "projectId" from project_management.tasks t
           join project_management.projects p on p.id=t.project_id and p.season=t.season
-          where t.season=$1 and t.kind='task' and project_management.can_access_task($2,t.id)
+          where t.season=$1 and t.kind='task' and not project_management.is_suggested(t.id) and project_management.can_access_task($2,t.id)
             and project_management.can_access_project($2,p.departments)
           order by lower(p.name),lower(t.title),t.id`, [season, actor.userId]);
         const view = testView(bom, buildId, movements, events, tasks);

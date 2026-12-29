@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { readBomProject } from "../../../api/_lib/bom-project-service.js";
 import { createProjectComponentsService } from "../../../api/_lib/project-components-service.js";
 import { createProjectServices } from "../../../api/_lib/project-management-service.js";
 import { createScheduleService } from "../../../api/_lib/schedule-service.js";
-import type { ScheduleChange, Step, StepFields } from "../../../src/features/Schedule/schedule.js";
+import { createWorkspaceServices } from "../../../api/_lib/workspace-service.js";
+import { stageOf, type ScheduleChange, type Step, type StepFields } from "../../../src/features/Schedule/schedule.js";
 import { assign, authenticate, createComponentDatabase, dependencies, frontHub, project, rearHub, uprights, user, type Role } from "./component-database.js";
 
 let db: PGlite;
@@ -17,6 +19,10 @@ const refused = (status: number, message?: string) => ({ status, ...(message ? {
 const fields = ({ title, type, days, machine, waitsFor, assigneeIds }: Step, changes: Partial<StepFields> = {}): StepFields => ({ title, type, days, machine, waitsFor, assigneeIds, ...changes });
 const save = (step: Step, changes: Partial<StepFields>) => ({ action: "saveStep", id: step.id, expectedRevision: step.revision, fields: fields(step, changes) });
 const status = (step: Step, value: string) => ({ action: "setStatus", id: step.id, expectedRevision: step.revision, status: value });
+/** Makes the suggested plan of a component into tasks. */
+async function confirm(componentId: string, stages = ["design", "prepare", "production", "assembly"]) {
+  for (const stage of stages) if ((await stepsOf(componentId)).some(step => step.suggested && stageOf(step) === stage)) await change("owner", { action: "confirmStage", componentId, stage });
+}
 async function component(subsystemId: string, ready = false, sources = ["make", "buy"]) {
   const id = randomUUID();
   await components("owner", { action: "createComponent", componentId: id, subsystemId });
@@ -48,6 +54,25 @@ it("plans a component as a milestone with ordinary tasks", async () => {
   expect(steps.map(step => step.waitsFor)).toEqual([[], [steps[0].id], [steps[1].id], [steps[2].id], [steps[3].id]]);
   expect(steps[0].assigneeIds).toEqual([user("owner").userId, user("coOwner").userId].sort());
 
+  // Nobody has them as a task until the plan for their stage is confirmed.
+  const titles = async () => (await tasks().load("owner")).tasks.filter(task => task.kind === "task").map(task => task.title);
+  expect(steps.every(step => step.suggested)).toBe(true);
+  expect(await titles()).toEqual([]);
+  // The project does not count them, and parts cannot be linked to them.
+  const elsewhere = async () => [(await createWorkspaceServices({ db, authenticate }).load("owner")).projects.find(item => item.id === project)!.total, (await readBomProject(db, user("owner"), project)).tasks.length].map(Number);
+  expect(await elsewhere()).toEqual([0, 0]);
+  const early = (message: string) => ({ status: 409, message });
+  await expect(change("owner", status(steps[0], "in_progress"))).rejects.toMatchObject(early("Confirm the plan for this stage first."));
+  await expect(tasks().mutate("lead", { action: "set_status", id: steps[0].id, expectedRevision: 1, status: "in_progress", blockedReason: "" })).rejects.toMatchObject(early("Confirm the plan for this stage first."));
+  for (const role of ["colleague", "viewer", "outsider"] as const) await expect(change(role, { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(refused(403));
+  await expect(change("owner", { action: "confirmStage", componentId: id, stage: "party" })).rejects.toMatchObject(refused(400));
+  await change("owner", { action: "confirmStage", componentId: id, stage: "prepare" });
+  expect(await titles()).toEqual(["Get parts for Test uprights", "Prepare to make Test uprights"]);
+  expect((await load("lead")).components[0].confirmations).toEqual([{ stage: "prepare", name: "owner", at: expect.any(String) }]);
+  await expect(change("owner", { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(early("This plan is already confirmed."));
+  await confirm(id);
+  expect(await elsewhere()).toEqual([5, 5]);
+
   // They are in My tasks with the deadline that the schedule gives them.
   const workspace = await tasks().load("owner");
   expect(workspace).not.toHaveProperty("steps");
@@ -71,7 +96,7 @@ it("saves days, links, machines and people, and refuses what cannot work", async
   expect((await stepsOf(hub)).map(step => [step.type, step.status])).toEqual([["design", "done"], ["design-review", "done"], ["procurement", "todo"], ["assembly", "todo"]]);
   const [order, prepare, make, inspect] = await stepsOf(uprightsId);
   await change("coOwner", save(make, { days: 8, machine: "  CNC   mill ", title: "Mill uprights", assigneeIds: [user("owner").userId], waitsFor: [prepare.id, hubSteps[0].id] }));
-  expect((await stepsOf(uprightsId))[2]).toEqual({ ...make, title: "Mill uprights", days: 8, machine: "CNC mill", assigneeIds: [user("owner").userId], waitsFor: [prepare.id, hubSteps[0].id].sort(), revision: 2 });
+  expect((await stepsOf(uprightsId))[2]).toEqual({ ...make, title: "Mill uprights", days: 8, machine: "CNC mill", assigneeIds: [user("owner").userId], waitsFor: [prepare.id, hubSteps[0].id].sort(), revision: 3 });
   await expect(change("owner", save(make, { days: 9 }))).rejects.toMatchObject(refused(409));
 
   // The same machine keeps one spelling, also in another component.
@@ -88,11 +113,19 @@ it("saves days, links, machines and people, and refuses what cannot work", async
   const added = randomUUID();
   await change("lead", { action: "addStep", componentId: uprightsId, id: added, fields: { title: "Test fit", type: "testing", days: 2, machine: "", waitsFor: [inspect.id], assigneeIds: [] } });
   for (const role of ["colleague", "viewer", "outsider"] as const) await expect(change(role, { action: "removeStep", id: inspect.id, expectedRevision: 1 })).rejects.toMatchObject(refused(403));
-  await change("owner", { action: "removeStep", id: inspect.id, expectedRevision: 1 });
+  await change("owner", { action: "removeStep", id: inspect.id, expectedRevision: 2 });
   const left = await stepsOf(uprightsId);
   expect(left.map(step => step.title)).toEqual([order.title, prepare.title, "Mill uprights", "Assemble Test uprights", "Test fit"]);
   expect(left.slice(3).map(step => step.waitsFor)).toEqual([[make.id], [make.id]]);
   await expect(change("owner", { action: "removeStep", id: inspect.id, expectedRevision: 1 })).rejects.toMatchObject(refused(404));
+
+  // A step at the end of a stage comes before whatever follows, and is suggested like the rest of its stage.
+  const booking = randomUUID();
+  await change("owner", { action: "addStep", componentId: hub, id: booking, last: true, fields: { title: "Book transport", type: "preparation", days: 1, machine: "", waitsFor: [], assigneeIds: [] } });
+  const [, , bought, fit, last] = await stepsOf(hub);
+  expect([last.waitsFor, fit.waitsFor, last.suggested]).toEqual([[bought.id], [booking], true]);
+  await change("owner", { action: "removeStep", id: booking, expectedRevision: 1 });
+  expect((await stepsOf(hub))[3].waitsFor).toEqual([bought.id]);
 });
 
 it("lets people report on their steps, which moves the parts on", async () => {
@@ -153,7 +186,9 @@ it("uses a milestone that already exists and survives its removal", async () => 
 it("removes the whole plan of a component that nobody has worked on", async () => {
   const before = (await tasks().load("lead")).tasks.length;
   const id = await component(rearHub);
-  expect((await tasks().load("lead")).tasks.length).toBe(before + 8);
+  expect((await tasks().load("lead")).tasks.length).toBe(before + 1);
+  await confirm(id, ["design", "prepare"]);
+  expect((await tasks().load("lead")).tasks.length).toBe(before + 5);
   await components("owner", { action: "deleteComponent", componentId: id, expectedRevision: 2 });
   expect((await tasks().load("lead")).tasks.length).toBe(before);
 });
@@ -165,6 +200,7 @@ it("keeps the steps in line with the concepts, wherever a task is changed", asyn
     await components("owner", { componentId: id, expectedRevision: revision, ...body });
     return stepsOf(id);
   };
+  await confirm(id, ["design"]);
   const usual = await stepsOf(id);
   expect(usual.map(step => step.type)).toEqual(["design", "design-review", "procurement", "preparation", "manufacturing", "inspection", "assembly"]);
   const exploring = await act({ action: "addConcept", conceptId: steel, name: "Steel" });
@@ -179,9 +215,9 @@ it("keeps the steps in line with the concepts, wherever a task is changed", asyn
 
   // My tasks and the project follow the same rule as the schedule.
   const [, , order] = usual;
+  await expect(change("owner", { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(refused(409, "Choose a concept before confirming this."));
   const inTasks = (step: Step, value: string) => tasks().mutate("lead", { action: "set_status", id: step.id, expectedRevision: step.revision, status: value, blockedReason: "" });
-  await expect(change("owner", status(order, "in_progress"))).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
-  await expect(inTasks(order, "in_progress")).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
+  await expect(change("owner", status(order, "in_progress"))).rejects.toMatchObject(refused(409, "Confirm the plan for this stage first."));
   await expect(change("owner", status(choice, "done"))).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
   await expect(inTasks(choice, "done")).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
   await inTasks(first, "in_progress");
@@ -189,9 +225,13 @@ it("keeps the steps in line with the concepts, wherever a task is changed", asyn
   const byTitle = (steps: Step[]) => Object.fromEntries(steps.map(step => [step.title, step.status]));
   expect(byTitle(await act({ action: "chooseConcept", conceptId: steel, reason: "Light" }))).toMatchObject({ "Explore Concept 1": "cancelled", "Explore Welded steel": "done", "Choose concept for Rear hub": "done", "Design Rear hub": "todo" });
   // Long lead times can overlap with the rest of the design.
+  await confirm(id, ["prepare"]);
   await inTasks((await stepsOf(id))[2], "in_progress");
   expect(byTitle(await act({ action: "reopenChoice" }))).toMatchObject({ "Explore Concept 1": "todo", "Choose concept for Rear hub": "todo", "Get parts for Rear hub": "in_progress" });
-  // Work that has started can still be finished.
+  // The rest of a confirmed stage waits for the new choice, but work that has started can still be finished.
+  const prepare = (await stepsOf(id))[3];
+  await expect(change("owner", status(prepare, "in_progress"))).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
+  await expect(inTasks(prepare, "in_progress")).rejects.toMatchObject(refused(409, "Choose a concept before starting this."));
   await inTasks((await stepsOf(id))[2], "done");
   const left = await act({ action: "removeConcept", conceptId: (await load("owner")).components.find(item => item.id === id)!.concepts[0].id });
   expect(left).toHaveLength(8);

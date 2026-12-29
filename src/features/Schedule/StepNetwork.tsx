@@ -51,7 +51,7 @@ export function StepNetwork({ layout, steps, dates, componentId, componentName, 
         return <button key={node.id} type="button" title={step.title} onClick={() => onOpen(step)} style={{ left: left(node), top: middle(node) - HEIGHT / 2, width: WIDTH, height: HEIGHT }}
           className={cn("absolute flex flex-col justify-center gap-0.5 rounded-md border bg-background px-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
             critical(node.id) && "border-foreground/50", !own && "border-dashed text-muted-foreground")}>
-          <span className="flex w-full items-center gap-1.5 text-sm font-medium"><TaskStatusIcon status={step.status} /><span className="truncate">{step.title}</span></span>
+          <span className="flex w-full items-center gap-1.5 text-sm font-medium"><TaskStatusIcon status={step.suggested ? "backlog" : step.status} /><span className="truncate">{step.title}</span></span>
           <span className="flex w-full justify-between gap-2 text-xs text-muted-foreground tabular-nums">
             {!own ? <span className="truncate">{componentName(step.componentId)}</span> : isFinished(step.status) || !planned ? <span>{t(STATUS_LABELS[step.status])}</span>
               : <><span className="whitespace-nowrap"><Day date={planned.start} />{planned.finish !== planned.start && <> – <Day date={planned.finish} /></>}</span><Slack days={planned.slack} /></>}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type Ref } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -9,12 +9,12 @@ import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { layoutNetwork } from "./network-layout";
 import type { Plan } from "./plan";
-import { canPlan, canReport, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
+import { canPlan, canReport, componentStages, confirmRefusal, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
+import { stageName } from "./ScheduleGrid";
 import { Slack } from "./Slack";
+import type { StepChanges } from "./step-changes";
 import { StepNetwork } from "./StepNetwork";
 import { StepTable } from "./StepTable";
-
-const fieldsOf = ({ title, type, days, machine, waitsFor, assigneeIds }: Step) => ({ title, type, days, machine, waitsFor, assigneeIds });
 
 /** Its own steps in the order of the network, together with the steps in other components they are linked to. */
 function network(componentId: string, steps: Step[]) {
@@ -28,9 +28,9 @@ function network(componentId: string, steps: Step[]) {
   return { layout, byId, own: layout.nodes.flatMap(({ id }) => ids.has(id) ? [byId.get(id)!] : []) };
 }
 
-export function ComponentSchedule({ schedule, plan, component, members, heading, back, busy, save, onOpen }: {
-  schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: Ref<HTMLHeadingElement>; back: string; busy: boolean;
-  save: (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>; onOpen: (componentId: string) => void;
+export function ComponentSchedule({ schedule, plan, component, members, heading, back, busy, save, changes, onOpen }: {
+  schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; back: string; busy: boolean;
+  save: (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>; changes: StepChanges; onOpen: (componentId: string) => void;
 }) {
   const { t, language } = useMemberLanguage();
   const titles = useRef(new Map<string, HTMLElement>());
@@ -48,14 +48,12 @@ export function ComponentSchedule({ schedule, plan, component, members, heading,
   const shownOwners = owners.map(owner => people.find(member => member.id === owner.memberId) ?? { id: owner.memberId ?? owner.name, name: owner.name });
 
   const delays = useMemo(() => new Map(plan.machines.flatMap(queue => queue.jobs.map(job => [job.stepId, job.late]))), [plan.machines]);
-
-  /** Uses the latest version of the step, so one field never brings back an older value of another. */
-  const withStep = (stepId: string, create: (step: Step) => ScheduleChange) => save(latest => create(latest.steps.find(step => step.id === stepId) ?? byId.get(stepId)!));
+  const unconfirmed = canEdit ? componentStages(component, own, plan.steps).filter(({ stage }) => !confirmRefusal(component, own, stage)) : [];
   return <div className="space-y-5">
     <div className="space-y-1">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <Link to={back} className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconArrowLeft className="size-4" aria-hidden="true" />{t("Schedule")}</Link>
-        {!due && canEdit && <Button type="button" size="sm" disabled={busy} onClick={() => void save(() => ({ action: "planComponent", componentId: id }))}>{t("Create plan")}</Button>}
+        {!due && canEdit && <Button type="button" size="sm" disabled={busy} onClick={() => void changes.plan(id)}>{t("Suggest plan")}</Button>}
       </div>
       <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight break-words outline-none">{name}</h2>
       <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-1 pt-1 text-sm">
@@ -73,16 +71,17 @@ export function ComponentSchedule({ schedule, plan, component, members, heading,
     {due && <>
       {own.length > 0 && <StepNetwork layout={layout} steps={byId} dates={plan.steps} componentId={id} componentName={componentName}
         onOpen={step => { if (step.componentId === id) titles.current.get(step.id)?.focus(); else onOpen(step.componentId); }} />}
+      {unconfirmed.length > 0 && <div role="group" aria-label={t("Confirm plan")} className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">{t("Confirm plan")}</span>
+        {unconfirmed.map(({ stage }) => <Button key={stage} type="button" size="sm" variant="outline" disabled={busy} onClick={() => void changes.confirm(id, stage).then(saved => { if (saved) heading.current?.focus(); })}>{stageName(stage, language)}</Button>)}
+      </div>}
       <StepTable steps={own} allSteps={schedule.steps} dates={plan.steps} delays={delays} members={people} eligible={people.filter(member => project.memberIds.includes(member.id))} canEdit={canEdit}
         canReport={step => canReport(schedule, step)}
         opensTasks={!!project.access} componentName={componentName} titles={titles}
-        onEdit={(stepId, edit) => withStep(stepId, step => ({ action: "saveStep", id: step.id, expectedRevision: step.revision, fields: { ...fieldsOf(step), ...edit(step) } }))}
-        onStatus={(stepId, status) => void withStep(stepId, step => ({ action: "setStatus", id: step.id, expectedRevision: step.revision, status }))}
-        onAdd={title => save(() => ({ action: "addStep", componentId: id, id: crypto.randomUUID(), fields: { title, type: "manufacturing", days: 1, machine: "", waitsFor: [], assigneeIds: [] } }))}
-        onRemove={stepId => save(latest => {
-          const step = latest.steps.find(item => item.id === stepId);
-          return step ? { action: "removeStep", id: stepId, expectedRevision: step.revision } : null;
-        })} />
+        onEdit={(stepId, edit) => changes.edit(byId.get(stepId)!, edit)}
+        onStatus={(stepId, status) => void changes.status(byId.get(stepId)!, status)}
+        onAdd={title => changes.add(id, { title, type: "manufacturing" })}
+        onRemove={stepId => changes.remove(byId.get(stepId)!)} />
     </>}
   </div>;
 }
