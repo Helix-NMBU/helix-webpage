@@ -201,11 +201,10 @@ To add another toggle, add a stable key, label and default to the [shared regist
 
 A read-only check found that the `sponsor` schema and the partner request functions were missing from Neon main, although migrations up to 114 were recorded. With authorization, `003_sponsor_portal.sql`, `004_sponsor_requests.sql`, `009_partner_engagement_requests.sql`, `092_sponsor_request_ownership.sql` and `115_partner_access.sql` were applied to `br-super-resonance-ba0eq1wt` in one transaction, and their checksums were recorded. The change was first rehearsed on an isolated database that matched production.
 
-**Do not run `npm run neon:setup -- --apply` against production until this list is resolved.** These files are not in the ledger although their objects exist, so the command would run them again. That could restore older versions of functions that later migrations replaced, and it would stop at 093.
+These files were missing from the ledger although their objects existed, so `npm run neon:setup -- --apply` would have run them again and restored older versions of functions that later migrations replaced:
 
 - `001_member_cv.sql`, `002_member_helix_role.sql`, `003_admin_managed_member_names.sql`, `003_member_gmail.sql`
 - `008_partner_agreement_terms.sql`, `009_platform_access_and_managed_positions.sql`
-- `093_directory_deletion.sql`
-- `084_s27_vehicle_catalog_structure.sql`: the catalog entries exist, but the project links were not checked.
+- `084_s27_vehicle_catalog_structure.sql`, `093_directory_deletion.sql`
 
-Apart from the CV withdrawal difference that `116_cv_withdrawal_erasure.sql` corrects, the functions, columns, constraints, indexes, triggers and row security in production matched the repository.
+Resolved on 29 December 2026 with authorization. A read-only comparison with a database built from every migration through 125 found the same columns, constraints, indexes, functions, triggers, row security and public grants in production. No S27 project links to a retired vehicle component. The eight files were then recorded in the ledger with their checksums, without running them. `npm run neon:setup` reports that the schema is up to date, so `--apply` can be used again after the usual review of pending files.
