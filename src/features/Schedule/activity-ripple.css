@@ -1,0 +1,20 @@
+/* Work in progress on the schedule canvas. Two rings leave the border in turn, in the color of the status or of a delay. */
+@media (prefers-reduced-motion: no-preference) {
+  .activity-ripple::before,
+  .activity-ripple::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 1.5px solid var(--ripple);
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    animation: activity-ripple 2.8s ease-out infinite;
+  }
+  .activity-ripple::after { animation-delay: 1.4s; }
+}
+/* Only transform and opacity, so many of them stay cheap. The box is wider than it is high, and the ring grows as far on every side. */
+@keyframes activity-ripple {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(var(--ripple-x), var(--ripple-y)); }
+}
