@@ -44,11 +44,23 @@ it("saves the photo on a member's first sign-in", async () => {
 
 it("fills in a missing photo, then leaves an unchanged one alone", async () => {
   expect(await savedPhoto()).toBeNull();
-  await signIn();
+  expect(await signIn()).toMatchObject({ avatarUrl: photo });
   expect(await savedPhoto()).toBe(photo);
   const again = verified(photo);
-  await signIn(again);
+  expect(await signIn(again)).toMatchObject({ avatarUrl: photo });
   expect(again).not.toHaveBeenCalled();
+});
+
+it("uses the login photo until a newer one is saved", async () => {
+  expect(await signIn(verified(undefined))).not.toHaveProperty("avatarUrl");
+  const login = "https://lh3.googleusercontent.com/a/login";
+  await pg.query('update neon_auth."user" set image=$1', [login]);
+  try {
+    expect(await signIn(verified(undefined))).toMatchObject({ avatarUrl: login });
+    expect(await signIn()).toMatchObject({ avatarUrl: photo });
+  } finally {
+    await pg.exec('update neon_auth."user" set image=null');
+  }
 });
 
 it("replaces a changed photo and keeps the old one when Google sends none", async () => {

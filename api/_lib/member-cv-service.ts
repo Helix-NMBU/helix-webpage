@@ -13,7 +13,7 @@ import { withManagedHelixRole } from "../../src/features/MemberCV/helix-role.js"
 import { withMemberName } from "../../src/features/MemberCV/member-name.js";
 
 export { MemberCvError } from "./member-cv-error.js";
-export type WorkspaceIdentity = { userId: string; googleSub: string; email: string; name: string; helixRole?: string | null };
+export type WorkspaceIdentity = { userId: string; googleSub: string; email: string; name: string; helixRole?: string | null; avatarUrl?: string };
 export type StoredCv = CvRecord & { publishedPath: string | null };
 export type CvCommit = { action: "save" | "publish" | "withdraw" | "delete"; expectedRevision: number; draft?: CvData; sharing?: CvSharing; path?: string | null };
 export interface CvServices {
@@ -30,7 +30,7 @@ export interface CvServices {
 export interface CvDatabase {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
-type AuthRow = { email: string; name: string; email_verified: boolean; banned: boolean; account_id: string; id_token: string | null };
+type AuthRow = { email: string; name: string; email_verified: boolean; banned: boolean; account_id: string; id_token: string | null; login_photo?: string | null };
 type MemberRow = { id: string; google_sub: string; email: string; full_name: string; helix_role?: string | null };
 type AuthWithMemberRow = AuthRow & { member: (MemberRow & { photo_url?: string | null }) | null; has_document?: boolean };
 const memberIdentityQuery = "select id, google_sub, email, full_name, to_jsonb(m)->>'helix_role' as helix_role from identity.members m where auth_user_id = $1";
@@ -82,8 +82,8 @@ function mapSqlError(error: unknown, fallback: string): never {
   throw new MemberCvError(503, fallback);
 }
 
-function workspaceIdentity(member: MemberRow, auth: AuthRow): WorkspaceIdentity {
-  return { userId: member.id, googleSub: auth.account_id, email: auth.email, name: member.full_name.trim() || auth.name || auth.email, helixRole: member.helix_role?.trim() || null };
+function workspaceIdentity(member: MemberRow, auth: AuthRow, photo?: string | null): WorkspaceIdentity {
+  return { userId: member.id, googleSub: auth.account_id, email: auth.email, name: member.full_name.trim() || auth.name || auth.email, helixRole: member.helix_role?.trim() || null, ...(photo ? { avatarUrl: photo } : {}) };
 }
 
 export function createCvServices(deps: {
@@ -105,7 +105,7 @@ export function createCvServices(deps: {
       try {
         const row = (await db.query<AuthWithMemberRow>(
           `select lower(u.email) as email, u.name, u."emailVerified" as email_verified, coalesce(u.banned, false) as banned,
-                  a."accountId" as account_id, a."idToken" as id_token,
+                  a."accountId" as account_id, a."idToken" as id_token, to_jsonb(u)->>'image' as login_photo,
                   case when m.id is null then null else jsonb_build_object(
                     'id', m.id, 'google_sub', m.google_sub, 'email', m.email,
                     'full_name', m.full_name, 'helix_role', to_jsonb(m)->>'helix_role',
@@ -155,8 +155,7 @@ export function createCvServices(deps: {
         // The statement above already read the current profile. Onboarding again
         // would only write the same row on every API request.
         if (onboarded) {
-          await syncMemberPhoto(db, verifyGoogle, photo);
-          return workspaceIdentity(member, auth);
+          return workspaceIdentity(member, auth, await syncMemberPhoto(db, verifyGoogle, photo) ?? storedPhoto ?? auth.login_photo);
         }
       }
       try {
@@ -169,8 +168,7 @@ export function createCvServices(deps: {
         // Re-read after onboarding so concurrent admin assignments are reflected.
         const current = (await db.query<MemberRow>(memberIdentityQuery, [session.userId])).rows[0];
         if (!current || current.id !== memberId) throw new Error("missing member");
-        await syncMemberPhoto(db, verifyGoogle, photo);
-        return workspaceIdentity(current, auth);
+        return workspaceIdentity(current, auth, await syncMemberPhoto(db, verifyGoogle, photo) ?? storedPhoto ?? auth.login_photo);
       } catch (error) {
         if (error instanceof MemberCvError) throw error;
         mapSqlError(error, "Could not prepare your private member profile. Try signing in again.");
