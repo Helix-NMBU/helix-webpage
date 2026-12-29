@@ -65,9 +65,7 @@ test("Production filters the same manufacturing records and exact drawings in bo
   const link = region.getByRole("link", { name: "Drawing for ARM · B · Suspension arm" });
   for (const view of ["list", "board"]) {
     if (view === "board") {
-      await settings.click();
       await page.getByRole("button", { name: "Board", exact: true }).click();
-      await page.keyboard.press("Escape");
       await expect(region.getByLabel("In progress cards").getByRole("article")).toHaveCount(2);
       await expect(region.getByLabel("Blocked cards")).toHaveText("No tasks");
     }

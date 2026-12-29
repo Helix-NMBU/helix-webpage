@@ -11,7 +11,6 @@ import {
 } from "@libs/components/ui/popover";
 import { Label } from "@libs/components/ui/label";
 import { Switch } from "@libs/components/ui/switch";
-import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
 import { Choice, Field, taskTypeChoices } from "../ProjectManagement/TaskFields";
 import {
   STATUS_LABELS,
@@ -58,10 +57,6 @@ export function ProjectTaskViewMenu({
         align="end"
         className="max-h-[min(80svh,var(--radix-popover-content-available-height))] w-80 space-y-4 overflow-y-auto"
       >
-        <TaskLayoutSwitch
-          value={options.view}
-          onChange={(value) => onChange("view", value)}
-        />
         <div className="space-y-3 [&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-3 [&>div]:space-y-0 [&_label]:text-xs [&_label]:text-muted-foreground">
           <Field id="project-task-group" label={t("Grouping")}>
             <Choice

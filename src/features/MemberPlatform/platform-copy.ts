@@ -69,6 +69,8 @@ export const platformNorwegian: Record<string, string> = {
   "Reload page": "Last inn siden på nytt",
   "Expand cards": "Utvid kort",
   "Collapse cards": "Slå sammen kort",
+  "Card layout": "Kortvisning",
+  "Column layout": "Kolonnevisning",
   "Expand columns": "Utvid kolonner",
   "Collapse columns": "Slå sammen kolonner",
   "Remove season filter": "Fjern sesongfilter",

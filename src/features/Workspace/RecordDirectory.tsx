@@ -7,7 +7,7 @@ import { useMemberSessionState } from "../MemberPlatform/member-session-state";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ListGroup } from "../ProjectManagement/ListGroup";
 import { Choice, Field } from "../ProjectManagement/TaskFields";
-import { TaskLayoutSwitch } from "../ProjectManagement/TaskLayoutSwitch";
+import { taskLayouts, ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { Search } from "./DirectoryComponents";
 import {
   DirectoryDisplayMenu,
@@ -137,6 +137,15 @@ export function RecordDirectory<Row>({
               onChange={setSearch}
             />
           </div>
+          {board && (
+            <ViewSwitch
+              compact
+              label="Layout"
+              options={taskLayouts}
+              value={board.active ? "board" : "list"}
+              onChange={(value) => board.onChange(value === "board")}
+            />
+          )}
           <DirectoryFilterMenu
             label={labels.filter}
             filters={filters}
@@ -153,15 +162,6 @@ export function RecordDirectory<Row>({
               board?.onChange(false);
             }}
           >
-            {board && (
-              <div className="px-4 pt-3">
-                <TaskLayoutSwitch
-                  label="Layout"
-                  value={board.active ? "board" : "list"}
-                  onChange={(value) => board.onChange(value === "board")}
-                />
-              </div>
-            )}
             <div className="project-settings grid gap-2 px-4 py-3">
               <Field id="record-group" label={t("Grouping")}>
                 <Choice
