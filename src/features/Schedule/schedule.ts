@@ -146,7 +146,7 @@ export const isUndecided = ({ concepts }: Pick<ScheduledComponent, "concepts">) 
 export function stepRefusal(component: Pick<ScheduledComponent, "concepts" | "choiceStepId">, before: Pick<Step, "type" | "status"> | undefined, after: Pick<Step, "id" | "type" | "status" | "suggested">): string | null {
   if (after.suggested && !["backlog", "todo", "cancelled"].includes(after.status)) return "Confirm the plan for this stage first.";
   if (!isStarted(after.status) || !isUndecided(component)) return null;
-  if (after.id === component.choiceStepId) return after.status === "done" ? "Choose the concept under Design in the project." : null;
+  if (after.id === component.choiceStepId) return after.status === "done" ? "Choose the concept on the page of the component." : null;
   if (stageOf(after) === "design" || before && isStarted(before.status) && before.type === after.type) return null;
   return "Choose a concept before starting this.";
 }

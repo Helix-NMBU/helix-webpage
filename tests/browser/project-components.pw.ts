@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { returningMember } from "./returning-member";
 
 const project = "/projects/00000000-0000-4000-8000-000000000100";
-const design = (page: Page) => page.getByRole("region", { name: "Design", exact: true });
+/** The list of components in the project, or the page of one of them. */
+const design = (page: Page) => page.getByRole("region", { name: /^(Design|Schedule)$/ });
 const dialog = (page: Page) => page.getByRole("dialog");
 const field = (page: Page, name: string) => design(page).getByRole("textbox", { name, exact: true });
 const toast = (page: Page) => page.locator("[data-sonner-toast]");
@@ -71,6 +72,7 @@ test("a finished component reaches the project budget as one entry", async ({ pa
   await expect(field(page, "New item")).toHaveCount(0);
   await expect(design(page).getByRole("button", { name: "Actions for Uprights" })).toBeVisible();
 
+  await design(page).getByRole("link", { name: "Chassis & assembly" }).click();
   await page.getByRole("tab", { name: "Budget" }).click();
   const ready = page.getByRole("region", { name: "Ready for budget" });
   await expect(ready).toContainText("Create the budget first");
@@ -134,7 +136,7 @@ test("several concepts are explored until one is chosen", async ({ page }) => {
   await expect(design(page).getByRole("button", { name: "Finish design" })).toHaveCount(0);
 
   await concepts.getByRole("link", { name: "Welded steel" }).press("Enter");
-  const choose = design(page).getByRole("button", { name: "Choose concept" });
+  const choose = design(page).getByRole("button", { name: "Choose concept", exact: true });
   await choose.press("Enter");
   await expect(dialog(page).getByRole("textbox", { name: "Why this concept?" })).toBeFocused();
   await expect(dialog(page).getByRole("button", { name: "Choose concept" })).toBeDisabled();
@@ -264,7 +266,7 @@ test("a finished component is followed in the bill of materials until it is done
   await dialog(page).getByRole("button", { name: "Add", exact: true }).press("Enter");
   await expect(dialog(page)).toHaveCount(0);
   await expect(design(page).getByRole("link", { name: /-002/ })).toBeVisible();
-  await expect(design(page).getByRole("combobox", { name: /^Status for/ })).toHaveText(["Designed", "Designed"]);
+  await expect(design(page).getByRole("table", { name: "Parts and materials" }).getByRole("combobox", { name: /^Status for/ })).toHaveText(["Designed", "Designed"]);
   const choose = async (scope: Locator, part: RegExp, stage: string) => {
     await scope.getByRole("combobox", { name: part }).press("Enter");
     await page.getByRole("option", { name: stage }).press("Enter");
@@ -289,7 +291,7 @@ test("a finished component is followed in the bill of materials until it is done
   await page.getByRole("menuitem", { name: "Remove from bill of materials" }).press("Enter");
   await dialog(page).getByRole("button", { name: "Remove" }).press("Enter");
   await expect(dialog(page)).toHaveCount(0);
-  await expect(design(page).getByRole("combobox", { name: /^Status for/ })).toHaveCount(0);
+  await expect(design(page).getByRole("table", { name: "Parts and materials" }).getByRole("combobox", { name: /^Status for/ })).toHaveCount(0);
   await act(page, "Uprights", "Reopen design");
   await expect(field(page, "Item name")).toHaveCount(3);
   await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
@@ -383,7 +385,7 @@ test("feedback is given on a concept and checked off by the owner", async ({ pag
   await expect(open.filter({ hasText: "drainage" })).toContainText("Concept Event");
 
   // Open comments are a reminder when choosing.
-  await design(page).getByRole("button", { name: "Choose concept" }).press("Enter");
+  await design(page).getByRole("button", { name: "Choose concept", exact: true }).press("Enter");
   await expect(dialog(page)).toContainText("1 open comment");
   await page.keyboard.press("Escape");
 
@@ -411,7 +413,7 @@ test("feedback is given on a concept and checked off by the owner", async ({ pag
   const row = page.getByRole("table", { name: "Components" }).getByRole("row", { name: /Uprights/ });
   await expect(row).toContainText("1 open comment");
   await row.getByRole("link", { name: /Uprights/ }).click();
-  await expect(feedback.getByRole("combobox", { name: "What the comment is about" })).toHaveText("Whole component");
+  await expect(feedback.getByRole("combobox", { name: "What the comment is about" })).toHaveText("Concept 1");
   await open.getByRole("button", { name: /^Actions for/ }).press("Enter");
   await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
   await dialog(page).getByRole("button", { name: "Delete comment" }).press("Enter");
@@ -565,4 +567,71 @@ test("members who are not responsible for a component only open its files", asyn
   await expect(files.getByRole("link", { name: "Frame" })).toBeVisible();
   await expect(files.getByRole("listitem", { name: "Drawings" })).toContainText("Missing");
   await expect(files.getByRole("button")).toHaveCount(0);
+});
+
+test("the next step leads the owners from last year to the car, also from Home", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  const next = (name: string) => design(page).getByRole("button", { name, exact: true });
+  const onHome = page.getByRole("region", { name: "Your components" }).getByRole("link", { name: /Uprights/ });
+  await design(page).getByRole("button", { name: "Last year's approach", exact: true }).press("Enter");
+  await expect(field(page, "Notes about last year")).toHaveCount(0);
+  await next("Write down last year's approach").press("Enter");
+  await expect(field(page, "Notes about last year")).toBeFocused();
+  await page.keyboard.type("Stiff, but too heavy");
+  await page.keyboard.press("Tab");
+  await next("Describe your concept").press("Enter");
+  await expect(field(page, "Description")).toBeFocused();
+  await page.keyboard.type("Milled");
+  await page.keyboard.press("Tab");
+
+  // Another concept that is not ready yet opens before its field gets the focus.
+  await act(page, "Uprights", "Explore another concept");
+  await expect(field(page, "Concept name")).toBeFocused();
+  await design(page).getByRole("link", { name: "Concept 1" }).press("Enter");
+  await expect(field(page, "Description")).toHaveValue("Milled");
+  await next("Describe your concept").press("Enter");
+  await expect(field(page, "Description")).toBeFocused();
+  await expect(field(page, "Description")).toHaveValue("");
+  await act(page, "Concept 2", "Remove");
+  await dialog(page).getByRole("button", { name: "Remove" }).press("Enter");
+
+  await next("Add cost estimates").press("Enter");
+  await expect(field(page, "New item")).toBeFocused();
+  await addItem(page, "Billet", "1", "");
+  await expect(field(page, "Item name")).toHaveCount(1);
+  await next("Add cost estimates").press("Enter");
+  await expect(field(page, "Price for Billet")).toBeFocused();
+  await page.keyboard.type("1850");
+  await page.keyboard.press("Enter");
+  await expect(next("Add cost estimates")).toHaveCount(0);
+  await page.goto("/");
+  await expect(onHome).toContainText("Finish design");
+  await onHome.click();
+
+  await next("Finish design").press("Enter");
+  await next("Confirm the plan").press("Enter");
+  const stages = design(page).getByRole("group", { name: "Confirm plan" }).getByRole("button");
+  await expect(stages.first()).toBeFocused();
+  await stages.first().press("Enter");
+  await expect(stages).toHaveCount(1);
+  await stages.first().press("Enter");
+  await next("Attach the missing files").press("Enter");
+  await expect(design(page).getByRole("button", { name: "Attach file to CAD" })).toBeFocused();
+  await act(page, "CAD", "Not needed", "menuitemcheckbox");
+  await act(page, "Design report", "Not needed", "menuitemcheckbox");
+  // The rest follows the plan.
+  await next("Get parts for Uprights").press("Enter");
+  await expect(design(page).getByRole("table", { name: "Steps" }).locator("textarea:focus")).toHaveValue("Get parts for Uprights");
+  await page.goto("/");
+  await expect(onHome).toContainText("Get parts for Uprights");
+
+  // Links from before components had their own page still work.
+  await page.goto(`${project}?tab=design`);
+  const address = await design(page).getByRole("link", { name: "Uprights" }).getAttribute("href");
+  await page.goto(`${project}?tab=design&component=${address!.split("component=")[1]}`);
+  await expect(page).toHaveURL(address!);
+  // Others see how far it is, without anything to do.
+  await page.goto(`${address}&memberRole=project_member`);
+  await expect(design(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
 });

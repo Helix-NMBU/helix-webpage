@@ -62,7 +62,7 @@ export function StageSteps({ schedule, plan, component, progress, members, addre
     <div style={{ height: CARD.foot }} className="flex items-center gap-2 border-t px-3 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1 truncate">{refused ? t("Choose a concept first.") : choice ? <>{t("Choose by")} <Day date={choice.latest} late={choice.slack !== null && choice.slack < 0} /></>
         : !suggested && confirmed && <>{confirmed.name ? t("Confirmed by {name}", { name: confirmed.name }) : t("Confirmed")} · <Day date={confirmed.at.slice(0, 10)} /></>}</span>
-      <Button asChild size="sm" variant="ghost">{stage === "design" && project.access ? <Link to={`/projects/${project.id}?tab=design&component=${component.id}`}>{t("Open design")}</Link> : <Link to={address}>{t("Open component")}</Link>}</Button>
+      <Button asChild size="sm" variant="ghost"><Link to={address}>{t("Open component")}</Link></Button>
       {suggested && !refused && canEdit && <Button type="button" size="sm" disabled={busy} onClick={() => void changes.confirm(component.id, stage).then(saved => { if (saved) onConfirmed(); })}>{t("Confirm plan")}</Button>}
     </div>
   </>;

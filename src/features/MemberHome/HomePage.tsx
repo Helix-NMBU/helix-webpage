@@ -15,9 +15,10 @@ import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { agreementsToRenew } from "../PartnerDeals/agreement-stage";
 import { useDaysLeftLabel } from "../PartnerDeals/AgreementStageBadge";
 import { partnerRequestsTransport } from "../PartnerRequests/api";
-import { COMPONENT_STAGES, componentProgress, type MemberComponent } from "../ProjectComponents/components";
+import { COMPONENT_STAGES, componentPath, componentProgress, type MemberComponent } from "../ProjectComponents/components";
 import { componentsRepository } from "../ProjectComponents/components-repository";
 import { useOpenComments } from "../ProjectComponents/FeedbackCount";
+import { NEXT_STEPS } from "../ProjectComponents/next-step";
 import { canonicalDepartment } from "../ProjectManagement/departments";
 import { addDays, osloDate } from "../ProjectManagement/model";
 import { projectDateLabel, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
@@ -229,9 +230,9 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
         </HomeSection>}
         {!!components.data?.length && <HomeSection id="home-components" title="Your components" className="motion-safe:delay-200 lg:col-span-2">
           <ul>{components.data.map(component => ({ ...component, ...componentProgress(component.readyAt, component.parts) })).map(component => (
-            <Row key={component.id} to={`/projects/${component.projectId}?tab=design&component=${component.id}`}
+            <Row key={component.id} to={componentPath(component.id)}
               marker={<span className="grid size-8 shrink-0 place-items-center"><TaskStatusIndicator status={COMPONENT_STAGES[component.stage].icon} showLabel={false} /></span>}
-              title={component.name} detail={component.projectName} meta={<>{component.openFeedback > 0 && <>{openComments(component.openFeedback)} · </>}{[t(COMPONENT_STAGES[component.stage].label), component.stage === "in_production" && `${component.done}/${component.total}`].filter(Boolean).join(" ")}</>} />
+              title={component.name} detail={component.next ? component.next.kind === "step" ? component.next.title : t(NEXT_STEPS[component.next.kind]) : component.projectName} meta={<>{component.openFeedback > 0 && <>{openComments(component.openFeedback)} · </>}{[t(COMPONENT_STAGES[component.stage].label), component.stage === "in_production" && `${component.done}/${component.total}`].filter(Boolean).join(" ")}</>} />
           ))}</ul>
         </HomeSection>}
       </div>

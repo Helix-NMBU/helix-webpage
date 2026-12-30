@@ -38,6 +38,9 @@ One way to solve a component, with its own description, files and list of parts.
 **Component files**:
 The files a concept hands in: CAD, drawings, production files and a design report. Drawings and production files are left out when every part is bought. A row is complete when it links to at least one file in Google Drive or is marked as not needed. Files can still change after the design is finished.
 
+**Next step**:
+The one thing the owners of a component should do now, worked out from its design and plan: last year's approach, a description, cost estimates, open feedback, a choice, and after the design the bill of materials, the plan, files and its steps. It is a guide and never stops anybody from doing something else first.
+
 **Last year's approach**:
 What the owners of a component should know before they design it again: the chosen design, parts, files and feedback from the latest earlier season Helix has, and notes the owners write themselves. The earlier design is read-only, and the notes belong to this season's component.
 

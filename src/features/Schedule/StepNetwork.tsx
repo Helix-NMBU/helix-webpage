@@ -7,7 +7,7 @@ import { isFinished, type StepDates } from "./plan";
 import type { Step } from "./schedule";
 import { Day, Slack } from "./Slack";
 
-const WIDTH = 196, HEIGHT = 52, ACROSS = 40, DOWN = 14;
+const WIDTH = 212, HEIGHT = 52, ACROSS = 40, DOWN = 14;
 const left = ({ column }: Place) => column * (WIDTH + ACROSS);
 const middle = ({ row }: Place) => row * (HEIGHT + DOWN) + HEIGHT / 2;
 

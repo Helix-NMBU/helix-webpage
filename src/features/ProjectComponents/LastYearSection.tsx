@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@libs/components/ui/collapsible";
@@ -16,7 +16,7 @@ import { InlineField } from "./InlineField";
 import { NOTES_LIMIT, type LastYear, type LastYearChange, type PreviousDesign } from "./last-year";
 import { lastYearRepository } from "./last-year-repository";
 
-function useLastYear(componentId: string) {
+export function useLastYear(componentId: string) {
   return useSharedRecord<LastYear, LastYearChange>(useMemo(() => ({
     id: "last-year-load", loadError: "Could not load last year's approach", saveError: "Could not save the notes",
     load: () => lastYearRepository.load(componentId), change: change => lastYearRepository.change(componentId, change),
@@ -75,17 +75,16 @@ function Previous({ previous }: { previous: PreviousDesign }) {
   </div>;
 }
 
-/** What the owners should read before they design, and write down for others. Open while the component is designed. */
-export function LastYearSection({ componentId, designing }: { componentId: string; designing: boolean }) {
+/** What the owners should read before they design, and write down for others. */
+export function LastYearSection({ record, open, onOpen }: { record: ReturnType<typeof useLastYear>; open: boolean; onOpen: (open: boolean) => void }) {
   const { t } = useMemberLanguage();
-  const [open, setOpen] = useState(designing);
   const heading = useId();
-  const { data, failed, busy, load, save } = useLastYear(componentId);
+  const { data, failed, busy, load, save } = record;
   if (!data) return failed && <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button>;
   const { canEdit, notes, link, previous } = data;
   if (!canEdit && !notes && !link && !previous) return null;
   const update = (fields: Partial<Pick<LastYear, "notes" | "link">>) => save(latest => ({ notes: latest.notes, link: latest.link, ...fields, expectedRevision: latest.revision }));
-  return <Collapsible open={open} onOpenChange={setOpen} asChild><section aria-labelledby={heading} aria-busy={busy}>
+  return <Collapsible open={open} onOpenChange={onOpen} asChild><section aria-labelledby={heading} aria-busy={busy}>
     <h3><CollapsibleTrigger asChild><Button type="button" size="sm" variant="ghost" className="group -ml-2.5 aria-expanded:not-hover:bg-transparent">
       <IconChevronRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" /><span id={heading}>{t("Last year's approach")}</span></Button></CollapsibleTrigger></h3>
     <CollapsibleContent className="space-y-2 pt-1">

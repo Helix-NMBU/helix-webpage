@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IconList, IconSchema, IconTool } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { canBrowseBom } from "../Bom/access";
@@ -13,7 +13,7 @@ import type { ProjectMember } from "../ProjectManagement/types";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "../VehicleCatalog/access";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { CarCanvas } from "./CarCanvas";
-import { ComponentSchedule } from "./ComponentSchedule";
+import { ComponentPage } from "./ComponentPage";
 import { scheduleRepository } from "./repository";
 import { planSchedule, type Schedule, type ScheduleChange } from "./schedule";
 import { MachineQueues, ScheduleGrid } from "./ScheduleGrid";
@@ -34,7 +34,9 @@ function ScheduleView({ members, managesCatalog }: { members: ProjectMember[]; m
   // A task links here with its step.
   const componentId = params.get("component") ?? data?.steps.find(step => step.id === params.get("step"))?.componentId;
   const component = data?.components.find(item => item.id === componentId);
-  const shown = useRef(componentId);
+  // Opened from a project, the heading gets the focus like it does from the schedule itself.
+  const { state } = useLocation();
+  const shown = useRef(state?.from ? undefined : componentId);
   useEffect(() => {
     if (shown.current === componentId || !data) return;
     shown.current = componentId;
@@ -48,13 +50,14 @@ function ScheduleView({ members, managesCatalog }: { members: ProjectMember[]; m
   const address = useCallback((id?: string) => {
     const next = new URLSearchParams(params);
     next.delete("step");
+    next.delete("concept");
     if (id) next.set("component", id); else next.delete("component");
     return `?${next}`;
   }, [params]);
   const changes = useMemo(() => stepChanges(save), [save]);
   if (!data || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
   return <section aria-label={t("Schedule")} aria-busy={busy} className="flex flex-1 flex-col">
-    {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} changes={changes} onOpen={id => void navigate(address(id))} onFeedback={() => void load(true)} />
+    {component ? <ComponentPage key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} onOpen={id => void navigate(address(id))} onChanged={() => void load(true)} />
       : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p>
         {managesCatalog && <Button asChild size="sm" variant="outline" className="mt-3"><Link to={vehicleCatalogPath}>{t("Edit vehicle systems")}</Link></Button>}</div>
         : <div className="flex flex-1 flex-col gap-3">

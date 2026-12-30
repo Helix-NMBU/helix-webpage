@@ -3,13 +3,16 @@ import { addItemsToBom, removeItemsFromBom } from "../../src/features/ProjectCom
 import {
   changesPlan, ComponentInputError, parseComponentChange, type ComponentChange, type MemberComponent, type ProjectComponents,
 } from "../../src/features/ProjectComponents/components.js";
-import { ScheduleError } from "../../src/features/Schedule/schedule.js";
+import type { ComponentFiles } from "../../src/features/ProjectComponents/files.js";
+import type { LastYear } from "../../src/features/ProjectComponents/last-year.js";
+import { nextStep } from "../../src/features/ProjectComponents/next-step.js";
+import { canPlan, ScheduleError } from "../../src/features/Schedule/schedule.js";
 import { withErrors } from "./bom-project-service.js";
 import { lockBomWorkspace, readBomWorkspace, saveBomVersion, type BomDependencies } from "./bom-service.js";
 import { projectBudgetError } from "./finance-project-budget-foundation.js";
 import { MemberCvError } from "./member-cv-error.js";
 import type { CvDatabase, WorkspaceIdentity } from "./member-cv-service.js";
-import { withComponentSteps } from "./schedule-service.js";
+import { findSchedule, withComponentSteps } from "./schedule-service.js";
 import { projectError } from "./project-management-service.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -49,6 +52,24 @@ function fail(error: unknown): never {
 
 const readComponents = async (db: CvDatabase, actor: WorkspaceIdentity, projectId: string) => (await db.query<{ components: ProjectComponents | null }>(
   "select project_management.read_project_components($1::uuid,$2,$3,$4::uuid) as components", [actor.userId, actor.googleSub, actor.email, projectId])).rows[0]?.components;
+
+/** Reads the same records as the page of a component, so both name the same next step. */
+async function withNextSteps(db: CvDatabase, actor: WorkspaceIdentity, own: Omit<MemberComponent, "next">[]): Promise<MemberComponent[]> {
+  const [schedule, projects, records] = await Promise.all([
+    findSchedule(db, actor),
+    Promise.all([...new Set(own.map(item => item.projectId))].map(id => readComponents(db, actor, id))),
+    db.query<{ id: string; lastYear: LastYear | null; files: ComponentFiles | null }>(`select id,project_management.read_component_last_year($1::uuid,$2,$3,id) as "lastYear",
+      project_management.read_component_files($1::uuid,$2,$3,id) as files from unnest($4::uuid[]) id`, [actor.userId, actor.googleSub, actor.email, own.map(item => item.id)]),
+  ]);
+  return own.map(item => {
+    const project = projects.find(entry => entry?.projectId === item.projectId);
+    const component = project?.components.find(entry => entry.id === item.id), scheduled = schedule?.components.find(entry => entry.id === item.id);
+    const { lastYear, files } = records.rows.find(entry => entry.id === item.id) ?? {};
+    const next = schedule && project && component && scheduled && lastYear && files && canPlan(schedule, scheduled)
+      ? nextStep({ component, scheduled, steps: schedule.steps, lastYear, files, hasBuild: project.builds.length > 0 }) : null;
+    return { ...item, next };
+  });
+}
 
 type BomComponentChange = Extract<ComponentChange, { action: "addToBom" | "removeFromBom" }>;
 /** Moves the parts, their project links and the component in one transaction, under the same lock as every other change to them. */
@@ -121,8 +142,9 @@ export function createProjectComponentsService(deps: BomDependencies) {
     async mine(token: string): Promise<MemberComponent[]> {
       try {
         const actor = await deps.authenticate(token);
-        return (await deps.db.query<{ components: MemberComponent[] }>(
+        const own = (await deps.db.query<{ components: Omit<MemberComponent, "next">[] }>(
           "select project_management.read_member_components($1::uuid,$2,$3) as components", [actor.userId, actor.googleSub, actor.email])).rows[0].components;
+        return own.length ? await withNextSteps(deps.db, actor, own) : [];
       } catch (error) { return fail(error); }
     },
   };
