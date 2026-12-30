@@ -12,6 +12,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
 import { followLocalComponent, removeLocalPlan } from "../Schedule/local-schedule";
 import { addItemsToBom, removeItemsFromBom } from "./bom-transfer";
+import { removeLocalFiles } from "./files-storage";
 import { localProjectAccess, localSubsystems } from "./local-catalog";
 import { chosenConcept, chosenItems, newConcept, readLocalComponents, saveLocalComponents, type SavedComponent } from "./component-storage";
 import {
@@ -200,6 +201,7 @@ async function save(projectId: string, change: ComponentChange) {
     saved.push({ id: componentId, projectId, subsystemId, readyAt: null, revision: 1, concepts: [newConcept(crypto.randomUUID(), { chosen: true })] });
   } else if (component && change.action === "deleteComponent") {
     saved.splice(saved.indexOf(component), 1);
+    removeLocalFiles(component.id);
     if (component.milestoneId) removeLocalPlan(component.milestoneId);
   } else if (component && change.action === "setReady") {
     const items = chosenItems(component);

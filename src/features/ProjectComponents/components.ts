@@ -32,6 +32,7 @@ export interface ComponentConcept {
   /** Empty while it is the only one. */
   name: string;
   description: string;
+  /** The CAD link from before the list of files, which has replaced it. Changes send it back unchanged until the column is removed. */
   link: string | null;
   chosen: boolean;
   /** Why it was chosen. */

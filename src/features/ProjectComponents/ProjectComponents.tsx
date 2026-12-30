@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { IconArrowLeft, IconExternalLink } from "@tabler/icons-react";
+import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
-import { cn } from "@libs/lib/utils";
 import { formatNok } from "../Finance/money";
 import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { MemberActionsMenu, type MemberAction } from "../MemberPlatform/MemberActionsMenu";
@@ -21,6 +20,7 @@ import {
   COMPONENT_DESCRIPTION_LIMIT, COMPONENT_STAGES, componentFields, ComponentInputError, componentPermissions, componentProgress, componentTotals, CONCEPT_NAME_LIMIT, conceptIsOpen, isUndecided, itemFields,
   MAX_CONCEPTS, placedParts, type ComponentChange, type ComponentConcept, type ComponentFields, type ComponentItem, type ComponentOwner, type ComponentsRepository, type ItemFields, type ProjectComponent,
 } from "./components";
+import { FilesSection } from "./FilesSection";
 import { InlineField } from "./InlineField";
 import { ItemTable } from "./ItemTable";
 import { useProjectComponents } from "./useProjectComponents";
@@ -174,7 +174,7 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
   const [added, setAdded] = useState<string>();
   const { name, owners, items: chosenItems, readyAt, budget, concepts } = component;
   const concept = concepts.find(item => item.id === params.get("concept")) ?? concepts.find(item => item.chosen) ?? concepts[0];
-  const { id: conceptId, description, link, items } = concept;
+  const { id: conceptId, description, items } = concept;
   const several = concepts.length > 1, undecided = isUndecided(component);
   const designing = canEdit && !readyAt;
   const editing = canEdit && conceptIsOpen(component, concept);
@@ -216,10 +216,6 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
   // The key keeps a draft from following along to another concept.
   const about = editing ? <InlineField key={`about-${conceptId}`} label={t("Description")} multiline placeholder={t("Add description…")} value={description} maxLength={COMPONENT_DESCRIPTION_LIMIT} className="-mx-1.5 w-[calc(100%+0.75rem)] leading-relaxed" onSave={value => update({ description: value })} />
     : description && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{description}</p>;
-  const cad = (editing || link) && <div className="flex min-w-0 items-center">
-    {editing && <InlineField key={conceptId} label={t("CAD link")} placeholder={t("CAD link…")} value={link ?? ""} maxLength={2048} className={cn(several && "-ml-1.5", link ? "w-0 min-w-48 max-w-48 max-h-7 overflow-hidden whitespace-nowrap" : "w-28")} onSave={value => update({ link: value })} />}
-    {link && <a href={link} target="_blank" rel="noopener noreferrer" aria-label={t("Open CAD")} className="inline-flex items-center gap-1 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{!editing && t("CAD")}<IconExternalLink className="size-4" aria-hidden="true" /></a>}
-  </div>;
   return <div className="space-y-5">
     <div className="space-y-1">
       <div className="flex min-h-8 items-center justify-between gap-3">
@@ -238,7 +234,6 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
         <ComponentStatus component={component} />
         <Owners owners={owners} members={members} showNames />
         <Link to={`/production/schedule?component=${component.id}`} className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("Schedule")}</Link>
-        {!several && cad}
       </div>
     </div>
     {several && <>
@@ -254,10 +249,10 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
         </div>
         {concept.chosen && concept.reason && <p className="text-sm break-words whitespace-pre-wrap"><span className="text-muted-foreground">{t("Chosen because")}</span> {concept.reason}</p>}
         {about}
-        {(editing || link) && <div className="flex min-h-8 items-center text-sm">{cad}</div>}
       </div>
     </>}
     <ItemTable key={conceptId} items={items} editing={editing} canEdit={canEdit} onStage={(itemId, stage) => void change(current => ({ action: "setStage", componentId: current.id, itemId, stage }))} onChange={updateItem} onAdd={create => addItems(conceptId, create)} onPasteProblem={text => onShow({ kind: "rows", component, conceptId, text })}
       onRemove={id => change(current => conceptIn(current, conceptId).items.some(item => item.id === id) ? { action: "removeItem", ...target(current), conceptId, itemId: id } : null)} />
+    <FilesSection componentId={component.id} conceptId={conceptId} items={items} canEdit={canEdit && (concept.chosen || undecided)} />
   </div>;
 }
