@@ -321,3 +321,29 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await page.getByRole("option", { name: "In progress" }).click();
   await expect(toast(page)).toContainText("Choose a concept before starting this.");
 });
+
+test("people who manage vehicle systems open them from the schedule", async ({ page }) => {
+  const actions = schedule(page).getByRole("button", { name: "Actions for Schedule" });
+  const link = schedule(page).getByRole("link", { name: "Edit vehicle systems" });
+  const add = page.getByRole("button", { name: "Add system" });
+  // A new season has no components yet, and starts here.
+  await page.goto("/production/schedule?memberRole=project_member");
+  await expect(schedule(page).getByText("No components yet")).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await page.goto("/production/schedule?memberRole=platform_tester");
+  await link.press("Enter");
+  await expect(add).toBeVisible();
+
+  await readyComponent(page, "Wheel hubs");
+  await page.goto("/production/schedule");
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit vehicle systems" }).press("Enter");
+  await expect(page).toHaveURL("/departments/management/vehicle-systems");
+  await expect(add).toBeVisible();
+  await expect(page.locator('[data-sidebar="content"] [aria-current="page"]')).toHaveText("Schedule");
+  await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Schedule" }).click();
+  await expect(actions).toBeVisible();
+  await page.goto("/production/schedule?memberRole=project_member");
+  await expect(schedule(page).getByRole("group", { name: "View" })).toBeVisible();
+  await expect(actions).toHaveCount(0);
+});

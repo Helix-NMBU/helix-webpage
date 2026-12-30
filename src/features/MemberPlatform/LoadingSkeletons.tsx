@@ -259,7 +259,7 @@ export function MemberRouteSkeleton() {
   else if (/^\/partner-deals\/?$/.test(pathname)) content = params.get("deal") ? <AgreementDetailSkeleton /> : <AgreementsSkeleton />;
   else if (/\/(projects|members|departments)\/?$/.test(pathname)) {
     const title = pathname === "/departments" ? "Departments" : pathname === "/members" ? "Members"
-      : pathname.startsWith("/production/") ? "Engineering projects" : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
+      : pathname.startsWith("/business/") ? "Business & Marketing projects" : "Projects";
     content = <div className="-m-4">
       <DirectoryHeader title={t(title)} />
       {title !== "Departments" && <Skeleton className="m-2 h-7 w-40" />}

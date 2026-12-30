@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { IconList, IconSchema, IconTool } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { canBrowseBom } from "../Bom/access";
+import { MemberActionsMenu } from "../MemberPlatform/MemberActionsMenu";
 import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useSharedRecord } from "../MemberPlatform/useSharedRecord";
 import { ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import { osloDate } from "../ProjectManagement/model";
 import type { ProjectMember } from "../ProjectManagement/types";
+import { canManageVehicleCatalog, vehicleCatalogPath } from "../VehicleCatalog/access";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { CarCanvas } from "./CarCanvas";
 import { ComponentSchedule } from "./ComponentSchedule";
@@ -21,7 +23,7 @@ import type { CanvasView } from "./useCanvas";
 const views = [{ value: "network", label: "Activity network", icon: IconSchema }, { value: "components", label: "Components", icon: IconList }, { value: "machines", label: "Machines", icon: IconTool }] as const;
 const record = { id: "schedule-load", loadError: "Could not load the schedule", saveError: "Could not save the schedule", ...scheduleRepository };
 
-function ScheduleView({ members }: { members: ProjectMember[] }) {
+function ScheduleView({ members, managesCatalog }: { members: ProjectMember[]; managesCatalog: boolean }) {
   const { t } = useMemberLanguage();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -53,16 +55,18 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
   if (!data || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
   return <section aria-label={t("Schedule")} aria-busy={busy} className="flex flex-1 flex-col">
     {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} changes={changes} onOpen={id => void navigate(address(id))} onFeedback={() => void load(true)} />
-      : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p></div>
+      : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p>
+        {managesCatalog && <Button asChild size="sm" variant="outline" className="mt-3"><Link to={vehicleCatalogPath}>{t("Edit vehicle systems")}</Link></Button>}</div>
         : <div className="flex flex-1 flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">
             <h2 ref={heading} tabIndex={-1} className="flex items-baseline gap-2 text-base font-medium outline-none">{t(view.label)}
               <span className="text-xs font-normal tabular-nums text-muted-foreground">{view.value === "machines" ? plan.machines.length : data.components.length}</span></h2>
-            <ViewSwitch label="View" options={views} value={view.value} onChange={value => {
+            <div className="flex items-center gap-1.5"><ViewSwitch label="View" options={views} value={view.value} onChange={value => {
               const next = new URLSearchParams(params);
               if (value !== "network") next.set("view", value); else next.delete("view");
               setParams(next, { replace: true });
             }} />
+            {managesCatalog && <MemberActionsMenu name={t("Schedule")} actions={[{ label: "Edit vehicle systems", onSelect: () => navigate(vehicleCatalogPath) }]} />}</div>
           </div>
           {view.value === "machines" ? <MachineQueues schedule={data} plan={plan} address={address} />
             : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected, open, onOpen: setOpen }} address={address} busy={busy} changes={changes} />
@@ -77,5 +81,5 @@ export default function SchedulePage() {
   if (!directory?.data) return directory?.loading ? <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />
     : <Button variant="outline" onClick={() => void directory?.refresh()}>{t("Try again")}</Button>;
   if (!canBrowseBom(directory.data)) return <p className="text-sm text-muted-foreground">{t("Current membership is required.")}</p>;
-  return <ScheduleView members={directory.data.members} />;
+  return <ScheduleView members={directory.data.members} managesCatalog={canManageVehicleCatalog(directory.data)} />;
 }

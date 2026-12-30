@@ -207,6 +207,14 @@ function LegacyMemberRedirect({ to }: { to: string }) {
   );
 }
 
+/** Engineering projects are an area in Projects. Older links keep their filters and layout. */
+function EngineeringProjectsRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  params.set("area", "production");
+  return <Navigate to={{ pathname: "/projects", search: params.toString(), hash: location.hash }} replace />;
+}
+
 function TeamFeatureRoute() {
   const { teamId = "" } = useParams();
   return <RequireMemberFeature feature={`team.${teamId}`}><TeamWorkspacePreview /></RequireMemberFeature>;
@@ -267,7 +275,7 @@ export default function MemberPlatform() {
                 <Route path="members/:memberId/:view?" element={<MemberProfile />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
-                <Route path="production/projects" element={<ProjectsPage moduleScope="production" />} />
+                <Route path="production/projects" element={<EngineeringProjectsRedirect />} />
                 <Route path="business/projects" element={<ProjectsPage moduleScope="business" />} />
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />

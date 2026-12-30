@@ -13,6 +13,7 @@ async function layout(page: Page, name: string) {
 
 test("module scope survives grouping, all layouts, search, filter resets and reload", async ({ page }) => {
   await page.goto("/production/projects?group=department&module=business");
+  await expect(page).toHaveURL("/projects?group=department&module=business&area=production");
   await expect(chassisLink(page)).toHaveCount(2);
   await expect(projects(page).locator("header")).toContainText("1 project in current view");
   const records = () => page.evaluate(() => localStorage.getItem("helix-member-local-projects-v1"));
@@ -117,6 +118,29 @@ test("uses module defaults, honors a different area and opens the saved Workspac
   await expect(saved).toHaveAttribute("href", href!);
 });
 
+test("the Area filter shows Engineering projects and can be cleared", async ({ page }) => {
+  await page.goto("/projects");
+  const marketing = projects(page).getByRole("link", { name: "Marketing", exact: true });
+  await expect(marketing).toBeVisible();
+  const filter = page.getByRole("button", { name: "Filter projects" });
+  await filter.press("Enter");
+  await page.getByRole("option", { name: "Area" }).click();
+  await page.getByRole("option", { name: "Engineering" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/projects?area=production");
+  await expect(chassisLink(page).first()).toBeVisible();
+  await expect(marketing).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await filter.click();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await page.keyboard.press("Escape");
+  await expect(marketing).toBeVisible();
+  // Business & Marketing keeps its own list, so the filter is not offered there.
+  await page.goto("/business/projects");
+  await filter.click();
+  await expect(page.getByRole("option", { name: "Priority" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Area" })).toHaveCount(0);
+});
 test("a read-only account can open a project without editing controls", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("helix-member-local-profile-v1", "project_member"));
   await page.goto("/production/projects");
@@ -135,10 +159,10 @@ test("keeps the correct shared link focused after Back and supports Bokmål at 7
     localStorage.setItem("helix-member-theme", "dark");
   });
   await page.goto("/production/projects?group=department#team");
-  await expect(projects(page).getByRole("heading", { name: "Tekniske prosjekter" })).toBeVisible();
+  await expect(projects(page).getByRole("heading", { name: "Prosjekter" })).toBeVisible();
   await chassisLink(page).nth(1).press("Enter");
   await expect(page).toHaveURL(/\/projects\/[a-z0-9-]+$/);
-  expect(await page.evaluate(() => history.state.usr.from)).toBe("/production/projects?group=department#team");
+  expect(await page.evaluate(() => history.state.usr.from)).toBe("/projects?group=department&area=production#team");
   await page.goBack();
   await expect(chassisLink(page).nth(1)).toBeFocused();
   await expect(projects(page).getByLabel("Finn prosjekter")).toBeVisible();
@@ -176,7 +200,7 @@ test("the Workspace list drops expired private filters and retains the requested
 test("expired team and lead filters clear without leaving the project module", async ({ page }) => {
   await page.goto("/production/projects?department=expired&lead=removed&view=list#scope");
   await expect(chassisLink(page).first()).toBeVisible();
-  await expect(page).toHaveURL("/production/projects?view=list#scope");
+  await expect(page).toHaveURL("/projects?view=list&area=production#scope");
   await expect(projects(page).getByRole("columnheader", { name: /Department/ })).toBeVisible();
   await expect(projects(page).getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
 });

@@ -6,6 +6,7 @@ import {
   IconArrowUp,
   IconBuilding,
   IconCalendar,
+  IconCategory,
   IconCircleCheck,
   IconCircleDotted,
   IconUser,
@@ -19,6 +20,7 @@ import { Choice, Field } from "../ProjectManagement/TaskFields";
 import { STATUS_LABELS, TASK_STATUSES } from "../ProjectManagement/types";
 import {
   defaultProjectGrouping,
+  PROJECT_AREAS,
   PROJECT_COLUMNS,
   PROJECT_COMPLETION_OPTIONS,
   PROJECT_ORDER,
@@ -27,19 +29,21 @@ import {
 import type { WorkspaceDirectory } from "./types";
 
 type Choices = ComponentProps<typeof Choice>["options"];
-type FilterKey = "department" | "lead" | "priority" | "completion" | "status" | "due";
+type FilterKey = "area" | "department" | "lead" | "priority" | "completion" | "status" | "due";
 
 export function ProjectViewMenu({
   data,
   options,
   onChange,
   onReset,
+  hideAreaFilter,
   hideDepartmentFilter,
 }: {
   data: WorkspaceDirectory;
   options: ProjectView;
   onChange: (key: string, value: string) => void;
   onReset: (section: "filters" | "display") => void;
+  hideAreaFilter: boolean;
   hideDepartmentFilter: boolean;
 }) {
   const { t } = useMemberLanguage();
@@ -69,6 +73,15 @@ export function ProjectViewMenu({
           icon: <PriorityGlyph priority={value} />,
           label: t(label),
         })),
+      ],
+    },
+    {
+      key: "area",
+      label: t("Area"),
+      icon: IconCategory,
+      choices: [
+        { value: "all", label: t("All areas") },
+        ...PROJECT_AREAS.map(({ value, label }) => ({ value, label: t(label) })),
       ],
     },
     {
@@ -103,7 +116,7 @@ export function ProjectViewMenu({
     },
     { key: "completion", label: t("Completion"), icon: IconCircleCheck, choices: completion },
   ];
-  const available = filters.filter(({ key }) => !hideDepartmentFilter || key !== "department");
+  const available = filters.filter(({ key }) => !(hideDepartmentFilter && key === "department") && !(hideAreaFilter && key === "area"));
   const customized =
     options.view !== "list" ||
     options.group !== defaultProjectGrouping(options.view) ||

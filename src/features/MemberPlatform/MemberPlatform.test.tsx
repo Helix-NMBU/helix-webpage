@@ -192,7 +192,6 @@ describe("internal member platform", () => {
     expect(reportMemberRender).not.toHaveBeenCalled();
     await act(async () => directory(Response.json({ ...workspaceDirectory, projectAccess: false })));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
-    expect(container.querySelector('[aria-label="Engineering projects"]')).toBeNull();
     expect(container.querySelector('[aria-label="Business & Marketing projects"]')).toBeNull();
   });
 
@@ -384,7 +383,7 @@ describe("internal member platform", () => {
     await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
     const moduleLinks = () => [...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"));
     await act(async () => sidebarItem("Engineering")!.click());
-    expect(moduleLinks()).toEqual(["/production/projects", "/production/tasks", "/production/schedule", "/production/bom"]);
+    expect(moduleLinks()).toEqual(["/production/schedule", "/production/tasks", "/production/bom"]);
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect(moduleLinks()).toEqual(["/business/projects", "/business/tasks"]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
@@ -394,14 +393,14 @@ describe("internal member platform", () => {
     expect(sidebarItem("Modules")).toBeUndefined();
   });
 
-  it("keeps catalogue access independent from shared work and uses Production for its active state", async () => {
+  it("keeps catalogue access independent from shared work and uses Schedule for its active state", async () => {
     session.landing.mockResolvedValue(signedIn);
     workspaceDirectory.projectAccess = false;
     workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
     await open("/departments/management/vehicle-systems");
     const sidebar = container.querySelector('[data-sidebar="content"]')!;
-    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Vehicle systems");
-    expect(sidebar.querySelector('a[href="/production/projects"]')).toBeNull();
+    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Schedule");
+    expect(sidebar.querySelector('a[href="/production/tasks"]')).toBeNull();
     expect(sidebarItem("Departments")?.getAttribute("aria-current")).toBeNull();
   });
 

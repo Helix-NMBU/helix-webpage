@@ -99,7 +99,7 @@ test("full navigation keeps explicit choices across reload, language and direct 
   await button("Engineering").press("Enter");
   await expect(button("Engineering")).toBeFocused();
   const links = content.locator('[data-sidebar="menu-sub-button"]');
-  await expect(links).toHaveText(["Projects", "Tasks", "Schedule", "Bill of materials", "Vehicle systems"]);
+  await expect(links).toHaveText(["Schedule", "Tasks", "Bill of materials"]);
   await button("Business & Marketing").click();
   await expect(button("Engineering")).toHaveAttribute("aria-expanded", "false");
   await expect(links).toHaveText(["Pipeline", "Companies", "Contacts", "Agreements", "Partner requests", "Partner access", "Deliverables"]);
