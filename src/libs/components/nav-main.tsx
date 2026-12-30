@@ -11,7 +11,11 @@ import {
   SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem,
 } from "@libs/components/ui/sidebar";
 
-export type Destination = { title: string; url: string; icon?: TablerIcon };
+export type Destination = {
+  title: string; url: string; icon?: TablerIcon;
+  /** Other words that find the page in search. */
+  keywords?: string[];
+};
 type Module = { id: SidebarModule; title: string; icon: TablerIcon; items: NavItem[] };
 export type NavItem = Destination | Module;
 

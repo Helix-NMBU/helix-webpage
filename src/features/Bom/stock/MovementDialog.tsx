@@ -5,6 +5,7 @@ import { Label } from "@libs/components/ui/label";
 import type { SearchableOption } from "@libs/components/ui/searchable-select";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { BomDialog, Choice } from "../BomForms";
+import type { OpenedDialog } from "../RecordActions";
 import { useBomSave } from "../useBomSave";
 import type { StockAction, StockChange, StockView } from "./model";
 
@@ -30,6 +31,7 @@ type Props = StockControls & {
   placementId?: string;
   options?: SearchableOption[];
   description: string;
+  opened?: OpenedDialog;
 };
 
 function MovementForm({ draft, view, options, placementId, busy, reload, save, close, setBusy }: Props & {
@@ -96,7 +98,7 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
 
 export function MovementDialog(props: Props) {
   const title = movementLabels[props.draft.action];
-  return <BomDialog disabled={props.busy || !!props.reload} title={title} description={props.description} submitLabel={title} primary={props.draft.action === "add"}>
+  return <BomDialog disabled={props.busy || !!props.reload} title={title} description={props.description} submitLabel={title} opened={props.opened} primary={props.draft.action === "add"}>
     {(close, setBusy) => <MovementForm {...props} close={close} setBusy={setBusy} />}
   </BomDialog>;
 }

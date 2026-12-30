@@ -1,3 +1,4 @@
+import { partsView } from "./parts-view";
 import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -18,7 +19,12 @@ async function openBuild(page: Page) {
     } }));
   });
   await page.reload();
-  await page.getByRole("tab", { name: "Weight" }).click();
+  await partsView(page, "Weight");
+}
+
+async function editWeight(page: Page, part: "PLUG" | "DASH") {
+  await page.getByRole("button", { name: new RegExp("^Actions for " + part) }).click();
+  await page.getByRole("menuitem", { name: "Edit weight" }).click();
 }
 
 test("weighs nested parts once, replaces them with measured assembly mass, and persists for readers", async ({ page }) => {
@@ -26,20 +32,13 @@ test("weighs nested parts once, replaces them with measured assembly mass, and p
   await openBuild(page);
   const build = page.getByRole("region", { name: "Build weight" });
   await expect(build).toContainText("1 unmeasured");
-  const plug = page.getByRole("button", { name: /^Edit weight · PLUG/ });
-  await plug.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Connector");
-  await page.mouse.move(0, 0);
-  await plug.focus();
-  await expect(page.getByRole("tooltip")).toContainText("Connector");
+  const plug = page.getByRole("button", { name: /^Actions for PLUG/ });
   await plug.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit weight" }).press("Enter");
+  await expect(page.getByLabel("Target weight")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(plug).toBeFocused();
-  const branch = page.getByRole("button", { name: /Dashboard \(2\)/ });
-  await branch.press("Space");
-  await expect(plug).toBeHidden();
-  await branch.press("Enter");
-  await plug.click();
+  await editWeight(page, "PLUG");
   await page.getByLabel("Target weight").fill("9");
   await page.getByLabel("Measured weight").fill("10");
   await page.getByRole("combobox", { name: "Mass unit" }).click();
@@ -49,17 +48,20 @@ test("weighs nested parts once, replaces them with measured assembly mass, and p
   await submit.click();
   await expect(build).toContainText("60 g");
   await expect(build).toContainText("+6 g");
-  await page.getByRole("button", { name: /^Edit weight · DASH/ }).click();
+  await editWeight(page, "DASH");
   await page.getByLabel("Measured weight").fill("35");
   await submit.click();
   await expect(build).toContainText("70 g");
   await expect(build).toContainText("+16 g");
   await expect(build).toContainText("0 unmeasured");
-  await build.getByRole("heading").click();
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.screenshot({ path: "node_modules/.cache/weight-desktop.png" });
+  // The column shows the same total for the assembly, and for each part wherever it sits.
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("70 g");
+  await expect(page.getByRole("button", { name: /^Dashboard 2/ })).toContainText("70 g");
+  await partsView(page, "Part");
+  await expect(page.getByRole("table", { name: "Totals" }).getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("60 g+6 g from target");
   await page.goto("/production/bom?memberRole=project_member");
-  await page.getByRole("tab", { name: "Weight" }).click();
+  await expect(build).toHaveCount(0);
+  await partsView(page, "Weight");
   await expect(build).toContainText("70 g");
   await expect(plug).toHaveCount(0);
 });
@@ -67,7 +69,7 @@ test("weighs nested parts once, replaces them with measured assembly mass, and p
 test("retains a draft after stale writes and failed saves", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
-  await page.getByRole("button", { name: /^Edit weight · PLUG/ }).click();
+  await editWeight(page, "PLUG");
   const field = page.getByLabel("Measured weight");
   await field.fill("12");
   await page.evaluate(() => {
@@ -115,18 +117,17 @@ test("keeps Bokmål controls reachable on a narrow screen", async ({ page }) => 
   await openBuild(page);
   await page.evaluate(() => localStorage.setItem("helix-member-language-v1:alex@example.invalid", "nb"));
   await page.reload();
-  await page.getByRole("tab", { name: "Vekt" }).click();
   await expect(page.getByRole("region", { name: "Bilens vekt" })).toContainText("1 uten måling");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
-  await page.screenshot({ path: "node_modules/.cache/weight-narrow.png", fullPage: true });
-  await page.getByRole("button", { name: /^Rediger vekt · PLUG/ }).click();
+  await page.getByRole("button", { name: /^Handlinger for PLUG/ }).click();
+  await page.getByRole("menuitem", { name: "Rediger vekt" }).click();
   await expect(page.getByLabel("Målt vekt")).toBeVisible();
 });
 
 test("a background refresh cannot advance the weight draft version", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
-  await page.getByRole("button", { name: /^Edit weight · PLUG/ }).click();
+  await editWeight(page, "PLUG");
   await page.getByLabel("Measured weight").fill("12");
   await page.evaluate(() => {
     const part = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.placements[1];
@@ -152,12 +153,12 @@ test("a background refresh cannot advance the weight draft version", async ({ pa
   await expect(build).toContainText("54 g");
 });
 
-test("Get started restores the selected build and Weight tab after pause and resume", async ({ page }) => {
+test("Get started restores the selected build and its weights after pause and resume", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
   await expect(page.getByRole("region", { name: "Build weight" })).toBeVisible();
   const here = page.url();
   await finishTour(page);
   await expect(page).toHaveURL(here);
-  await expect(page.getByRole("tab", { name: "Weight" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Build weight" })).toBeVisible();
 });

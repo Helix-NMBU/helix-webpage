@@ -20,6 +20,11 @@ test("search opens from the sidebar and the keyboard, and finds pages, work and 
   await input.fill("chassis");
   await expect(dialog.getByRole("group", { name: "Projects" }).getByRole("option", { name: /Chassis & assembly/ })).toBeVisible();
   await expect(dialog.getByRole("group", { name: "Tasks" }).getByRole("option").first()).toBeVisible();
+  // Parts holds the documents, so their names lead there too.
+  for (const name of ["BOM", "CCBOM", "cost report", "bill of materials"]) {
+    await input.fill(name);
+    await expect(dialog.getByRole("group", { name: "Pages" }).getByRole("option", { name: /^Parts/ })).toBeVisible();
+  }
   await input.fill("zzzz");
   await expect(dialog.getByText("No results found.")).toBeVisible();
   await page.keyboard.press("Escape");

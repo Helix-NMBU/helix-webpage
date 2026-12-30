@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { recordAction } from "./parts-view";
 import { expect, test, type Page } from "@playwright/test";
 
 async function download(page: Page) {
@@ -31,7 +32,7 @@ async function openBuild(page: Page) {
     } }));
   });
   await page.reload();
-  const tab = page.getByRole("tab", { name: "Costing" });
+  const tab = page.getByRole("tab", { name: "Cost & CO₂e" });
   await tab.press("Enter");
   return tab;
 }
@@ -54,15 +55,14 @@ test("map a purchased part as made, freeze the event report and export the origi
   const { fill, button } = await startReport(page);
   await button("Create report").click();
   await expect(button("Freeze report")).toBeDisabled();
-  const pencil = page.getByRole("button", { name: /Review costing · BODY.*Left panel/ });
-  const other = page.getByRole("button", { name: /Review costing · BODY.*Right panel/ });
+  const nose = page.getByRole("button", { name: /Actions for BODY.*Left panel/ });
+  const review = page.getByRole("menuitem", { name: "Review costing" });
+  const other = page.getByRole("button", { name: /Actions for BODY.*Right panel/ });
   await expect(other).toBeVisible();
-  await pencil.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Nose");
-  await page.mouse.move(0,0);
-  await pencil.focus();
-  await expect(page.getByRole("tooltip")).toContainText("Nose");
-  await pencil.press("Enter");
+  // The only action on a row has to fit at the narrowest supported width.
+  await expect(nose).toBeInViewport({ ratio: 1 });
+  await nose.press("Enter");
+  await review.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Left panel");
   const add = button("Add input");
   await add.click();
@@ -93,9 +93,10 @@ test("map a purchased part as made, freeze the event report and export the origi
   await fill("Evidence for rates, conversion and emissions", "Workshop basis 2027");
   await button("Save placement").click();
   await expect(page.getByText("13 EUR · 0.45 kg CO₂e")).toBeVisible();
-  const spare = page.getByRole("button", { name: /Review costing · SPARE/ });
-  for (const trigger of [spare, other, ...await page.getByRole("button", { name: /Review costing · PANEL/ }).all()]) {
+  const spare = page.getByRole("button", { name: /Actions for SPARE/ });
+  for (const trigger of [spare, other, ...await page.getByRole("button", { name: /Actions for PANEL/ }).all()]) {
     await trigger.click();
+    await review.click();
     await page.getByRole("switch", { name: "Include in report" }).click();
     await fill("Reason for exclusion", trigger === spare ? "Spare stock" : "Outside event scope");
     await button("Save placement").click();
@@ -135,7 +136,7 @@ test("map a purchased part as made, freeze the event report and export the origi
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Left panel/ })).toContainText("Chassis / Nose");
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Right panel/ })).toContainText("Outside event scope");
   await page.goto("/production/bom?memberRole=project_member");
-  await expect(page.getByRole("tab", { name: "Placements" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Build" })).toBeVisible();
   await expect(tab).toHaveCount(0);
 });
 
@@ -157,7 +158,8 @@ test("keeps costing input on language changes and recovers only unrelated confli
   await page.getByRole("combobox", { name: "Intern rapport" }).click();
   await expect(page.getByRole("option")).toContainText("Utkast");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /Vurder kostnad · BODY.*Right panel/ }).click();
+  await page.getByRole("button", { name: /^Handlinger for BODY.*Right panel/ }).click();
+  await page.getByRole("menuitem", { name: "Vurder kostnad" }).click();
   await fill("System i konkurransen", "Chassis");
   await language(page, "en");
   await expect(page.getByLabel("Event system")).toHaveValue("Chassis");
@@ -195,7 +197,7 @@ test("keeps costing input on language changes and recovers only unrelated confli
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Left panel/ })).toContainText("Another member's note");
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Right panel/ })).toContainText("Outside scope");
 
-  await page.getByRole("button", { name: /Review costing · BODY.*Right panel/ }).click();
+  await recordAction(page, /BODY.*Right panel/, "Review costing");
   await fill("Reason for exclusion", "My second edit");
   await page.evaluate(() => {
     const build = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.builds[0];
@@ -254,7 +256,7 @@ test("costing retries only the submitted draft while it is open and unchanged", 
   });
   expect(reports).toMatchObject([{ event: "Autumn event", version: 1 }]);
 
-  await page.getByRole("button", { name: /Review costing · SPARE/ }).click();
+  await recordAction(page, "SPARE", "Review costing");
   await page.getByRole("switch", { name: "Include in report" }).click();
   await fill("Reason for exclusion", "Spare stock");
   await interrupt("Save placement");

@@ -10,11 +10,8 @@ const nb: Record<string, string> = {
   "Measured": "Målt",
   "Estimated": "Anslått",
   "Unknown": "Ukjent",
-  "Coverage": "Dekning",
   "{count} unmeasured": "{count} uten måling",
-  "Coverage counts placements with no children. A measured assembly covers its contents. Estimates use target weights where measurements are missing.":
-    "Dekningen teller plasseringer uten underdeler. En målt sammenstilling dekker innholdet sitt. Anslag bruker målvekten når målinger mangler.",
-  "Edit weight · {name} · {id}": "Rediger vekt · {name} · {id}",
+  "{difference} from target": "{difference} fra målet",
   "Edit weight": "Rediger vekt",
   "Mass unit": "Måleenhet",
   "Target weight": "Målvekt",

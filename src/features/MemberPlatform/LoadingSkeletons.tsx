@@ -150,9 +150,9 @@ export function AgreementDetailSkeleton() {
 }
 export function BomSkeleton() {
   const { t } = useMemberLanguage();
-  return <section role="status" aria-label={t("Loading {title}", { title: t("Bill of materials") })} className="min-w-0 space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-3"><div className="space-y-2"><Skeleton className="h-3 w-32" /><Skeleton className="h-9 w-72 max-w-full" /></div><Skeleton className="h-8 w-28" /></div>
-    <Skeleton className="h-9 w-full max-w-xl" />
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Parts") })} className="min-w-0 space-y-3">
+    <div className="flex items-center gap-1.5"><Skeleton className="mr-auto h-8 w-32" />{[1, 2, 3].map(item => <Skeleton key={item} className="size-8 rounded-full" />)}<Skeleton className="h-8 w-16" /></div>
+    <div className="flex gap-1">{["w-14", "w-28", "w-32", "w-20", "w-18"].map((width, index) => <Skeleton key={index} className={`h-8 rounded-full ${width}`} />)}</div>
     <Rows columns={5} />
   </section>;
 }

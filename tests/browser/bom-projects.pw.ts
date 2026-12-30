@@ -1,3 +1,4 @@
+import { partsView } from "./parts-view";
 import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -28,7 +29,7 @@ async function seed(page: Page) {
 }
 
 async function choosePlug(page: Page) {
-  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).press("Enter");
+  await page.getByRole("region", { name: "Parts" }).getByRole("combobox", { name: "Placement", exact: true }).press("Enter");
   await page.getByRole("option", { name: /PLUG · A/ }).click();
 }
 
@@ -42,7 +43,7 @@ test("two projects share the exact build placement and preserve demand when unli
   test.setTimeout(60000);
   const { a, b, source } = await seed(page);
   await page.goto(a);
-  await page.getByRole("tab", { name: "Bill of materials" }).press("Enter");
+  await page.getByRole("tab", { name: "Parts" }).press("Enter");
   await expect(page).toHaveURL(a + "?tab=bom");
   await linkPlug(page);
   await expect(page.getByText("Track car / Electronics / Dashboard / Dashboard")).toBeVisible();
@@ -54,13 +55,13 @@ test("two projects share the exact build placement and preserve demand when unli
   const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
   await expect(plug).toBeFocused();
   await expect(plug.getByRole("link")).toHaveText(["Chassis and Body", "Integrate and Test the Car"]);
-  await page.getByRole("tab", { name: "Totals" }).click();
+  await partsView(page, "Part");
   await expect(plug).toContainText("6 pcs");
-  await page.getByRole("tab", { name: "Placements" }).click();
+  await partsView(page, "Vehicle system");
   await plug.getByRole("link", { name: "Chassis and Body" }).click();
   await expect(page).toHaveURL(a + "?tab=bom");
   await expect(page.locator('a[aria-current="page"][href="/production/bom"]')).toBeVisible();
-  await page.locator('a[href="' + source + '"]').filter({ hasText: "Bill of materials" }).click();
+  await page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" }).click();
   await expect(plug).toBeFocused();
   await plug.getByRole("link", { name: "Chassis and Body" }).press("Enter");
   const unlink = page.getByRole("button", { name: /Unlink placement · PLUG/ });
@@ -92,12 +93,12 @@ test("members can read their project's links without seeing unrelated references
   await expect(page.getByRole("link", { name: /PLUG · A/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Unlink placement|Link placement/ })).toHaveCount(0);
   expect(await page.getByRole("region", { name: "Project content" }).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const tab = await page.getByRole("tab", { name: "Bill of materials" }).boundingBox();
-  const heading = await page.getByRole("heading", { name: "Bill of materials · S27" }).boundingBox();
+  const tab = await page.getByRole("tab", { name: "Parts" }).boundingBox();
+  const heading = await page.getByRole("heading", { name: "Parts · S27" }).boundingBox();
   expect(heading!.y).toBeGreaterThan(tab!.y + tab!.height);
   await page.goto(b + "?tab=bom&memberRole=project_member");
   await expect(page.getByRole("tab", { name: "Tasks" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Bill of materials" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Parts" })).toHaveCount(0);
 });
 
 test("stale project links reload without losing the selection and interrupted requests retry", async ({ page }) => {
@@ -114,7 +115,7 @@ test("stale project links reload without losing the selection and interrupted re
   const link = page.getByRole("button", { name: "Link placement", exact: true });
   await link.click();
   await expect(link).toBeDisabled();
-  await page.getByRole("region", { name: "Bill of materials" }).getByRole("button", { name: "Reload saved version" }).click();
+  await page.getByRole("region", { name: "Parts" }).getByRole("button", { name: "Reload saved version" }).click();
   await expect(link).toBeEnabled();
   await page.evaluate(() => {
     const write = Storage.prototype.setItem;
@@ -149,7 +150,7 @@ async function seedTask(page: Page) {
 }
 
 async function linkPanel(page: Page) {
-  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).click();
+  await page.getByRole("region", { name: "Parts" }).getByRole("combobox", { name: "Placement", exact: true }).click();
   await page.getByRole("option", { name: /DASH · A/ }).click();
   await page.getByRole("button", { name: "Link placement", exact: true }).click();
   await expect(page.getByRole("link", { name: /DASH · A/ })).toBeVisible();
@@ -172,11 +173,11 @@ test("a task shares project placements and links back from both the build and th
   await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
   await expect(page).toHaveURL(task);
   await expect(page.locator('a[aria-current="page"][href="/production/bom"]')).toBeVisible();
-  await expect(page.locator('a[href="' + source + '"]').filter({ hasText: "Bill of materials" })).toBeVisible();
+  await expect(page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" })).toBeVisible();
   await page.goBack();
   await expect(plug).toBeFocused();
   await plug.getByRole("link", { name: "Confirm material delivery" }).click();
-  await page.getByRole("link", { name: "Open project bill of materials" }).click();
+  await page.getByRole("link", { name: "Open project parts" }).click();
   await expect(page).toHaveURL(a + "?tab=bom");
   await expect(page.getByRole("link", { name: "Confirm material delivery" })).toHaveCount(2);
   await page.getByRole("button", { name: /Unlink placement · PLUG/ }).click();
@@ -209,7 +210,7 @@ test("task links are project-scoped and block reassignment until unlinked", asyn
   const { task } = await seedTask(page);
   await page.goto(task);
   await choosePlug(page);
-  await page.getByRole("region", { name: "Bill of materials" }).getByRole("combobox", { name: "Placement", exact: true }).click();
+  await page.getByRole("region", { name: "Parts" }).getByRole("combobox", { name: "Placement", exact: true }).click();
   await expect(page.getByRole("option", { name: /PLUG · A/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /DASH · A/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -287,7 +288,7 @@ test("a denied reverse index clears the build when returning from totals", async
   test.setTimeout(60000);
   const { source } = await seed(page);
   await page.goto(source + "&memberRole=project_member");
-  await page.getByRole("tab", { name: "Totals" }).click();
+  await partsView(page, "Part");
   await expect(page.getByText(/PLUG · A/)).toBeVisible();
   await page.evaluate(() => {
     const key = "helix-member-local-projects-v1";
@@ -295,7 +296,7 @@ test("a denied reverse index clears the build when returning from totals", async
     work.departments = [];
     localStorage.setItem(key, JSON.stringify(work));
   });
-  await page.getByRole("tab", { name: "Placements" }).click();
+  await partsView(page, "Vehicle system");
   await expect(page).toHaveURL("/");
   await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
 });
@@ -352,7 +353,7 @@ for (const read of ["build", "reverse index"]) {
     const { source } = await seedTask(page);
     await page.goto(source + "&memberRole=project_member");
     await expect(page.getByRole("link", { name: "Chassis and Body" })).toBeVisible();
-    if (read === "reverse index") await page.getByRole("tab", { name: "Totals" }).click();
+    if (read === "reverse index") await partsView(page, "Part");
     await page.evaluate(() => {
       const key = "helix-member-local-projects-v1";
       const work = JSON.parse(localStorage.getItem(key)!);
@@ -360,8 +361,8 @@ for (const read of ["build", "reverse index"]) {
       localStorage.setItem(key, JSON.stringify(work));
     });
     await failDirectoryReload(page);
-    if (read === "build") await page.getByRole("button", { name: "Refresh bill of materials" }).click();
-    else await page.getByRole("tab", { name: "Placements" }).click();
+    if (read === "build") await page.getByRole("button", { name: "Refresh parts" }).click();
+    else await partsView(page, "Vehicle system");
     await expect(page).toHaveURL("/");
     await expectDirectoryCleared(page);
     await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
@@ -389,7 +390,7 @@ test("Get started restores the task breadcrumb to the original build and placeme
   await expect(page).toHaveURL(source);
   const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
   await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
-  const back = page.locator('a[href="' + source + '"]').filter({ hasText: "Bill of materials" });
+  const back = page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" });
   await expect(back).toBeVisible();
   await finishTour(page);
   await expect(page).toHaveURL(task);

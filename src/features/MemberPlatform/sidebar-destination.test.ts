@@ -27,7 +27,7 @@ describe("sidebar destination", () => {
     const project = "/projects/" + directory.projects[0].id;
     for (const path of [project, "/tasks/example"]) {
       expect(sidebarDestination(path, href, directory)).toEqual({
-        activeUrl: "/production/bom", breadcrumb: { href, label: "Bill of materials" },
+        activeUrl: "/production/bom", breadcrumb: { href, label: "Parts" },
       });
       expect(sidebarDestination(path, href, { ...directory, departments: [], canManageProjects: false }).activeUrl)
         .not.toBe("/production/bom");

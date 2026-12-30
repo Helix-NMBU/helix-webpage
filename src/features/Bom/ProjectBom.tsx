@@ -154,9 +154,9 @@ export function ProjectBom(props: ProjectBomProps) {
   const allowed = new Set(data.placementIds);
   const available = rows.filter(row => !linked.has(row.placement.id) && (!taskId || allowed.has(row.placement.id)));
   const editable = owner.canManage && !data.bom.closed;
-  return <section className="min-w-0 space-y-4" aria-label={t("Bill of materials")} aria-busy={pending}>
+  return <section className="min-w-0 space-y-4" aria-label={t("Parts")} aria-busy={pending}>
     <header className="flex flex-wrap items-center gap-2">
-      <h2 className="text-base font-medium">{t("Bill of materials")} · {data.bom.season}</h2>
+      <h2 className="text-base font-medium">{t("Parts")} · {data.bom.season}</h2>
       {stale ? <Button size="sm" variant="outline" onClick={refresh} disabled={pending}>{t("Reload saved version")}</Button> :
         <MemberIconButton icon={IconRefresh} label={taskId ? "Refresh task placements" : "Refresh project placements"} onClick={refresh} disabled={pending} />}
     </header>
@@ -190,8 +190,8 @@ export function ProjectBom(props: ProjectBomProps) {
         </li>)}
     </ul>}
     {taskId && <Link to={"/projects/" + projectId + "?tab=bom"} className="inline-block text-sm underline underline-offset-2">
-      {t("Open project bill of materials")}
+      {t("Open project parts")}
     </Link>}
-    {!taskId && !rows.length && <Link to="/production/bom" className="text-sm underline">{t("Open bill of materials")}</Link>}
+    {!taskId && !rows.length && <Link to="/production/bom" className="text-sm underline">{t("Open parts")}</Link>}
   </section>;
 }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { recordAction, recordActions } from "./parts-view";
 import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page, installed = false) {
@@ -48,7 +49,7 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   await dialog.getByLabel("Storage location").fill("Shelf A");
   await submit("Accept delivery");
   await expect(button("Accept delivery")).toHaveCount(0);
-  await button("Consume stock").click();
+  await recordAction(page, "HUB", "Consume stock");
   await submit("Consume stock");
   await button("Add existing stock").press("Enter");
   await page.keyboard.press("Escape");
@@ -71,20 +72,19 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   await dialog.getByRole("button", { name: "Reload saved version" }).click();
   await submit("Add existing stock");
   for (const serial of ["H1", "H2"]) {
-    await button("Register serial").click();
+    await recordAction(page, "HUB", "Register serial");
     await dialog.getByLabel("Serial number").fill(serial);
     await submit("Register serial");
-    await button("Install component").click();
+    await recordAction(page, "H\\d", "Install component");
     await submit("Install component");
     if (serial === "H1") {
-      await button("Remove component").click();
+      await recordAction(page, "H\\d", "Remove component");
       await submit("Remove component");
-      await button("Retire component").click();
+      await recordAction(page, "H\\d", "Retire component");
       await submit("Retire component");
-      const serials = button("Serial numbers (1)");
+      const serials = button("Serial numbers 1");
       await serials.click();
-      await expect(button("Consume stock")).toBeVisible();
-      await expect(button("Register serial")).toBeVisible();
+      await expect(recordActions(page, "HUB")).toBeVisible();
       await serials.click();
     }
   }
@@ -96,7 +96,7 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   const batch = page.getByRole("article").filter({ hasText: "Shelf B" });
   await expect(batch.locator("li").filter({ hasText: "H1" })).toContainText("Retired");
   await expect(batch.locator("li").filter({ hasText: "H2" })).toContainText("Installed");
-  const serials = batch.getByRole("heading", { name: "Serial numbers (2)" }).getByRole("button");
+  const serials = batch.getByRole("heading", { name: "Serial numbers 2" }).getByRole("button");
   await serials.press("Space");
   await expect(serials).toHaveAttribute("aria-expanded", "false");
   await expect(batch.locator("li")).toHaveCount(0);
@@ -105,7 +105,7 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   await expect(serials).toHaveAttribute("aria-expanded", "true");
   await expect(batch.locator("li")).toHaveCount(2);
   await expect(button("Accept delivery")).toHaveCount(0);
-  await button("Movement history (9)").press("Enter");
+  await button("Movement history 9").press("Enter");
   await expect(page.getByText(/Remove component · HUB/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const memberUrl = new URL(page.url());
@@ -113,14 +113,14 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   await page.goto(memberUrl.toString());
   await tab.click();
   await expect(batch).toBeVisible();
-  await expect(button("Remove component")).toHaveCount(0);
+  await expect(recordActions(page, "")).toHaveCount(0);
   await expect(button("Add existing stock")).toHaveCount(0);
 });
 
 test("requires explicit review when a fitted serial moves during removal", async ({ page }) => {
   const { key, first, second } = await seed(page, true);
   const dialog = page.getByRole("dialog");
-  await page.getByRole("button", { name: "Remove component" }).click();
+  await recordAction(page, "H1", "Remove component");
   await expect(dialog).toContainText(first.slice(0, 8));
   await page.evaluate(({ key, second }) => {
     const rows = JSON.parse(localStorage.getItem(key)!);
@@ -180,16 +180,15 @@ test("blocks outdated BOM options and requires a new choice after revision chang
 for (const duringWrite of [false, true]) {
   test("reloads the parent when the build disappears during " + (duringWrite ? "conflict recovery" : "refresh"), async ({ page }) => {
     await seed(page, true);
-    const remove = page.getByRole("button", { name: "Remove component" });
-    await expect(remove).toBeVisible();
-    if (duringWrite) await remove.click();
+    await expect(recordActions(page, "H1")).toBeVisible();
+    if (duringWrite) await recordAction(page, "H1", "Remove component");
     await page.evaluate(() => {
       localStorage.setItem("helix-local-bom-v1", JSON.stringify({ S27: {
         version: 0, builds: [], placements: [], revisions: [],
       } }));
     });
     if (duringWrite) await page.getByRole("dialog").getByRole("button", { name: "Remove component" }).click();
-    else await page.getByRole("button", { name: "Refresh inventory" }).click();
+    else await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(page.getByText("No builds in this season yet.")).toBeVisible();
     await expect(page.getByText("H1", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -219,7 +218,7 @@ test("revoked branch access hides pending receipts even if the stock refresh fai
   const inventory = page.getByRole("tabpanel", { name: "Inventory" });
   await expect(inventory).toContainText(receipt);
   await expect(inventory).toContainText("37 pcs");
-  await expect(inventory.getByRole("button", { name: "Remove component" })).toBeVisible();
+  await expect(recordActions(inventory, "H1")).toBeVisible();
   await page.evaluate(stockKey => {
     const catalogKey = "helix-local-vehicle-catalog-v1";
     const catalog = JSON.parse(localStorage.getItem(catalogKey)!);
@@ -231,12 +230,11 @@ test("revoked branch access hides pending receipts even if the stock refresh fai
       return read.call(this, key);
     };
   }, key);
-  await page.getByRole("button", { name: "Refresh bill of materials" }).click();
+  await page.getByRole("button", { name: "Refresh parts" }).click();
   await expect(page.getByText("Could not load inventory", { exact: true })).toBeVisible();
   await expect(inventory).not.toContainText(receipt);
   await expect(inventory).not.toContainText("37 pcs");
-  await expect(inventory.getByRole("button", { name: /Accept delivery|Remove component|Add existing stock/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add placement" })).toHaveCount(0);
+  await expect(inventory.getByRole("button", { name: /Accept delivery|Actions for|Add existing stock/ })).toHaveCount(0);
 });
 
 test("one shared receipt and its final unit can each be claimed by only one tab", async ({ page, context }) => {
@@ -247,7 +245,8 @@ test("one shared receipt and its final unit can each be claimed by only one tab"
   await other.getByRole("tab", { name: "Inventory", exact: true }).click();
   for (const action of ["Accept delivery", "Consume stock"]) {
     for (const tab of [page, other]) {
-      await tab.getByRole("button", { name: action, exact: true }).click();
+      if (action === "Consume stock") await recordAction(tab, "HUB", action);
+      else await tab.getByRole("button", { name: action, exact: true }).click();
       if (action === "Accept delivery")
         await tab.getByRole("dialog").getByLabel("Storage location").fill(tab === page ? "Shelf A" : "Shelf B");
     }
@@ -259,7 +258,7 @@ test("one shared receipt and its final unit can each be claimed by only one tab"
     await first.getByRole("button", { name: action }).dispatchEvent("click");
     await first.getByRole("button", { name: "Reload saved version" }).press("Enter");
     await expect(first).toHaveCount(0);
-    await expect(page.getByRole("button", { name: action })).toHaveCount(0);
+    await expect(action === "Consume stock" ? recordActions(page, "HUB") : page.getByRole("button", { name: action })).toHaveCount(0);
     await expect(page.getByRole("article")).toContainText("Shelf B");
   }
   await expect(page.getByRole("article").locator("dl div").filter({ hasText: "Available" })).toContainText("0 pcs");
@@ -274,7 +273,8 @@ test("rejects invalid dates, retired serial reuse and installation after the tar
   test.setTimeout(60000);
   const { key, second } = await seed(page, true);
   const dialog = page.getByRole("dialog");
-  const open = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const open = (name: string) => name === "Accept delivery" ? page.getByRole("button", { name, exact: true }).click()
+    : recordAction(page, name === "Register serial" ? "HUB" : "H\\d", name);
   const submit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
   const confirm = async (name: string) => {
     await submit(name);
@@ -331,7 +331,7 @@ test("rejects invalid dates, retired serial reuse and installation after the tar
 test("preserves the original subsystem when a placement moves after removal", async ({ page }) => {
   const { first } = await seed(page, true);
   const remove = { name: "Remove component", exact: true };
-  await page.getByRole("button", remove).click();
+  await recordAction(page, "H1", remove.name);
   await page.getByRole("dialog").getByRole("button", remove).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const history = page.getByRole("button", { name: /Movement history/ });
@@ -339,7 +339,7 @@ test("preserves the original subsystem when a placement moves after removal", as
   const removal = page.getByText(/Remove component · HUB/);
   await expect(removal).toContainText("Dashboard");
   const original = await removal.innerText();
-  await page.getByRole("tab", { name: "Placements" }).click();
+  await page.getByRole("tab", { name: "Build" }).click();
   await page.getByRole("button", { name: new RegExp("Actions for HUB.*" + first.slice(0, 8)) }).first().press("Enter");
   await page.getByRole("menuitem", { name: "Edit" }).press("Enter");
   await page.getByRole("combobox", { name: "Subsystem", exact: true }).click();

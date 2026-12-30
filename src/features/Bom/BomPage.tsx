@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Costing } from "./costing/Costing";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { IconRefresh } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconDownload, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@libs/components/ui/dropdown-menu";
 import { BomSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { WeightTab } from "./weight/WeightTab";
-import { useWeightText } from "./weight/copy";
-import { summarizeBuild } from "./build-summary";
+import { BuildWeight } from "./weight/Weight";
+import { useBuildWeights } from "./weight/useBuildWeights";
+import { summarizeBuild, type BuildSummary } from "./build-summary";
+import { bomDocument, bomFileName, downloadJson } from "./download";
 import { BuildTotals, Placements, RevisionName } from "./BuildTables";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@libs/components/ui/tabs";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
@@ -16,7 +20,9 @@ import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { canBrowseBom } from "./access";
-import { BomEntry, Choice } from "./BomForms";
+import { BomEntry, entryLabels } from "./BomForms";
+import { RecordActions, type OpenedDialog } from "./RecordActions";
+import { SearchableSelect } from "@libs/components/ui/searchable-select";
 import { canEditSubsystem, parseBomChange } from "./model";
 import { Testing } from "./testing/Testing";
 import { Inventory } from "./stock/Inventory";
@@ -24,12 +30,29 @@ import { bomRepository } from "./repository";
 import type { SaveBom } from "./useBomSave";
 import type { BomChange, BomWorkspace } from "./types";
 
+const iconButton = { variant: "outline", className: "rounded-full" } as const;
+
+/** The parts of the build by vehicle system or summed by part, with their weight when it is chosen. */
+function BuildParts({ data, buildId, summary, byPart, weight, save, reload, refresh, onDenied }: {
+  data: BomWorkspace; buildId: string; summary: BuildSummary; byPart: boolean; weight: boolean;
+  save: SaveBom; reload?: () => void; refresh: () => void; onDenied: (status: number) => void;
+}) {
+  const { t } = useMemberLanguage();
+  const weights = useBuildWeights({ data, buildId, summary, refresh, enabled: weight });
+  return <>
+    {weight && summary.totals.length > 0 && (weights.total || weights.pending ? <BuildWeight weights={weights} />
+      : <Button variant="outline" size="sm" onClick={refresh}>{t("Try again")}</Button>)}
+    {byPart ? <BuildTotals summary={summary} weights={weights} />
+      : <Placements onDenied={onDenied} data={data} save={save} reload={reload} summary={summary} weights={weights} />}
+    {weights.dialog}
+  </>;
+}
+
 function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
   onDenied: (status: number) => void;
   data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
   const { t } = useMemberLanguage();
-  const weightText = useWeightText();
   const [params, setParams] = useSearchParams();
   const build = data.builds.find(item => item.id === params.get("build")) ?? data.builds[0];
   useEffect(() => {
@@ -40,15 +63,19 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
   }, [build, params, setParams]);
   const summary = useMemo(() => build && summarizeBuild(data, build.id), [data, build]);
   const requestedTab = params.get("tab");
-  const tab = requestedTab && (["totals", "weight", "revisions", "inventory", "testing"].includes(requestedTab)
-    || (requestedTab === "costing" && data.canManage)) ? requestedTab : "placements";
-  const setTab = (value: string) => {
+  const tab = requestedTab && (["revisions", "inventory", "testing"].includes(requestedTab)
+    || requestedTab === "cost" && data.canManage) ? requestedTab : "build";
+  const byPart = params.get("group") === "part";
+  const weight = params.get("weight") === "1";
+  /** An empty value goes back to the default. */
+  const setParam = (name: string, value: string) => {
     setParams(previous => {
-      if (value === "placements") previous.delete("tab");
-      else previous.set("tab", value);
+      if (value) previous.set(name, value);
+      else previous.delete(name);
       return previous;
     }, { replace: true });
   };
+  const setTab = (value: string) => setParam("tab", value === "build" ? "" : value);
   const editable = data.subsystems.some(item => canEditSubsystem(data, item.id));
   const select = (build: string) => {
     setParams(previous => { previous.set("build", build); previous.delete("placement"); previous.delete("tab"); return previous; });
@@ -58,52 +85,74 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied }: {
     save: async (change: BomChange, retry: () => void) => {
       if (!await save(change, retry)) return false;
       if (change.action === "create_build") select(change.build.id);
-      else setTab(change.action === "add_revision" ? "revisions" : "placements");
+      else setTab(change.action === "add_revision" ? "revisions" : "build");
       return true;
     },
   };
 
-  return <section className="min-w-0 space-y-5" aria-label={t("Bill of materials")}>
-    <header className="flex flex-wrap items-end justify-between gap-3">
-      <div data-tour-target="bom" className="flex min-w-0 items-end gap-2">
-        {build ? <div className="w-72 min-w-0"><Choice label={t("Car build · {season}", { season: data.season })}
-          value={build.id} onChange={select} options={data.builds.map(item => ({ value: item.id, label: item.name }))} /></div>
-          : <p className="py-2 text-sm font-medium">{t("Car build · {season}", { season: data.season })}</p>}
-        <MemberIconButton label="Refresh bill of materials" icon={IconRefresh} onClick={refresh} disabled={loading} size="icon" />
+  const entries = [
+    ...(build && editable && data.revisions.length ? ["place_revision" as const] : []),
+    ...(build && editable ? ["add_revision" as const] : []),
+    ...(data.canManage && !data.closed ? ["create_build" as const] : []),
+  ].map(action => ({
+    // A draft placement belongs to the build it was started in.
+    id: action === "place_revision" ? action + build.id : action, label: entryLabels[action].title,
+    dialog: (opened: OpenedDialog) => <BomEntry {...props} action={action} opened={opened} />,
+  }));
+  const label = t("Car build · {season}", { season: data.season });
+
+  return <section className="min-w-0 space-y-3" aria-label={t("Parts")}>
+    <header className="flex flex-wrap items-center gap-1.5">
+      <div data-tour-target="bom" className="mr-auto min-w-0">
+        {build ? <SearchableSelect label={label} value={build.id} onChange={select} options={data.builds.map(item => ({ value: item.id, label: item.name }))}
+          placeholder={t("Choose…")} searchPlaceholder={t("Search…")} emptyLabel={t("No results found.")} className="min-h-8 w-auto max-w-80 py-1 font-medium" />
+          : <p className="text-sm font-medium">{label}</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {data.canManage && !data.closed && <BomEntry {...props} action="create_build" />}
-        {build && editable && <BomEntry {...props} action="add_revision" />}
-        {build && editable && data.revisions.length > 0 && <BomEntry key={build.id} {...props} action="place_revision" />}
-      </div>
+      <MemberIconButton {...iconButton} label="Refresh parts" icon={IconRefresh} onClick={refresh} disabled={loading} />
+      {summary && tab === "build" && <DropdownMenu>
+        <DropdownMenuTrigger asChild><MemberIconButton {...iconButton} label="View settings" icon={IconAdjustmentsHorizontal} /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuLabel>{t("Grouping")}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={byPart ? "part" : ""} onValueChange={value => setParam("group", value)}>
+            <DropdownMenuRadioItem value="">{t("Vehicle system")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="part">{t("Part")}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem checked={weight} onCheckedChange={checked => setParam("weight", checked ? "1" : "")}>{t("Weight")}</DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>}
+      {build && summary && summary.totals.length > 0 && <MemberIconButton {...iconButton} label="Download bill of materials" icon={IconDownload}
+        onClick={() => downloadJson(bomFileName(data.season, build), bomDocument(data, build, summary, new Date().toISOString()))} />}
+      {/* The other tabs have their own main action. */}
+      {["build", "revisions"].includes(tab) && <RecordActions name={t("Parts")} label="New" actions={entries} />}
     </header>
-    {!summary ? <p className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start" aria-label={t("Bill of materials")}>
-          <TabsTrigger data-bom-placements-tab="" value="placements">{t("Placements")}</TabsTrigger>
-          <TabsTrigger value="totals">{t("Totals")}</TabsTrigger>
-          <TabsTrigger data-weight-tab="" value="weight">{weightText("Weight")}</TabsTrigger>
-          <TabsTrigger value="revisions">{t("Season revisions")}</TabsTrigger>
-          <TabsTrigger value="inventory">{t("Inventory")}</TabsTrigger>
-          <TabsTrigger value="testing">{t("Testing")}</TabsTrigger>
-          {data.canManage && <TabsTrigger value="costing">{t("Costing")}</TabsTrigger>}
+    {!summary ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No builds in this season yet.")}</p> :
+      <Tabs value={tab} onValueChange={setTab} className="gap-3">
+        <TabsList data-bom-tabs="" className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0" aria-label={t("Parts")}>
+          {[
+            ["build", "Build"],
+            ...(data.canManage ? [["cost", "Cost & CO₂e"]] : []),
+            ["revisions", "Season revisions"], ["inventory", "Inventory"], ["testing", "Testing"],
+          ].map(([value, title]) => <TabsTrigger key={value} value={value}
+            className="h-8 flex-none rounded-full border-border bg-transparent px-3 py-0 text-muted-foreground data-[state=active]:bg-muted data-[state=active]:text-foreground">{t(title)}</TabsTrigger>)}
         </TabsList>
-        <TabsContent value="placements"><Placements onDenied={onDenied} key={build.id} data={data} save={save} reload={props.reload} summary={summary} /></TabsContent>
+        <TabsContent value="build" className="min-w-0">
+          <BuildParts key={build.id} data={data} buildId={build.id} summary={summary} byPart={byPart} weight={weight}
+            save={save} reload={props.reload} refresh={refresh} onDenied={onDenied} />
+        </TabsContent>
+        {data.canManage && <TabsContent value="cost">
+          <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
+        </TabsContent>}
         <TabsContent value="inventory" className="min-w-0">
           <Inventory key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
         </TabsContent>
         <TabsContent value="testing" className="min-w-0">
           <Testing key={build.id} bom={data} buildId={build.id} onDenied={onDenied} reloadBom={refresh} />
         </TabsContent>
-        <TabsContent value="totals"><BuildTotals summary={summary} /></TabsContent>
-        <TabsContent value="weight"><WeightTab key={build.id} data={data} buildId={build.id} summary={summary} refresh={refresh} /></TabsContent>
         <TabsContent value="revisions">
           {!data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No revisions in this season yet.")}</p> :
-            <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="py-3"><RevisionName item={item} /></li>)}</ul>}
+            <ul className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="px-2 py-2"><RevisionName item={item} /></li>)}</ul>}
         </TabsContent>
-        {data.canManage && <TabsContent value="costing">
-          <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
-        </TabsContent>}
       </Tabs>}
   </section>;
 }
