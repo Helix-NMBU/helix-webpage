@@ -53,7 +53,7 @@ The app cannot tell whether a link still works, is the latest version or holds t
 
 ## Decisions
 
-Henrik confirmed these on 30 December 2026.
+Confirmed on 30 December 2026.
 
 1. **Checklist:** use the four file types above for every department that uses components.
 2. **Missing files:** anyone who can edit the component can continue without them. Requiring a lead waits for the approval step.
