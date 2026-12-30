@@ -218,8 +218,8 @@ it("keeps the steps in line with the concepts, wherever a task is changed", asyn
   await expect(change("owner", { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(refused(409, "Choose a concept before confirming this."));
   const inTasks = (step: Step, value: string) => tasks().mutate("lead", { action: "set_status", id: step.id, expectedRevision: step.revision, status: value, blockedReason: "" });
   await expect(change("owner", status(order, "in_progress"))).rejects.toMatchObject(refused(409, "Confirm the plan for this stage first."));
-  await expect(change("owner", status(choice, "done"))).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
-  await expect(inTasks(choice, "done")).rejects.toMatchObject(refused(409, "Choose the concept under Design in the project."));
+  await expect(change("owner", status(choice, "done"))).rejects.toMatchObject(refused(409, "Choose the concept on the page of the component."));
+  await expect(inTasks(choice, "done")).rejects.toMatchObject(refused(409, "Choose the concept on the page of the component."));
   await inTasks(first, "in_progress");
 
   const byTitle = (steps: Step[]) => Object.fromEntries(steps.map(step => [step.title, step.status]));

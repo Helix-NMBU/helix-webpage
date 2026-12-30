@@ -144,7 +144,7 @@ describe("the concepts of a component", () => {
     expect(start("draw")).not.toThrow();
     const choice = from.components[0].choiceStepId!;
     expect(start(choice)).not.toThrow();
-    expect(start(choice, "done")).toThrow("Choose the concept under Design");
+    expect(start(choice, "done")).toThrow("Choose the concept on the page");
     expect(() => applyScheduleChange(from, { action: "saveStep", id: "start", expectedRevision: 1, fields: { ...fields, type: "procurement" } })).toThrow("Choose a concept before");
   });
   it("close when one is chosen, and open again when the choice does", () => {

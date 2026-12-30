@@ -10,12 +10,16 @@ import { formatOre } from "../Finance/money";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
-import { followLocalComponent, removeLocalPlan } from "../Schedule/local-schedule";
+import { followLocalComponent, localSchedule, removeLocalPlan } from "../Schedule/local-schedule";
+import { canPlan } from "../Schedule/schedule";
 import { addItemsToBom, removeItemsFromBom } from "./bom-transfer";
 import { localOpenFeedback, saveLocalFeedback } from "./feedback-storage";
 import { saveLocalNotes } from "./last-year-storage";
 import { removeLocalFiles } from "./files-storage";
 import { localProjectAccess, localSubsystems } from "./local-catalog";
+import { localFiles } from "./local-files";
+import { localLastYear } from "./local-last-year";
+import { nextStep } from "./next-step";
 import { chosenConcept, chosenItems, newConcept, readLocalComponents, saveLocalComponents, type SavedComponent } from "./component-storage";
 import {
   changesPlan, componentPermissions, componentTotals, isUndecided, MAX_COMPONENT_ITEMS, MAX_CONCEPTS, parseComponentChange, placedParts,
@@ -219,6 +223,13 @@ async function save(projectId: string, change: ComponentChange) {
   return view(readLocalComponents());
 }
 
+async function localNextStep({ id, projectId }: SavedComponent) {
+  const [{ view }, schedule, lastYear, files] = await Promise.all([open(projectId), localSchedule.load(), localLastYear.load(id), localFiles.load(id)]);
+  const { components, builds } = view(readLocalComponents());
+  const component = components.find(item => item.id === id), scheduled = schedule.components.find(item => item.id === id);
+  return component && scheduled && canPlan(schedule, scheduled) ? nextStep({ component, scheduled, steps: schedule.steps, lastYear, files, hasBuild: builds.length > 0 }) : null;
+}
+
 export const localComponents: ComponentsRepository = {
   async load(projectId) { return (await open(projectId)).view(readLocalComponents()); },
   async change(projectId, input) {
@@ -233,9 +244,10 @@ export const localComponents: ComponentsRepository = {
     const catalog = localSubsystems(workspace);
     const part = parts((await loadLocalBom()).workspace);
     const names = new Map(projects.map(project => [project.id, project.name]));
-    return readLocalComponents().filter(item => names.has(item.projectId) && catalog.ownerIds(item.subsystemId).includes(viewerId))
-      .map(item => ({ id: item.id, name: catalog.name(item.subsystemId), projectId: item.projectId, projectName: names.get(item.projectId)!, readyAt: item.readyAt, openFeedback: localOpenFeedback(item.id),
-        parts: chosenItems(item).flatMap(({ placementId }) => part(placementId) ?? []) }))
+    const own = readLocalComponents().filter(item => names.has(item.projectId) && catalog.ownerIds(item.subsystemId).includes(viewerId));
+    const next = new Map(await Promise.all(own.map(async item => [item.id, await localNextStep(item)] as const)));
+    return own.map(item => ({ id: item.id, name: catalog.name(item.subsystemId), projectId: item.projectId, projectName: names.get(item.projectId)!, readyAt: item.readyAt, openFeedback: localOpenFeedback(item.id),
+      parts: chosenItems(item).flatMap(({ placementId }) => part(placementId) ?? []), next: next.get(item.id) ?? null }))
       .sort((a, b) => Number(!!a.readyAt) - Number(!!b.readyAt) || a.projectName.localeCompare(b.projectName));
   },
 };

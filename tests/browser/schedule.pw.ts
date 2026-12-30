@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { returningMember } from "./returning-member";
 
 const project = "/projects/00000000-0000-4000-8000-000000000100";
-const design = (page: Page) => page.getByRole("region", { name: "Design", exact: true });
+/** The list of components in the project, or the page of one of them. */
+const design = (page: Page) => page.getByRole("region", { name: /^(Design|Schedule)$/ });
 const schedule = (page: Page) => page.getByRole("region", { name: "Schedule", exact: true });
 const step = (page: Page, title: string) => schedule(page).getByRole("table", { name: "Steps" }).getByRole("row").filter({ has: page.getByRole("button", { name: `${title} waits for` }) });
 const slack = (page: Page, title: string) => step(page, title).getByRole("cell").nth(9);
@@ -23,6 +24,13 @@ async function readyComponent(page: Page, name: string) {
   await expect(design(page).getByRole("cell", { name: /Made in-house/ })).toBeVisible();
   await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
   await expect(design(page).getByText("Design finished")).toBeVisible();
+  await openSteps(page);
+}
+/** The steps are folded away while a component is designed. */
+async function openSteps(page: Page) {
+  const steps = schedule(page).getByRole("button", { name: /^Steps/ });
+  await expect(steps).toBeVisible();
+  if (await steps.getAttribute("aria-expanded") === "false") await steps.press("Enter");
 }
 /** Makes the suggested steps of every stage into tasks, on the page of the component. */
 async function confirmPlan(page: Page) {
@@ -53,7 +61,6 @@ test.beforeEach(async ({ page }) => {
 
 test("a ready component gets steps whose dates follow the plan", async ({ page }) => {
   await readyComponent(page, "Uprights");
-  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
   await expect(schedule(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
   // The project has to be finished on 8 February, 26 working days away. The usual steps after the design take 19.
   for (const title of ["Get parts for Uprights", "Prepare to make Uprights", "Make Uprights", "Inspect Uprights", "Assemble Uprights"]) await expect(slack(page, title)).toHaveText("7 days");
@@ -110,15 +117,13 @@ test("a ready component gets steps whose dates follow the plan", async ({ page }
 
 test("the overview puts the tightest component first and shows who waits for a machine", async ({ page }) => {
   await readyComponent(page, "Uprights");
-  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
   await setMachine(page, "Make Uprights", "CNC mill");
   await readyComponent(page, "Pedal box");
-  await design(page).getByRole("link", { name: "Schedule" }).press("Enter");
   await setMachine(page, "Make Pedal box", "CNC mill");
   await setDays(page, "Make Pedal box", "15");
   await expect(slack(page, "Make Pedal box")).toHaveText("3 days late");
 
-  await schedule(page).getByRole("link", { name: "Schedule" }).press("Enter");
+  await page.goto("/production/schedule");
   await schedule(page).getByRole("button", { name: "Components", exact: true }).press("Enter");
   const rows = schedule(page).getByRole("table", { name: "Components" }).getByRole("row");
   await expect(rows.nth(1)).toContainText(/Pedal box.*3 days late/);
@@ -145,14 +150,12 @@ test("finishing steps moves the parts on, and other members only read", async ({
   await design(page).getByRole("button", { name: "Add to bill of materials" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await expect(design(page).getByRole("combobox", { name: "Status for Billet" })).toHaveText("Designed");
-  await design(page).getByRole("link", { name: "Schedule" }).click();
   await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Suggested");
   await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveCount(0);
   await confirmPlan(page);
   await schedule(page).getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
   await page.getByRole("option", { name: "In progress" }).press("Enter");
   await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveText("In progress");
-  await schedule(page).getByRole("link", { name: "Open design" }).click();
   await expect(design(page).getByRole("combobox", { name: "Status for Billet" })).toHaveText("In production");
 
   // Somebody else is responsible for the hubs.
@@ -304,17 +307,16 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   // A confirmed stage waits again when the choice is reopened, also in My tasks.
   const concept = async (press: () => Promise<void>) => { await page.goto(`${project}?tab=design`); await design(page).getByRole("link", { name: "Uprights" }).click(); await press(); };
   await concept(async () => {
-    await design(page).getByRole("button", { name: "Choose concept" }).click();
+    await design(page).getByRole("button", { name: "Choose concept", exact: true }).click();
     await page.getByRole("dialog").getByRole("textbox").fill("Lighter");
     await page.getByRole("dialog").getByRole("button", { name: "Choose concept" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await design(page).getByRole("link", { name: "Schedule" }).click();
-  });
+    });
   await confirmPlan(page);
   await concept(async () => {
     await design(page).getByRole("button", { name: "Actions for Uprights" }).press("Enter");
     await page.getByRole("menuitem", { name: "Reopen choice" }).press("Enter");
-    await expect(design(page).getByRole("button", { name: "Choose concept" })).toBeVisible();
+    await expect(design(page).getByRole("button", { name: "Choose concept", exact: true })).toBeVisible();
   });
   await page.goto("/tasks");
   await page.getByRole("button", { name: "Change status for Get parts for Uprights" }).press("Enter");

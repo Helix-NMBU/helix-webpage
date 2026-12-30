@@ -49,11 +49,11 @@ const scheduleSql = `
   from season s`;
 
 /** Undefined for somebody outside the current season. */
-async function find(db: CvDatabase, actor: WorkspaceIdentity): Promise<Schedule | undefined> {
+export async function findSchedule(db: CvDatabase, actor: WorkspaceIdentity): Promise<Schedule | undefined> {
   return (await db.query<Schedule>(scheduleSql, [actor.userId, actor.googleSub, actor.email])).rows[0];
 }
 async function read(db: CvDatabase, actor: WorkspaceIdentity): Promise<Schedule> {
-  const schedule = await find(db, actor);
+  const schedule = await findSchedule(db, actor);
   if (!schedule) throw new MemberCvError(403, "Current season membership is required.");
   return schedule;
 }
@@ -171,9 +171,9 @@ async function change(db: CvDatabase, actor: WorkspaceIdentity, input: ScheduleC
 /** Runs a change to the component itself, and brings its steps in line: a new component gets a plan, and the steps follow its concepts and its design. */
 export async function withComponentSteps(db: CvDatabase, actor: WorkspaceIdentity, componentId: string, run: () => Promise<unknown>) {
   const componentIn = (schedule?: Schedule) => schedule?.components.find(item => item.id === componentId);
-  const before = componentIn(await find(db, actor));
+  const before = componentIn(await findSchedule(db, actor));
   await run();
-  const schedule = await find(db, actor);
+  const schedule = await findSchedule(db, actor);
   const component = componentIn(schedule);
   if (!schedule || !component) return;
   if (!component.due) {

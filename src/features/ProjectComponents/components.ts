@@ -2,6 +2,7 @@ import { currentStage, partStage, type PartProgress } from "../Bom/model.js";
 import type { PartStage } from "../Bom/types.js";
 import { formatOreNb, parseNokToOre } from "../Finance/money.js";
 import type { OrdinaryBudgetPriority } from "../Finance/project-budget-types.js";
+import type { NextStep } from "./next-step.js";
 
 /** Where a component stands in the project's budget. */
 export type ComponentBudgetStage = "draft" | "review" | "approved";
@@ -72,7 +73,7 @@ export interface ProjectComponents {
   choices: ComponentSubsystem[];
   components: ProjectComponent[];
 }
-export interface MemberComponent { id: string; name: string; projectId: string; projectName: string; readyAt: string | null; /** Comments that nobody has checked off. */ openFeedback: number; parts: PartProgress[] }
+export interface MemberComponent { id: string; name: string; projectId: string; projectName: string; readyAt: string | null; /** Comments that nobody has checked off. */ openFeedback: number; parts: PartProgress[]; /** Null when nothing is left, or when the member cannot change the component. */ next: NextStep | null }
 
 export type ComponentFields = Pick<ComponentConcept, "description" | "link" | "name">;
 export type ItemFields = Omit<ComponentItem, "id">;
@@ -112,6 +113,8 @@ export interface ComponentsRepository {
   mine(): Promise<MemberComponent[]>;
 }
 
+/** A component has one page, with its design and its plan. */
+export const componentPath = (id: string) => `/production/schedule?component=${id}`;
 export const CONCEPT_NAME_LIMIT = 80;
 export const REASON_LIMIT = 1000;
 export const MAX_CONCEPTS = 10;

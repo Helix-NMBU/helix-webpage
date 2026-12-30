@@ -15,14 +15,19 @@ import { filesRepository } from "./files-repository";
 
 type Row = ReturnType<typeof fileRows>[number];
 
-/** The files of one concept. Give this a key from its component, so one component never shows another's. */
-export function FilesSection({ componentId, conceptId, items, canEdit }: { componentId: string; conceptId: string; items: ProjectItem[]; canEdit: boolean }) {
-  const { t } = useMemberLanguage();
-  const notify = useNotify();
-  const { data, failed, busy, load, save } = useSharedRecord<ComponentFiles, ComponentFilesChange>(useMemo(() => ({
+/** Give the caller a key from its component, so one component never shows another's files. */
+export function useComponentFiles(componentId: string) {
+  return useSharedRecord<ComponentFiles, ComponentFilesChange>(useMemo(() => ({
     id: "component-files-load", loadError: "Could not load files", saveError: "Could not save files",
     load: () => filesRepository.load(componentId), change: change => filesRepository.change(componentId, change),
   }), [componentId]));
+}
+
+/** The files of one concept. */
+export function FilesSection({ record, conceptId, items, canEdit }: { record: ReturnType<typeof useComponentFiles>; conceptId: string; items: ProjectItem[]; canEdit: boolean }) {
+  const { t } = useMemberLanguage();
+  const notify = useNotify();
+  const { data, failed, busy, load, save } = record;
   // The concept is kept with the dialog, so a file never lands on another one.
   const [dialog, setDialog] = useState<{ conceptId: string } & ({ attach: Row } | { remove: ComponentFile })>();
   const opener = useRef<HTMLElement | null>(null);
