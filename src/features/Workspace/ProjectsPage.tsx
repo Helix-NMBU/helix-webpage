@@ -27,7 +27,7 @@ import {
 import { useRestoreProjectFocus } from "./ProjectLink";
 import type { WorkspaceDirectory } from "./types";
 import { ProjectBoard } from "./ProjectBoard";
-import type { ProjectInput, ProjectMutation, ProjectModuleKey } from "../ProjectManagement/types";
+import type { ProjectInput, ProjectMutation } from "../ProjectManagement/types";
 import { Choice } from "../ProjectManagement/TaskFields";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import "./people-directory.css";
@@ -39,7 +39,7 @@ const warmProjectComposer = () => {
   void loadProjectComposer().catch(() => {});
 };
 
-type ProjectScope = { departmentIdScope?: string; moduleScope?: ProjectModuleKey };
+type ProjectScope = { departmentIdScope?: string; moduleScope?: "business" };
 
 export function ProjectsPage({ departmentIdScope, moduleScope }: ProjectScope = {}) {
   const directory = useWorkspace()?.data;
@@ -83,13 +83,16 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
   if (outsideProjectId && directory.projects.some(project => project.id === outsideProjectId)) {
     return <Navigate to={`/projects/${outsideProjectId}`} />;
   }
-  const title = uiText(moduleScope === "business" ? "Business & Marketing projects"
-    : moduleScope === "production" ? "Engineering projects" : "Projects");
+  const title = uiText(moduleScope ? "Business & Marketing projects" : "Projects");
   const leadDepartments = data.departments
     .filter((d) => (d.leadIds ?? (d.leadId ? [d.leadId] : [])).includes(data.viewerId))
     .map((d) => d.name);
   const options = projectView(params);
-  const scopedOptions = departmentIdScope ? { ...options, department: departmentIdScope } : options;
+  const scopedOptions = {
+    ...options,
+    ...(departmentIdScope ? { department: departmentIdScope } : {}),
+    ...(moduleScope ? { area: "all" as const } : {}),
+  };
   const departmentId = departmentIdScope ?? (options.department === "all" ? null : options.department);
   const department = data.departments.find((item) => item.id === departmentId);
   const canCreate = departmentIdScope
@@ -107,6 +110,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
     const current = projectView(next);
     const defaults: Record<string, string> = {
       view: "list",
+      area: "all",
       department: "all",
       lead: "all",
       priority: "all",
@@ -139,7 +143,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
     const next = new URLSearchParams(window.location.search);
     const keys =
       section === "filters"
-        ? ["department", "lead", "priority", "completion", "status", "due"]
+        ? ["area", "department", "lead", "priority", "completion", "status", "due"]
         : ["view", "group", "sort", "direction", "columns", "scale", "collapsed"];
     for (const key of keys) next.delete(key);
     setParams(next);
@@ -276,6 +280,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
               options={scopedOptions}
               onChange={change}
               onReset={reset}
+              hideAreaFilter={Boolean(moduleScope)}
               hideDepartmentFilter={Boolean(departmentIdScope)}
             />
             <ProjectDetailsSheet projects={projects} data={data} />
@@ -310,7 +315,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
               (opener.current ?? createButton.current)?.focus();
             }}
             initialProperties={editing}
-            category={moduleScope === "business" ? "marketing" : "production"}
+            category={(moduleScope ?? options.area) === "business" ? "marketing" : "production"}
             members={data.members}
             taskLeadCategories={
               canCreate ? ["production", "marketing", "operations", "partnership-deliverables"] : []

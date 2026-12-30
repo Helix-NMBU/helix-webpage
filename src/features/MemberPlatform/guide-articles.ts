@@ -125,14 +125,14 @@ export const articles: readonly GuideTopic[] = [
   },
   {
     id: "production-work", group: "Work", feature: "productionWork",
-    links: [{ label: "Engineering projects", to: "/production/projects" }, { label: "Engineering tasks", to: "/production/tasks" }],
+    links: [{ label: "Engineering projects", to: "/projects?area=production" }, { label: "Engineering tasks", to: "/production/tasks" }],
     en: article("Find Engineering projects and tasks", "Follow design and production work across departments in the current season.", [
-      "Under Modules, expand Engineering and choose Projects. Switch to Timeline to compare dates or Board to group projects by status.",
+      "In Workspace, open Projects and filter by Area: Engineering. Switch to Timeline to compare dates or Board to group projects by status.",
       "Choose Tasks under Engineering. Filter by project, department or assignee. For deadlines, choose Overdue, Next 7 days or No deadline.",
       "Open a task to see its project and milestone. Use Back to return to the same filters and layout.",
     ], "When a department updates a project, you see the change here and in Workspace.", "Clear filters to see all available engineering work. A project without tasks can still appear in Projects."),
     nb: article("Finn prosjekter og oppgaver i Teknisk", "Følg arbeidet med design og produksjon på tvers av avdelinger i inneværende sesong.", [
-      "Åpne Teknisk under Moduler og velg Prosjekter. Velg Tidslinje for å sammenligne datoer eller Tavle for å gruppere prosjektene etter status.",
+      "Åpne Prosjekter under Arbeidsområde og filtrer på Område: Teknisk. Velg Tidslinje for å sammenligne datoer eller Tavle for å gruppere prosjektene etter status.",
       "Velg Oppgaver under Teknisk. Filtrer etter prosjekt, avdeling eller ansvarlig. For frister kan du velge Forfalt, Neste 7 dager eller Ingen frist.",
       "Åpne en oppgave for å se prosjekt og milepæl. Gå tilbake for å se samme utvalg og visning.",
     ], "Når en avdeling oppdaterer et prosjekt, ser du endringen her og i Arbeidsområde.", "Fjern filtrene for å se alt tilgjengelig teknisk arbeid. Prosjekter kan vises selv om de ennå ikke har oppgaver."),
@@ -211,11 +211,11 @@ export const articles: readonly GuideTopic[] = [
     id: "vehicles", group: "Work", feature: "vehicles",
     links: [{ label: "Vehicle systems", to: "/departments/management/vehicle-systems" }],
     en: article("Maintain vehicle systems", "Catalog managers can organize systems and assign responsibility.", [
-      "Under Modules, expand Engineering and select Vehicle systems. Select a system to inspect its subsystems and linked projects.",
+      "Under Modules, expand Engineering and choose Schedule. Open its … menu and choose Edit vehicle systems. Select a system to inspect its subsystems and linked projects.",
       "Edit a subsystem. If Responsible people is available, select the responsible members and save the change.",
     ], "The catalog shows who is responsible for the selected subsystem.", "Before creating a system, check whether it already exists under another name or parent."),
     nb: article("Vedlikehold kjøretøysystemer", "Medlemmer med katalogtilgang kan organisere systemer og fordele ansvar.", [
-      "Åpne Teknisk under Moduler og velg Kjøretøysystemer. Velg et system for å se delsystemer og tilknyttede prosjekter.",
+      "Åpne Teknisk under Moduler og velg Plan. Åpne …-menyen og velg Rediger kjøretøysystemer. Velg et system for å se delsystemer og tilknyttede prosjekter.",
       "Rediger et delsystem. Hvis du ser Responsible people, velg ansvarlige medlemmer og lagre endringen.",
     ], "Katalogen viser hvem som har ansvar for det valgte delsystemet.", "Før du oppretter et system, sjekk om det allerede ligger under et annet navn eller system."),
   },

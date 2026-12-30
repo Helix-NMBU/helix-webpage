@@ -50,6 +50,9 @@ describe("project views", () => {
     expect(visibleProjects(production, options, "plan")).toEqual([]);
     const cleared = visibleProjects(production, options, "");
     expect(cleared.map(p => p.id)).toEqual([shared.id]);
+    const area = projectView(new URLSearchParams({ view, area: "production" }));
+    expect(visibleProjects({ ...data, projects: business.projects }, area, "").map(p => p.id)).toEqual([shared.id]);
+    expect(projectView(new URLSearchParams({ area: "unknown" })).area).toBe("all");
     const groups = projectGroups(cleared, production, options.group, undefined, view === "board");
     expect(groups.flatMap(group => group.projects.map(p => p.id))).toEqual([shared.id, shared.id]);
     expect(moduleProjects({ ...data, projectAccess: false }, "business").projects).toEqual([]);

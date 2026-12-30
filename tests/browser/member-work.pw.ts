@@ -314,14 +314,14 @@ test("project and task breadcrumbs return to the filtered module and direct deta
   const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
   for (const kind of ["projects", "tasks"]) {
     const project = kind === "projects";
-    const path = "/production/" + kind;
-    const target = path + (project ? "?search=Chassis#review" : "?priority=normal#review");
+    const path = project ? "/projects" : "/production/tasks";
+    const target = path + (project ? "?area=production&search=Chassis#review" : "?priority=normal#review");
     await page.goto(target);
     const trigger = project ? page.getByRole("link", { name: "Chassis & assembly", exact: true })
       : page.getByRole("button", { name: "Assemble suspension mounts", exact: true });
     await trigger.press("Enter");
     await expect(current).toHaveAttribute("href", path);
-    const back = breadcrumb.getByRole("link", { name: "Engineering " + kind });
+    const back = breadcrumb.getByRole("link", { name: project ? "Projects" : "Engineering tasks" });
     await expect(back).toBeVisible();
     const detail = page.url();
     await back.click();

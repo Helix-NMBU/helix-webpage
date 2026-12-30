@@ -905,6 +905,7 @@ export const platformNorwegian: Record<string, string> = {
   "Set start date": "Angi startdato",
   "Set target date": "Angi måldato",
   "Area": "Område",
+  "All areas": "Alle områder",
   "Project area": "Prosjektområde",
   "Season": "Sesong",
   "New project milestone": "Ny prosjektmilepæl",

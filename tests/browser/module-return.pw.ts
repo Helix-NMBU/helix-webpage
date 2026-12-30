@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-for (const [path, visible, excluded] of [
-  ["/production/projects", "Chassis & assembly", "Partnerships"],
+for (const [path, visible, excluded, shown = path] of [
+  ["/production/projects", "Chassis & assembly", "Partnerships", "/projects"],
   ["/business/projects", "Partnerships", "Chassis & assembly"],
   ["/production/tasks", "Confirm material delivery", "Publish workshop update"],
   ["/business/tasks", "Publish workshop update", "Confirm material delivery"],
@@ -23,7 +23,7 @@ for (const [path, visible, excluded] of [
     await expect(main.getByText(visible, { exact: true }).first()).toBeVisible();
     await expect(main.getByText(excluded, { exact: true })).toHaveCount(0);
     const url = new URL(page.url());
-    expect(url.pathname).toBe(path);
+    expect(url.pathname).toBe(shown);
     expect(url.searchParams.get("view")).toBe("list");
     expect(url.searchParams.get("ref")).toBe("team work");
     expect(url.hash).toBe("#selection");

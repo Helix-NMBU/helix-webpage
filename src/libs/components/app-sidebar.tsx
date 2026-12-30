@@ -96,20 +96,11 @@ export function AppSidebar({
     : workspace?.members.find(member => member.id === workspace.viewerId)?.helixRole;
   const sponsor = featureAccess.member?.sponsorPages;
   const toggles = featureAccess.member?.featureToggles;
-  const workLinks = (module: "production" | "business"): Destination[] => hasModuleWork(workspace, module) ? [
-    { title: "Projects", url: `/${module}/projects`, icon: IconCube },
-    { title: "Tasks", url: `/${module}/tasks`, icon: IconCheckbox },
-  ] : [];
-  const production = workLinks("production");
-  if (canBrowseBom(workspace)) {
-    production.push(
-      { title: "Schedule", url: "/production/schedule", icon: IconTimeline },
-      { title: "Bill of materials", url: "/production/bom", icon: IconChecklist },
-    );
-  }
-  if (canManageVehicleCatalog(workspace)) {
-    production.push({ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap });
-  }
+  const production: Destination[] = [
+    ...(canBrowseBom(workspace) ? [{ title: "Schedule", url: "/production/schedule", icon: IconTimeline }] : []),
+    ...(hasModuleWork(workspace, "production") ? [{ title: "Tasks", url: taskScopes.production.path, icon: IconCheckbox }] : []),
+    ...(canBrowseBom(workspace) ? [{ title: "Bill of materials", url: "/production/bom", icon: IconChecklist }] : []),
+  ];
   const partnerships: Destination[] = [];
   if (sponsor?.pipeline) {
     partnerships.push({ title: "Pipeline", url: "/sponsor-pipeline", icon: IconLayoutKanban });
@@ -126,7 +117,10 @@ export function AppSidebar({
   if (hasModuleWork(workspace, "deliverables")) {
     partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
   }
-  const marketing = workLinks("business");
+  const marketing: Destination[] = hasModuleWork(workspace, "business") ? [
+    { title: "Projects", url: "/business/projects", icon: IconCube },
+    { title: "Tasks", url: taskScopes.business.path, icon: IconCheckbox },
+  ] : [];
   const business = [
     { id: "partnerships" as const, title: "Partnerships", icon: IconHeartHandshake, items: partnerships },
     { id: "marketing" as const, title: "Marketing", icon: IconTarget, items: marketing },
@@ -167,12 +161,13 @@ export function AppSidebar({
     { title: "Members", url: "/members", icon: IconUsers },
     { title: "Departments", url: "/departments", icon: IconUserSquare },
   ];
-  // Search offers the same destinations as the sidebar, so it never lists a page the member cannot open.
+  // Search offers the same destinations as the sidebar and the pages reached from them, so it never lists a page the member cannot open.
   const searchPages: SearchPage[] = [
     ...personal,
     ...(toggles?.inbox ? [{ title: "Inbox", url: "/mail", icon: IconInbox }] : []),
     ...work,
     ...modules.flatMap(item => modulePages(item)),
+    ...(canManageVehicleCatalog(workspace) ? [{ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap, section: "Engineering" }] : []),
     ...organization,
     { title: "New chat", url: "/chats", icon: IconEdit },
     { title: "Profile", url: "/profile", icon: IconUser },

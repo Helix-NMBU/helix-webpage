@@ -22,7 +22,7 @@ type Destination = {
 // needs to be an appropriate, currently permitted origin for this record.
 export function sidebarDestination(pathname: string, from: unknown, directory?: WorkspaceDirectory | null, financeAllowed = false): Destination {
   const path = pathname.replace(/\/$/, "") || "/";
-  if (path === vehicleCatalogPath) return { activeUrl: path };
+  if (path === vehicleCatalogPath) return { activeUrl: "/production/schedule", breadcrumb: { href: "/production/schedule", label: "Schedule" } };
   if (path.startsWith("/departments/")) return { activeUrl: "/departments" };
   if (path.startsWith("/members/")) return { activeUrl: "/members" };
   if (path.startsWith(financeRoutes.budgets + "/")) return { activeUrl: financeRoutes.budgets };
@@ -52,10 +52,8 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   if (scope && (scope !== "finance" || financeAllowed) && hasModuleWork(directory, scope, personal ? undefined : id)) {
     return { activeUrl: source, breadcrumb: { href, label: taskScopes[scope].title } };
   }
-  for (const module of ["production", "business"] as const) {
-    if (personal || source !== `/${module}/projects` || !hasModuleWork(directory, module, id)) continue;
-    const label = module === "production" ? "Engineering projects" : "Business & Marketing projects";
-    return { activeUrl: source, breadcrumb: { href, label } };
+  if (!personal && source === "/business/projects" && hasModuleWork(directory, "business", id)) {
+    return { activeUrl: source, breadcrumb: { href, label: "Business & Marketing projects" } };
   }
   const team = directory?.departments.find(item => source === `${departmentPath(item.name)}/${sourceKind}`);
   if (directory && team && (directory.canManageProjects || team.memberIds.includes(directory.viewerId))) {

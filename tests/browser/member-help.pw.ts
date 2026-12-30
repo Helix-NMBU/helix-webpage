@@ -84,8 +84,8 @@ for (const language of ["en", "nb"] as const) {
     const guide = page.getByRole("article");
     await expect(guide.getByRole("heading", { level: 1 })).toBeFocused();
     await expect(guide.getByRole("link", { name: nb ? "Tekniske oppgaver" : "Engineering tasks" })).toHaveAttribute("href", "/production/tasks");
-    await guide.locator('a[href="/production/projects"]').click();
-    await expect(page).toHaveURL(/\/production\/projects$/);
+    await guide.locator('a[href="/projects?area=production"]').click();
+    await expect(page).toHaveURL(/\/projects\?area=production$/);
     await expect(page.getByRole("link", { name: "Chassis & assembly", exact: true })).toBeVisible();
     await page.goBack();
     await expect(guide.getByRole("heading", { level: 1 })).toContainText(nb ? "Teknisk" : "Engineering");

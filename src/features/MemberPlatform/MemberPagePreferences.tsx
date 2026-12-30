@@ -7,7 +7,7 @@ import { useMemberAccount } from "./MemberAccountContext";
 const preferenceKeys: Array<[RegExp, readonly string[]]> = [
   // Record-specific filters live in the current history entry and expire with access.
   [/^\/tasks\/?$/, ["view", "area", "status", "sort", "group", "completed", "columns", "search"]],
-  [/^\/(?:production|business)\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
+  [/^\/business\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns"]],
   [/^\/projects\/?$/, ["view", "priority", "completion", "status", "due", "direction", "sort", "group", "scale", "columns", "search"]],
   [/^\/projects\/[^/]+\/?$/, ["view", "tab", "status", "priority", "completed", "sort", "group", "columns", "search"]],
   [/^\/departments\/[^/]+\/tasks\/?$/, ["view", "status", "priority", "completed", "sort", "group", "columns", "search"]],

@@ -32,6 +32,10 @@ export const PROJECT_COMPLETION_OPTIONS = [
   { value: "completed", label: "Completed only" },
   { value: "empty", label: "No tasks yet" },
 ];
+export const PROJECT_AREAS: { value: ProjectModuleKey; label: string }[] = [
+  { value: "production", label: "Engineering" },
+  { value: "business", label: "Business & Marketing" },
+];
 type Layout = "list" | "board" | "timeline";
 
 export function defaultProjectGrouping(view: Layout) {
@@ -46,6 +50,7 @@ export function projectView(params: URLSearchParams) {
   const sort = PROJECT_ORDER.find(([key]) => key === params.get("sort"))?.[0] ?? "deadline";
   return {
     view,
+    area: PROJECT_AREAS.find(({ value }) => value === params.get("area"))?.value ?? ("all" as const),
     department: params.get("department") ?? "all",
     lead: params.get("lead") ?? "all",
     priority: params.get("priority") ?? "all",
@@ -165,6 +170,7 @@ export function visibleProjects(
   return data.projects
     .filter(
       (project) =>
+        (options.area === "all" || Boolean(project.moduleKeys?.includes(options.area))) &&
         (options.department === "all" || Boolean(department && project.departments.includes(department.name))) &&
         (options.lead === "all" ||
           (options.lead === "none" ? !project.leadIds?.length : project.leadIds?.includes(options.lead))) &&

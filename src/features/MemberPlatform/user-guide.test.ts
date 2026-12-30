@@ -26,8 +26,7 @@ describe("User Guide without a browser", () => {
     "/mail": ["inbox"],
     "/tasks": ["tasks"],
     "/tasks/:taskId": ["tasks"],
-    "/projects": ["projects", "planning"],
-    "/production/projects": ["production-work"],
+    "/projects": ["projects", "planning", "production-work"],
     "/production/tasks": ["production-work"],
     "/production/schedule": ["component-schedule"],
     "/business/projects": ["business-work"],
@@ -165,7 +164,7 @@ describe("User Guide without a browser", () => {
     } };
     const restricted = guideAccess({ ...fullAccess, member, workspace, finance: { ...fullAccess.finance, access: "denied" } });
     const guide = guideCatalog(language, restricted);
-    expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/production/projects", "/production/tasks"]);
+    expect(guide.find("production-work")?.links.map(link => link.to)).toEqual(["/projects?area=production", "/production/tasks"]);
     expect(guide.find("business-work")?.links.map(link => link.to)).toEqual(["/business/projects", "/business/tasks"]);
     for (const id of ["component-schedule", "vehicles", "recruiting", "directory", "pipeline", "agreements", "partner-requests", "partner-access", "finance"]) {
       expect(guide.find(id)).toBeUndefined();
