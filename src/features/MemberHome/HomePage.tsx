@@ -17,6 +17,7 @@ import { useDaysLeftLabel } from "../PartnerDeals/AgreementStageBadge";
 import { partnerRequestsTransport } from "../PartnerRequests/api";
 import { COMPONENT_STAGES, componentProgress, type MemberComponent } from "../ProjectComponents/components";
 import { componentsRepository } from "../ProjectComponents/components-repository";
+import { useOpenComments } from "../ProjectComponents/FeedbackCount";
 import { canonicalDepartment } from "../ProjectManagement/departments";
 import { addDays, osloDate } from "../ProjectManagement/model";
 import { projectDateLabel, TaskStatusIndicator } from "../ProjectManagement/ProjectIndicators";
@@ -123,6 +124,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
 
   const projects = useHomeSource<ProjectWorkspace>("tasks", projectAccess ? loadProjects : null, "Could not load tasks", cachedProjectWorkspace(viewerId));
   // Projects open on wider screens only. Most members have no components, so the panel waits until there is one.
+  const openComments = useOpenComments();
   const components = useHomeSource("components", projectAccess && !compact ? loadComponents : null, "Could not load your components");
   const followUps = useDealFollowUps({ viewerId, season });
   const requests = useHomeSource<RequestList>("requests", useMemo(() => pages.requests
@@ -229,7 +231,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
           <ul>{components.data.map(component => ({ ...component, ...componentProgress(component.readyAt, component.parts) })).map(component => (
             <Row key={component.id} to={`/projects/${component.projectId}?tab=design&component=${component.id}`}
               marker={<span className="grid size-8 shrink-0 place-items-center"><TaskStatusIndicator status={COMPONENT_STAGES[component.stage].icon} showLabel={false} /></span>}
-              title={component.name} detail={component.projectName} meta={[t(COMPONENT_STAGES[component.stage].label), component.stage === "in_production" && `${component.done}/${component.total}`].filter(Boolean).join(" ")} />
+              title={component.name} detail={component.projectName} meta={<>{component.openFeedback > 0 && <>{openComments(component.openFeedback)} · </>}{[t(COMPONENT_STAGES[component.stage].label), component.stage === "in_production" && `${component.done}/${component.total}`].filter(Boolean).join(" ")}</>} />
           ))}</ul>
         </HomeSection>}
       </div>

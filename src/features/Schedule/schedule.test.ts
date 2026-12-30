@@ -4,7 +4,7 @@ import { withStepDeadlines } from "./deadlines";
 import { applyScheduleChange, canPlan, columnStatus, componentStages, finishDesign, followConcepts, partStagesFrom, planSchedule, usualSteps, type Schedule, type ScheduledComponent, type Step } from "./schedule";
 
 const step = (id: string, changes: Partial<Step> = {}): Step => ({ id, componentId: "hub", title: id, type: "manufacturing", status: "todo", days: 1, machine: "", waitsFor: [], assigneeIds: [], startedOn: null, revision: 1, suggested: false, ...changes });
-const component: ScheduledComponent & { due: string } = { id: "hub", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null, confirmations: [] };
+const component: ScheduledComponent & { due: string } = { id: "hub", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null, confirmations: [], openFeedback: 0 };
 const schedule = (changes: Partial<Schedule> = {}): Schedule => ({
   season: "S27", viewerId: "me", closed: false, seasonEnd: "2027-04-01", members: [], components: [component],
   projects: [{ id: "rear", name: "Rear", access: "member", deadline: null, memberIds: ["me", "other"] }], steps: [step("order", { type: "procurement" }), step("make", { waitsFor: ["order"] }), step("fit", { type: "assembly", waitsFor: ["make"] })], ...changes,

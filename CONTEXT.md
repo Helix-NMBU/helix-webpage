@@ -38,6 +38,9 @@ One way to solve a component, with its own description, files and list of parts.
 **Component files**:
 The files a concept hands in: CAD, drawings, production files and a design report. Drawings and production files are left out when every part is bought. A row is complete when it links to at least one file in Google Drive or is marked as not needed. Files can still change after the design is finished.
 
+**Feedback**:
+Comments on a component, from a presentation such as the Concept Event or from any member at any time. Each one is about a concept or the whole component. The owners or a project lead check it off when it is handled, with an optional answer. A resolved comment is kept, so the reasons behind a design stay available.
+
 **Stage**:
 One of the four parts of a component schedule: Design, Prepare, Production and Assembly. The type of a step decides its stage, so nobody sets it. Stages can overlap, but nothing after Design starts before a concept is chosen. A component is ready for production when its design is finished and every step in Prepare is done.
 

@@ -12,6 +12,7 @@ import { ProjectRequestError } from "../ProjectManagement/repository";
 import { canManageVehicleCatalog } from "../VehicleCatalog/access";
 import { followLocalComponent, removeLocalPlan } from "../Schedule/local-schedule";
 import { addItemsToBom, removeItemsFromBom } from "./bom-transfer";
+import { localOpenFeedback, saveLocalFeedback } from "./feedback-storage";
 import { removeLocalFiles } from "./files-storage";
 import { localProjectAccess, localSubsystems } from "./local-catalog";
 import { chosenConcept, chosenItems, newConcept, readLocalComponents, saveLocalComponents, type SavedComponent } from "./component-storage";
@@ -201,6 +202,7 @@ async function save(projectId: string, change: ComponentChange) {
     saved.push({ id: componentId, projectId, subsystemId, readyAt: null, revision: 1, concepts: [newConcept(crypto.randomUUID(), { chosen: true })] });
   } else if (component && change.action === "deleteComponent") {
     saved.splice(saved.indexOf(component), 1);
+    saveLocalFeedback(component.id, []);
     removeLocalFiles(component.id);
     if (component.milestoneId) removeLocalPlan(component.milestoneId);
   } else if (component && change.action === "setReady") {
@@ -230,7 +232,7 @@ export const localComponents: ComponentsRepository = {
     const part = parts((await loadLocalBom()).workspace);
     const names = new Map(projects.map(project => [project.id, project.name]));
     return readLocalComponents().filter(item => names.has(item.projectId) && catalog.ownerIds(item.subsystemId).includes(viewerId))
-      .map(item => ({ id: item.id, name: catalog.name(item.subsystemId), projectId: item.projectId, projectName: names.get(item.projectId)!, readyAt: item.readyAt,
+      .map(item => ({ id: item.id, name: catalog.name(item.subsystemId), projectId: item.projectId, projectName: names.get(item.projectId)!, readyAt: item.readyAt, openFeedback: localOpenFeedback(item.id),
         parts: chosenItems(item).flatMap(({ placementId }) => part(placementId) ?? []) }))
       .sort((a, b) => Number(!!a.readyAt) - Number(!!b.readyAt) || a.projectName.localeCompare(b.projectName));
   },

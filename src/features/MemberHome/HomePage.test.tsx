@@ -267,10 +267,10 @@ it("lists the member's components only when there are some, and not on phones", 
   await render();
   expect(section("components")).toBeNull();
   await act(async () => root.unmount());
-  mocks.components.mockResolvedValue([{ id: "upright", name: "Uprights", projectId: "p", projectName: "Suspension", readyAt: null, parts: [] }]);
+  mocks.components.mockResolvedValue([{ id: "upright", name: "Uprights", projectId: "p", projectName: "Suspension", readyAt: null, openFeedback: 2, parts: [] }]);
   root = createRoot(container);
   await render();
-  expect(links("components")).toEqual([["/projects/p?tab=design&component=upright", "UprightsSuspensionDesigning"]]);
+  expect(links("components")).toEqual([["/projects/p?tab=design&component=upright", "UprightsSuspension2 open comments · Designing"]]);
   await act(async () => root.unmount());
   mocks.components.mockClear();
   root = createRoot(container);

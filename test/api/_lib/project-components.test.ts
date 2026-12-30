@@ -64,7 +64,7 @@ it("takes the name and owners from the vehicle catalog and offers what the membe
   await db.query("update project_management.vehicle_components set name='Lighter uprights',archived=true where id=$1", [uprights]);
   await assign(uprights, ["colleague"], "Without account");
   expect(await component(componentId)).toMatchObject({ name: "Lighter uprights", owners: [{ memberId: user("colleague").userId, name: "colleague" }, { memberId: null, name: "Without account" }] });
-  expect(await service().mine("colleague")).toEqual([{ id: componentId, name: "Lighter uprights", projectId: project, projectName: "Suspension", readyAt: null, parts: [] }]);
+  expect(await service().mine("colleague")).toEqual([{ id: componentId, name: "Lighter uprights", projectId: project, projectName: "Suspension", readyAt: null, openFeedback: 0, parts: [] }]);
   expect(await service().mine("owner")).toEqual([]);
   await expect(change("owner", componentId, save(item()))).rejects.toMatchObject(refused(403));
   await expect(db.query("delete from project_management.vehicle_components where id=$1", [uprights])).rejects.toMatchObject({ code: "23503", constraint: "project_components_subsystem" });
