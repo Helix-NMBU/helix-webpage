@@ -12,7 +12,7 @@ import { localProjectAccess, localSubsystems } from "./local-catalog";
 const fail = (message: string, status: number): never => { throw new ProjectRequestError(message, status); };
 
 /** Reads the whole workspace, because members comment on components outside their own projects. That also rechecks the loopback mode. */
-function open(componentId: string) {
+export function openLocalFeedback(componentId: string) {
   const workspace = createLocalProjectRepository().readPlanned();
   const { viewerId, season, departments, canManage } = workspace;
   const member = { viewerId, season, departments, canManageProjects: canManage };
@@ -27,7 +27,7 @@ function open(componentId: string) {
 }
 
 function save(componentId: string, change: FeedbackChange) {
-  const { workspace, component, access } = open(componentId);
+  const { workspace, component, access } = openLocalFeedback(componentId);
   const { viewerId, members, seasonSchedule } = workspace;
   const forbid = () => fail("You cannot make this change to the comment.", 403);
   if (access === "view") forbid();
@@ -54,7 +54,7 @@ function save(componentId: string, change: FeedbackChange) {
 }
 
 function read(componentId: string) {
-  const { workspace, component, access } = open(componentId);
+  const { workspace, component, access } = openLocalFeedback(componentId);
   const known = new Set(component.concepts.map(concept => concept.id));
   return { viewerId: workspace.viewerId, access, comments: (readLocalFeedback()[componentId] ?? []).map(item => ({ ...item, conceptId: item.conceptId && known.has(item.conceptId) ? item.conceptId : null })) };
 }

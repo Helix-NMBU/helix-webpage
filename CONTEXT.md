@@ -35,6 +35,9 @@ A subsystem from the vehicle catalog that a project designs and builds, such as 
 **Concept**:
 One way to solve a component, with its own description, CAD link and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. Only the chosen concept reaches the budget and the bill of materials.
 
+**Last year's approach**:
+What the owners of a component should know before they design it again: the chosen design, parts and feedback from the latest earlier season Helix has, and notes the owners write themselves. The earlier design is read-only, and the notes belong to this season's component.
+
 **Feedback**:
 Comments on a component, from a presentation such as the Concept Event or from any member at any time. Each one is about a concept or the whole component. The owners or a project lead check it off when it is handled, with an optional answer. A resolved comment is kept, so the reasons behind a design stay available.
 

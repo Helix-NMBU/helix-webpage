@@ -54,6 +54,8 @@ interface LocalProjectRepository extends ProjectRepository {
   submitFeedback(input: MemberFeedback): number;
   /** The same workspace as `load`, with the steps of plans that nobody has confirmed. */
   readPlanned(): ProjectWorkspace;
+  /** The season of every project, also from earlier seasons, which the other reads leave out. */
+  projectSeasons(): Record<string, string>;
   saveFixtureChanges(changes: Pick<ProjectWorkspace, "members" | "departments"> &
     Partial<Pick<ProjectWorkspace, "tasks" | "progressEvents">>): void;
   /** Saves changes to tasks from elsewhere, and records progress like any other change. */
@@ -114,6 +116,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
       if (status === 200) localStorage.setItem(KEY, JSON.stringify(workspace));
       return status;
     },
+    projectSeasons: () => Object.fromEntries(read().projects.map(project => [project.id, project.season])),
     readPlanned: () => visibleLocalWorkspace(projectMemberWorkspace(read())),
     async load() { const workspace = read(); localStorage.setItem(KEY, JSON.stringify(workspace)); return shown(workspace); },
     async mutate(mutation) {
