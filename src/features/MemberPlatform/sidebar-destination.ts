@@ -38,7 +38,7 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   const source = href.split(/[?#]/, 1)[0].replace(/\/$/, "");
   if (source === "/production/bom" && directory?.projectAccess &&
       (personal ? canBrowseBom(directory) : canBrowseProjectBom(directory, id))) {
-    return { activeUrl: source, breadcrumb: { href, label: "Bill of materials" } };
+    return { activeUrl: source, breadcrumb: { href, label: "Parts" } };
   }
   if (source === fallback) return { activeUrl: fallback, breadcrumb: { href, label } };
   if (source === "/season-overview" && directory?.projectAccess) {

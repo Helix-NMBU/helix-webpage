@@ -395,7 +395,7 @@ export function ProjectDetail({
             ["tasks", "Tasks"],
             ["files", t("Files")],
             ["budget", "Budget"],
-            ...(showBom ? [["bom", t("Bill of materials")]] : []),
+            ...(showBom ? [["bom", t("Parts")]] : []),
           ].map(([value, label]) => (
             <TabsTrigger
               key={value}

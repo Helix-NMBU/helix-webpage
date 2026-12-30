@@ -8,11 +8,12 @@ import { useNotify } from "../../MemberPlatform/MemberNotifications";
 import { allowToastAction, revisionLabel } from "../BomForms";
 import { BomError } from "../model";
 import type { BomRevision } from "../types";
+import { focusBomTab } from "../focus";
 import { useWeightText } from "./copy";
 import type { Mass, Weight } from "./model";
 import { decimal, milligrams, type MassUnit } from "./rollup";
 
-export type Editor = { trigger: HTMLButtonElement; revision: BomRevision; unit: string };
+export type Editor = { trigger: HTMLButtonElement | null; revision: BomRevision; unit: string };
 
 export function WeightEditor({ editor, saved, close, save, reload, pending }: {
   editor: Editor; saved?: Weight; close: () => void; reload?: () => void; pending: boolean;
@@ -41,7 +42,8 @@ export function WeightEditor({ editor, saved, close, save, reload, pending }: {
       className="max-h-[92dvh] overflow-y-auto [overflow-wrap:anywhere]"
       onCloseAutoFocus={event => {
         event.preventDefault();
-        (editor.trigger.isConnected ? editor.trigger : document.querySelector<HTMLButtonElement>("[data-weight-tab]"))?.focus();
+        if (editor.trigger?.isConnected) editor.trigger.focus();
+        else focusBomTab();
       }}>
       <DialogHeader>
         <DialogTitle>{t("Edit weight")}</DialogTitle>

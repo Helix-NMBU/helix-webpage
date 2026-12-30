@@ -43,7 +43,7 @@ import { PhoneNavigation } from "./PhoneNavigation";
 const titles: Record<string, string> = {
   "/companies": "Companies",
   "/contacts": "Contacts",
-  "/production/bom": "Bill of materials",
+  "/production/bom": "Parts",
   "/production/schedule": "Schedule",
   [vehicleCatalogPath]: "Vehicle systems",
   "/finance/sponsor-reviews": "Sponsor funding reviews",

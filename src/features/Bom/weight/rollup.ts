@@ -30,7 +30,7 @@ export type Total = {
   leaves: number;
 };
 
-function combine(parts: Total[]): Total {
+export function combine(parts: Total[]): Total {
   function sum(field: "current" | "target") {
     if (!parts.length) return null;
     let value = 0n;

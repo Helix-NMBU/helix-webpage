@@ -99,7 +99,7 @@ export function AppSidebar({
   const production: Destination[] = [
     ...(canBrowseBom(workspace) ? [{ title: "Schedule", url: "/production/schedule", icon: IconTimeline }] : []),
     ...(hasModuleWork(workspace, "production") ? [{ title: "Tasks", url: taskScopes.production.path, icon: IconCheckbox }] : []),
-    ...(canBrowseBom(workspace) ? [{ title: "Bill of materials", url: "/production/bom", icon: IconChecklist }] : []),
+    ...(canBrowseBom(workspace) ? [{ title: "Parts", url: "/production/bom", icon: IconChecklist, keywords: ["Bill of materials", "BOM", "CCBOM", "Cost report"] }] : []),
   ];
   const partnerships: Destination[] = [];
   if (sponsor?.pipeline) {

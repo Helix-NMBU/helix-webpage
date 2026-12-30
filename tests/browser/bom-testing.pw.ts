@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { recordAction } from "./parts-view";
 import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page) {
@@ -61,16 +62,15 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   const usage = (serial: string) => page.locator("li").filter({ hasText: serial + " · HUB" });
   await expect(usage("H1")).toContainText("12 km");
   await expect(usage("H2")).toContainText("5 km");
-  const pencil = first.getByRole("button", { name: /Correct distance/ });
-  await pencil.hover();
-  await expect(page.getByRole("tooltip")).toContainText("Dry");
-  await page.mouse.move(0, 0);
-  await pencil.focus();
-  await expect(page.getByRole("tooltip")).toContainText("Dry");
-  await pencil.press("Enter");
+  const dry = first.getByRole("button", { name: /^Actions for .*Dry/ });
+  await dry.press("Enter");
+  await page.getByRole("menuitem", { name: "Correct distance" }).press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(dry).toBeFocused();
+  await recordAction(page, /.*Dry/, "Correct distance");
   await dialog.getByLabel("Distance (km)").fill("10");
   await submit("Correct distance");
-  await first.getByRole("button", { name: "Report issue" }).click();
+  await recordAction(page, /.*Dry/, "Report issue");
   await dialog.getByLabel("Blocking issue").fill("Inspect wear");
   await dialog.getByRole("combobox", { name: /Follow-up/ }).click();
   await expect(page.getByRole("option", { name: /Workshop review/ })).toHaveCount(0);
@@ -89,7 +89,7 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   await page.reload();
   await expect(usage("H1")).toContainText("10 km");
   await expect(usage("H2")).toContainText("5 km");
-  const open = button("Open issues (1)");
+  const open = button("Open issues 1");
   const link = page.getByRole("link", { name: "Inspect hub" });
   await expect(link).toBeVisible();
   await open.press("Space");
@@ -110,9 +110,9 @@ test("preserves mileage by serial and keeps issues open after a linked task is c
   await button("Resolve issue").click();
   await submit("Resolve issue");
   await page.reload();
-  await expect(page.getByText("Open issues (0)")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open issues/ })).toHaveCount(0);
   await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
-  const resolved = button("Resolved issues (1)");
+  const resolved = button("Resolved issues 1");
   await resolved.click();
   await expect(page.getByText("Inspect wear")).toBeHidden();
   await resolved.press("Enter");
@@ -138,7 +138,7 @@ test("reconciles one run after losing its response and preserves the entered val
   await page.locator("[data-sonner-toast] button").filter({ hasText: "Try again" }).click();
   await expect(dialog).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("Test runs (1)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Test runs 1" })).toBeVisible();
   await expect(page.getByRole("article")).toContainText("12 km");
 });
 
@@ -177,10 +177,10 @@ test("a focus refresh waits for the original save, then reads the committed run"
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("test-history-reloaded") ?? "[]")))
     .toMatchObject([{ setup: "Dry", metres: 12000 }]);
-  await expect(page.getByText("Test runs (1)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Test runs 1" })).toBeVisible();
   await draft(page, "04", "Wet", "5");
   await dialog.getByRole("button", { name: "Record run" }).click();
-  await expect(page.getByText("Test runs (2)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Test runs 2" })).toBeVisible();
   await expect(page.getByRole("article", { name: /Wet/ })).toContainText("5 km");
 });
 
@@ -195,6 +195,6 @@ test("clears test controls on directory permission loss before history reload co
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record run" })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("release-history")));
-  await expect(page.getByRole("button", { name: "Refresh test history" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Testing" })).toHaveAttribute("aria-busy", "false");
   await expect(page.getByRole("button", { name: "Record run" })).toHaveCount(0);
 });

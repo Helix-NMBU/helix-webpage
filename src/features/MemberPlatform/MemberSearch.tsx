@@ -19,7 +19,7 @@ import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 import { searchItems, type SearchGroup, type SearchItem } from "./member-search";
 
-export type SearchPage = { title: string; url: string; icon?: TablerIcon; section?: string };
+export type SearchPage = { title: string; url: string; icon?: TablerIcon; section?: string; keywords?: string[] };
 type Records = { tasks?: ProjectWorkspace["tasks"]; directory?: Pick<PipelineData, "organizations" | "contacts"> };
 
 const emptyRecords: Records = {};
@@ -177,7 +177,7 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
   const groups = useMemo(() => !open ? [] : searchItems([
     ...pages.map(page => ({
       id: page.url, group: "Pages" as const, title: t(page.title), url: page.url,
-      detail: page.section && t(page.section),
+      detail: page.section && t(page.section), keywords: page.keywords?.flatMap(word => [word, t(word)]),
     })),
     ...(workspace ? [...workspaceItems(workspace), ...recordItems(records, workspace.projects)] : []),
   ], query), [open, pages, workspace, records, query, t]);

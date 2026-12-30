@@ -10,6 +10,7 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useBomSave, type SaveBom } from "./useBomSave";
 import { fieldLabels, usePlacementDraft } from "./usePlacementDraft";
 import { canEditSubsystem, placementBranch, revisionLabel } from "./model";
+import type { OpenedDialog } from "./RecordActions";
 import type { BomChange, BomPlacement, BomWorkspace } from "./types";
 
 export { allowToastAction };
@@ -56,18 +57,21 @@ function RevisionFields({ invalidate }: { invalidate: () => void }) {
 
 export { revisionLabel };
 
-export function BomDialog({ title, description, submitLabel, primary, disabled, children, trigger }: {
-  title: string; description: string; submitLabel: string; primary?: boolean; disabled?: boolean; trigger?: ReactNode;
+export function BomDialog({ title, description, submitLabel, primary, disabled, children, opened }: {
+  title: string; description: string; submitLabel: string; primary?: boolean; disabled?: boolean; opened?: OpenedDialog;
   children: (close: () => void, setBusy: (busy: boolean) => void, submitLabel: string) => ReactNode;
 }) {
   const { t } = useMemberLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
-    <DialogTrigger asChild>{trigger ?? <Button disabled={disabled} variant={primary ? "default" : "outline"} size="sm">{t(title)}</Button>}</DialogTrigger>
-    <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} className="max-h-[92dvh] overflow-y-auto" showCloseButton={false}>
+  const shown = !!opened || open;
+  const close = opened?.close ?? (() => setOpen(false));
+  return <Dialog open={shown} onOpenChange={value => { if (!busy) { if (value) setOpen(true); else close(); } }}>
+    {!opened && <DialogTrigger asChild><Button disabled={disabled} variant={primary ? "default" : "outline"} size="sm">{t(title)}</Button></DialogTrigger>}
+    <DialogContent data-bom-dialog="" onInteractOutside={allowToastAction} className="max-h-[92dvh] overflow-y-auto" showCloseButton={false}
+      onCloseAutoFocus={opened && (event => { event.preventDefault(); opened.restoreFocus(); })}>
       <DialogHeader><DialogTitle>{t(title)}</DialogTitle><DialogDescription>{t(description)}</DialogDescription></DialogHeader>
-      {open && children(() => setOpen(false), setBusy, t(submitLabel))}
+      {shown && children(close, setBusy, t(submitLabel))}
     </DialogContent>
   </Dialog>;
 }
@@ -172,14 +176,14 @@ export function EntryForm({ action, data, buildId, save, reload, close, setBusy,
   </form>;
 }
 
-const labels = {
+export const entryLabels = {
   create_build: { title: "New build", submitLabel: "Create build", description: "Start an empty bill of materials for the current season." },
   add_revision: { title: "New revision", submitLabel: "Save revision", description: "Define a new part or assembly, or enter a new revision of an existing part number. Existing placements stay unchanged." },
   place_revision: { title: "Add placement", submitLabel: "Add to build", description: "Choose the exact revision and how many are needed in each parent assembly." },
 };
 
-export function BomEntry(props: EntryProps) {
-  return <BomDialog {...labels[props.action]} primary={props.action === "place_revision" || !props.buildId}>
+export function BomEntry({ opened, ...props }: EntryProps & { opened: OpenedDialog }) {
+  return <BomDialog {...entryLabels[props.action]} opened={opened}>
     {(close, setBusy, submitLabel) => <EntryForm {...props} close={close} setBusy={setBusy} submitLabel={submitLabel} />}
   </BomDialog>;
 }

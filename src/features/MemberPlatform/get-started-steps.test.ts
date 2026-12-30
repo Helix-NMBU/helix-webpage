@@ -13,7 +13,7 @@ describe("Get started", () => {
   it("does not advertise unavailable modules or disabled tools", () => {
     const steps = tourSteps({ inbox: false, calendar: false, feedback: false }, directory);
     expect(steps.map(s => s.id)).toEqual(["home", "members", "account", "guide"]);
-    expect(JSON.stringify(steps)).not.toMatch(/Google|Calendar|Inbox|Gmail|feedback|Report a bug|tasks|projects|Bill of materials/i);
+    expect(JSON.stringify(steps)).not.toMatch(/Google|Calendar|Inbox|Gmail|feedback|Report a bug|tasks|projects|Parts/i);
   });
 
   it.each([

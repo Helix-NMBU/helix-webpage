@@ -41,7 +41,7 @@ Modules
   Engineering
     Schedule
     Tasks
-    Bill of materials
+    Parts
   Business & Marketing
     Pipeline
     Companies

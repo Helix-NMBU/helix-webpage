@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { newEntry } from "./parts-view";
 
 async function openBuild(page: Page) {
   await page.goto("/production/bom");
@@ -63,7 +64,7 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await act(changed, /^Actions for/, "Remove");
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Placements" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Build" })).toBeFocused();
   await page.reload();
   await expect(changed).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("3 pcs");
@@ -115,7 +116,7 @@ test("concurrent placement edits retain the draft across moves and require a cho
 
 async function draftPlug(page: Page) {
   await openBuild(page);
-  await page.getByRole("button", { name: "Add placement" }).click();
+  await newEntry(page, "Add placement");
   await choose(page, "Subsystem", "Dashboard");
   await choose(page, "Part or assembly", "PLUG · B");
   await page.getByLabel("Quantity per parent").fill("9");
@@ -228,8 +229,7 @@ test("history navigation closes the placement editor when the build changes", as
 
 test("reloading a different season discards a stale build draft", async ({ page }) => {
   await openBuild(page);
-  const newBuild = page.getByRole("button", { name: "New build" });
-  await newBuild.click();
+  await newEntry(page, "New build");
   await page.getByLabel("Build name").fill("Car for S27");
   await page.evaluate(() => {
     const key = "helix-member-local-projects-v1";
@@ -240,6 +240,6 @@ test("reloading a different season discards a stale build draft", async ({ page 
   await page.getByRole("dialog").getByRole("button", { name: "Reload saved version" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Car build · S28")).toBeVisible();
-  await newBuild.click();
+  await newEntry(page, "New build");
   await expect(page.getByLabel("Build name")).toHaveValue("");
 });

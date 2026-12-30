@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { IconPencil } from "@tabler/icons-react";
 import { HistoryForm } from "../HistoryForm";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
-import { MemberIconButton } from "../../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 import { BomDialog, Choice } from "../BomForms";
+import type { OpenedDialog } from "../RecordActions";
 import { useBomSave } from "../useBomSave";
 import type { TestAction, TestChange, TestRun, TestView } from "./model";
 
-const labels = {
+export const testLabels = {
   record: "Record run",
   correct: "Correct distance",
   report: "Report issue",
@@ -22,6 +21,7 @@ type Props = {
   save: (change: TestChange, retry: () => void) => Promise<boolean>;
   reload?: () => void;
   description: string;
+  opened?: OpenedDialog;
 } & (
   | { action: "record" }
   | { action: "correct"; run: TestRun }
@@ -64,7 +64,7 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
   }
   return <HistoryForm busy={busy} pending={pending} recorded={recorded} valid={valid} changed={changed}
     reload={reload} onChange={invalidate} onSubmit={saveDraft}
-    saveLabel={labels[action]}
+    saveLabel={testLabels[action]}
     reviewMessage={t("Test history or inventory changed. Review the current details.")}
     review={() => { invalidate(); setReviewed(current); }}>
     {action === "record" && <>
@@ -96,11 +96,10 @@ function TestForm(props: Props & { close: () => void; setBusy: (busy: boolean) =
 }
 
 export function TestDialog(props: Props) {
-  const title = labels[props.action];
+  const title = testLabels[props.action];
   const disabled = props.busy || !!props.reload;
   return <BomDialog title={title} submitLabel={title} primary={props.action === "record"} disabled={disabled}
-    description={props.description} trigger={props.action === "correct" ?
-      <MemberIconButton icon={IconPencil} label="Correct distance · {run}" values={{ run: props.description }} disabled={disabled} /> : undefined}>
+    description={props.description} opened={props.opened}>
     {(close, setBusy) => <TestForm {...props} close={close} setBusy={setBusy} />}
   </BomDialog>;
 }

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { focusBomTab } from "./focus";
 import { allowToastAction, EntryForm, revisionLabel } from "./BomForms";
 import { useBomSave, type SaveBom } from "./useBomSave";
 import type { BomPlacement, BomRevision, BomWorkspace } from "./types";
@@ -40,7 +41,8 @@ function RevisionUses({ data, placement }: Pick<Props, "data" | "placement">) {
 type DialogProps = Props & { trigger: HTMLButtonElement | null; close: () => void };
 function returnFocus(event: Event, trigger: HTMLButtonElement | null) {
   event.preventDefault();
-  (trigger?.isConnected ? trigger : document.querySelector<HTMLButtonElement>("[data-bom-placements-tab]"))?.focus();
+  if (trigger?.isConnected) trigger.focus();
+  else focusBomTab();
 }
 
 export function RemovePlacement({ data, placement, revision, save, reload, trigger, close }: DialogProps) {
