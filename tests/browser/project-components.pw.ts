@@ -472,7 +472,6 @@ test("the owners write down last year's approach, and next season reads this yea
 
   // The next season starts with a new project for the same subsystem.
   const next = "/projects/00000000-0000-4000-8000-000000000199";
-  await page.goto("/?memberRole=default");
   await page.evaluate(id => {
     const key = "helix-member-local-projects-v1";
     const data = JSON.parse(localStorage.getItem(key)!);
@@ -480,7 +479,7 @@ test("the owners write down last year's approach, and next season reads this yea
     localStorage.setItem(key, JSON.stringify({ ...data, season: "S28", projects: [...data.projects, { ...old, id, season: "S28", name: "S28 chassis" }],
       departments: data.departments.map((item: object) => ({ ...item, season: "S28" })) }));
   }, next.slice("/projects/".length));
-  await page.goto(`${next}?tab=design`);
+  await page.goto(`${next}?tab=design&memberRole=default`);
   await addComponent(page, "Wheel hubs");
   await expect(section).toContainText("S27");
   await expect(section).toContainText("Milled from one billet");
