@@ -167,6 +167,8 @@ test("finishing steps moves the parts on, and other members only read", async ({
   await expect(schedule(page).getByRole("button", { name: "Finish by" })).toHaveCount(0);
   await comment.fill("Leave room for the brake disc");
   await schedule(page).getByRole("button", { name: "Post comment" }).press("Enter");
+  // The comment shows once it is saved.
+  await expect(schedule(page).getByRole("list", { name: "Open comments" })).toContainText("Leave room for the brake disc");
   await page.reload();
   await expect(schedule(page).getByRole("list", { name: "Open comments" })).toContainText("Leave room for the brake disc");
   await expect(schedule(page).getByRole("checkbox")).toHaveCount(0);
