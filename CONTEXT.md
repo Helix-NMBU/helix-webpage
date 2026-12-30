@@ -33,7 +33,10 @@ A member assigned to lead a particular project. This assignment is distinct from
 A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A component with a finished design is locked, and the project lead can add its total to the project budget as one entry. Once the design is finished, its owners add the finished parts to a car build, and each one gets a part number that follows it from then on.
 
 **Concept**:
-One way to solve a component, with its own description, CAD link and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. Only the chosen concept reaches the budget and the bill of materials.
+One way to solve a component, with its own description, files and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. Only the chosen concept reaches the budget and the bill of materials.
+
+**Component files**:
+The files a concept hands in: CAD, drawings, production files and a design report. Drawings and production files are left out when every part is bought. A row is complete when it links to at least one file in Google Drive or is marked as not needed. Files can still change after the design is finished.
 
 **Stage**:
 One of the four parts of a component schedule: Design, Prepare, Production and Assembly. The type of a step decides its stage, so nobody sets it. Stages can overlap, but nothing after Design starts before a concept is chosen. A component is ready for production when its design is finished and every step in Prepare is done.
