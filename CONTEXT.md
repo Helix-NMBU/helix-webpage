@@ -38,6 +38,9 @@ One way to solve a component, with its own description, files and list of parts.
 **Component files**:
 The files a concept hands in: CAD, drawings, production files and a design report. Drawings and production files are left out when every part is bought. A row is complete when it links to at least one file in Google Drive or is marked as not needed. Files can still change after the design is finished.
 
+**Last year's approach**:
+What the owners of a component should know before they design it again: the chosen design, parts, files and feedback from the latest earlier season Helix has, and notes the owners write themselves. The earlier design is read-only, and the notes belong to this season's component.
+
 **Feedback**:
 Comments on a component, from a presentation such as the Concept Event or from any member at any time. Each one is about a concept or the whole component. The owners or a project lead check it off when it is handled, with an optional answer. A resolved comment is kept, so the reasons behind a design stay available.
 

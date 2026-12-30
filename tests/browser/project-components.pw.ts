@@ -439,6 +439,65 @@ test("finishing a design reminds about open comments without stopping it", async
   await expect(page.getByRole("list", { name: "Open comments" }).getByRole("listitem")).toHaveCount(1);
 });
 
+test("the owners write down last year's approach, and next season reads this year's design", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Wheel hubs");
+  const section = design(page).getByRole("region", { name: "Last year's approach" });
+  const toggle = section.getByRole("button", { name: "Last year's approach" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await section.getByRole("textbox", { name: "Notes about last year" }).fill("Stiff, but 200 g too heavy");
+  await section.getByRole("textbox", { name: "Link to last year's files" }).fill("http://example.com");
+  await expect(toast(page)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(toast(page)).toContainText("https://");
+  await section.getByRole("textbox", { name: "Link to last year's files" }).fill("https://example.com/report");
+  await page.keyboard.press("Enter");
+  await expect(section.getByRole("link", { name: "Open last year's files" })).toHaveAttribute("href", "https://example.com/report");
+  await field(page, "Description").fill("Milled from one billet");
+  await addItem(page, "Billet", "2", "1850");
+  await expect(field(page, "Item name")).toHaveCount(1);
+  await page.getByRole("textbox", { name: "Add a comment" }).fill("Add drainage holes");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByRole("list", { name: "Open comments" })).toContainText("drainage");
+  await design(page).getByRole("button", { name: "Attach file to CAD" }).click();
+  await dialog(page).getByRole("textbox", { name: "Google Drive link" }).fill("https://drive.google.com/file/d/hub-assembly/view");
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Hub assembly");
+  await page.keyboard.press("Enter");
+  await expect(design(page).getByRole("link", { name: "Hub assembly" })).toBeVisible();
+  await page.reload();
+  await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("Stiff, but 200 g too heavy");
+  await toggle.press("Enter");
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+
+  // Someone who does not own it reads the notes.
+  const address = page.url();
+  await page.goto(`${address}&memberRole=project_member`);
+  await expect(section).toContainText("200 g too heavy");
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+
+  // The next season starts with a new project for the same subsystem.
+  const next = "/projects/00000000-0000-4000-8000-000000000199";
+  await page.evaluate(id => {
+    const key = "helix-member-local-projects-v1";
+    const data = JSON.parse(localStorage.getItem(key)!);
+    const old = data.projects.find((item: { id: string }) => item.id.endsWith("000100"));
+    localStorage.setItem(key, JSON.stringify({ ...data, season: "S28", projects: [...data.projects, { ...old, id, season: "S28", name: "S28 chassis" }],
+      departments: data.departments.map((item: object) => ({ ...item, season: "S28" })) }));
+  }, next.slice("/projects/".length));
+  await page.goto(`${next}?tab=design&memberRole=default`);
+  await addComponent(page, "Wheel hubs");
+  await expect(section).toContainText("S27");
+  await expect(section).toContainText("Milled from one billet");
+  await expect(section).toContainText(/NOK\s3\s700/);
+  await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("");
+  await section.getByRole("button", { name: "1 part" }).press("Enter");
+  await expect(section.getByRole("list", { name: "Parts from S27" })).toContainText("Billet");
+  await section.getByRole("button", { name: "1 file" }).press("Enter");
+  await expect(section.getByRole("list", { name: "Files from S27" }).getByRole("link", { name: "Hub assembly" })).toHaveAttribute("href", "https://drive.google.com/file/d/hub-assembly/view");
+  await section.getByRole("button", { name: "1 comment" }).press("Enter");
+  await expect(section.getByRole("list", { name: "Feedback from S27" })).toContainText("Add drainage holes");
+});
+
 test("files are linked, marked as not needed and kept after the design is finished", async ({ page }) => {
   await page.goto(`${project}?tab=design`);
   await addComponent(page, "Uprights");

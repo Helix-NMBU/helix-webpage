@@ -26,6 +26,7 @@ import { useOpenComments } from "./FeedbackCount";
 import { FilesSection } from "./FilesSection";
 import { InlineField } from "./InlineField";
 import { ItemTable } from "./ItemTable";
+import { LastYearSection } from "./LastYearSection";
 import { useFeedback } from "./useFeedback";
 import { useProjectComponents } from "./useProjectComponents";
 
@@ -143,7 +144,7 @@ export function ProjectComponents({ project, directory, repository }: { project:
               onAdd={(buildId, itemIds) => void submit(change(dialog.component.id, current => ({ action: "addToBom", ...target(current), buildId, itemIds })))} />
             : dialog?.kind === "leaveBom" ? <Confirm title={t("Remove {name} from the bill of materials?", { name: dialog.component.name })} text={t("Part numbers are kept, but the statuses are lost.")} action={t("Remove")} busy={busy}
               onCancel={() => setDialog(undefined)} onConfirm={() => void submit(change(dialog.component.id, current => ({ action: "removeFromBom", ...target(current) })))} />
-            : dialog?.kind === "delete" ? <Confirm title={t("Delete {name}?", { name: dialog.component.name })} text={t("Its items, feedback and the steps nobody has started are deleted too.")} action={t("Delete")} busy={busy}
+            : dialog?.kind === "delete" ? <Confirm title={t("Delete {name}?", { name: dialog.component.name })} text={t("Its items, notes, feedback and the steps nobody has started are deleted too.")} action={t("Delete")} busy={busy}
               onCancel={() => setDialog(undefined)} onConfirm={() => void submit(change(dialog.component.id, current => ({ action: "deleteComponent", ...target(current) })), leave)} />
             : null}
         </DialogContent>
@@ -250,6 +251,7 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
         <Link to={`/production/schedule?component=${component.id}`} className="rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("Schedule")}</Link>
       </div>
     </div>
+    <LastYearSection componentId={component.id} designing={!readyAt} />
     {several && <>
       <ConceptTable concepts={concepts} selected={conceptId} address={conceptAddress} onAdd={mayAdd ? () => void addConcept() : undefined} />
       <div className="space-y-1">

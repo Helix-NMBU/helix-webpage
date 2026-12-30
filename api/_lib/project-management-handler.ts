@@ -4,6 +4,7 @@ import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createDriveFilesService } from "./drive-files-service.js";
 import { createComponentFeedbackService } from "./component-feedback-service.js";
+import { createLastYearService } from "./component-last-year-service.js";
 import { createComponentFilesService } from "./component-files-service.js";
 import { createProjectComponentsService } from "./project-components-service.js";
 import { createBomProjectServices } from "./bom-project-service.js";
@@ -65,6 +66,11 @@ export function createProjectHandler(
         checkPostSize(req, 20000);
         const feedback = createComponentFeedbackService(neonProjectDependencies());
         return res.status(200).json(await feedback(token, req.query.componentId, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "component-last-year") {
+        checkPostSize(req, 20000);
+        const lastYear = createLastYearService(neonProjectDependencies());
+        return res.status(200).json(await lastYear(token, req.query.componentId, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "component-files") {
         checkPostSize(req, 10000);
