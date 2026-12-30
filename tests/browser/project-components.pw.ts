@@ -459,6 +459,11 @@ test("the owners write down last year's approach, and next season reads this yea
   await page.getByRole("textbox", { name: "Add a comment" }).fill("Add drainage holes");
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByRole("list", { name: "Open comments" })).toContainText("drainage");
+  await design(page).getByRole("button", { name: "Attach file to CAD" }).click();
+  await dialog(page).getByRole("textbox", { name: "Google Drive link" }).fill("https://drive.google.com/file/d/hub-assembly/view");
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Hub assembly");
+  await page.keyboard.press("Enter");
+  await expect(design(page).getByRole("link", { name: "Hub assembly" })).toBeVisible();
   await page.reload();
   await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("Stiff, but 200 g too heavy");
   await toggle.press("Enter");
@@ -487,6 +492,77 @@ test("the owners write down last year's approach, and next season reads this yea
   await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("");
   await section.getByRole("button", { name: "1 part" }).press("Enter");
   await expect(section.getByRole("list", { name: "Parts from S27" })).toContainText("Billet");
+  await section.getByRole("button", { name: "1 file" }).press("Enter");
+  await expect(section.getByRole("list", { name: "Files from S27" }).getByRole("link", { name: "Hub assembly" })).toHaveAttribute("href", "https://drive.google.com/file/d/hub-assembly/view");
   await section.getByRole("button", { name: "1 comment" }).press("Enter");
   await expect(section.getByRole("list", { name: "Feedback from S27" })).toContainText("Add drainage holes");
+});
+
+test("files are linked, marked as not needed and kept after the design is finished", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  const files = design(page).getByRole("region", { name: /^Files/ });
+  const row = (name: string) => files.getByRole("listitem", { name, exact: true });
+  await expect(files.getByRole("listitem")).toHaveCount(4);
+  await expect(files.getByRole("heading")).toContainText("0/4");
+
+  const attach = files.getByRole("button", { name: "Attach file to CAD" });
+  await attach.press("Enter");
+  const address = dialog(page).getByRole("textbox", { name: "Google Drive link" });
+  await expect(address).toBeFocused();
+  await address.fill("https://example.com/upright");
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Upright assembly");
+  await page.keyboard.press("Enter");
+  // Refused text stays in the form.
+  await expect(toast(page)).toContainText("Paste a link to a file or folder in Google Drive.");
+  await expect(address).toHaveValue("https://example.com/upright");
+  await address.fill("https://drive.google.com/file/d/upright-assembly/view?usp=sharing");
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(row("CAD").getByRole("link", { name: "Upright assembly" })).toHaveAttribute("href", "https://drive.google.com/file/d/upright-assembly/view");
+
+  await act(page, "Design report", "Not needed", "menuitemcheckbox");
+  await expect(row("Design report")).toContainText("Not needed");
+  await expect(files.getByRole("heading")).toContainText("2/4");
+  await page.reload();
+  await expect(files.getByRole("heading")).toContainText("2/4");
+  await act(page, "Design report", "Not needed", "menuitemcheckbox");
+  await expect(files.getByRole("button", { name: "Attach file to Design report" })).toBeVisible();
+
+  // A new item is bought until it is marked as made in-house.
+  await addItem(page, "Billet", "1", "1850");
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+  await act(page, "Billet", "Made in-house", "menuitemcheckbox");
+  await expect(files.getByRole("listitem")).toHaveCount(4);
+  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await expect(field(page, "New item")).toHaveCount(0);
+
+  await files.getByRole("button", { name: "Attach file to Drawings" }).click();
+  await address.fill("https://drive.google.com/file/d/upright-drawing/view");
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Upright.pdf");
+  await dialog(page).getByRole("button", { name: "Attach file" }).click();
+  await expect(row("Drawings").getByRole("img", { name: "PDF" })).toBeVisible();
+
+  await act(page, "Upright.pdf", "Remove");
+  await page.keyboard.press("Escape");
+  await expect(files.getByRole("button", { name: "Actions for Upright.pdf" })).toBeFocused();
+  await act(page, "Upright.pdf", "Remove");
+  await dialog(page).getByRole("button", { name: "Remove file" }).press("Enter");
+  await expect(files.getByRole("heading")).toBeFocused();
+  await expect(files.getByRole("button", { name: "Attach file to Drawings" })).toBeVisible();
+});
+
+test("members who are not responsible for a component only open its files", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Wishbones");
+  const files = design(page).getByRole("region", { name: /^Files/ });
+  await files.getByRole("button", { name: "Attach file to CAD" }).click();
+  await dialog(page).getByRole("textbox", { name: "Google Drive link" }).fill("https://drive.google.com/file/d/wishbone-frame/view");
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Frame");
+  await page.keyboard.press("Enter");
+  await expect(files.getByRole("link", { name: "Frame" })).toBeVisible();
+  await page.goto(`${page.url()}&memberRole=project_member`);
+  await expect(files.getByRole("link", { name: "Frame" })).toBeVisible();
+  await expect(files.getByRole("listitem", { name: "Drawings" })).toContainText("Missing");
+  await expect(files.getByRole("button")).toHaveCount(0);
 });

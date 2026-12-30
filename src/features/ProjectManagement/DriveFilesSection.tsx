@@ -11,23 +11,13 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import {
-  DRIVE_TITLE_LIMIT, driveFileTitle, driveFolderLink, driveLink,
+  DRIVE_TITLE_LIMIT, driveFileTitle, driveFolderLink, driveIconKind, driveKindNames, driveLink,
   type DriveFile, type DriveFileAction, type DriveFiles, type DriveFilesRepository, type DriveFileTarget,
 } from "./drive-files";
 import { driveFiles } from "./drive-files-repository";
 import { ProjectRequestError } from "./repository";
-import { DriveFileIcon, type DriveIconKind } from "./DriveFileIcon";
+import { DriveFileIcon } from "./DriveFileIcon";
 
-const kindNames: Record<DriveIconKind, string> = {
-  document: "Document", spreadsheet: "Spreadsheet", presentation: "Presentation", form: "Form", folder: "Folder", pdf: "PDF", file: "File",
-};
-/** A Drive link does not say what an uploaded file is, but its name often does. */
-function kindOf({ url, title }: DriveFile): DriveIconKind {
-  try {
-    const { kind } = driveLink(url);
-    return kind === "file" && /\.pdf$/i.test(title) ? "pdf" : kind;
-  } catch { return "file"; }
-}
 const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 const linkStyle = "rounded underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -127,10 +117,10 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
         {data.files.length ? (
           <ul aria-label={t("Attached files")} className="divide-y rounded-lg border">
             {data.files.map(file => {
-              const kind = kindOf(file);
+              const kind = driveIconKind(file);
               return (
                 <li key={file.id} className="flex min-h-11 items-center gap-3 px-3 py-1.5 text-sm">
-                  <DriveFileIcon kind={kind} label={t(kindNames[kind])} className="size-5 shrink-0" />
+                  <DriveFileIcon kind={kind} label={t(driveKindNames[kind])} className="size-5 shrink-0" />
                   <a href={file.url} {...external} className={`min-w-0 flex-1 break-words rounded${phoneTarget} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>{file.title}</a>
                   {!compact && <MemberIconButton icon={IconX} label="Remove {name}" values={{ name: file.title }} disabled={busy} onClick={() => show(file)} />}
                 </li>
@@ -146,16 +136,7 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
         }}>
           {dialog === "attach" ? <AttachForm folderUrl={folderUrl} busy={busy} onAttach={change} onInvalid={fail} onCancel={() => setDialog(undefined)} />
             : dialog === "folder" ? <FolderForm current={folderUrl} busy={busy} onSave={change} onInvalid={fail} onCancel={() => setDialog(undefined)} />
-            : dialog ? <>
-              <DialogHeader>
-                <DialogTitle>{t("Remove file?")}</DialogTitle>
-                <DialogDescription className="break-words">{t("“{name}” stays in Google Drive. Only the link here is removed.", { name: dialog.title })}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog(undefined)}>{t("Cancel")}</Button>
-                <Button type="button" variant="destructive" disabled={busy} onClick={() => void change({ action: "removeFile", fileId: dialog.id })}>{t("Remove file")}</Button>
-              </DialogFooter>
-            </> : null}
+            : dialog ? <RemoveFile name={dialog.title} busy={busy} onRemove={() => void change({ action: "removeFile", fileId: dialog.id })} onCancel={() => setDialog(undefined)} /> : null}
         </DialogContent>
       </Dialog>
     </section>
@@ -164,7 +145,23 @@ export function DriveFilesSection({ target, repository = driveFiles }: { target:
 
 interface FormProps { busy: boolean; onInvalid: (error: unknown) => void; onCancel: () => void }
 
-function AttachForm({ folderUrl, busy, onAttach, onInvalid, onCancel }: FormProps & { folderUrl: string | null; onAttach: (action: DriveFileAction) => Promise<void> }) {
+export function RemoveFile({ name, busy, onRemove, onCancel }: { name: string; busy: boolean; onRemove: () => void; onCancel: () => void }) {
+  const { t } = useMemberLanguage();
+  return <>
+    <DialogHeader>
+      <DialogTitle>{t("Remove file?")}</DialogTitle>
+      <DialogDescription className="break-words">{t("“{name}” stays in Google Drive. Only the link here is removed.", { name })}</DialogDescription>
+    </DialogHeader>
+    <DialogFooter>
+      <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{t("Cancel")}</Button>
+      <Button type="button" variant="destructive" disabled={busy} onClick={onRemove}>{t("Remove file")}</Button>
+    </DialogFooter>
+  </>;
+}
+
+export function AttachForm({ heading = "Attach file", folderUrl, busy, onAttach, onInvalid, onCancel }: FormProps & {
+  heading?: string; folderUrl: string | null; onAttach: (action: Extract<DriveFileAction, { action: "attachFile" }>) => Promise<unknown>;
+}) {
   const { t } = useMemberLanguage();
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
@@ -176,7 +173,7 @@ function AttachForm({ folderUrl, busy, onAttach, onInvalid, onCancel }: FormProp
   return (
     <form className="space-y-4" onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>{t("Attach file")}</DialogTitle>
+        <DialogTitle>{t(heading)}</DialogTitle>
         <DialogDescription>{t(folderUrl
           ? "Save the file in the project’s Drive folder first. Then copy its link in Drive and paste it here."
           : "Save the file in the right place in the season’s shared drive first. Then copy its link in Drive and paste it here.")}</DialogDescription>

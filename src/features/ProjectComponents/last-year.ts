@@ -1,5 +1,6 @@
 import { ComponentInputError, secureLink, type ComponentItem } from "./components.js";
 import type { FeedbackEvent } from "./feedback.js";
+import type { ComponentFile } from "./files.js";
 
 /** The chosen design from the latest earlier season that Helix has. */
 export interface PreviousDesign {
@@ -7,10 +8,10 @@ export interface PreviousDesign {
   /** Empty when it was the only concept. */
   concept: string;
   description: string;
-  link: string | null;
   reason: string;
   owners: string[];
   items: ComponentItem[];
+  files: Omit<ComponentFile, "conceptId">[];
   /** About this design or the whole component. The answer is empty when nobody wrote one. */
   comments: { id: string; body: string; event: FeedbackEvent | null; answer: string }[];
 }

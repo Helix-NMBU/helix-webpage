@@ -6,9 +6,12 @@ import { cn } from "@libs/lib/utils";
 import { formatNok } from "../Finance/money";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useSharedRecord } from "../MemberPlatform/useSharedRecord";
+import { driveIconKind, driveKindNames } from "../ProjectManagement/drive-files";
+import { DriveFileIcon } from "../ProjectManagement/DriveFileIcon";
 import { ComponentInputError, componentTotals } from "./components";
 import { Cost } from "./Cost";
 import { FEEDBACK_EVENTS } from "./feedback";
+import { COMPONENT_FILE_ROWS } from "./files";
 import { InlineField } from "./InlineField";
 import { NOTES_LIMIT, type LastYear, type LastYearChange, type PreviousDesign } from "./last-year";
 import { lastYearRepository } from "./last-year-repository";
@@ -34,7 +37,7 @@ function OpenLink({ href, label, children }: { href: string; label: string; chil
 
 function Previous({ previous }: { previous: PreviousDesign }) {
   const { t } = useMemberLanguage();
-  const { season, concept, description, link, reason, owners, items, comments } = previous;
+  const { season, concept, description, reason, owners, items, files, comments } = previous;
   const { expected, unpriced } = componentTotals(items);
   const cost = formatNok(expected).replace(/,00$/, "");
   return <div className="space-y-1 text-sm">
@@ -42,7 +45,6 @@ function Previous({ previous }: { previous: PreviousDesign }) {
       <span className="font-medium wrap-anywhere">{season}{concept && ` · ${concept}`}</span>
       {owners.length > 0 && <span className="text-muted-foreground wrap-anywhere">{owners.join(", ")}</span>}
       {unpriced < items.length && <span className="tabular-nums">{unpriced ? t("From {amount}", { amount: cost }) : cost}</span>}
-      {link && <OpenLink href={link} label={t("Open CAD from {season}", { season })}>{t("CAD")}</OpenLink>}
     </p>
     {description && <p className="whitespace-pre-wrap leading-relaxed wrap-anywhere">{description}</p>}
     {reason && <p className="whitespace-pre-wrap wrap-anywhere"><span className="text-muted-foreground">{t("Chosen because")}</span> {reason}</p>}
@@ -52,6 +54,16 @@ function Previous({ previous }: { previous: PreviousDesign }) {
         <span className="tabular-nums text-muted-foreground">{item.quantity}</span>
         <span className="w-24 text-right tabular-nums"><Cost items={[{ ...item, extra: false }]} /></span>
       </li>)}</ul>
+    </Fold>}
+    {files.length > 0 && <Fold label={t(files.length === 1 ? "1 file" : "{count} files", { count: files.length })}>
+      <ul aria-label={t("Files from {season}", { season })} className="divide-y">{files.map(file => {
+        const icon = driveIconKind(file);
+        return <li key={file.id} className="flex items-center gap-2 py-1.5">
+          <DriveFileIcon kind={icon} label={t(driveKindNames[icon])} className="size-4 shrink-0" />
+          <a href={file.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 rounded wrap-anywhere hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{file.title}</a>
+          <span className="text-muted-foreground">{t(COMPONENT_FILE_ROWS.find(row => row.kind === file.kind)!.label)}</span>
+        </li>;
+      })}</ul>
     </Fold>}
     {comments.length > 0 && <Fold label={t(comments.length === 1 ? "1 comment" : "{count} comments", { count: comments.length })}>
       <ul aria-label={t("Feedback from {season}", { season })} className="divide-y">{comments.map(comment => <li key={comment.id} className="space-y-0.5 py-2">

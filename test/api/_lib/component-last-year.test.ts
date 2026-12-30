@@ -15,7 +15,7 @@ const earlier = { S25: id(125), S26: id(126), spare: id(127) };
 async function past(season: string, projectId: string, description: string, { ready = true, chosen = true, subsystem = uprights } = {}) {
   const component = randomUUID(), concept = randomUUID();
   await db.query("insert into project_management.project_components(id,project_id,subsystem_id,ready_at) values($1,$2,$3,$4)", [component, projectId, subsystem, ready ? "2026-01-10" : null]);
-  await db.query("insert into project_management.project_component_concepts(id,component_id,name,description,link,chosen,reason) values($1,$2,$3,$4,'https://example.com/cad',$5,'Lightest')", [concept, component, `${season} concept`, description, chosen]);
+  await db.query("insert into project_management.project_component_concepts(id,component_id,name,description,chosen,reason) values($1,$2,$3,$4,$5,'Lightest')", [concept, component, `${season} concept`, description, chosen]);
   return { component, concept };
 }
 
@@ -71,9 +71,12 @@ it("shows the design that was chosen in the latest earlier season", async () => 
     (gen_random_uuid(),$1,'Billet',2,185000,'make','Metal shop'),(gen_random_uuid(),$2,'Tube',1,null,'buy','')`, [concept, rejected]);
   await db.query(`insert into project_management.component_feedback(component_id,concept_id,author_id,body,event,resolved_at,answer) values
     ($1,$2,$4,'Add drainage','design',now(),'Two holes'),($1,null,$4,'Order early',null,null,''),($1,$3,$4,'Welds crack',null,null,'')`, [component, concept, rejected, author]);
+  await db.query(`insert into project_management.component_files(concept_id,kind,title,url,added_by) values
+    ($1,'drawing','Upright.pdf','https://drive.google.com/file/d/upright-drawing/view',$3),($2,'cad','Welded','https://drive.google.com/file/d/welded-frame/view',$3)`, [concept, rejected, author]);
   expect((await lastYear("viewer")).previous).toEqual({
-    season: "S26", concept: "S26 concept", description: "Milled", link: "https://example.com/cad", reason: "Lightest", owners: ["colleague"],
+    season: "S26", concept: "S26 concept", description: "Milled", reason: "Lightest", owners: ["colleague"],
     items: [{ id: expect.any(String), description: "Billet", quantity: 2, unitOre: "185000", source: "make", supplier: "Metal shop", link: null, extra: false }],
+    files: [{ id: expect.any(String), kind: "drawing", title: "Upright.pdf", url: "https://drive.google.com/file/d/upright-drawing/view" }],
     comments: [{ id: expect.any(String), body: "Add drainage", event: "design", answer: "Two holes" }, { id: expect.any(String), body: "Order early", event: null, answer: "" }],
   });
   // A component from an earlier season is only read through the current one.

@@ -1,6 +1,6 @@
 -- What a new owner of a component should know from last year: the design that was chosen the last time Helix has one,
 -- and what the owners write down themselves, for seasons before components were in Helix.
--- Requires: 127 (concepts) and 129 (feedback).
+-- Requires: 127 (concepts), 129 (feedback) and 131 (files).
 begin;
 
 create table project_management.component_last_year (
@@ -16,13 +16,15 @@ revoke all on project_management.component_last_year from public;
 -- The latest earlier season where the same subsystem got a chosen concept. A finished design counts before one that was left.
 create function project_management.previous_component(p_component uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog as $$
-  select jsonb_build_object('season',p.season,'concept',n.name,'description',n.description,'link',n.link,'reason',n.reason,
+  select jsonb_build_object('season',p.season,'concept',n.name,'description',n.description,'reason',n.reason,
     'owners',coalesce((select jsonb_agg(coalesce(m.full_name,r.recorded_name) order by lower(coalesce(m.full_name,r.recorded_name)))
       from project_management.vehicle_subsystem_responsibilities r left join identity.members m on m.id=r.member_id
       where r.subsystem_id=t.subsystem_id and r.season_code=p.season),'[]'::jsonb),
     'items',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'description',i.description,'quantity',i.quantity,'unitOre',i.unit_ore::text,
         'source',i.source,'supplier',i.supplier,'link',i.link,'extra',i.extra) order by i.position)
       from project_management.project_component_items i where i.concept_id=n.id),'[]'::jsonb),
+    'files',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'kind',f.kind,'title',f.title,'url',f.url) order by f.position)
+      from project_management.component_files f where f.concept_id=n.id),'[]'::jsonb),
     'comments',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'body',f.body,'event',f.event,'answer',f.answer) order by f.position)
       from project_management.component_feedback f where f.component_id=t.id and (f.concept_id is null or f.concept_id=n.id)),'[]'::jsonb))
   from project_management.project_components current join project_management.projects now on now.id=current.project_id
