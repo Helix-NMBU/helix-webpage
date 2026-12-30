@@ -11,6 +11,17 @@ export interface DriveFilesRepository {
   change(target: DriveFileTarget, action: DriveFileAction): Promise<DriveFiles>;
 }
 
+export type DriveIconKind = DriveFileKind | "pdf";
+export const driveKindNames: Record<DriveIconKind, string> = {
+  document: "Document", spreadsheet: "Spreadsheet", presentation: "Presentation", form: "Form", folder: "Folder", pdf: "PDF", file: "File",
+};
+/** A Drive link does not say what an uploaded file is, but its name often does. */
+export function driveIconKind({ url, title }: Pick<DriveFile, "url" | "title">): DriveIconKind {
+  try {
+    const { kind } = driveLink(url);
+    return kind === "file" && /\.pdf$/i.test(title) ? "pdf" : kind;
+  } catch { return "file"; }
+}
 export const DRIVE_TITLE_LIMIT = 200;
 const editors: Record<string, DriveFileKind> = {
   document: "document", spreadsheets: "spreadsheet", presentation: "presentation", forms: "form", drawings: "file",
