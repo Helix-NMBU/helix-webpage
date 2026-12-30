@@ -24,7 +24,7 @@ function taskLinksSql(linkedOnly: boolean) {
       select array(select x.placement_id from project_management.bom_task_links x
         where x.season_code=t.season and x.project_id=t.project_id and x.task_id=t.id order by x.placement_id) as ids
     ) task_placements
-    where t.season=p.season and t.project_id=p.id and t.kind='task'
+    where t.season=p.season and t.project_id=p.id and t.kind='task' and not project_management.is_suggested(t.id)
       and project_management.can_access_task(b."viewerId",t.id)
       ${linkedOnly ? "and cardinality(task_placements.ids)>0" : ""}),'[]')`;
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 import { createCvServices } from "../api/_lib/member-cv-service.js";
 import { createWorkspaceServices } from "../api/_lib/workspace-service.js";
 
@@ -18,6 +19,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL("../db/migrations/011_finance_core.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
+  await db.exec(emptySchedule);
   const operator = "10000000-0000-4000-8000-000000000003";
   await db.query('insert into neon_auth."user" values($1,$2,$3,true,false)', [operator,"Test Operator","operator@helixnmbu.no"]);
   await db.query(`insert into neon_auth.account("accountId","providerId","userId") values('operator-sub','google',$1)`, [operator]);

@@ -16,11 +16,12 @@ export const rowLink = "outline-none after:absolute after:inset-0 after:rounded-
 export const stageName = (stage: Stage, language: PlatformLanguage) => stage === "assembly" ? taskTypeName(stage, language) : language === "nb" ? scheduleNorwegian[STAGE_LABELS[stage]] ?? STAGE_LABELS[stage] : STAGE_LABELS[stage];
 
 /** The status of a component's steps in one stage, and when the last open one has to be finished. */
-function Progress({ status, done = 0, total = 0, finish, late }: { status: TaskStatus; done?: number; total?: number; finish?: string; late?: boolean }) {
+function Progress({ status, suggested, done = 0, total = 0, finish, late }: { status: TaskStatus; suggested?: boolean; done?: number; total?: number; finish?: string; late?: boolean }) {
   const { t } = useMemberLanguage();
-  return <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" title={t(STATUS_LABELS[status])}>
-    <TaskStatusIcon status={status} /><span className="sr-only">{t(STATUS_LABELS[status])}</span>
-    {total > 1 && status !== "done" && <span className="text-muted-foreground">{done}/{total}</span>}
+  const name = suggested ? t("Suggested") : t(STATUS_LABELS[status]);
+  return <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" title={name}>
+    <TaskStatusIcon status={suggested ? "backlog" : status} /><span className="sr-only">{name}</span>
+    {!suggested && total > 1 && status !== "done" && <span className="text-muted-foreground">{done}/{total}</span>}
     {finish && <span className="text-muted-foreground"><Day date={finish} late={late} /></span>}
   </span>;
 }
@@ -44,7 +45,7 @@ export function ScheduleGrid({ schedule, plan, address, onPlan }: { schedule: Sc
         <TableCell className="min-w-44 whitespace-normal break-words"><Link to={address(component.id)} className={rowLink}>
           <span className="font-medium">{component.name}</span> <span className="ml-1 text-muted-foreground">{projects.get(component.projectId)}</span></Link></TableCell>
         <TableCell className="text-right tabular-nums">{component.due ? <Slack days={plan.slack.get(component.id)} />
-          : canPlan(schedule, component) && <Button type="button" size="sm" variant="outline" className="relative z-10 h-7" aria-label={t("Plan {name}", { name: component.name })} onClick={() => onPlan(component.id)}>{t("Create plan")}</Button>}</TableCell>
+          : canPlan(schedule, component) && <Button type="button" size="sm" variant="outline" className="relative z-10 h-7" aria-label={t("Plan {name}", { name: component.name })} onClick={() => onPlan(component.id)}>{t("Suggest plan")}</Button>}</TableCell>
         <TableCell className="pr-6 text-right tabular-nums">{component.due && <Day date={component.due} />}</TableCell>
         {STAGES.map(stage => {
           const progress = stages.get(stage);

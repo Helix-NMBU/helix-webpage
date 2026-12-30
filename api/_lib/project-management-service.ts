@@ -41,7 +41,7 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     left join neon_auth."user" u on u.id = m.auth_user_id
     where (eligible.active or exists(select 1 from project_management.department_members dm where dm.member_id=m.id)) and ((m.auth_user_id is null and m.google_sub is null) or (u.banned is not true and u."emailVerified" is true and lower(u.email) = m.email
       and exists(select 1 from neon_auth.account linked where linked."userId" = u.id and linked."providerId" = 'google' and linked."accountId" = m.google_sub)))),'[]'::jsonb) as members,
-  coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'componentId',s.component_id,'due',s.due,'status',s.status,'days',s.days,'waitsFor',s.waits_for,'startedOn',s.started_on))
+  coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'componentId',s.component_id,'due',s.due,'status',s.status,'days',s.days,'waitsFor',s.waits_for,'startedOn',s.started_on,'suggested',s.suggested))
     from project_management.schedule_steps(project_management.current_season()) s),'[]'::jsonb) as steps
   from identity.members viewer left join project_management.access a on viewer.id=a.member_id
   join neon_auth."user" auth on auth.id = viewer.auth_user_id
@@ -72,6 +72,7 @@ export function projectError(error: unknown): never {
   if (message.includes("season_schedule_invalid")) throw new MemberCvError(400, "Keep phase dates within the season and start testing at Car Unveiling.");
   if (message.includes("project_conflict") || code === "23505") throw new MemberCvError(409, "This task or project changed. Reload the workspace before saving again.");
   if (message.includes("projects_require_lead")) throw new MemberCvError(400, "Assign at least one project Lead before saving.");
+  if (message.includes("component_step_suggested")) throw new MemberCvError(409, "Confirm the plan for this stage first.");
   if (message.includes("component_choice_open")) throw new MemberCvError(409, "Choose the concept under Design in the project.");
   if (message.includes("component_concept_undecided")) throw new MemberCvError(409, "Choose a concept before starting this.");
   if (message.includes("project_invalid_reference") || code === "23503") throw new MemberCvError(400, "Choose an eligible assignee and a milestone in the same project and area. Place milestones in a project before assigning tasks. Linked milestones cannot be moved or converted while their tasks would become invalid.");
@@ -82,7 +83,7 @@ export function projectError(error: unknown): never {
 
 export function createProjectServices(deps: { db: CvDatabase; authenticate(token: string): Promise<WorkspaceIdentity> }): ProjectServices {
   async function read(identity: WorkspaceIdentity): Promise<ProjectWorkspace> {
-    const [row] = (await deps.db.query<ProjectWorkspace & { steps: (PlannedStep & { due: string })[] }>(workspaceSql, [identity.userId, identity.googleSub, identity.email])).rows;
+    const [row] = (await deps.db.query<ProjectWorkspace & { steps: (PlannedStep & { due: string; suggested: boolean })[] }>(workspaceSql, [identity.userId, identity.googleSub, identity.email])).rows;
     if (!row) throw new MemberCvError(403, "Project management access is required. Contact your project manager.");
     const { steps, ...workspace } = row;
     return withStepDeadlines(workspace, steps);

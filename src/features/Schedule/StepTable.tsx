@@ -26,6 +26,7 @@ const wideOnly = "hidden @3xl:table-cell";
 export function StatusSelect({ step, canChange, onChange }: { step: Step; canChange: boolean; onChange: (status: TaskStatus) => void }) {
   const { t } = useMemberLanguage();
   const name = t(STATUS_LABELS[step.status]);
+  if (step.suggested) return <span className="flex size-7 shrink-0 items-center justify-center" title={t("Suggested")}><TaskStatusIcon status="backlog" /><span className="sr-only">{t("Suggested")}</span></span>;
   if (!canChange) return <span className="flex size-7 shrink-0 items-center justify-center" title={name}><TaskStatusIcon status={step.status} /><span className="sr-only">{name}</span></span>;
   const options = [...new Set<TaskStatus>([...STEP_STATUSES, step.status])];
   return <Select value={step.status} onValueChange={status => onChange(status as TaskStatus)}>
@@ -44,7 +45,7 @@ function TypeSelect({ step, onChange }: { step: Step; onChange: (type: TaskType)
   </Select>;
 }
 
-function People({ step, members, eligible, disabled, onSave }: { step: Step; members: ProjectMember[]; eligible: ProjectMember[]; disabled: boolean; onSave: (ids: string[]) => Promise<boolean> }) {
+export function People({ step, members, eligible, disabled, onSave }: { step: Step; members: ProjectMember[]; eligible: ProjectMember[]; disabled: boolean; onSave: (ids: string[]) => Promise<boolean> }) {
   const { t } = useMemberLanguage();
   const [draft, setDraft] = useState<string[]>();
   if (disabled) return step.assigneeIds.length ? <AssigneeAvatars assigneeIds={step.assigneeIds} members={members} /> : <span className="text-muted-foreground">–</span>;
@@ -200,7 +201,7 @@ export function StepTable({ steps, allSteps, dates, delays, members, eligible, c
             <TableCell className="text-right tabular-nums">{open ? <Day date={planned.latest} /> : <span className="text-muted-foreground">–</span>}</TableCell>
             <TableCell className={cn("text-right tabular-nums", open && planned.critical && "font-medium")}><Slack days={planned?.slack} /></TableCell>
             {(canEdit || opensTasks) && <TableCell className="px-0"><MemberActionsMenu name={step.title} actions={[
-              ...(opensTasks ? [{ label: "Open task", onSelect: () => void navigate(`/tasks/${step.id}`, { state: { from: pathname + search } }) }] : []),
+              ...(opensTasks && !step.suggested ? [{ label: "Open task", onSelect: () => void navigate(`/tasks/${step.id}`, { state: { from: pathname + search } }) }] : []),
               ...(canEdit ? [{ label: "Remove", destructive: true, onSelect: () => { adding.current?.focus(); void onRemove(step.id); } }] : []),
             ]} /></TableCell>}
           </TableRow>;

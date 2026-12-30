@@ -3,8 +3,8 @@ import type { ProjectWorkspace, Task } from "../ProjectManagement/types";
 import { withStepDeadlines } from "./deadlines";
 import { applyScheduleChange, canPlan, columnStatus, componentStages, finishDesign, followConcepts, partStagesFrom, planSchedule, usualSteps, type Schedule, type ScheduledComponent, type Step } from "./schedule";
 
-const step = (id: string, changes: Partial<Step> = {}): Step => ({ id, componentId: "hub", title: id, type: "manufacturing", status: "todo", days: 1, machine: "", waitsFor: [], assigneeIds: [], startedOn: null, revision: 1, ...changes });
-const component: ScheduledComponent & { due: string } = { id: "hub", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null };
+const step = (id: string, changes: Partial<Step> = {}): Step => ({ id, componentId: "hub", title: id, type: "manufacturing", status: "todo", days: 1, machine: "", waitsFor: [], assigneeIds: [], startedOn: null, revision: 1, suggested: false, ...changes });
+const component: ScheduledComponent & { due: string } = { id: "hub", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null, confirmations: [] };
 const schedule = (changes: Partial<Schedule> = {}): Schedule => ({
   season: "S27", viewerId: "me", closed: false, seasonEnd: "2027-04-01", members: [], components: [component],
   projects: [{ id: "rear", name: "Rear", access: "member", deadline: null, memberIds: ["me", "other"] }], steps: [step("order", { type: "procurement" }), step("make", { waitsFor: ["order"] }), step("fit", { type: "assembly", waitsFor: ["make"] })], ...changes,
@@ -50,6 +50,69 @@ it("makes a first plan that fits how the parts are made", () => {
   // A component that is still being designed gets its design steps too.
   expect(usualSteps({ ...component, sources: [], readyAt: null }, ["me"], () => String(next++)).map(item => item.type).slice(0, 3)).toEqual(["design", "design-review", "procurement"]);
   expect(steps(["buy"])[1]).toMatchObject({ assigneeIds: ["me"], waitsFor: [expect.any(String)] });
+});
+
+describe("a suggested plan", () => {
+  const suggested = (type: Step["type"], id: string, waitsFor: string[] = []) => step(id, { type, waitsFor, suggested: true });
+  const from = schedule({ members: [{ id: "me", name: "Me" }], components: [{ ...component, readyAt: null }], steps: [suggested("design", "draw"), suggested("procurement", "order", ["draw"]), suggested("preparation", "book", ["order"]), suggested("manufacturing", "make", ["book"])] });
+  const confirm = (schedule: Schedule, stage: "design" | "prepare" | "production" | "assembly") => applyScheduleChange(schedule, { action: "confirmStage", componentId: "hub", stage });
+  const flags = ({ steps }: Schedule) => Object.fromEntries(steps.map(item => [item.id, item.suggested]));
+  const add = (schedule: Schedule, type: Step["type"], last?: true) => applyScheduleChange(schedule, { action: "addStep", componentId: "hub", id: "new", fields: { ...fields, type }, ...last && { last } });
+
+  it("is confirmed one stage at a time, in any order", () => {
+    const after = confirm(from, "prepare");
+    expect(flags(after)).toEqual({ draw: true, order: false, book: false, make: true });
+    expect(after.steps.map(item => item.revision)).toEqual([1, 2, 2, 1]);
+    expect(after.components[0].confirmations).toEqual([{ stage: "prepare", name: "Me", at: expect.any(String) }]);
+    expect(() => confirm(after, "prepare")).toThrow("already confirmed");
+    expect(() => confirm(from, "assembly")).toThrow("already confirmed");
+    expect(() => confirm({ ...from, viewerId: "other" }, "design")).toThrow("Only the owners");
+  });
+  it("can be edited but not worked on", () => {
+    expect(() => applyScheduleChange(from, { action: "setStatus", id: "draw", expectedRevision: 1, status: "in_progress" })).toThrow("Confirm the plan for this stage first.");
+    expect(applyScheduleChange(from, { action: "saveStep", id: "draw", expectedRevision: 1, fields: { ...fields, type: "design" } }).steps[0]).toMatchObject({ title: "New", suggested: true });
+    expect(applyScheduleChange(confirm(from, "design"), { action: "setStatus", id: "draw", expectedRevision: 2, status: "in_progress" }).steps[0].status).toBe("in_progress");
+  });
+  it("decides whether new and moved steps are suggested too", () => {
+    const after = confirm(from, "prepare");
+    expect(flags(add(from, "preparation")).new).toBe(true);
+    expect(flags(add(after, "preparation")).new).toBe(false);
+    // Nothing is confirmed in an empty stage, unless it was before the last step went away.
+    expect(flags(add(after, "assembly")).new).toBe(true);
+    const emptied = { ...after, steps: after.steps.filter(item => !["order", "book"].includes(item.id)) };
+    expect(flags(add(emptied, "preparation")).new).toBe(false);
+    const move = (id: string, type: Step["type"]) => flags(applyScheduleChange(after, { action: "saveStep", id, expectedRevision: after.steps.find(item => item.id === id)!.revision, fields: { ...fields, type } }))[id];
+    expect([move("make", "procurement"), move("book", "manufacturing"), move("book", "procurement")]).toEqual([false, true, false]);
+  });
+  it("gets steps at the end of a stage, before whatever follows", () => {
+    const { steps } = add(from, "preparation", true);
+    expect(Object.fromEntries(steps.map(item => [item.id, item.waitsFor]))).toEqual({ draw: [], order: ["draw"], book: ["order"], make: ["new"], new: ["book"] });
+    expect(add(from, "assembly", true).steps.slice(-1)[0].waitsFor).toEqual([]);
+  });
+  it("waits for a concept after the design, and leaves nothing of the concepts that were not chosen", () => {
+    const concepts = [{ id: "steel", name: "Steel", chosen: false, stepId: null }, { id: "wood", name: "Wood", chosen: false, stepId: null }];
+    let next = 0;
+    const undecided = { ...from, components: [{ ...from.components[0], concepts }] };
+    const explored = followConcepts(undecided, "hub", component, () => `new${next++}`);
+    expect(explored.steps.slice(4).every(item => item.suggested)).toBe(true);
+    const planned = { ...undecided, components: [{ ...undecided.components[0], concepts: explored.concepts, choiceStepId: explored.choiceStepId }], steps: explored.steps };
+    expect(() => confirm(planned, "prepare")).toThrow("Choose a concept before confirming this.");
+    expect(() => confirm(planned, "design")).not.toThrow();
+    const decided = { ...planned, components: [{ ...planned.components[0], concepts: explored.concepts.map(item => ({ ...item, chosen: item.id === "steel" })) }] };
+    const after = followConcepts(decided, "hub", planned.components[0], () => `new${next++}`);
+    expect(after.steps.slice(4).map(item => [item.title, item.status, item.suggested])).toEqual([["Explore Steel", "done", false], ["Choose concept for Hub", "done", false]]);
+    expect(after.concepts[1].stepId).toBeNull();
+    const again = followConcepts({ ...planned, steps: after.steps, components: [{ ...planned.components[0], concepts: after.concepts.map(item => ({ ...item, chosen: false })) }] }, "hub", decided.components[0], () => `new${next++}`);
+    expect(again.steps.slice(4).map(item => [item.title, item.status, item.suggested])).toEqual([["Explore Steel", "done", false], ["Choose concept for Hub", "todo", true], ["Explore Wood", "todo", true]]);
+  });
+  it("is confirmed by finishing the design", () => {
+    expect(finishDesign({ ...from, components: [{ ...from.components[0], readyAt: "2027-01-04" }] }, "hub").map(item => [item.status, item.suggested])).toEqual([["done", false], ["todo", true], ["todo", true], ["todo", true]]);
+  });
+  it("is not a task for anybody", () => {
+    const workspace = { tasks: [{ id: "draw", deadline: null }, { id: "order", deadline: null }], progressEvents: [{ taskId: "draw" }, { taskId: "order" }] } as unknown as ProjectWorkspace;
+    const shown = withStepDeadlines(workspace, confirm(from, "prepare").steps.map(item => ({ ...item, due: component.due })));
+    expect([shown.tasks.map(task => task.id), shown.progressEvents.map(event => event.taskId)]).toEqual([["order"], ["order"]]);
+  });
 });
 
 describe("the concepts of a component", () => {

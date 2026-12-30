@@ -34,13 +34,15 @@ const scheduleSql = `
           where r.subsystem_id=c.subsystem_id and r.season_code=s.code),'[]'),
         'sources',coalesce((select jsonb_agg(distinct i.source) from project_management.project_component_items i
           join project_management.project_component_concepts n on n.id=i.concept_id where n.component_id=c.id and n.chosen),'[]'),
+        'confirmations',(select coalesce(jsonb_agg(jsonb_build_object('stage',f.stage,'name',i.full_name,'at',f.confirmed_at)),'[]')
+          from project_management.stage_confirmations f left join identity.members i on i.id=f.confirmed_by where f.component_id=c.id),
         'choiceStepId',c.choice_task_id,'concepts',(select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'name',n.name,'chosen',n.chosen,'stepId',n.task_id) order by n.position),'[]')
           from project_management.project_component_concepts n where n.component_id=c.id)) order by lower(v.name),c.id)
       from project_management.project_components c join scope p on p.id=c.project_id
       join project_management.vehicle_components v on v.id=c.subsystem_id left join project_management.vehicle_components parent on parent.id=v.parent_id
       left join project_management.tasks m on m.id=c.milestone_id),'[]') as components,
     coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'componentId',x.component_id,'title',t.title,'type',coalesce(t.task_type,'general'),'status',t.status,
-        'days',x.days,'machine',x.machine,'waitsFor',x.waits_for,'startedOn',x.started_on,'revision',t.revision,
+        'days',x.days,'machine',x.machine,'waitsFor',x.waits_for,'startedOn',x.started_on,'suggested',x.suggested,'revision',t.revision,
         'assigneeIds',coalesce((select jsonb_agg(a.member_id order by a.member_id) from project_management.task_assignees a where a.task_id=t.id),'[]')) order by t.created_at,t.id)
       from project_management.schedule_steps(s.code) x join project_management.tasks t on t.id=x.id),'[]') as steps
   from season s`;
@@ -59,9 +61,9 @@ async function saveAssignees(db: CvDatabase, id: string, assigneeIds: string[]) 
   await db.query("delete from project_management.task_assignees where task_id=$1", [id]);
   await db.query("insert into project_management.task_assignees(task_id,member_id) select $1,unnest($2::uuid[])", [id, assigneeIds]);
 }
-async function savePlan(db: CvDatabase, { id, days, machine }: Pick<Step, "id" | "days" | "machine">) {
-  await db.query(`insert into project_management.task_plans(task_id,days,machine) values($1,$2,$3)
-    on conflict(task_id) do update set days=excluded.days,machine=excluded.machine`, [id, days, machine]);
+async function savePlan(db: CvDatabase, { id, days, machine, suggested }: Pick<Step, "id" | "days" | "machine" | "suggested">) {
+  await db.query(`insert into project_management.task_plans(task_id,days,machine,suggested) values($1,$2,$3,$4)
+    on conflict(task_id) do update set days=excluded.days,machine=excluded.machine,suggested=excluded.suggested`, [id, days, machine, suggested]);
 }
 async function saveLinks(db: CvDatabase, steps: Pick<Step, "id" | "waitsFor">[]) {
   for (const { id, waitsFor } of steps) {
@@ -73,7 +75,7 @@ const removeStep = (db: CvDatabase, id: string) => db.query("delete from project
 const saveStatus = (db: CvDatabase, id: string, status: Step["status"]) => db.query(`update project_management.tasks set status=$2,blocked_reason='',
   completed_at=case when $2='done' then coalesce(completed_at,now()) end,revision=revision+1,updated_at=now() where id=$1`, [id, status]);
 /** Steps are ordinary tasks in the component's milestone. */
-async function addStep(db: CvDatabase, actor: WorkspaceIdentity, component: ScheduledComponent, step: { id: string } & StepFields) {
+async function addStep(db: CvDatabase, actor: WorkspaceIdentity, component: ScheduledComponent, step: Pick<Step, "id" | "suggested" | keyof StepFields>) {
   // Each step gets its own time, which keeps them in order.
   await db.query(`insert into project_management.tasks(id,season,creator_id,title,description,category,project_id,milestone_id,task_type,status,priority,kind,partner_name,blocked_reason,created_at)
     select $1,p.season,$2,$3,'',p.category,p.id,c.milestone_id,$4,'todo','normal','task','','',clock_timestamp()
@@ -108,7 +110,19 @@ async function persist(db: CvDatabase, actor: WorkspaceIdentity, change: Schedul
       await db.query(`update project_management.tasks set deadline=$1::date,revision=revision+1,updated_at=now()
         where id=(select milestone_id from project_management.project_components where id=$2)`, [change.due, change.componentId]);
       return;
-    case "addStep": return addStep(db, actor, component!, step!);
+    case "confirmStage": {
+      const { componentId, stage } = change, earlier = new Set(before.steps);
+      const confirmed = after.steps.filter(item => !earlier.has(item)).map(item => item.id);
+      await db.query("update project_management.task_plans set suggested=false where task_id=any($1::uuid[])", [confirmed]);
+      await db.query("update project_management.tasks set revision=revision+1,updated_at=now() where id=any($1::uuid[])", [confirmed]);
+      await db.query(`insert into project_management.stage_confirmations(component_id,stage,confirmed_by) values($1,$2,$3)
+        on conflict(component_id,stage) do update set confirmed_by=excluded.confirmed_by,confirmed_at=now()`, [componentId, stage, actor.userId]);
+      return;
+    }
+    case "addStep":
+      await addStep(db, actor, component!, step!);
+      await saveLinks(db, after.steps.filter(item => item !== step && !before.steps.includes(item)));
+      return;
     case "saveStep":
       await db.query("update project_management.tasks set title=$2,task_type=$3,revision=revision+1,updated_at=now() where id=$1", [change.id, step!.title, step!.type]);
       await saveAssignees(db, change.id, step!.assigneeIds);
@@ -131,6 +145,8 @@ async function saveSteps(db: CvDatabase, actor: WorkspaceIdentity, component: Sc
     const old = earlier.get(step.id);
     if (!old) { await addStep(db, actor, component, step); continue; }
     if (old.title !== step.title) await db.query("update project_management.tasks set title=$2,revision=revision+1,updated_at=now() where id=$1", [step.id, step.title]);
+    // First, because work on a suggested step is refused.
+    if (old.suggested !== step.suggested) await db.query("update project_management.task_plans set suggested=$2 where task_id=$1", [step.id, step.suggested]);
     if (old.status !== step.status) await saveStatus(db, step.id, step.status);
   }
   for (const step of before) if (!kept.has(step.id)) await removeStep(db, step.id);

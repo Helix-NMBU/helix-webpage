@@ -141,15 +141,17 @@ export const articles: readonly GuideTopic[] = [
     id: "component-schedule", group: "Work", feature: "componentSchedule",
     links: [{ label: "Schedule", to: "/production/schedule" }],
     en: article("Plan when components are finished", "The schedule shows how far each component has come and how much time it has to spare.", [
-      "Under Modules, expand Engineering and choose Schedule. The network takes each component through Design, Prepare, Production and Assembly to the finished car. Select a stage to show its steps, and select it again to hide them. Drag to move, and scroll with Ctrl or ⌘ to zoom. Slack is the number of working days a component can slip before it misses its finish date.",
-      "A component gets its usual steps when it is added, and one more for each concept you explore. Ordering and production can start once a concept is chosen. Open the component to change the days, people and machine for each step and what it waits for. You can change components you are responsible for and projects you lead.",
+      "Under Modules, expand Engineering and choose Schedule. The network takes each component through Design, Prepare, Production and Assembly to the finished car. Select a stage to open its steps in the card, and select it again to close it. Drag to move, and scroll with Ctrl or ⌘ to zoom. Slack is the number of working days a component can slip before it misses its finish date.",
+      "A new component gets a suggested plan with the usual steps, and one more for each concept you explore. Change the names, days and people in the card, and choose Confirm plan when a stage is right. Its steps then appear in My tasks and can be started. You can confirm the stages after Design once a concept is chosen.",
+      "Open the component to change machines and what each step waits for. You can change components you are responsible for and projects you lead.",
       "Switch to Components for a table with the least slack first, or to Machines to see what waits for each shared machine and which steps the queue delays.",
-    ], "The steps are ordinary tasks in the project, and the schedule sets their deadlines.", "If a component has no steps, open it and choose Create plan. Its project needs a target date first."),
+    ], "Confirmed steps are ordinary tasks in the project, and the schedule sets their deadlines.", "If a component has no steps, open it and choose Suggest plan. Its project needs a target date first."),
     nb: article("Planlegg når komponentene blir ferdige", "Planen viser hvor langt hver komponent har kommet, og hvor god tid den har.", [
-      "Åpne Teknisk under Moduler og velg Plan. Nettverket tar hver komponent gjennom Design, Klargjøring, Produksjon og Montering til ferdig bil. Velg en fase for å vise stegene, og velg den igjen for å skjule dem. Dra for å flytte, og rull med Ctrl eller ⌘ for å zoome. Slakk er antall arbeidsdager en komponent kan forsinkes før den ikke lenger rekker sluttdatoen.",
-      "En komponent får de vanlige stegene når den legges til, og ett til for hvert konsept du utforsker. Bestilling og produksjon kan begynne når et konsept er valgt. Åpne komponenten for å endre dager, personer og maskin for hvert steg og hva det venter på. Du kan endre komponenter du har ansvar for, og prosjekter du leder.",
+      "Åpne Teknisk under Moduler og velg Plan. Nettverket tar hver komponent gjennom Design, Klargjøring, Produksjon og Montering til ferdig bil. Velg en fase for å åpne stegene i kortet, og velg den igjen for å lukke det. Dra for å flytte, og rull med Ctrl eller ⌘ for å zoome. Slakk er antall arbeidsdager en komponent kan forsinkes før den ikke lenger rekker sluttdatoen.",
+      "En ny komponent får en foreslått plan med de vanlige stegene, og ett til for hvert konsept du utforsker. Endre navn, dager og personer i kortet, og velg Bekreft planen når fasen stemmer. Da kommer stegene i Mine oppgaver, og arbeidet kan begynne. Fasene etter Design kan bekreftes når et konsept er valgt.",
+      "Åpne komponenten for å endre maskiner og hva hvert steg venter på. Du kan endre komponenter du har ansvar for, og prosjekter du leder.",
       "Bytt til Komponenter for en tabell med minst slakk øverst, eller til Maskiner for å se hva som venter på hver felles maskin, og hvilke steg køen forsinker.",
-    ], "Stegene er vanlige oppgaver i prosjektet, og planen setter fristene.", "Har en komponent ingen steg, åpner du den og velger Lag plan. Prosjektet må ha en måldato først."),
+    ], "Bekreftede steg er vanlige oppgaver i prosjektet, og planen setter fristene.", "Har en komponent ingen steg, åpner du den og velger Foreslå plan. Prosjektet må ha en måldato først."),
   },
   {
     id: "business-work", group: "Work", feature: "businessWork",

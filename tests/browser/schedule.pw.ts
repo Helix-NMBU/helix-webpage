@@ -24,6 +24,15 @@ async function readyComponent(page: Page, name: string) {
   await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
   await expect(design(page).getByText("Design finished")).toBeVisible();
 }
+/** Makes the suggested steps of every stage into tasks, on the page of the component. */
+async function confirmPlan(page: Page) {
+  const stages = schedule(page).getByRole("group", { name: "Confirm plan" }).getByRole("button");
+  await expect(stages.first()).toBeVisible();
+  for (let left = await stages.count(); left; left--) {
+    await stages.first().click();
+    await expect(stages).toHaveCount(left - 1);
+  }
+}
 async function setDays(page: Page, title: string, days: string) {
   const field = schedule(page).getByRole("textbox", { name: `Working days for ${title}` });
   await field.fill(days);
@@ -84,7 +93,12 @@ test("a ready component gets steps whose dates follow the plan", async ({ page }
   await page.reload();
   await expect(network.getByRole("button")).toHaveCount(7);
 
-  // My tasks shows the same dates, and only the schedule changes them.
+  // My tasks shows the same dates once the plan is confirmed, and only the schedule changes them.
+  await page.goto("/tasks");
+  await expect(page.getByRole("row").filter({ hasText: "Confirm material delivery" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Assemble Uprights" })).toHaveCount(0);
+  await page.goBack();
+  await confirmPlan(page);
   await page.goto("/tasks");
   const task = page.getByRole("row").filter({ hasText: "Assemble Uprights" });
   await expect(task).toContainText("8 Feb");
@@ -132,6 +146,9 @@ test("finishing steps moves the parts on, and other members only read", async ({
   await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await expect(design(page).getByRole("combobox", { name: "Status for Billet" })).toHaveText("Designed");
   await design(page).getByRole("link", { name: "Schedule" }).click();
+  await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Suggested");
+  await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveCount(0);
+  await confirmPlan(page);
   await schedule(page).getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
   await page.getByRole("option", { name: "In progress" }).press("Enter");
   await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveText("In progress");
@@ -156,87 +173,101 @@ test("the network leads every component through its stages to the car", async ({
   await expect(network.getByRole("button")).toHaveCount(10);
   await expect(network.getByRole("region", { name: "S27 car" })).toContainText("4 of 14 steps");
 
-  // A stage opens to show its steps, and closes again.
+  // A stage opens in place to show its steps, and closes again.
   const production = network.getByRole("button", { name: /^Uprights, Production/ });
-  await expect(production).toHaveAttribute("aria-expanded", "false");
+  await expect(production).toHaveAccessibleName(/Suggested/);
   await production.click();
   await expect(production).toHaveAttribute("aria-expanded", "true");
-  await expect(network.getByRole("button")).toHaveCount(12);
-  await expect(schedule(page).getByRole("region", { name: "Production" }).getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(2);
+  const steps = network.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(2);
   await production.press("Enter");
   await expect(production).toHaveAttribute("aria-expanded", "false");
-  await expect(network.getByRole("button")).toHaveCount(10);
+  await expect(steps).toHaveCount(0);
   await production.press("Enter");
 
-  // Selecting an activity shows its details, where its status can change.
-  const make = network.getByRole("button", { name: /Make Uprights/ });
-  await make.click();
-  await expect(make).toHaveAttribute("aria-pressed", "true");
-  await expect(make).toHaveAccessibleDescription("Waits for: Prepare to make Uprights");
-  const details = schedule(page).getByRole("region", { name: "Make Uprights" });
-  await details.getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
+  // The plan is edited in the card. Keys that move the canvas write text in a field.
+  const names = network.getByRole("textbox", { name: "Step name" });
+  await names.first().fill("Mill 2+0");
+  await names.first().press("Enter");
+  await expect(names.first()).toHaveValue("Mill 2+0");
+  await names.first().press("ArrowLeft");
+  await expect(names.first()).toBeFocused();
+  const adding = network.getByRole("textbox", { name: "New step" });
+  await adding.fill("Deburr");
+  await adding.press("Enter");
+  await expect(steps).toHaveCount(3);
+  await expect(names.nth(2)).toHaveValue("Deburr");
+  await expect(adding).toBeFocused();
+  await network.getByRole("button", { name: "Actions for Deburr" }).press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText(["Remove"]);
+  await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+  await expect(steps).toHaveCount(2);
+
+  // Nobody can start before the plan is confirmed. The other stages stay suggested.
+  await expect(network.getByRole("combobox")).toHaveCount(0);
+  await network.getByRole("button", { name: "Confirm plan" }).click();
+  await expect(network.getByText("Confirmed by Alex Example")).toBeVisible();
+  await expect(production).toBeFocused();
+  await expect(production).toHaveAccessibleName(/Todo/);
+  await expect(network.getByRole("button", { name: /^Uprights, Assembly/ })).toHaveAccessibleName(/Suggested/);
+  await network.getByRole("combobox", { name: "Status for Mill 2+0" }).press("Enter");
   await page.getByRole("option", { name: "Done" }).press("Enter");
   await expect(network.getByRole("region", { name: "S27 car" })).toContainText("5 of 14 steps");
-  await expect(details.getByRole("combobox", { name: "Status for Make Uprights" })).toBeFocused();
-  await details.getByRole("button", { name: "Close" }).press("Enter");
-  await expect(details).toHaveCount(0);
-  await expect(make).toBeFocused();
+  await expect(network.getByRole("combobox", { name: "Status for Mill 2+0" })).toBeFocused();
 
-  // Work in progress ripples, unless the member prefers less motion.
-  const inspect = network.getByRole("button", { name: /Inspect Uprights/ });
-  const rings = () => inspect.evaluate(node => getComputedStyle(node, "::after").animationName);
-  expect(await rings()).toBe("none");
-  await inspect.click();
-  await schedule(page).getByRole("combobox", { name: "Status for Inspect Uprights" }).press("Enter");
-  await page.getByRole("option", { name: "In progress" }).press("Enter");
-  await expect(inspect).toContainText("In progress");
+  // Work in progress ripples while the card is closed, unless the member prefers less motion.
+  const rings = () => production.evaluate(node => getComputedStyle(node.parentElement!, "::after").animationName);
+  await production.click();
   expect(await rings()).toBe("none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   expect(await rings()).toBe("activity-ripple");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await schedule(page).getByRole("region", { name: "Inspect Uprights" }).getByRole("button", { name: "Close" }).click();
-  await make.focus();
 
   // One tab stop, and the arrow keys follow the network.
-  await page.keyboard.press("ArrowRight");
-  await expect(network.getByRole("button", { name: /Inspect Uprights/ })).toBeFocused();
+  await production.focus();
   await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowUp");
-  await expect(production).toBeFocused();
+  await expect(network.getByRole("button", { name: /^Uprights, Prepare/ })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  const prepare = network.getByRole("button", { name: /^Uprights, Prepare/ });
-  await expect(prepare).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  const uprights = network.getByRole("button", { name: /^Uprights/ }).first();
+  await expect(uprights).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(schedule(page).getByRole("region", { name: "Prepare" })).toBeVisible();
+  const details = schedule(page).getByRole("region", { name: "Uprights", exact: true });
+  await expect(details).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(schedule(page).getByRole("region", { name: "Prepare" })).toHaveCount(0);
+  await expect(details).toHaveCount(0);
 
   await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
   // Dragging from a box moves the canvas without selecting it, and scrolling with Ctrl zooms.
-  const before = (await make.boundingBox())!;
+  const before = (await uprights.boundingBox())!;
   await page.mouse.move(before.x + 20, before.y + 20);
   await page.mouse.down();
   await page.mouse.move(before.x + 80, before.y + 60, { steps: 5 });
   await page.mouse.up();
-  await expect(make).toHaveAttribute("aria-pressed", "false");
-  const moved = (await make.boundingBox())!;
+  await expect(uprights).toHaveAttribute("aria-pressed", "false");
+  const moved = (await uprights.boundingBox())!;
   expect(moved.x - before.x).toBeCloseTo(60, 0);
   expect(moved.y - before.y).toBeCloseTo(40, 0);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -40);
   await page.keyboard.up("Control");
-  await expect.poll(async () => (await make.boundingBox())!.width).toBeGreaterThan(before.width * 1.2);
+  await expect.poll(async () => (await uprights.boundingBox())!.width).toBeGreaterThan(before.width * 1.2);
 
   // The canvas is where it was after a component has been open.
-  const zoomed = (await make.boundingBox())!;
-  await make.click();
-  await schedule(page).getByRole("link", { name: "Open component" }).click();
+  await uprights.click();
+  const zoomed = (await uprights.boundingBox())!;
+  await details.getByRole("link", { name: "Open component" }).click();
   await expect(schedule(page).getByRole("heading", { name: "Uprights", exact: true })).toBeVisible();
   await schedule(page).getByRole("link", { name: "Schedule" }).click();
-  await expect(make).toHaveAttribute("aria-pressed", "true");
-  expect((await make.boundingBox())!.x).toBeCloseTo(zoomed.x, 0);
+  await expect(uprights).toHaveAttribute("aria-pressed", "true");
+  expect((await uprights.boundingBox())!.x).toBeCloseTo(zoomed.x, 0);
   await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
-  await expect.poll(async () => (await make.boundingBox())!.width).toBeCloseTo(before.width, 0);
+  await expect.poll(async () => (await uprights.boundingBox())!.width).toBeCloseTo(before.width, 0);
+
+  // Others see the plan without the fields.
+  await page.goto("/production/schedule?memberRole=project_member");
+  await network.getByRole("button", { name: /^Pedal box, Production/ }).click();
+  await expect(steps).toHaveCount(2);
 });
 
 test("nothing is ordered before a concept is chosen", async ({ page }) => {
@@ -252,14 +283,30 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   const stage = network.getByRole("button", { name: /^Uprights, Design/ });
   await expect(stage).toContainText("2 concepts");
   await stage.click();
-  await expect(network.getByRole("button", { name: /Choose concept for Uprights/ })).toHaveAccessibleDescription(/Explore Concept 1, Explore Concept 2|Explore Concept 2, Explore Concept 1/);
-  await expect(schedule(page).getByRole("region", { name: "Design" })).toContainText("Choose by");
+  await expect(network.getByRole("textbox", { name: "Step name" })).toHaveCount(5);
+  await expect(network.getByText("Choose by")).toBeVisible();
+  await network.getByRole("button", { name: "Confirm plan" }).click();
+  await expect(stage).toHaveAccessibleName(/Todo/);
+  // What comes after the design cannot be confirmed yet.
   await network.getByRole("button", { name: /^Uprights, Prepare/ }).press("Enter");
-  await schedule(page).getByRole("combobox", { name: "Status for Get parts for Uprights" }).press("Enter");
-  await page.getByRole("option", { name: "In progress" }).press("Enter");
-  await expect(toast(page)).toContainText("Choose a concept before starting this.");
+  await expect(network.getByText("Choose a concept first.")).toBeVisible();
+  await expect(network.getByRole("button", { name: "Confirm plan" })).toHaveCount(0);
 
-  // My tasks has the same rule.
+  // A confirmed stage waits again when the choice is reopened, also in My tasks.
+  const concept = async (press: () => Promise<void>) => { await page.goto(`${project}?tab=design`); await design(page).getByRole("link", { name: "Uprights" }).click(); await press(); };
+  await concept(async () => {
+    await design(page).getByRole("button", { name: "Choose concept" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Lighter");
+    await page.getByRole("dialog").getByRole("button", { name: "Choose concept" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await design(page).getByRole("link", { name: "Schedule" }).click();
+  });
+  await confirmPlan(page);
+  await concept(async () => {
+    await design(page).getByRole("button", { name: "Actions for Uprights" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Reopen choice" }).press("Enter");
+    await expect(design(page).getByRole("button", { name: "Choose concept" })).toBeVisible();
+  });
   await page.goto("/tasks");
   await page.getByRole("button", { name: "Change status for Get parts for Uprights" }).press("Enter");
   await page.getByRole("option", { name: "In progress" }).click();

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { emptySchedule } from "./api/_lib/empty-schedule.js";
 import { createDepartmentHomeServices } from "../api/_lib/department-home-service.js";
 import { createWorkspaceServices } from "../api/_lib/workspace-service.js";
 import type { WorkspaceIdentity } from "../api/_lib/member-cv-service.js";
@@ -93,6 +94,7 @@ describe("Workspace directory authorization and persistence", () => {
     await db.exec("create schema finance; create table finance.settings(setting_key text,setting_value jsonb);");
     await db.exec(readFileSync(new URL("../db/migrations/041_project_current_season.sql", import.meta.url), "utf8"));
     await db.exec(readFileSync(new URL("../db/migrations/101_project_module_overrides.sql", import.meta.url), "utf8"));
+    await db.exec(emptySchedule);
     for (const person of identities) {
       await db.query(
         'insert into neon_auth."user" values($1,$2,$3,true,false)',

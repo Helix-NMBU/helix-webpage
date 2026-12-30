@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconList, IconSchema, IconTool } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -15,6 +15,7 @@ import { ComponentSchedule } from "./ComponentSchedule";
 import { scheduleRepository } from "./repository";
 import { planSchedule, type Schedule, type ScheduleChange } from "./schedule";
 import { MachineQueues, ScheduleGrid } from "./ScheduleGrid";
+import { stepChanges } from "./step-changes";
 import type { CanvasView } from "./useCanvas";
 
 const views = [{ value: "network", label: "Activity network", icon: IconSchema }, { value: "components", label: "Components", icon: IconList }, { value: "machines", label: "Machines", icon: IconTool }] as const;
@@ -42,16 +43,16 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
   const canvas = useRef<CanvasView>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const address = (id?: string) => {
+  const address = useCallback((id?: string) => {
     const next = new URLSearchParams(params);
     next.delete("step");
     if (id) next.set("component", id); else next.delete("component");
     return `?${next}`;
-  };
-  const planComponent = (id: string) => void save(() => ({ action: "planComponent", componentId: id }));
+  }, [params]);
+  const changes = useMemo(() => stepChanges(save), [save]);
   if (!data || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
   return <section aria-label={t("Schedule")} aria-busy={busy} className="flex flex-1 flex-col">
-    {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} onOpen={id => void navigate(address(id))} />
+    {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} changes={changes} onOpen={id => void navigate(address(id))} />
       : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p></div>
         : <div className="flex flex-1 flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">
@@ -64,9 +65,8 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
             }} />
           </div>
           {view.value === "machines" ? <MachineQueues schedule={data} plan={plan} address={address} />
-            : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected, open, onOpen: setOpen }} address={address} busy={busy} onPlan={planComponent}
-              onStatus={(step, status) => void save(latest => ({ action: "setStatus", id: step.id, expectedRevision: (latest.steps.find(item => item.id === step.id) ?? step).revision, status }))} />
-            : <ScheduleGrid schedule={data} plan={plan} address={address} onPlan={planComponent} />}
+            : view.value === "network" ? <CarCanvas schedule={data} plan={plan} members={members} memory={{ view: canvas, selected, onSelect: setSelected, open, onOpen: setOpen }} address={address} busy={busy} changes={changes} />
+            : <ScheduleGrid schedule={data} plan={plan} address={address} onPlan={id => void changes.plan(id)} />}
         </div>}
   </section>;
 }
