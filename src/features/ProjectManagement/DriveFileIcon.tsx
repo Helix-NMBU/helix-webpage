@@ -1,6 +1,5 @@
-import type { DriveFileKind } from "./drive-files";
+import type { DriveIconKind } from "./drive-files";
 
-export type DriveIconKind = DriveFileKind | "pdf";
 // The colors members know from Google Drive. White marks keep them readable in both themes.
 const pages: Record<Exclude<DriveIconKind, "folder">, { color: string; mark: string }> = {
   document: { color: "#4285f4", mark: "M8 11.5h8M8 14.5h8M8 17.5h5" },
