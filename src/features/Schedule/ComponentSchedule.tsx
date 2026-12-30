@@ -2,6 +2,8 @@ import { useMemo, useRef, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
+import { Feedback } from "../ProjectComponents/FeedbackList";
+import { useFeedback } from "../ProjectComponents/useFeedback";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ProjectDatePicker } from "../ProjectManagement/ProjectDatePicker";
 import { projectDateLabel } from "../ProjectManagement/ProjectIndicators";
@@ -28,13 +30,14 @@ function network(componentId: string, steps: Step[]) {
   return { layout, byId, own: layout.nodes.flatMap(({ id }) => ids.has(id) ? [byId.get(id)!] : []) };
 }
 
-export function ComponentSchedule({ schedule, plan, component, members, heading, back, busy, save, changes, onOpen }: {
+export function ComponentSchedule({ schedule, plan, component, members, heading, back, busy, save, changes, onOpen, onFeedback }: {
   schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; back: string; busy: boolean;
-  save: (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>; changes: StepChanges; onOpen: (componentId: string) => void;
+  save: (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>; changes: StepChanges; onOpen: (componentId: string) => void; onFeedback: () => void;
 }) {
   const { t, language } = useMemberLanguage();
   const titles = useRef(new Map<string, HTMLElement>());
-  const { id, name, owners, due } = component;
+  const { id, name, owners, due, concepts } = component;
+  const feedback = useFeedback(id);
   const project = schedule.projects.find(item => item.id === component.projectId)!;
   const canEdit = canPlan(schedule, component);
   const people = useMemo(() => {
@@ -83,5 +86,6 @@ export function ComponentSchedule({ schedule, plan, component, members, heading,
         onAdd={title => changes.add(id, { title, type: "manufacturing" })}
         onRemove={stepId => changes.remove(byId.get(stepId)!)} />
     </>}
+    <Feedback feedback={feedback} concepts={concepts} current={concepts.find(concept => concept.chosen)?.id ?? null} members={people} onChanged={onFeedback} />
   </div>;
 }

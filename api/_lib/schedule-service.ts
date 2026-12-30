@@ -29,6 +29,7 @@ const scheduleSql = `
           join project_management.department_members dm on dm.department_id=d.id and dm.access_level in ('member','lead')
           where d.season=p.season and d.name=any(p.departments)),'[]')) order by lower(p.name),p.id) from scope p),'[]') as projects,
     coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'projectId',c.project_id,'name',v.name,'system',parent.name,'readyAt',c.ready_at,'due',m.deadline,
+        'openFeedback',project_management.open_feedback(c.id),
         'owners',coalesce((select jsonb_agg(jsonb_build_object('memberId',r.member_id,'name',coalesce(i.full_name,r.recorded_name)) order by lower(coalesce(i.full_name,r.recorded_name)),r.member_id)
           from project_management.vehicle_subsystem_responsibilities r left join identity.members i on i.id=r.member_id
           where r.subsystem_id=c.subsystem_id and r.season_code=s.code),'[]'),

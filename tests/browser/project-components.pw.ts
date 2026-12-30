@@ -345,3 +345,96 @@ test("names and owners are edited in Vehicle systems", async ({ page }) => {
   await page.goto(`${project}?tab=design`);
   await expect(design(page).getByRole("link", { name: "Front uprights" })).toBeVisible();
 });
+
+test("feedback is given on a concept and checked off by the owner", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  const feedback = page.getByRole("region", { name: /^Feedback/ });
+  const composer = feedback.getByRole("textbox", { name: "Add a comment" });
+  const open = feedback.getByRole("list", { name: "Open comments" }).getByRole("listitem");
+  const resolved = feedback.getByRole("list", { name: "Resolved comments" }).getByRole("listitem");
+  await expect(feedback).toContainText("No open comments");
+  await composer.fill("Check the bearing clearance");
+  await feedback.getByRole("button", { name: "Post comment" }).press("Enter");
+  await expect(open).toHaveCount(1);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("");
+
+  // With several concepts, a comment follows the one that is open.
+  await act(page, "Uprights", "Explore another concept");
+  await expect(field(page, "Concept name")).toBeFocused();
+  await page.keyboard.type("Welded steel");
+  await page.keyboard.press("Enter");
+  await expect(feedback.getByRole("combobox", { name: "What the comment is about" })).toHaveText("Welded steel");
+  await composer.fill("Add drainage holes");
+  await feedback.getByRole("button", { name: "Post comment" }).click();
+  await expect(open.filter({ hasText: "drainage" })).toContainText("Welded steel");
+  await expect(open.filter({ hasText: "bearing" })).toContainText("Concept 1");
+  await feedback.getByRole("combobox", { name: "Show feedback on" }).click();
+  await page.getByRole("option", { name: "Concept 1" }).click();
+  await expect(open).toHaveText([/bearing/]);
+  await feedback.getByRole("combobox", { name: "Show feedback on" }).click();
+  await page.getByRole("option", { name: "All feedback" }).click();
+  await expect(open).toHaveCount(2);
+
+  // Notes from an event can be labelled afterwards.
+  await open.filter({ hasText: "drainage" }).getByRole("button", { name: /^Actions for/ }).press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "Concept Event" }).press("Enter");
+  await expect(open.filter({ hasText: "drainage" })).toContainText("Concept Event");
+
+  // Open comments are a reminder when choosing.
+  await design(page).getByRole("button", { name: "Choose concept" }).press("Enter");
+  await expect(dialog(page)).toContainText("1 open comment");
+  await page.keyboard.press("Escape");
+
+  // Escape leaves the comment open, and Enter checks it off with the answer.
+  const bearing = open.filter({ hasText: "bearing" }).getByRole("checkbox");
+  await bearing.press("Space");
+  await expect(feedback.getByRole("textbox", { name: "What did you change?" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(bearing).toBeFocused();
+  await bearing.press("Space");
+  await page.keyboard.type("Increased to 4 mm");
+  await page.keyboard.press("Enter");
+  await expect(open).toHaveText([/drainage/]);
+  await expect(page.getByRole("heading", { name: /^Feedback/ })).toBeFocused();
+
+  await page.reload();
+  await expect(open).toHaveText([/drainage/]);
+  await feedback.getByRole("button", { name: "1 resolved" }).press("Enter");
+  await expect(resolved).toContainText("Increased to 4 mm");
+
+  // The count follows the component to Home and the schedule, where the same list is shown.
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Your components" }).getByRole("link", { name: /Uprights/ })).toContainText("1 open comment");
+  await page.goto("/production/schedule?view=components");
+  const row = page.getByRole("table", { name: "Components" }).getByRole("row", { name: /Uprights/ });
+  await expect(row).toContainText("1 open comment");
+  await row.getByRole("link", { name: /Uprights/ }).click();
+  await expect(feedback.getByRole("combobox", { name: "What the comment is about" })).toHaveText("Whole component");
+  await open.getByRole("button", { name: /^Actions for/ }).press("Enter");
+  await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
+  await dialog(page).getByRole("button", { name: "Delete comment" }).press("Enter");
+  await expect(feedback).toContainText("No open comments");
+  await page.getByRole("region", { name: "Schedule", exact: true }).getByRole("link", { name: "Schedule" }).click();
+  await expect(row).not.toContainText("open comment");
+});
+
+test("finishing a design reminds about open comments without stopping it", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  await addItem(page, "Billet", "1", "1850");
+  await expect(field(page, "Item name")).toHaveCount(1);
+  await page.getByRole("textbox", { name: "Add a comment" }).fill("Could this be one block?");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByRole("list", { name: "Open comments" }).getByRole("listitem")).toHaveCount(1);
+  const finish = design(page).getByRole("button", { name: "Finish design" });
+  await finish.press("Enter");
+  await expect(dialog(page)).toContainText("1 open comment");
+  await page.keyboard.press("Escape");
+  await expect(finish).toBeFocused();
+  await finish.press("Enter");
+  await dialog(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await expect(finish).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Open comments" }).getByRole("listitem")).toHaveCount(1);
+});

@@ -34,6 +34,8 @@ export interface ScheduledComponent {
   /** The step where one of several concepts is chosen. */
   choiceStepId: string | null;
   confirmations: StageConfirmation[];
+  /** Comments that nobody has checked off. */
+  openFeedback: number;
 }
 export interface ScheduleProject { id: string; name: string; /** Null when the viewer cannot open the project. */ access: ComponentAccess | null; deadline: string | null; /** Who can be assigned. */ memberIds: string[] }
 export interface Schedule {

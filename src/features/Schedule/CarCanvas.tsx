@@ -5,6 +5,7 @@ import { Button } from "@libs/components/ui/button";
 import { cn } from "@libs/lib/utils";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { STATUS_LABELS, type ProjectMember } from "../ProjectManagement/types";
@@ -93,6 +94,7 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
           <span className="flex w-full items-center gap-1.5">
             {status && <><TaskStatusIcon status={suggested ? "backlog" : status} /><span className="sr-only">{state}</span></>}
             <span className={cn("min-w-0", far ? "line-clamp-2 text-base leading-tight" : "truncate text-sm", component ? "font-semibold" : "font-medium")}>{nameOf(node.id)}</span>
+            {component && !far && <FeedbackCount count={component.openFeedback} className="ml-auto" />}
             {stage && !far && <span className="ml-auto flex items-center gap-1 text-xs tabular-nums text-muted-foreground">{suggested ? t("Suggested") : stage.total > 1 && status !== "done" && `${stage.done}/${stage.total}`}
               {opens && <IconChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", isOpen && "rotate-180")} />}</span>}
           </span>

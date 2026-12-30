@@ -8,6 +8,7 @@ import { Textarea } from "@libs/components/ui/textarea";
 import { cn } from "@libs/lib/utils";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { Cost } from "./Cost";
+import { useOpenComments } from "./FeedbackCount";
 import { REASON_LIMIT, type ComponentConcept } from "./components";
 
 /** The concepts side by side. Choosing a row shows that concept below. */
@@ -38,13 +39,15 @@ export function ConceptTable({ concepts, selected, address, onAdd }: { concepts:
   </section>;
 }
 
-export function ChooseConcept({ concept, busy, onChoose }: { concept: ComponentConcept; busy: boolean; onChoose: (reason: string) => void }) {
+export function ChooseConcept({ concept, openComments, busy, onChoose }: { concept: ComponentConcept; openComments: number; busy: boolean; onChoose: (reason: string) => void }) {
   const { t } = useMemberLanguage();
+  const openLabel = useOpenComments()(openComments);
   const [reason, setReason] = useState(concept.reason);
   return <form className="min-w-0 space-y-4" onSubmit={event => { event.preventDefault(); if (reason.trim()) onChoose(reason); }}>
     <DialogHeader>
       <DialogTitle className="break-words">{t("Choose {name}?", { name: concept.name })}</DialogTitle>
       <DialogDescription>{t("The other concepts are kept, and their open steps are cancelled.")}</DialogDescription>
+      {openComments > 0 && <p className="text-sm font-medium">{openLabel}</p>}
     </DialogHeader>
     <Textarea autoFocus aria-label={t("Why this concept?")} placeholder={t("Why this concept?")} rows={3} maxLength={REASON_LIMIT} value={reason} onChange={event => setReason(event.target.value)} />
     <DialogFooter><Button type="submit" size="sm" disabled={busy || !reason.trim()}>{t("Choose concept")}</Button></DialogFooter>

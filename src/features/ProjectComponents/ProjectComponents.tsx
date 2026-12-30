@@ -21,8 +21,12 @@ import {
   COMPONENT_DESCRIPTION_LIMIT, COMPONENT_STAGES, componentFields, ComponentInputError, componentPermissions, componentProgress, componentTotals, CONCEPT_NAME_LIMIT, conceptIsOpen, isUndecided, itemFields,
   MAX_CONCEPTS, placedParts, type ComponentChange, type ComponentConcept, type ComponentFields, type ComponentItem, type ComponentOwner, type ComponentsRepository, type ItemFields, type ProjectComponent,
 } from "./components";
+import { Feedback } from "./FeedbackList";
+import { isOpen, openAbout } from "./feedback";
+import { useOpenComments } from "./FeedbackCount";
 import { InlineField } from "./InlineField";
 import { ItemTable } from "./ItemTable";
+import { useFeedback } from "./useFeedback";
 import { useProjectComponents } from "./useProjectComponents";
 
 const stages = { draft: "In budget", review: "Budget in review", approved: "Budget approved" } as const;
@@ -40,7 +44,7 @@ function Owners({ owners, members, showNames }: { owners: ComponentOwner[]; memb
   return people.length > 0 && <AssigneeAvatars assigneeIds={people.map(person => person.id)} members={people} showNames={showNames} showNamesAtAllSizes={showNames} />;
 }
 
-type OpenDialog = { kind: "rows"; component: ProjectComponent; conceptId: string; text: string } | { kind: "choose" | "removeConcept"; component: ProjectComponent; concept: ComponentConcept } | { kind: "delete" | "bom" | "leaveBom"; component: ProjectComponent };
+type OpenDialog = { kind: "rows"; component: ProjectComponent; conceptId: string; text: string } | { kind: "choose"; component: ProjectComponent; concept: ComponentConcept; openComments: number } | { kind: "removeConcept"; component: ProjectComponent; concept: ComponentConcept } | { kind: "finish"; component: ProjectComponent; openComments: number } | { kind: "delete" | "bom" | "leaveBom"; component: ProjectComponent };
 
 /** Give this a key from its project, so one project never shows another's components. */
 export function ProjectComponents({ project, directory, repository }: { project: WorkspaceProject; directory: WorkspaceDirectory; repository?: ComponentsRepository }) {
@@ -89,6 +93,7 @@ export function ProjectComponents({ project, directory, repository }: { project:
   const addItems = (id: string, conceptId: string, create: () => ItemFields[]) => change(id, current =>
     ({ action: "saveItems", ...target(current), conceptId, items: create().map(item => ({ id: crypto.randomUUID(), ...itemFields({ ...item }) })) }));
 
+  const openComments = useOpenComments();
   const totals = componentTotals(data?.components.flatMap(item => item.items) ?? []);
 
   return (
@@ -128,15 +133,17 @@ export function ProjectComponents({ project, directory, repository }: { project:
           (opener.current?.isConnected ? opener.current : heading.current)?.focus();
         }}>
           {dialog?.kind === "rows" ? <PastedRows initial={dialog.text} busy={busy} onSave={items => void submit(addItems(dialog.component.id, dialog.conceptId, () => items))} />
-            : dialog?.kind === "choose" ? <ChooseConcept concept={dialog.concept} busy={busy}
+            : dialog?.kind === "choose" ? <ChooseConcept concept={dialog.concept} openComments={dialog.openComments} busy={busy}
               onChoose={reason => void submit(change(dialog.component.id, current => ({ action: "chooseConcept", ...target(current), conceptId: dialog.concept.id, reason })))} />
+            : dialog?.kind === "finish" ? <Confirm title={t("Finish design?")} text={openComments(dialog.openComments)} action={t("Finish design")} safe busy={busy} onCancel={() => setDialog(undefined)}
+              onConfirm={() => void submit(change(dialog.component.id, current => current.readyAt ? null : { action: "setReady", ...target(current), ready: true }))} />
             : dialog?.kind === "removeConcept" ? <Confirm title={t("Remove {name}?", { name: dialog.concept.name })} text={t("Its items are deleted too.")} action={t("Remove")} busy={busy} onCancel={() => setDialog(undefined)}
               onConfirm={() => void submit(change(dialog.component.id, current => ({ action: "removeConcept", ...target(current), conceptId: dialog.concept.id })))} />
             : dialog?.kind === "bom" && data ? <AddToBom items={dialog.component.items.filter(item => !item.part)} builds={data.builds} busy={busy}
               onAdd={(buildId, itemIds) => void submit(change(dialog.component.id, current => ({ action: "addToBom", ...target(current), buildId, itemIds })))} />
             : dialog?.kind === "leaveBom" ? <Confirm title={t("Remove {name} from the bill of materials?", { name: dialog.component.name })} text={t("Part numbers are kept, but the statuses are lost.")} action={t("Remove")} busy={busy}
               onCancel={() => setDialog(undefined)} onConfirm={() => void submit(change(dialog.component.id, current => ({ action: "removeFromBom", ...target(current) })))} />
-            : dialog?.kind === "delete" ? <Confirm title={t("Delete {name}?", { name: dialog.component.name })} text={t("Its items and the steps nobody has started are deleted too.")} action={t("Delete")} busy={busy}
+            : dialog?.kind === "delete" ? <Confirm title={t("Delete {name}?", { name: dialog.component.name })} text={t("Its items, feedback and the steps nobody has started are deleted too.")} action={t("Delete")} busy={busy}
               onCancel={() => setDialog(undefined)} onConfirm={() => void submit(change(dialog.component.id, current => ({ action: "deleteComponent", ...target(current) })), leave)} />
             : null}
         </DialogContent>
@@ -144,13 +151,13 @@ export function ProjectComponents({ project, directory, repository }: { project:
     </section>
   );
 }
-function Confirm({ title, text, action, busy, onCancel, onConfirm }: { title: string; text: string; action: string; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+function Confirm({ title, text, action, safe, busy, onCancel, onConfirm }: { title: string; text: string; action: string; /** Nothing is lost. */ safe?: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useMemberLanguage();
   return <>
     <DialogHeader><DialogTitle className="break-words">{title}</DialogTitle><DialogDescription>{text}</DialogDescription></DialogHeader>
     <DialogFooter>
       <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{t("Cancel")}</Button>
-      <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>{action}</Button>
+      <Button type="button" variant={safe ? "default" : "destructive"} disabled={busy} onClick={onConfirm}>{action}</Button>
     </DialogFooter>
   </>;
 }
@@ -172,6 +179,8 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
   const [params, setParams] = useSearchParams();
   const naming = useRef<HTMLTextAreaElement>(null);
   const [added, setAdded] = useState<string>();
+  const feedback = useFeedback(component.id);
+  const comments = feedback.data?.comments ?? [];
   const { name, owners, items: chosenItems, readyAt, budget, concepts } = component;
   const concept = concepts.find(item => item.id === params.get("concept")) ?? concepts.find(item => item.chosen) ?? concepts[0];
   const { id: conceptId, description, link, items } = concept;
@@ -195,6 +204,11 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
   const mayAdd = designing && (!several || undecided) && concepts.length < MAX_CONCEPTS;
   const update = (fields: Partial<ComponentFields>) => change(current => ({ action: "updateComponent", ...target(current), conceptId, ...componentFields({ ...conceptIn(current, conceptId), ...fields }) }));
   const setReady = (ready: boolean) => void change(current => !!current.readyAt === ready ? null : { action: "setReady", ...target(current), ready });
+  /** Open comments are a reminder, and never stop the owners. */
+  function finish(trigger: HTMLButtonElement) {
+    const openComments = comments.filter(isOpen).length;
+    if (openComments) onShow({ kind: "finish", component, openComments }, trigger); else setReady(true);
+  }
   const updateItem = (id: string, edit: (item: ComponentItem) => ComponentItem) => change(current => {
     const item = conceptIn(current, conceptId).items.find(candidate => candidate.id === id);
     if (!item) throw new ComponentInputError("This component or item was removed. Reload the components.");
@@ -228,7 +242,7 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
           {waiting && !placed && (hasBuild ? <Button type="button" size="sm" onClick={event => addToBom(event.currentTarget)}>{t("Add to bill of materials")}</Button>
             : managesCatalog ? <Button asChild size="sm" variant="outline"><Link to="/production/bom">{t("Create a car build")}</Link></Button>
               : <span className="px-2 text-sm text-muted-foreground">{t("Waiting for a car build")}</span>)}
-          {designing && !undecided && <Button type="button" size="sm" onClick={() => setReady(true)}>{t("Finish design")}</Button>}
+          {designing && !undecided && <Button type="button" size="sm" onClick={event => finish(event.currentTarget)}>{t("Finish design")}</Button>}
           {actions.length > 0 && <MemberActionsMenu name={name} actions={actions} />}
         </div>}
       </div>
@@ -248,7 +262,7 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
           {editing ? <InlineField key={conceptId} label={t("Concept name")} required inputRef={naming} value={concept.name} maxLength={CONCEPT_NAME_LIMIT} className="-ml-1.5 min-w-0 flex-1 text-base font-medium md:text-base" onSave={value => update({ name: value })} />
             : <h3 className="min-w-0 flex-1 text-base font-medium break-words">{concept.name}</h3>}
           {editing && undecided && <div className="flex items-center gap-1">
-            <Button type="button" size="sm" onClick={event => onShow({ kind: "choose", component, concept }, event.currentTarget)}>{t("Choose concept")}</Button>
+            <Button type="button" size="sm" onClick={event => onShow({ kind: "choose", component, concept, openComments: openAbout(comments, conceptId) }, event.currentTarget)}>{t("Choose concept")}</Button>
             <MemberActionsMenu name={concept.name} actions={[{ label: "Remove", destructive: true, onSelect: trigger => onShow({ kind: "removeConcept", component, concept }, trigger) }]} />
           </div>}
         </div>
@@ -259,5 +273,6 @@ function ComponentPage({ component, canEdit, canBuild, hasBuild, managesCatalog,
     </>}
     <ItemTable key={conceptId} items={items} editing={editing} canEdit={canEdit} onStage={(itemId, stage) => void change(current => ({ action: "setStage", componentId: current.id, itemId, stage }))} onChange={updateItem} onAdd={create => addItems(conceptId, create)} onPasteProblem={text => onShow({ kind: "rows", component, conceptId, text })}
       onRemove={id => change(current => conceptIn(current, conceptId).items.some(item => item.id === id) ? { action: "removeItem", ...target(current), conceptId, itemId: id } : null)} />
+    <Feedback feedback={feedback} concepts={concepts} current={conceptId} members={members} />
   </div>;
 }

@@ -71,7 +71,7 @@ export interface ProjectComponents {
   choices: ComponentSubsystem[];
   components: ProjectComponent[];
 }
-export interface MemberComponent { id: string; name: string; projectId: string; projectName: string; readyAt: string | null; parts: PartProgress[] }
+export interface MemberComponent { id: string; name: string; projectId: string; projectName: string; readyAt: string | null; /** Comments that nobody has checked off. */ openFeedback: number; parts: PartProgress[] }
 
 export type ComponentFields = Pick<ComponentConcept, "description" | "link" | "name">;
 export type ItemFields = Omit<ComponentItem, "id">;

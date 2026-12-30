@@ -52,7 +52,7 @@ function ScheduleView({ members }: { members: ProjectMember[] }) {
   const changes = useMemo(() => stepChanges(save), [save]);
   if (!data || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
   return <section aria-label={t("Schedule")} aria-busy={busy} className="flex flex-1 flex-col">
-    {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} changes={changes} onOpen={id => void navigate(address(id))} />
+    {component ? <ComponentSchedule key={component.id} schedule={data} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} changes={changes} onOpen={id => void navigate(address(id))} onFeedback={() => void load(true)} />
       : !data.components.length ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t("No components yet")}</p><p>{t("Components are added under Design in a project.")}</p></div>
         : <div className="flex flex-1 flex-col gap-3">
           <div className="flex min-h-8 items-center justify-between gap-3">

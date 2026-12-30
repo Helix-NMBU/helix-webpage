@@ -1,5 +1,6 @@
 import { canBrowseBom } from "../Bom/access";
 import { chosenItems, readLocalComponents, saveLocalComponents, type SavedComponent } from "../ProjectComponents/component-storage";
+import { localOpenFeedback } from "../ProjectComponents/feedback-storage";
 import { localProjectAccess, localSubsystems } from "../ProjectComponents/local-catalog";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { ProjectRequestError } from "../ProjectManagement/repository";
@@ -20,7 +21,7 @@ async function read(): Promise<Schedule> {
   const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, confirmations = [], ...saved }) => ({
     id, projectId, readyAt, ...localConcepts({ id, projectId, subsystemId, readyAt, ...saved }), name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
     confirmations: confirmations.map(({ memberId, ...rest }) => ({ ...rest, name: workspace.members.find(member => member.id === memberId)?.name ?? null })),
-    due: finish.get(id)?.due ?? null, sources: [...new Set(chosenItems(saved).map(item => item.source))],
+    openFeedback: localOpenFeedback(id), due: finish.get(id)?.due ?? null, sources: [...new Set(chosenItems(saved).map(item => item.source))],
   })).sort((a, b) => a.name.localeCompare(b.name));
   return {
     season, viewerId, closed: false, members: workspace.members.map(({ id, name }) => ({ id, name })), components,

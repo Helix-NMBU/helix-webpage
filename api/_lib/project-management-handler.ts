@@ -3,6 +3,7 @@ import { createBomWeightServices } from "./bom-weight-service.js";
 import { bearer } from "./member-cv-service.js";
 import { MemberCvError } from "./member-cv-error.js";
 import { createDriveFilesService } from "./drive-files-service.js";
+import { createComponentFeedbackService } from "./component-feedback-service.js";
 import { createProjectComponentsService } from "./project-components-service.js";
 import { createBomProjectServices } from "./bom-project-service.js";
 import { createTestingService } from "./bom-testing-service.js";
@@ -58,6 +59,11 @@ export function createProjectHandler(
           return res.status(200).json(await components.mine(token));
         }
         return res.status(200).json(await components.project(token, projectId, req.method === "POST" ? req.body ?? null : undefined));
+      }
+      if (view === "component-feedback") {
+        checkPostSize(req, 20000);
+        const feedback = createComponentFeedbackService(neonProjectDependencies());
+        return res.status(200).json(await feedback(token, req.query.componentId, req.method === "POST" ? req.body ?? null : undefined));
       }
       if (view === "schedule") {
         checkPostSize(req, 20000);

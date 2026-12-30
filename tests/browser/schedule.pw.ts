@@ -160,9 +160,16 @@ test("finishing steps moves the parts on, and other members only read", async ({
   await page.goto("/production/schedule?view=components&memberRole=project_member");
   await schedule(page).getByRole("link", { name: /^Wheel hubs/ }).click();
   await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Wheel hubs");
-  await expect(schedule(page).getByRole("textbox")).toHaveCount(0);
+  // They can only comment.
+  const comment = schedule(page).getByRole("textbox");
+  await expect(comment).toHaveCount(1);
   await expect(schedule(page).getByRole("combobox")).toHaveCount(0);
   await expect(schedule(page).getByRole("button", { name: "Finish by" })).toHaveCount(0);
+  await comment.fill("Leave room for the brake disc");
+  await schedule(page).getByRole("button", { name: "Post comment" }).press("Enter");
+  await page.reload();
+  await expect(schedule(page).getByRole("list", { name: "Open comments" })).toContainText("Leave room for the brake disc");
+  await expect(schedule(page).getByRole("checkbox")).toHaveCount(0);
 });
 
 test("the network leads every component through its stages to the car", async ({ page }) => {

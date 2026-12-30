@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@libs/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@libs/components/ui/table";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { taskTypeName } from "../ProjectManagement/TaskFields";
 import type { PlatformLanguage } from "../MemberPlatform/MemberLanguage";
@@ -43,7 +44,7 @@ export function ScheduleGrid({ schedule, plan, address, onPlan }: { schedule: Sc
       const stages = new Map(componentStages(component, schedule.steps, plan.steps).map(item => [item.stage, item]));
       return <TableRow key={component.id} className="relative">
         <TableCell className="min-w-44 whitespace-normal break-words"><Link to={address(component.id)} className={rowLink}>
-          <span className="font-medium">{component.name}</span> <span className="ml-1 text-muted-foreground">{projects.get(component.projectId)}</span></Link></TableCell>
+          <span className="font-medium">{component.name}</span> <span className="ml-1 text-muted-foreground">{projects.get(component.projectId)}</span> <FeedbackCount count={component.openFeedback} className="ml-1 align-middle" /></Link></TableCell>
         <TableCell className="text-right tabular-nums">{component.due ? <Slack days={plan.slack.get(component.id)} />
           : canPlan(schedule, component) && <Button type="button" size="sm" variant="outline" className="relative z-10 h-7" aria-label={t("Plan {name}", { name: component.name })} onClick={() => onPlan(component.id)}>{t("Suggest plan")}</Button>}</TableCell>
         <TableCell className="pr-6 text-right tabular-nums">{component.due && <Day date={component.due} />}</TableCell>
