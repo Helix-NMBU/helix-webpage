@@ -46,7 +46,7 @@ export function TaskComposer({
   onCloseAutoFocus,
   initialAssigneeIds,
   initialStatus = "todo",
-  initialPriority = "normal",
+  initialPriority = "none",
   allowMilestones = true,
   personal = false,
   initialKind = "task",

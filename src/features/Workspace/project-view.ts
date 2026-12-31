@@ -143,7 +143,7 @@ export function visibleProjects(
 ) {
   const department = data.departments.find((item) => item.id === options.department);
   const members = new Map(data.members.map((member) => [member.id, member.name]));
-  const priorityOrder = ["urgent", "high", "normal", "low"];
+  const priorityOrder = priorities.map((item) => item.value);
   const query = search.trim().toLowerCase();
   function sortValue(project: WorkspaceProject) {
     switch (options.sort) {
@@ -198,7 +198,9 @@ export function visibleProjects(
     });
 }
 
-export const acceptsProject = (column: string) => column !== "cancelled" && column !== "none";
+/** "none" is a real priority, but not a department or lead. */
+export const acceptsProject = (column: string, group: ProjectView["group"]) =>
+  column !== "cancelled" && (column !== "none" || group === "priority");
 export function projectGroupChanges(
   group: ProjectView["group"],
   column: string,

@@ -1,25 +1,24 @@
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useState } from "react";
-import { priorities, PriorityIndicator, TargetDate } from "./ProjectIndicators";
+import { PriorityIndicator, TargetDate } from "./ProjectIndicators";
+import { IconCalendar } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Input } from "@libs/components/ui/input";
 import { Label } from "@libs/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@libs/components/ui/dropdown-menu";
-import { PriorityGlyph } from "./PriorityGlyph";
+import { PriorityPicker } from "./PriorityPicker";
 import { AssigneePicker } from "./TaskAssignees";
 import { osloDate } from "./model";
 import { ProjectCalendar, projectCalendarMonth } from "./ProjectCalendar";
-import type { MilestoneChanges, ProjectMember, Task, TaskPriority } from "./types";
+import type { MilestoneChanges, ProjectMember, Task } from "./types";
 
 export type { MilestoneChanges } from "./types";
 export type SaveMilestone = (task: Task, changes: MilestoneChanges) => Promise<boolean>;
 export { PriorityIndicator, TargetDate };
 
-export function MilestonePriorityControl({ task, busy, onSave, compact = false }: { task: Task; busy: boolean; onSave: SaveMilestone; compact?: boolean }) {
+export function MilestonePriorityControl({ task, busy, onSave, variant }: { task: Task; busy: boolean; onSave: SaveMilestone; variant?: "compact" | "card" }) {
   const { t } = useMemberLanguage();
-  const [open, setOpen] = useState(false);
-  return <DropdownMenu open={open} onOpenChange={next => { if (!busy) setOpen(next); }}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className={compact ? "size-6 rounded-full" : "size-8"} disabled={busy} aria-label={t("Change priority for {title}", { title: task.title })}><PriorityIndicator priority={task.priority} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start" className="w-44"><DropdownMenuLabel>{t("Change priority")}</DropdownMenuLabel><DropdownMenuRadioGroup value={task.priority} onValueChange={value => { if (!busy) void onSave(task, { priority: value as TaskPriority }).then(saved => { if (saved) setOpen(false); }); }}>{priorities.map(choice => <DropdownMenuRadioItem key={choice.value} value={choice.value} disabled={busy} onSelect={event => event.preventDefault()}><PriorityGlyph priority={choice.value} />{t(choice.label)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuContent></DropdownMenu>;
+  return <PriorityPicker label={t("Change priority for {title}", { title: task.title })} value={task.priority} disabled={busy} variant={variant} onChange={priority => onSave(task, { priority })} />;
 }
 
 export function MilestoneLeadsControl({ task, members, busy, onSave }: { task: Task; members: ProjectMember[]; busy: boolean; onSave: SaveMilestone }) {
@@ -53,7 +52,7 @@ export function MilestoneDateControl({ task, busy, onSave, pill = false }: { tas
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" className={pill ? "h-6 rounded-full border border-border px-2 text-xs font-normal" : "-mx-2 h-8 px-2 font-normal"} disabled={busy} aria-label={t("Change target date for {title}", { title: task.title })}>
-          <TargetDate deadline={task.deadline} />
+          {pill && !task.deadline ? <IconCalendar aria-hidden="true" className="size-4 text-muted-foreground" /> : <TargetDate deadline={task.deadline} />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 gap-3 p-3" aria-label={t("Target date for {title}", { title: task.title })}>

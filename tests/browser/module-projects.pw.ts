@@ -47,7 +47,7 @@ test("inline, pointer, keyboard and detail edits change the same project and Bac
   await page.goto("/production/projects?search=Chassis");
   const priority = page.getByLabel(`Change priority for ${chassis}`);
   await priority.click();
-  await page.getByRole("option", { name: "Urgent" }).click();
+  await page.getByRole("menuitemradio", { name: "Urgent" }).click();
   await expect(priority.getByTitle("Urgent priority")).toBeVisible();
   await layout(page, "Board");
   const card = page.getByRole("article", { name: chassis });
@@ -64,7 +64,7 @@ test("inline, pointer, keyboard and detail edits change the same project and Bac
   await page.getByRole("tab", { name: "Overview" }).click();
   expect(await page.evaluate(() => history.state.usr.from)).toEqual(new URL(from).pathname + new URL(from).search);
   await page.getByLabel("Project priority").click();
-  await page.getByRole("option", { name: "High" }).click();
+  await page.getByRole("menuitemradio", { name: "High" }).click();
   await expect(page.getByLabel("Project priority")).toContainText("High");
   await page.goBack();
   await expect(page).toHaveURL(from);
@@ -182,7 +182,7 @@ test("localizes project editors and timeline links without changing project name
   const row = page.getByLabel(`Tidslinje for ${chassis}`, { exact: true });
   await expect(row.getByLabel(`Endre status for ${chassis}`)).toBeVisible();
   await row.getByLabel(`Endre prioritet for ${chassis}`).click();
-  await expect(page.getByRole("option", { name: "Haster" })).toBeVisible();
+  await expect(page.getByRole("menuitemradio", { name: "Haster" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(row.getByRole("link", { name: `Åpne prosjektet ${chassis}` })).toHaveCount(1);
   await chassisLink(page).click();

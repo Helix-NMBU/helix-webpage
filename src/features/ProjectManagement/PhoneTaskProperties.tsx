@@ -4,7 +4,7 @@ import { formatDate } from "./model";
 import { projectDateLabel } from "./ProjectIndicators";
 import { PriorityIndicator } from "./MilestoneTableControls";
 import { taskTypeName } from "./TaskFields";
-import { CATEGORY_LABELS, type ProjectWorkspace, type Task } from "./types";
+import { CATEGORY_LABELS, PRIORITY_LABELS, type ProjectWorkspace, type Task } from "./types";
 
 /** Phones show these properties without editing them. Changing them stays on wider screens. */
 export function PhoneTaskProperties({ task, workspace, members }: {
@@ -13,7 +13,7 @@ export function PhoneTaskProperties({ task, workspace, members }: {
   const { t, language } = useMemberLanguage();
   const project = workspace.projects.find(item => item.id === task.projectId);
   const milestone = workspace.tasks.find(item => item.kind === "milestone" && item.id === task.milestoneId && item.projectId === task.projectId);
-  const priority = t(task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1));
+  const priority = t(PRIORITY_LABELS[task.priority]);
   const day = (value: string | null) => value ? <time dateTime={value}>{projectDateLabel(value, language)}</time> : t("Not set");
   const rows: [string, ReactNode][] = [
     ["Project", project?.name ?? t("No project")],

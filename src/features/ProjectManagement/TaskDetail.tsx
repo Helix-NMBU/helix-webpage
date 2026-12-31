@@ -19,7 +19,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@libs/componen
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { clearProjectWorkspaceCache, projectRepository, ProjectRequestError } from "./repository";
-import { CATEGORY_LABELS, TASK_PRIORITIES, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
+import { CATEGORY_LABELS, PRIORITY_LABELS, type ProjectMutation, type ProjectRepository, type ProjectWorkspace, type TaskInput } from "./types";
 import { taskComments } from "./task-comments";
 import { TaskStatusControl } from "./TaskStatus";
 import { taskTypeName } from "./TaskFields";
@@ -27,10 +27,9 @@ import { TaskEditor } from "./TaskEditor";
 import { taskControlKey } from "./useTaskRevisionReview";
 import { AssigneeAvatars, TaskAssigneePicker } from "./TaskAssignees";
 import { PriorityIndicator, TargetDate } from "./MilestoneTableControls";
-import { PriorityGlyph } from "./PriorityGlyph";
+import { PriorityPicker } from "./PriorityPicker";
 import { ProjectDatePicker } from "./ProjectDatePicker";
 import { TaskMilestoneControl } from "./TaskBoard";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { Input } from "@libs/components/ui/input";
 import { Textarea } from "@libs/components/ui/textarea";
@@ -232,10 +231,8 @@ function TaskDetail({ taskId, repository: supplied, loadPartnerDeal, comments = 
         <PropertyWidget title="Properties">
         <dl className="space-y-2 text-sm [&_dt]:text-muted-foreground [&_dd]:min-w-0 [&_dd]:break-words [&_dd>div]:max-w-full">
           <div><dt className="sr-only">Status</dt><dd>{statusControl}</dd></div>
-          <div><dt className="sr-only">Priority</dt><dd>{canLead ? <Select value={task.priority} disabled={busy} onValueChange={priority => void saveProperties({ priority: priority as TaskInput["priority"] })}>
-            <SelectTrigger aria-label="Task priority" className="-mx-2 h-8 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={task.priority} /><SelectValue>{task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1)}</SelectValue></SelectTrigger>
-            <SelectContent position="popper" align="start">{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priority === "normal" ? "Medium" : priority[0].toUpperCase() + priority.slice(1)}</span></SelectItem>)}</SelectContent>
-          </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={task.priority} />{task.priority === "normal" ? "Medium" : task.priority[0].toUpperCase() + task.priority.slice(1)}</span>}</dd></div>
+          <div><dt className="sr-only">Priority</dt><dd>{canLead ? <PriorityPicker variant="property" label="Task priority" value={task.priority} disabled={busy} onChange={priority => saveProperties({ priority })} />
+            : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={task.priority} />{PRIORITY_LABELS[task.priority]}</span>}</dd></div>
           <div><dt className="sr-only">Assignees</dt><dd>{canLead ? <div className="min-w-0 [&>button]:max-w-full [&>button]:overflow-hidden"><TaskAssigneePicker key={taskControlKey(task, workspace)} id={`task-detail-assignees-${task.id}`} task={task} members={members} disabled={busy || loading} triggerLabel="Edit task assignees" onCommit={assigneeIds => saveProperties({ assigneeIds })} /></div> : <AssigneeAvatars assigneeIds={task.assigneeIds} members={members} showNames />}</dd></div>
         </dl>
         </PropertyWidget>

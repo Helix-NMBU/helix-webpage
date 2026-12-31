@@ -241,7 +241,7 @@ export function ProfileIssues({
       >
         {show("Priority") &&
           (editable ? (
-            <MilestonePriorityControl task={task} busy={busy} compact onSave={properties} />
+            <MilestonePriorityControl task={task} busy={busy} variant="compact" onSave={properties} />
           ) : (
             <PriorityIndicator priority={task.priority} />
           ))}
@@ -326,7 +326,7 @@ export function ProfileIssues({
         : entry.tasks.map(row);
     if (!entry.label) return children;
     const initial = fields.status.find((s) => s.value === context.get("status"))?.value ?? "todo";
-    const priority = fields.priority.find((p) => p.value === context.get("priority"))?.value ?? "normal";
+    const priority = fields.priority.find((p) => p.value === context.get("priority"))?.value ?? "none";
     const milestoneId = context.get("milestone");
     const targets = manageable.filter(
       (p) =>

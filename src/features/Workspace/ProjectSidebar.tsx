@@ -10,7 +10,6 @@ import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssign
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
 import { ProgressChart } from "../ProjectManagement/OverviewProgress";
 import {
-  priorities,
   PriorityIndicator,
   TargetDate,
 } from "../ProjectManagement/ProjectIndicators";
@@ -18,7 +17,7 @@ import {
   CATEGORY_LABELS,
   ORGANIZATION_DEPARTMENTS,
   TASK_CATEGORIES,
-  TASK_PRIORITIES,
+  PRIORITY_LABELS,
   TASK_WORKFLOW_STATUSES,
   STATUS_LABELS,
   type ProjectInput,
@@ -27,10 +26,10 @@ import {
 } from "../ProjectManagement/types";
 import { summarize } from "../ProjectManagement/model";
 import { milestoneProgress } from "../ProjectManagement/progress";
-import { getDepartmentIcon } from "./department-icons";
+import { DepartmentIcons } from "./DepartmentIcons";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 import { ProjectDatePicker } from "../ProjectManagement/ProjectDatePicker";
-import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
+import { PriorityPicker } from "../ProjectManagement/PriorityPicker";
 import { TaskStatusIcon, TaskStatusIndicator } from "../ProjectManagement/TaskStatus";
 import { ProjectVehicleField } from "../VehicleCatalog/ProjectVehicleField";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
@@ -42,13 +41,6 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
       <dd className="flex min-h-8 min-w-0 items-center [&>div]:max-w-full">{children}</dd>
     </div>
   );
-}
-function DepartmentIcons({ names }: { names: string[] }) {
-  const { t } = useMemberLanguage();
-  return names.length ? <span className="inline-flex flex-wrap items-center gap-2">{names.map(name => {
-    const Icon = getDepartmentIcon(name);
-    return <span key={name} title={name} role="img" aria-label={name}><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></span>;
-  })}</span> : <span className="text-muted-foreground">{t("No department")}</span>;
 }
 export function ProjectSidebar({
   project,
@@ -93,7 +85,6 @@ export function ProjectSidebar({
           : 0,
       };
   const status = project.status ?? "todo";
-  const priorityLabel = (value = "normal") => t(priorities.find(item => item.value === value)?.label ?? "Medium");
   const assignees = [...new Set(tasks.flatMap((task) => task.assigneeIds))];
   const ids = new Set(tasks.map((task) => task.id));
   const chart = workspace
@@ -122,10 +113,8 @@ export function ProjectSidebar({
             {canEdit ? <Select value={status} disabled={busy} onValueChange={value => void onSaveProject({ status: value as ProjectInput["status"] })}><SelectTrigger size="sm" aria-label={t("Project status")} className="-mx-2 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><TaskStatusIcon status={status} /><SelectValue /></SelectTrigger><SelectContent>{[...TASK_WORKFLOW_STATUSES, ...(status === "cancelled" ? ["cancelled" as const] : [])].map(value => <SelectItem key={value} value={value}>{t(STATUS_LABELS[value])}</SelectItem>)}</SelectContent></Select> : <TaskStatusIndicator status={status} />}
           </Property>
           <Property label={t("Priority")}>
-            {canEdit ? <Select value={project.priority ?? "normal"} disabled={busy} onValueChange={value => void onSaveProject({ priority: value as ProjectInput["priority"] })}>
-              <SelectTrigger size="sm" aria-label={t("Project priority")} className="-mx-2 w-auto gap-2 border-transparent bg-transparent px-2 shadow-none hover:bg-muted focus-visible:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:opacity-0"><PriorityIndicator priority={project.priority ?? "normal"} /><SelectValue>{priorityLabel(project.priority)}</SelectValue></SelectTrigger>
-              <SelectContent>{TASK_PRIORITIES.map(priority => <SelectItem key={priority} value={priority}><span className="flex items-center gap-2"><PriorityGlyph priority={priority} />{priorityLabel(priority)}</span></SelectItem>)}</SelectContent>
-            </Select> : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{priorityLabel(project.priority)}</span>}
+            {canEdit ? <PriorityPicker variant="property" label={t("Project priority")} value={project.priority ?? "normal"} disabled={busy} onChange={priority => onSaveProject({ priority })} />
+              : <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{t(PRIORITY_LABELS[project.priority ?? "normal"])}</span>}
           </Property>
           <Property label={t("Leads")}>
             {canEdit ? <AssigneePicker id={`project-leads-${project.id}`} assignmentRole="lead" members={directory.members} value={leadDraft} onChange={setLeadDraft} disabled={busy} inline inlineShowNames={false} triggerLabel={t("Edit project leads")} onOpenChange={() => setLeadDraft(project.leadIds ?? [])} onCommit={leadIds => onSaveProject({ leadIds })} /> : <AssigneeAvatars assigneeIds={project.leadIds ?? []} members={directory.members} assignmentRole="lead" />}

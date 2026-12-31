@@ -3,12 +3,11 @@ import {
   STATUS_LABELS,
   TASK_STATUSES,
   TASK_PRIORITIES,
+  PRIORITY_LABELS,
   type Task,
 } from "../ProjectManagement/types";
 import type { WorkspaceDirectory } from "./types";
 
-export const priorityName = (key: string) =>
-  key === "normal" ? "Medium" : key.charAt(0).toUpperCase() + key.slice(1);
 export const priorityRank = (value: string) => [...TASK_PRIORITIES].reverse().findIndex((p) => p === value);
 export const properties = [
   "ID",
@@ -51,7 +50,7 @@ export function memberWork(data: WorkspaceDirectory, tasks: Task[], id: string) 
 export function taskFields(data: WorkspaceDirectory, tasks: Task[]) {
   return {
     status: TASK_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
-    priority: [...TASK_PRIORITIES].reverse().map((value) => ({ value, label: priorityName(value) })),
+    priority: [...TASK_PRIORITIES].reverse().map((value) => ({ value, label: PRIORITY_LABELS[value] })),
     category: Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label })),
     project: data.projects.map((p) => ({ value: p.id, label: p.name })),
     assignee: data.members.map((m) => ({ value: m.id, label: m.name })),

@@ -21,12 +21,10 @@ import {
 import { AssigneePicker } from "./TaskAssignees";
 import { Field } from "./TaskFields";
 import { TaskStatusIcon } from "./TaskStatus";
-import { PriorityIndicator } from "./MilestoneTableControls";
-import { PriorityGlyph } from "./PriorityGlyph";
+import { PriorityPicker } from "./PriorityPicker";
 import {
   STATUS_LABELS,
   TASK_WORKFLOW_STATUSES,
-  TASK_PRIORITIES,
   type TaskInput,
   type ProjectWorkspace,
 } from "./types";
@@ -112,21 +110,7 @@ export function TaskComposerAttributes({
           icon: <TaskStatusIcon status={value} />,
         }))}
       />
-      <AttributeChoice
-        id="new-task-priority"
-        label={t("Priority")}
-        value={draft.priority}
-        onChange={(value) =>
-          onChange("priority", value as TaskInput["priority"])
-        }
-        icon={<PriorityIndicator priority={draft.priority} />}
-        disabled={busy}
-        options={TASK_PRIORITIES.map((value) => ({
-          value,
-          icon: <PriorityGlyph priority={value} />,
-          label: t(value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)),
-        }))}
-      />
+      <PriorityPicker id="new-task-priority" label={t("Priority")} variant="composer" className="h-9" value={draft.priority} disabled={busy} onChange={value => onChange("priority", value)} />
       <div title={ownOnly ? t(personal ? "Tasks you add from My tasks are assigned to you." : "Only project or department Leads can assign tasks to others.") : undefined} className="max-w-56 [&>button]:w-auto [&>button]:min-w-32 [&>button]:rounded-full [&>button]:bg-muted/40">
         <AssigneePicker
           assignmentRole={draft.kind === "milestone" ? "lead" : "assignee"}

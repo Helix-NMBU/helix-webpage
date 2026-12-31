@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { IconCalendar } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { DatePicker } from "@libs/components/ui/date-picker";
@@ -6,15 +7,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/pop
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@libs/components/ui/select";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { TextProperty } from "../MemberPlatform/TextProperty";
 import { AssigneeAvatars, AssigneePicker } from "../ProjectManagement/TaskAssignees";
 import {
-  priorities,
   PriorityIndicator,
+  compactDateLabel,
   TargetDate,
   TaskStatusIcon,
   TaskStatusIndicator,
 } from "../ProjectManagement/ProjectIndicators";
+import { PriorityPicker } from "../ProjectManagement/PriorityPicker";
+import { boardPill } from "../ProjectManagement/board-card";
 import { validateProject } from "../ProjectManagement/model";
 import {
   ORGANIZATION_DEPARTMENTS,
@@ -23,6 +25,7 @@ import {
   type ProjectInput,
 } from "../ProjectManagement/types";
 import { useWorkspace } from "./WorkspaceContext";
+import { DepartmentIcons } from "./DepartmentIcons";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
 import type { ProjectColumn } from "./project-view";
 import { canEditProject } from "./access";
@@ -62,15 +65,18 @@ export function ProjectProperty({
   edit,
   field,
   compact = false,
+  card = false,
 }: {
   project: WorkspaceProject;
   edit: ProjectEdit;
-  field: ProjectColumn | "name";
+  field: ProjectColumn;
   compact?: boolean;
+  /** Shows the property as a short pill on a board card. */
+  card?: boolean;
 }) {
   const id = useId();
   const { directory, busy } = edit;
-  const { t } = useMemberLanguage();
+  const { t, language } = useMemberLanguage();
   const [leads, setLeads] = useState<string[]>();
   const [departments, setDepartments] = useState<string[]>();
   const canEdit = canEditProject(project, directory);
@@ -80,19 +86,6 @@ export function ProjectProperty({
   const trigger =
     "h-7! gap-1.5 rounded-md border-0 bg-transparent px-1 shadow-none hover:bg-muted dark:bg-transparent dark:hover:bg-muted [&>svg:last-child]:hidden";
   switch (field) {
-    case "name":
-      return (
-        canEdit && (
-          <TextProperty
-            field="Project name"
-            name={project.name}
-            value={project.name}
-            required
-            maxLength={200}
-            onSave={(name) => save({ name })}
-          />
-        )
-      );
     case "status": {
       const display = <TaskStatusIndicator status={status} showLabel={!compact} />;
       return canEdit ? (
@@ -121,32 +114,20 @@ export function ProjectProperty({
         display
       );
     }
-    case "priority": {
-      const display = <PriorityIndicator priority={priority} />;
+    case "priority":
       return canEdit ? (
-        <Select
+        <PriorityPicker
+          label={t("Change priority for {title}", { title: project.name })}
           value={priority}
           disabled={busy}
-          onValueChange={(value) => void save({ priority: value as ProjectInput["priority"] })}
-        >
-          <SelectTrigger aria-label={t("Change priority for {title}", { title: project.name })} className={trigger}>
-            {display}
-          </SelectTrigger>
-          <SelectContent position="popper" align="start" sideOffset={4} className="min-w-40">
-            {priorities.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                <span className="flex items-center gap-2">
-                  <PriorityIndicator priority={value} />
-                  {t(label)}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          variant={card ? "card" : "compact"}
+          onChange={(value) => save({ priority: value })}
+        />
       ) : (
-        display
+        <span className={card ? "inline-flex rounded-full border" : undefined}>
+          <PriorityIndicator priority={priority} />
+        </span>
       );
-    }
     case "leads":
       return canEdit ? (
         <AssigneePicker
@@ -186,17 +167,23 @@ export function ProjectProperty({
           label={t(field === "start" ? "Change start date for {title}" : "Change target date for {title}", { title: project.name })}
           value={value}
           disabled={busy}
-          placeholder={t("Not set")}
+          placeholder={card ? "" : t("Not set")}
+          icon={card && <IconCalendar aria-hidden="true" className="size-3.5" />}
+          format={card ? (date) => compactDateLabel(date, language) : undefined}
+          className={card ? `${boardPill} min-h-0 border-border py-0 text-muted-foreground` : undefined}
           onChange={(date) => save({ [key]: date })}
         />
       ) : value ? (
-        <TargetDate deadline={value} />
+        <span className={card ? boardPill : undefined}>
+          <TargetDate deadline={value} />
+        </span>
       ) : (
-        t("Not set")
+        !card && t("Not set")
       );
     }
     case "department": {
       const display = project.departments.join(", ") || t("No department");
+      const content = card ? <DepartmentIcons names={project.departments} compact /> : display;
       return canEdit ? (
         <Popover
           open={!!departments}
@@ -209,10 +196,14 @@ export function ProjectProperty({
               disabled={busy}
               variant="ghost"
               size="sm"
-              className="h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
+              className={
+                card
+                  ? `${boardPill} border-border`
+                  : "h-auto w-full max-w-48 justify-start px-1 py-1 text-left font-normal whitespace-normal"
+              }
               aria-label={t("Change departments for {name}, {departments}", { name: project.name, departments: display })}
             >
-              {display}
+              {content}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-2">
@@ -250,7 +241,7 @@ export function ProjectProperty({
           </PopoverContent>
         </Popover>
       ) : (
-        display
+        <span className={card ? boardPill : undefined}>{content}</span>
       );
     }
     case "tasks":

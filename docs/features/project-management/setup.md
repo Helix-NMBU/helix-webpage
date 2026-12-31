@@ -73,3 +73,5 @@ Migration `120_drive_files.sql` adds links from projects and tasks to files in G
 Anyone who can open a project can change its folder and files, and anyone who can open a task can change that task's files. Viewers are included, because every member can already use the season's shared drive. `GET` and `POST /api/projects?view=drive-files` take `projectId` or `taskId`. Each season has a new shared drive, so new projects need new folder links.
 
 Apply migration 120 before releasing the API and client. It uses the member check from `119_task_access.sql`, so 119 must be applied first.
+
+Migration `136_no_priority_and_project_created.sql` allows tasks, milestones and projects without a priority, and records when a project was created. Apply it before releasing the matching application code, because new tasks and projects start without a priority. Existing records keep their priority. Projects made before the migration have no created date, and their cards leave it out.

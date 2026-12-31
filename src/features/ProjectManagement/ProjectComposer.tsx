@@ -65,7 +65,7 @@ export function ProjectComposer({
     category,
     departments: initialProperties?.departments ?? initialDepartments,
     status: initialProperties?.status ?? "todo",
-    priority: initialProperties?.priority ?? "normal",
+    priority: initialProperties?.priority ?? "none",
     leadIds: initialProperties?.leadIds ?? [],
     startDate: null,
     deadline: null,

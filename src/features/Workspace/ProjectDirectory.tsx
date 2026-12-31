@@ -164,7 +164,6 @@ export function ProjectDirectory({ data, options, groups, today, onSort, renderC
                 <TableCell data-column="name">
                   <div className="flex min-w-0 items-center gap-1">
                     <ProjectName project={project} milestone={milestones} />
-                    <ProjectProperty project={project} field="name" edit={edit} />
                   </div>
                 </TableCell>
                 {columns.map(([key]) => (

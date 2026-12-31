@@ -12,12 +12,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@libs/components/ui/input";
 import { Choice, Field, TaskTypeField, taskTypeName } from "./TaskFields";
 import { Textarea } from "@libs/components/ui/textarea";
-import { CATEGORY_LABELS, TASK_CATEGORIES, TASK_PRIORITIES, ORGANIZATION_DEPARTMENTS, STATUS_LABELS, type Project, type ProjectInput, type ProjectMutation, type ProjectWorkspace, type Task, type TaskCategory, type TaskInput } from "./types";
+import { CATEGORY_LABELS, TASK_CATEGORIES, PRIORITY_LABELS, ORGANIZATION_DEPARTMENTS, STATUS_LABELS, type Project, type ProjectInput, type ProjectMutation, type ProjectWorkspace, type Task, type TaskCategory, type TaskInput } from "./types";
 import { compatibleMilestones, updateTaskDraft } from "./progress";
 import { validateProject, validateTask } from "./model";
 import { useMemberViewport } from "../MemberPlatform/MemberViewport";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
-import { PriorityGlyph } from "./PriorityGlyph";
+import { PriorityPicker } from "./PriorityPicker";
 
 const categoryOptions = TASK_CATEGORIES.map(value => ({ value, label: CATEGORY_LABELS[value] }));
 
@@ -34,7 +34,7 @@ export function TaskEditor({ task, workspace, category, busy, onSave, onClose, o
   const revision = task?.revision ?? 0;
   const review = useTaskRevisionReview(revision, busy);
   const [edits, setEdits] = useState<Partial<TaskInput>>({});
-  const saved: TaskInput = task ?? { title: "", description: "", category, projectId: null, milestoneId: null, assigneeIds: [], deadline: null, startDate: null, status: "todo", priority: "normal", kind: "task", partnerName: "", blockedReason: "" };
+  const saved: TaskInput = task ?? { title: "", description: "", category, projectId: null, milestoneId: null, assigneeIds: [], deadline: null, startDate: null, status: "todo", priority: "none", kind: "task", partnerName: "", blockedReason: "" };
   const draft = { ...saved, ...edits };
   if (draft.kind === "milestone") delete draft.taskType;
   const notify = useNotify();
@@ -62,7 +62,7 @@ export function TaskEditor({ task, workspace, category, busy, onSave, onClose, o
     ["kind", "Work item", t(saved.kind === "task" ? "Task" : "Milestone")],
     ["taskType", "Task type", taskTypeName(saved.taskType ?? "general", language)],
     ["startDate", "Start date", saved.startDate], ["deadline", "Deadline", saved.deadline],
-    ["priority", "Priority", t(saved.priority === "normal" ? "Medium" : saved.priority[0].toUpperCase() + saved.priority.slice(1))],
+    ["priority", "Priority", t(PRIORITY_LABELS[saved.priority])],
     ["partnerName", "Sponsor or partner", saved.partnerName],
     ["status", "Status", t(STATUS_LABELS[saved.status])], ["blockedReason", "Blocked reason", saved.blockedReason],
   ] : [];
@@ -93,7 +93,7 @@ export function TaskEditor({ task, workspace, category, busy, onSave, onClose, o
           {draft.kind === "task" && !task?.followUpDealId && <TaskTypeField id="task-type" value={draft.taskType} disabled={busy || !manager} onChange={value => change("taskType", value)} />}
           <Field id="task-start" label="Start date"><Input id="task-start" type="date" min="2000-01-01" max="2100-12-31" value={draft.startDate ?? ""} onChange={event => change("startDate", event.target.value || null)} /></Field>
           <Field id="task-deadline" label="Deadline"><Input id="task-deadline" type="date" disabled={task?.scheduled} min={draft.startDate ?? "2000-01-01"} max="2100-12-31" required={draft.kind === "milestone"} value={draft.deadline ?? ""} onChange={event => change("deadline", event.target.value || null)} /></Field>
-          <Field id="task-priority" label="Priority"><Choice id="task-priority" disabled={busy || !manager} value={draft.priority} onChange={value => change("priority", value as TaskInput["priority"])} options={TASK_PRIORITIES.map(value => ({ value, label: value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1), icon: <PriorityGlyph priority={value} /> }))} /></Field>
+          <Field id="task-priority" label="Priority"><PriorityPicker id="task-priority" label="Priority" variant="field" disabled={busy || !manager} value={draft.priority} onChange={value => change("priority", value)} /></Field>
           {draft.category === "partnership-deliverables" && <Field id="task-partner" label="Sponsor or partner"><Input id="task-partner" required maxLength={200} value={draft.partnerName} onChange={event => change("partnerName", event.target.value)} /></Field>}
         </fieldset>
       </div>
@@ -145,7 +145,7 @@ function ExistingProjectEditor({ project, category, members = [], busy, onSave, 
       <Field id="project-description" label="Description"><Textarea id="project-description" maxLength={2000} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></Field>
       <Field id="project-category" label="Area"><Choice id="project-category" disabled={busy} value={draft.category} options={categoryOptions} onChange={value => setDraft({ ...draft, category: value as TaskCategory })} /></Field>
       <Field id="project-departments" label={t("Departments")}><div id="project-departments" role="group" aria-label={t("Project departments")} className="grid gap-2 sm:grid-cols-2">{ORGANIZATION_DEPARTMENTS.map(name => <label key={name} className="flex items-center gap-2 text-sm"><Checkbox checked={draft.departments.includes(name)} disabled={busy} aria-label={name} onCheckedChange={checked => setDraft(previous => ({ ...previous, departments: checked === true ? [...previous.departments, name] : previous.departments.filter(value => value !== name) }))} />{name}</label>)}</div></Field>
-      <Field id="project-priority" label="Priority"><Choice id="project-priority" disabled={busy} value={draft.priority ?? "normal"} options={TASK_PRIORITIES.map(value => ({ value, label: value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1), icon: <PriorityGlyph priority={value} /> }))} onChange={value => setDraft({ ...draft, priority: value as ProjectInput["priority"] })} /></Field>
+      <Field id="project-priority" label="Priority"><PriorityPicker id="project-priority" label="Priority" variant="field" disabled={busy} value={draft.priority ?? "none"} onChange={priority => setDraft({ ...draft, priority })} /></Field>
       <Field id="project-status" label="Status"><TaskStatusSelect id="project-status" disabled={busy} value={draft.status ?? "todo"} onChange={value => setDraft({ ...draft, status: value })} /></Field>
       <Field id="project-leads" label="Leads"><AssigneePicker id="project-leads" triggerLabel="Choose project leads" assignmentRole="lead" members={members} value={draft.leadIds ?? []} disabled={busy || members.length === 0} onChange={leadIds => setDraft({ ...draft, leadIds })} /></Field>
       <Field id="project-start" label="Start date"><Input id="project-start" type="date" min="2000-01-01" max={draft.deadline ?? "2100-12-31"} value={draft.startDate ?? ""} onChange={event => setDraft({ ...draft, startDate: event.target.value || null })} /></Field>

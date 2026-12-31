@@ -2,6 +2,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { eligibleAssignees, moduleTeams } from "./module-task-scope";
 import { PriorityGlyph } from "../ProjectManagement/PriorityGlyph";
+import { priorities } from "../ProjectManagement/ProjectIndicators";
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import {
@@ -138,10 +139,10 @@ export function ProjectTaskViewMenu({
               onChange={(value) => onChange("priority", value)}
               options={[
                 { value: "all", label: t("All priorities") },
-                ...(["urgent", "high", "normal", "low"] as const).map((value) => ({
+                ...priorities.map(({ value, label }) => ({
                   value,
                   icon: <PriorityGlyph priority={value} />,
-                  label: t(value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1)),
+                  label: t(label),
                 })),
               ]}
             />
