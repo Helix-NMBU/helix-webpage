@@ -12,7 +12,8 @@ export interface ProjectServices {
   mutate(token: string, body: unknown): Promise<ProjectWorkspace>;
 }
 
-// A single statement reads one consistent snapshot and the current module grant.
+// A single statement reads one consistent snapshot and the current module grant. Access to a task follows from its
+// project, as in can_access_task, so it is decided once for each project instead of once for each task and event.
 const workspaceSql = `select project_management.is_department_manager(viewer.id) as "canManage", viewer.id as "viewerId", project_management.current_season() as season,
   '[]'::jsonb as "taskLeadCategories",
   (select jsonb_build_object('revision',s.revision,'phases',s.phases) from project_management.season_schedules s
@@ -25,17 +26,17 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
   coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'season',p.season,'name',p.name,'description',p.description,
     'status',p.status,'priority',p.priority,'leadIds',p.lead_ids,'category',p.category,'departments',p.departments,
     'moduleKeys',project_management.project_module_keys(p.id,p.category),'createdAt',to_jsonb(p)->>'created_at','startDate',p.start_date,'deadline',p.deadline,'revision',p.revision) order by p.name,p.id)
-    from project_management.projects p where p.season = project_management.current_season() and project_management.can_access_project(viewer.id,p.departments)),'[]'::jsonb) as projects,
+    from project_management.projects p where p.season = project_management.current_season() and p.id=any(reach.projects)),'[]'::jsonb) as projects,
   coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'season',t.season,'title',t.title,'description',t.description,
     'category',t.category,'projectId',t.project_id,'milestoneId',t.milestone_id,'assigneeIds',coalesce((select jsonb_agg(ta.member_id order by ta.member_id) from project_management.task_assignees ta where ta.task_id=t.id),'[]'::jsonb),'deadline',t.deadline,'startDate',t.start_date,
     'status',t.status,'priority',t.priority,'kind',t.kind,'partnerName',t.partner_name,'blockedReason',t.blocked_reason,
     'revision',t.revision,'creatorId',to_jsonb(t)->>'creator_id','createdAt',t.created_at,'updatedAt',t.updated_at,'completedAt',t.completed_at,
     'historicalEstimate',(select jsonb_build_object('createdDate',h.created_date,'completedDate',h.completed_date,'recordedAt',h.recorded_at,'basis',h.basis) from project_management.task_history_estimates h where h.task_id=t.id order by h.id desc limit 1))
     || case when t.kind='task' then jsonb_build_object('taskType',coalesce(to_jsonb(t)->>'task_type','general')) else '{}'::jsonb end
-    order by t.deadline nulls last,t.created_at,t.id) from project_management.tasks t where t.season = project_management.current_season() and project_management.can_access_task(viewer.id,t.id)),'[]'::jsonb) as tasks,
+    order by t.deadline nulls last,t.created_at,t.id) from project_management.tasks t where t.season = project_management.current_season() and (reach.everything or t.project_id=any(reach.projects))),'[]'::jsonb) as tasks,
   coalesce((select jsonb_agg(jsonb_build_object('taskId',e.task_id,'recordedAt',e.recorded_at,
     'category',e.category,'kind',e.kind,'status',e.status) order by e.recorded_at,e.event_id)
-    from project_management.task_progress_events e where e.season = project_management.current_season() and (project_management.is_department_manager(viewer.id) or project_management.can_access_task(viewer.id,e.task_id))),'[]'::jsonb) as "progressEvents",
+    from project_management.task_progress_events e where e.season = project_management.current_season() and (reach.everything or e.task_id in (select t.id from project_management.tasks t where t.season=project_management.current_season() and t.project_id=any(reach.projects)))),'[]'::jsonb) as "progressEvents",
   coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',m.full_name,'avatarUrl',coalesce(to_jsonb(m)->>'photo_url',to_jsonb(u)->>'image')) order by m.full_name,m.id)
     from identity.members m left join project_management.access eligible on m.id=eligible.member_id
     left join neon_auth."user" u on u.id = m.auth_user_id
@@ -45,6 +46,8 @@ const workspaceSql = `select project_management.is_department_manager(viewer.id)
     from project_management.schedule_steps(project_management.current_season()) s),'[]'::jsonb) as steps
   from identity.members viewer left join project_management.access a on viewer.id=a.member_id
   join neon_auth."user" auth on auth.id = viewer.auth_user_id
+  cross join lateral (select project_management.is_department_manager(viewer.id) as everything,
+    array(select p.id from project_management.projects p where project_management.can_access_project(viewer.id,p.departments)) as projects) reach
   where viewer.id = $1::uuid and (a.active or project_management.is_department_manager(viewer.id) or exists(select 1 from project_management.department_members dm where dm.member_id=viewer.id)) and viewer.google_sub = $2 and viewer.email = $3
     and lower(auth.email) = viewer.email and auth."emailVerified" is true and auth.banned is not true
     and exists(select 1 from neon_auth.account linked where linked."userId" = auth.id and linked."providerId" = 'google' and linked."accountId" = viewer.google_sub)`;
