@@ -49,6 +49,8 @@ async function place(page: Page, name: string, quantity: string, parent?: string
   await page.getByLabel("Quantity per parent").fill(quantity);
   await button(page, "Add").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The list replaces the page it was opened from after the dialog has closed.
+  await expect(page.getByRole("heading", { name: "Part versions", level: 2 })).toHaveCount(0);
 }
 
 test("shared revisions stay pinned per build and ordinary members can browse", async ({ page }) => {
