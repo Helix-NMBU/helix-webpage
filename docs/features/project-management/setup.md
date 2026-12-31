@@ -75,3 +75,5 @@ Anyone who can open a project can change its folder and files, and anyone who ca
 Apply migration 120 before releasing the API and client. It uses the member check from `119_task_access.sql`, so 119 must be applied first.
 
 Migration `136_no_priority_and_project_created.sql` allows tasks, milestones and projects without a priority, and records when a project was created. Apply it before releasing the matching application code, because new tasks and projects start without a priority. Existing records keep their priority. Projects made before the migration have no created date, and their cards leave it out.
+
+Migration `137_faster_order_status.sql` makes the Engineering pages load quickly again. It only replaces the functions that read the order status of a part, and they return the same as before. It can be applied before or after the matching application code.

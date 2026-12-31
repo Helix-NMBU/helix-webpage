@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { clearKeptRecords } from "../MemberPlatform/kept-records";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { taskScopeForPath } from "../ProjectManagement/task-scopes";
@@ -21,11 +22,16 @@ function clearWorkCaches() {
   clearDepartmentHomeCache();
 }
 
+/** What the pages keep in memory is only for the access it was read with. */
+const seenScope = (data: WorkspaceDirectory) => `${viewerScope(data)} ${data.projects.map(project => project.id).sort().join()}`;
+
 // These pages also hold independent task or team responses. Discard those
 // responses when visibility changes, while retaining editors on normal refreshes.
 function accessScope(path: string, data?: WorkspaceDirectory | null) {
   if (!taskScopeForPath(path) && !/^\/(?:tasks|production\/bom|season-overview|finance\/purchases|members\/[^/]+|projects\/[^/]+|departments\/[^/]+)(?:\/|$)/.test(path)) return;
-  if (!data) return "pending";
+  return data ? viewerScope(data) : "pending";
+}
+function viewerScope(data: WorkspaceDirectory) {
   return JSON.stringify([
     data.viewerId, data.season, data.projectAccess, data.canManageProjects, data.taskLeadCategories,
     data.departments.map(team => [
@@ -72,6 +78,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const repository = useRef<Promise<WorkspaceRepository> | null>(null);
   const generation = useRef(0);
   const alive = useRef(false);
+  const scope = useRef<string>(undefined);
   const notify = useNotify();
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
@@ -95,18 +102,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [notify],
   );
+  const show = useCallback((next: WorkspaceDirectory) => {
+    const seen = seenScope(next);
+    if (scope.current !== undefined && scope.current !== seen) clearKeptRecords();
+    scope.current = seen;
+    setData(next);
+  }, []);
   const refresh = useCallback(async () => {
     const current = ++generation.current;
     setLoading(true);
     try {
       const next = await (await getRepository()).load();
       if (alive.current && current === generation.current) {
-        setData(next);
+        show(next);
       }
     } catch (error) {
       if (alive.current && current === generation.current) {
         if (error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
           clearWorkCaches();
+          clearKeptRecords();
           setData(null);
         }
         failure(error);
@@ -114,7 +128,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       if (alive.current && current === generation.current) setLoading(false);
     }
-  }, [getRepository, failure]);
+  }, [getRepository, failure, show]);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useEffect(() => {
@@ -124,6 +138,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       alive.current = false;
       generation.current++;
       clearWorkCaches();
+      clearKeptRecords();
     };
   }, [refresh]);
   useEffect(() => {
@@ -134,6 +149,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const accessChanged = () => {
       // An explicit grant change invalidates the open directory while we recheck it.
       setData(null);
+      clearKeptRecords();
       updated();
     };
     // Directory reads also revalidate permissions and the active season.
@@ -161,7 +177,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const next = await (change.action === "save_member" ? repo.saveMember(change) : repo.saveProject(change));
       if (alive.current) {
         clearWorkCaches();
-        if (generation.current === current) setData(next);
+        if (generation.current === current) show(next);
         else void refresh();
       }
       return next;
@@ -169,6 +185,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (alive.current && current === generation.current &&
         error instanceof WorkspaceRequestError && [401, 403].includes(error.status)) {
         clearWorkCaches();
+        clearKeptRecords();
         setData(null);
         void refresh();
       }

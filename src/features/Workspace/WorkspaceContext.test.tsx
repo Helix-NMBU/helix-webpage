@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { currentAccess, keepRecord, keptRecord } from "../MemberPlatform/kept-records";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { WorkspaceProvider, useWorkspace, useWorkAccessKey } from "./WorkspaceContext";
 import { directoryFixture } from "./fixtures.test-support";
@@ -70,6 +71,20 @@ it("drops directory and project data after a denied refresh and can recover on f
   expect(api.clear).toHaveBeenCalled();
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(container.textContent).toContain(previous.projects[0].name);
+});
+
+it("keeps page records on an ordinary refresh and drops them when the member can see less", async () => {
+  const previous = directoryFixture();
+  api.load.mockResolvedValueOnce(previous).mockResolvedValueOnce(structuredClone(previous)).mockResolvedValueOnce({ ...previous, projects: previous.projects.slice(1) });
+  await show();
+  keepRecord("schedule", "Kept", currentAccess());
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(keptRecord("schedule")).toBe("Kept");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(keptRecord("schedule")).toBeUndefined();
+  keepRecord("schedule", "Kept", currentAccess());
+  await act(async () => { window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED)); });
+  expect(keptRecord("schedule")).toBeUndefined();
 });
 
 it("removes denied project data while rechecking permissions and recovers on refresh", async () => {

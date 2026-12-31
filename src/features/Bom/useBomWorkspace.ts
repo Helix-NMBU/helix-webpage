@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
+import { takeEarlyLoad } from "../MemberPlatform/kept-records";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
@@ -22,6 +23,9 @@ function alreadyCreated(data: BomWorkspace, change: BomChange) {
     default: return false;
   }
 }
+
+/** Lets a page ask for the parts before it can show them. */
+export const bomRecord = { key: "bom", load: () => bomRepository()() };
 
 /** The parts of the car, with everything that has to happen when a save is refused or access is lost. */
 export function useBomWorkspace() {
@@ -46,13 +50,13 @@ export function useBomWorkspace() {
     window.dispatchEvent(new Event(MEMBER_ACCESS_CHANGED));
   }, [navigate]);
 
-  const run = useCallback(async (change?: BomChange, retry?: () => void): Promise<boolean> => {
+  const run = useCallback(async (change?: BomChange, retry?: () => void, early?: Promise<BomWorkspace>): Promise<boolean> => {
     if (saving.current) return false;
     const current = ++generation.current;
     saving.current = !!change;
     setLoading(true);
     try {
-      const next = await request(change).catch(async error => {
+      const next = await (early ?? request(change)).catch(async error => {
         if (change && error instanceof ProjectRequestError && error.status === 403 && generation.current === current) {
           // A former editor may still be a reader. Never treat this recheck as a successful write.
           clearProjectWorkspaceCache();
@@ -106,7 +110,7 @@ export function useBomWorkspace() {
 
   useEffect(() => {
     const requests = generation;
-    void run();
+    void run(undefined, undefined, takeEarlyLoad<BomWorkspace>(bomRecord.key));
     return () => { requests.current++; saving.current = false; };
   }, [run]);
   return { data, loading, conflict, run, refresh, onDenied };
