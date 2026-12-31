@@ -27,6 +27,14 @@ async function act(row: Page | Locator, name: string | RegExp, action: string) {
   await page.getByRole("menuitem", { name: action }).press("Enter");
 }
 
+/** What is saved for a part directly under its subsystem. The list does not show quantities. */
+const savedQuantity = (page: Page, partNumber: string, revision: string) => page.evaluate(([number, letter]) => {
+  const { placements, revisions } = JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27;
+  const { id } = revisions.find((item: { partNumber: string; revision: string }) => item.partNumber === number && item.revision === letter);
+  const { quantity, unit } = placements.find((item: { revisionId: string; parentId: string | null }) => item.revisionId === id && !item.parentId);
+  return `${quantity} ${unit}`;
+}, [partNumber, revision]);
+
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option }).click();
@@ -44,7 +52,7 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await expect(page.getByRole("combobox", { name: "Parent assembly" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel).toBeFocused();
-  await act(page.getByRole("row").filter({ hasText: "2 pcs" }), /^Actions for PLUG/, "Edit");
+  await act(page.getByRole("row").filter({ hasText: "PLUG · A", hasNotText: "per assembly" }), /^Actions for PLUG/, "Edit");
   await expect(page.getByText("Uses of this revision (2)")).toBeVisible();
   await choose(page, "Part or assembly", "PLUG · B");
   await choose(page, "Placement owner", "Sam Example");
@@ -54,8 +62,8 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   const changed = page.getByRole("row").filter({ hasText: "PLUG · B" });
-  await expect(changed).toContainText("4 pairs");
-  await expect(changed).toContainText("Sam Example");
+  await expect(changed.getByRole("button", { name: "Responsible: Sam Example" })).toBeVisible();
+  expect(await savedQuantity(page, "PLUG", "B")).toBe("4 pairs");
   await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("3 pcs");
   await act(changed, /^Actions for/, "Remove");
   await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -111,7 +119,8 @@ test("concurrent placement edits retain the draft across moves and require a cho
   await save.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("4 pairs");
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toBeVisible();
+  expect(await savedQuantity(page, "DASH", "A")).toBe("4 pairs");
 });
 
 async function draftPlug(page: Page) {
@@ -141,7 +150,8 @@ test("reload keeps the draft and requires replacing a deleted parent", async ({ 
   await choose(page, "Parent assembly", "Directly under subsystem");
   await save.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toContainText("9 pcs");
+  await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toBeVisible();
+  expect(await savedQuantity(page, "PLUG", "B")).toBe("9 pcs");
 });
 
 async function interruptSave(page: Page, persisted: boolean) {
@@ -167,7 +177,8 @@ for (const persisted of [true, false]) {
     const retry = await interruptSave(page, persisted);
     await retry.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toContainText("9 pcs");
+    await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toBeVisible();
+    expect(await savedQuantity(page, "PLUG", "B")).toBe("9 pcs");
     expect(await page.evaluate(() => localStorage.getItem("helix-local-bom-v1") === sessionStorage.getItem("interrupted"))).toBe(true);
   });
 }
@@ -196,7 +207,8 @@ test("an interrupted commit cannot be mistaken for a different draft", async ({ 
   await expect(save).toBeDisabled();
   await expect(page.getByLabel("Quantity per parent")).toHaveValue("7");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toContainText("9 pcs");
+  await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toBeVisible();
+  expect(await savedQuantity(page, "PLUG", "B")).toBe("9 pcs");
 });
 
 test("history navigation closes the placement editor when the build changes", async ({ page }) => {
@@ -213,7 +225,9 @@ test("history navigation closes the placement editor when the build changes", as
   const build = page.getByRole("combobox", { name: "Car build · S27" });
   await expect(build).toContainText("Car");
   await choose(page, "Car build · S27", "Spare");
-  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("7 pcs");
+  // The spare car only has the empty assembly.
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toHaveCount(0);
   await act(page, /^Actions for DASH/, "Edit");
   await page.getByLabel("Quantity per parent").fill("11");
   await page.goBack();
@@ -222,7 +236,9 @@ test("history navigation closes the placement editor when the build changes", as
   await page.goForward();
   await expect(build).toContainText("Spare");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("7 pcs");
+  // The spare car only has the empty assembly.
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toHaveCount(0);
 });
 
 test("reloading a different season discards a stale part draft", async ({ page }) => {

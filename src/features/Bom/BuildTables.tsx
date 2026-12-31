@@ -11,7 +11,9 @@ import type { SaveBom } from "./useBomSave";
 import { revisionLabel } from "./BomForms";
 import type { BuildSummary, PlacementNode } from "./build-summary";
 import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
+import { OwnerPictures } from "../ProjectComponents/ComponentStatus";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
+import type { ProjectMember } from "../ProjectManagement/types";
 import type { Plan } from "../Schedule/plan";
 import { componentStages, inProduction, type Schedule, type ScheduledComponent } from "../Schedule/schedule";
 import { ConceptNames, stageName } from "../Schedule/ScheduleGrid";
@@ -42,22 +44,21 @@ type PlacementProps = {
   save: SaveBom;
   reload?: () => void;
 };
-const columns = "grid grid-cols-[minmax(0,1fr)_3.5rem_1.5rem_2rem] items-center gap-3 border-b px-2 [overflow-wrap:anywhere] ";
+const columns = "grid grid-cols-[minmax(0,1fr)_4.5rem_1.5rem_2rem] items-center gap-3 border-b px-2 [overflow-wrap:anywhere] ";
 const rowColumns = (weights: BuildWeights) => columns + (weights.enabled
-  ? "@3xl:grid-cols-[minmax(0,1fr)_4rem_8rem_8rem_9rem_2rem] @5xl:grid-cols-[minmax(0,1fr)_5rem_11rem_10rem_10rem_2rem]" : "@3xl:grid-cols-[minmax(0,1fr)_5rem_10rem_10rem_2rem]");
+  ? "@3xl:grid-cols-[minmax(0,1fr)_8rem_7rem_9rem_2rem] @5xl:grid-cols-[minmax(0,1fr)_11rem_7rem_10rem_2rem]" : "@3xl:grid-cols-[minmax(0,1fr)_7rem_10rem_2rem]");
 
 const header = " h-8 text-xs text-muted-foreground";
 
 type Editor = { id: string; action: "edit" | "remove"; trigger: HTMLButtonElement | null };
 
-function PlacementRow({ node, depth, own, people, data, save, edit, weights }: {
+function PlacementRow({ node, depth, own, people, members, data, save, edit, weights }: {
   weights: BuildWeights;
   data: BomWorkspace; save: SaveBom; edit: (editor: Editor) => void;
-  node: PlacementNode; depth: number; own?: string; people: Map<string, string>;
+  node: PlacementNode; depth: number; own?: string; people: Map<string, string>; members: ProjectMember[];
 }) {
   const { t } = useMemberLanguage();
   const { placement, revision, quantity, children } = node;
-  const owner = placement.ownerId ? people.get(placement.ownerId) ?? t("Unknown member") : t("Unassigned");
   const canEdit = canEditSubsystem(data, placement.subsystemId);
   function setStage(stage: PartStage) {
     void save({ action: "set_stage", id: placement.id, stage, season: data.season, expectedVersion: data.version }, () => setStage(stage));
@@ -69,13 +70,12 @@ function PlacementRow({ node, depth, own, people, data, save, edit, weights }: {
       <div className={children.length ? "pl-5" : undefined}>
         {placement.parentId && <p className="mt-1 text-xs text-muted-foreground">{t("{count} per assembly", { count: `${placement.quantity} ${placement.unit}` })}</p>}
         <PlacementSupply id={placement.id} required={quantity} unit={placement.unit} />
-        {placement.ownerId && <p className="mt-1 text-xs text-muted-foreground @3xl:hidden">{t("Owner")} · {owner}</p>}
         {weights.enabled && <div className="mt-1 text-xs @3xl:hidden"><WeightValue total={weights.placement(placement.id)} /></div>}
       </div>
     </div>
-    <div role="cell" className="text-right">{quantity} {placement.unit}</div>
     {weights.enabled && <div role="cell" className="hidden text-right @3xl:block"><WeightValue total={weights.placement(placement.id)} /></div>}
-    <div role="cell" className={"hidden pl-3 text-muted-foreground @3xl:block"}>{owner}</div>
+    <div role="cell" className="@3xl:pl-3">{placement.ownerId ? <OwnerPictures owners={[{ memberId: placement.ownerId, name: people.get(placement.ownerId) ?? t("Unknown member") }]} members={members} />
+      : <span className="sr-only text-muted-foreground @3xl:not-sr-only">{t("Unassigned")}</span>}</div>
     <div role="cell"><PlacementStage id={placement.id} stage={data.stages[placement.id] ?? "designed"} required={quantity}
       name={`${revisionLabel(revision)} · ${placement.id.slice(0, 8)}`} canEdit={canEdit} onChange={setStage} /></div>
     <div role="cell">{canEdit && <MemberActionsMenu name={`${revisionLabel(revision)} · ${placement.id.slice(0, 8)}`} actions={[
@@ -89,7 +89,7 @@ function PlacementRow({ node, depth, own, people, data, save, edit, weights }: {
   return <Collapsible role="presentation" defaultOpen>
     {row}
     <CollapsibleContent role="presentation">
-      {children.map(child => <PlacementRow key={child.placement.id} data={data} save={save} edit={edit} weights={weights} node={child} depth={depth + 1} own={own} people={people} />)}
+      {children.map(child => <PlacementRow key={child.placement.id} data={data} save={save} edit={edit} weights={weights} node={child} depth={depth + 1} own={own} people={people} members={members} />)}
     </CollapsibleContent>
   </Collapsible>;
 }
@@ -110,8 +110,10 @@ function SubsystemStage({ component, schedule, plan }: { component: ScheduledCom
 
 type System = { name: string; subsystems: BomSubsystem[] };
 /** The whole car, also what nobody has started on. A subsystem opens to show its parts, and its name leads to its page. */
-export function Placements({ summary, weights, onDenied, schedule, plan, address, toggled, onToggled, ...props }: PlacementProps & {
+export function Placements({ summary, weights, onDenied, members, schedule, plan, address, toggled, onToggled, ...props }: PlacementProps & {
   weights: BuildWeights; summary: BuildSummary; onDenied: (status: number) => void;
+  /** With their pictures. */
+  members: ProjectMember[];
   schedule: Schedule; plan: Plan; address: (componentId: string) => string; toggled: ReadonlySet<string>; onToggled: (toggled: ReadonlySet<string>) => void;
 }) {
   const { t } = useMemberLanguage();
@@ -168,14 +170,13 @@ export function Placements({ summary, weights, onDenied, schedule, plan, address
       <div ref={table} role="table" className="text-sm tabular-nums" aria-label={t("Parts")}>
         <div role="row" className={rowColumns(weights) + header}>
           <div role="columnheader">{t("Subsystem")}</div>
-          <div role="columnheader" className="text-right">{t("Qty")}</div>
           {weights.enabled && <div role="columnheader" className="hidden text-right @3xl:block">{t("Weight")}</div>}
-          <div role="columnheader" className="hidden pl-3 @3xl:block">{t("Responsible")}</div>
+          <div role="columnheader" className="@3xl:pl-3">{t("Responsible")}</div>
           <div role="columnheader"><span className="sr-only @3xl:not-sr-only">{t("Status")}</span></div>
           <div role="columnheader"><span className="sr-only">{t("Actions")}</span></div>
         </div>
         {systems.map(([id, system]) => <Collapsible key={id} defaultOpen role="presentation">
-          <div role="row" className="py-1"><div role="cell" aria-colspan={6}><GroupHeading title={system.name} count={system.subsystems.length} bar /></div></div>
+          <div role="row" className="py-1"><div role="cell" aria-colspan={4 + Number(weights.enabled)}><GroupHeading title={system.name} count={system.subsystems.length} bar /></div></div>
           <CollapsibleContent role="presentation">{system.subsystems.map(subsystem => {
             const { name } = subsystem, component = components.get(subsystem.id), branch = branches.get(subsystem.id), open = !!branch && isOpen(subsystem.id);
             return <Collapsible key={subsystem.id} open={open} onOpenChange={() => toggle(subsystem.id)} role="presentation">
@@ -187,13 +188,12 @@ export function Placements({ summary, weights, onDenied, schedule, plan, address
                   {component && <FeedbackCount count={component.openFeedback} className="ml-1" />}
                   {component && <span className="ml-2 hidden min-w-0 text-xs @3xl:block"><ConceptNames concepts={component.concepts} /></span>}
                 </div>
-                <div role="cell" />
                 {weights.enabled && <div role="cell" className="hidden text-right @3xl:block"><SubsystemWeight total={weights.subsystem(subsystem.id)} /></div>}
-                <div role="cell" className="hidden pl-3 text-muted-foreground @3xl:block">{subsystem.owners.map(person => person.name).join(", ")}</div>
+                <div role="cell" className="@3xl:pl-3"><OwnerPictures owners={subsystem.owners} members={members} /></div>
                 <div role="cell">{component ? <SubsystemStage component={component} schedule={schedule} plan={plan} /> : !branch && <span className="sr-only text-muted-foreground @3xl:not-sr-only">{t("Not started")}</span>}</div>
                 <div role="cell" />
               </div>
-              <CollapsibleContent role="presentation">{branch?.roots.map(node => <PlacementRow key={node.placement.id} data={data} save={props.save} edit={setEditor} weights={weights} node={node} depth={1} own={component?.projectId} people={people} />)}</CollapsibleContent>
+              <CollapsibleContent role="presentation">{branch?.roots.map(node => <PlacementRow key={node.placement.id} data={data} save={props.save} edit={setEditor} weights={weights} node={node} depth={1} own={component?.projectId} people={people} members={members} />)}</CollapsibleContent>
             </Collapsible>;
           })}</CollapsibleContent>
         </Collapsible>)}

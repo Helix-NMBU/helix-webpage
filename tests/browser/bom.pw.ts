@@ -71,7 +71,7 @@ test("shared revisions stay pinned per build and ordinary members can browse", a
   const rows = page.getByRole("table", { name: "Parts" });
   await expect(rows).toContainText("PLUG · A · Connector");
   await expect(rows).not.toContainText("PLUG · B");
-  await expect(rows).toContainText("Sam Example");
+  await expect(rows.getByRole("button", { name: "Responsible: Sam Example" }).first()).toBeVisible();
   await expect(rows.getByRole("link", { name: "Drawing" }).first()).toHaveAttribute("href", "https://example.org/drawing");
   await expect(rows).toContainText("3 pcs");
   await systemsMenu(page).click();
@@ -192,7 +192,7 @@ test("collapse the assembly and trace its demand in the build totals", async ({ 
   await system.click();
   await expect(uses).toHaveCount(0);
   await system.press("Enter");
-  await expect(table.getByText("6 pcs", { exact: true })).toBeVisible();
+  await expect(table.getByText("3 pcs per assembly", { exact: true })).toBeVisible();
   expect(await table.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await partsView(page, "Part");
   const totals = page.getByRole("table", { name: "Totals" });
