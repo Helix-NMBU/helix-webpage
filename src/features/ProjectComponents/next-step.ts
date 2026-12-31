@@ -6,7 +6,7 @@ import { isUndecided, supplyProgress, type ProjectComponent } from "./components
 
 export const NEXT_STEPS = {
   lastYear: "Write down last year's approach", describe: "Describe your concept", cost: "Add cost estimates", feedback: "Go through the open comments", choose: "Choose a concept",
-  finish: "Finish design", check: "Check which parts to order", order: "Order the parts", delivery: "Add delivery dates", plan: "Confirm the plan", files: "Attach the missing files",
+  finish: "Lock design", check: "Check which parts to order", order: "Order the parts", delivery: "Add delivery dates", plan: "Confirm the plan", files: "Attach the missing files",
 } as const;
 /** What the owners of a component should do now. */
 export type NextStep =

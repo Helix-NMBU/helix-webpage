@@ -36,7 +36,7 @@ function save(componentId: string, change: FeedbackChange) {
   if (change.action === "post") {
     if (change.conceptId && !component.concepts.some(concept => concept.id === change.conceptId)) fail("This concept was removed. Choose another one.", 409);
     const now = new Date();
-    saveLocalFeedback(componentId, [...comments, { id: crypto.randomUUID(), conceptId: change.conceptId, authorId: viewerId, authorName: nameOf(viewerId), body: change.body,
+    saveLocalFeedback(componentId, [...comments, { id: crypto.randomUUID(), conceptId: change.conceptId, production: change.production, authorId: viewerId, authorName: nameOf(viewerId), body: change.body,
       event: eventOn(osloDate(now), seasonSchedule?.phases), createdAt: now.toISOString(), resolved: null }]);
     return;
   }
@@ -56,7 +56,7 @@ function save(componentId: string, change: FeedbackChange) {
 function read(componentId: string) {
   const { workspace, component, access } = openLocalFeedback(componentId);
   const known = new Set(component.concepts.map(concept => concept.id));
-  return { viewerId: workspace.viewerId, access, comments: (readLocalFeedback()[componentId] ?? []).map(item => ({ ...item, conceptId: item.conceptId && known.has(item.conceptId) ? item.conceptId : null })) };
+  return { viewerId: workspace.viewerId, access, comments: (readLocalFeedback()[componentId] ?? []).map(item => ({ ...item, production: !!item.production, conceptId: item.conceptId && known.has(item.conceptId) ? item.conceptId : null })) };
 }
 
 export const localFeedback: FeedbackRepository = {

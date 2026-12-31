@@ -151,7 +151,7 @@ export function componentPermissions({ access, viewerId, closed }: Pick<ProjectC
 }
 
 export const COMPONENT_STAGES = {
-  designing: { label: "Designing", icon: "backlog" }, ready: { label: "Design finished", icon: "todo" },
+  designing: { label: "Designing", icon: "backlog" }, ready: { label: "Design locked", icon: "todo" },
   in_production: { label: "In production", icon: "in_progress" }, done: { label: "Done", icon: "done" },
 } as const;
 export type ComponentStage = keyof typeof COMPONENT_STAGES;

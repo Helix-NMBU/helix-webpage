@@ -77,3 +77,5 @@ Apply migration 120 before releasing the API and client. It uses the member chec
 Migration `136_no_priority_and_project_created.sql` allows tasks, milestones and projects without a priority, and records when a project was created. Apply it before releasing the matching application code, because new tasks and projects start without a priority. Existing records keep their priority. Projects made before the migration have no created date, and their cards leave it out.
 
 Migration `137_faster_order_status.sql` makes the Engineering pages load quickly again. It only replaces the functions that read the order status of a part, and they return the same as before. It can be applied before or after the matching application code.
+
+Migration `138_production_comments.sql` lets members comment on the production of a subsystem apart from its design. Apply it before releasing the matching application code, because without it such a comment is saved as one about the whole subsystem. Existing comments stay with the concepts and the design.

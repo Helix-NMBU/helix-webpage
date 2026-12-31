@@ -41,3 +41,16 @@ export function parseLastYearChange(body: unknown): LastYearChange {
   if (notes.length > NOTES_LIMIT) throw new ComponentInputError("Shorten the notes to 4,000 characters.");
   return { notes, link: secureLink(input.link), expectedRevision };
 }
+
+type Compared = Pick<ComponentItem, "description" | "quantity" | "unitOre">;
+const sameItem = (item: Compared) => item.description.trim().replace(/\s+/g, " ").toLowerCase();
+/** What became of each earlier item, and which ones are new. Items are the same when their names are. */
+export function compareItems<Before extends Compared, Now extends Compared>(before: Before[], now: Now[]) {
+  const left = [...now];
+  const kept = before.map(item => {
+    const at = left.findIndex(candidate => sameItem(candidate) === sameItem(item));
+    const current = at < 0 ? null : left.splice(at, 1)[0];
+    return { item, current, changed: !!current && (current.quantity !== item.quantity || current.unitOre !== item.unitOre) };
+  });
+  return { kept, added: left };
+}

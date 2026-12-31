@@ -4,6 +4,7 @@ import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { MemberActionsMenu, type MemberAction } from "../MemberPlatform/MemberActionsMenu";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { PastedRows } from "./ComponentDialogs";
 import { ChooseConcept, ConceptCards } from "./Concepts";
@@ -11,7 +12,7 @@ import {
   changesPlan, COMPONENT_DESCRIPTION_LIMIT, componentFields, ComponentInputError, componentPermissions, CONCEPT_NAME_LIMIT, conceptIsOpen, isUndecided, itemFields, MAX_CONCEPTS,
   type ComponentChange, type ComponentConcept, type ComponentFields, type ComponentItem, type ItemFields, type ProjectComponent,
 } from "./components";
-import { isOpen, openAbout, type FeedbackComment } from "./feedback";
+import { aboutConcepts, isOpen, type FeedbackComment } from "./feedback";
 import { useOpenComments } from "./FeedbackCount";
 import { FilesSection, type useComponentFiles } from "./FilesSection";
 import { InlineField } from "./InlineField";
@@ -20,9 +21,9 @@ import type { NextStep } from "./next-step";
 import type { useProjectComponents } from "./useProjectComponents";
 
 type OpenDialog = { conceptId: string } & (
-  | { kind: "rows"; text: string } | { kind: "choose" | "finish"; openComments: number } | { kind: "removeConcept" | "delete" | "reopen" });
+  | { kind: "rows"; text: string } | { kind: "choose" | "finish" | "removeConcept" | "delete" | "reopen" });
 
-function Confirm({ title, text, action, safe, busy, onCancel, onConfirm }: { title: string; text: string; action: string; /** Nothing is lost. */ safe?: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+function Confirm({ title, text, action, safe, busy, onCancel, onConfirm }: { title: string; text: ReactNode; action: string; /** Nothing is lost. */ safe?: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useMemberLanguage();
   return <>
     <DialogHeader><DialogTitle className="break-words">{title}</DialogTitle><DialogDescription>{text}</DialogDescription></DialogHeader>
@@ -39,28 +40,33 @@ function conceptIn(component: ProjectComponent, id: string): ComponentConcept {
   return concept;
 }
 
+/** The pages of a component. Its design is the chosen concept. */
+export const COMPONENT_VIEWS = ["concepts", "design", "production", "files"] as const;
+export type ComponentView = typeof COMPONENT_VIEWS[number];
+
 export interface ComponentDesign {
   component: ProjectComponent;
   conceptId: string;
   canEdit: boolean;
   /** Buttons for the top of the page. The one that is the next step stands out. */
   controls: (next: NextStep | null) => ReactNode;
-  /** The description of the only concept. */
-  about: ReactNode;
-  sections: ReactNode;
+  /** The cards for choosing which concept to show. */
+  cards: ReactNode;
+  /** The concept that is shown: its description, parts and files. */
+  body: ReactNode;
   dialog: ReactNode;
-  openConcept: (id: string) => void;
 }
 
 /** The design part of a component's page. Null until it is loaded. */
-export function useComponentDesign({ componentId, record, files, comments, heading, onPlanChanged, onDeleted }: {
-  componentId: string; record: ReturnType<typeof useProjectComponents>; files: ReturnType<typeof useComponentFiles>; comments: FeedbackComment[]; heading: RefObject<HTMLHeadingElement | null>;
-  /** The steps follow the concepts and the finished design. */ onPlanChanged: () => void; onDeleted: () => void;
+export function useComponentDesign({ componentId, view, conceptAddress, record, files, comments, heading, onPlanChanged, onChosen, onDeleted }: {
+  componentId: string; view: ComponentView; conceptAddress: (id: string) => string; record: ReturnType<typeof useProjectComponents>; files: ReturnType<typeof useComponentFiles>; comments: FeedbackComment[]; heading: RefObject<HTMLHeadingElement | null>;
+  /** The steps follow the concepts and the finished design. */ onPlanChanged: () => void; /** The chosen concept is the design from now on. */ onChosen: () => void; onDeleted: () => void;
 }): ComponentDesign | null {
   const { t } = useMemberLanguage();
   const navigate = useNavigate();
+  const notify = useNotify();
   const { state } = useLocation();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [dialog, setDialog] = useState<OpenDialog>();
   const opener = useRef<HTMLElement | null>(null);
   const naming = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +75,8 @@ export function useComponentDesign({ componentId, record, files, comments, headi
   const { data, busy } = record;
   const component = data?.components.find(item => item.id === componentId);
   const { concepts = [] } = component ?? {};
-  const concept = concepts.find(item => item.id === params.get("concept")) ?? concepts.find(item => item.chosen) ?? concepts[0];
+  const chosen = concepts.find(item => item.chosen);
+  const concept = view === "design" && chosen || (concepts.find(item => item.id === params.get("concept")) ?? chosen ?? concepts[0]);
   const shown = concept?.id;
   useEffect(() => {
     if (!added || added !== shown) return;
@@ -96,31 +103,32 @@ export function useComponentDesign({ componentId, record, files, comments, headi
   const several = concepts.length > 1, undecided = isUndecided(component);
   const designing = canEdit && !readyAt;
   const editing = canEdit && conceptIsOpen(component, concept);
-  const conceptAddress = (id: string) => { const next = new URLSearchParams(params); next.set("concept", id); return `?${next}`; };
-  const openConcept = (id: string) => setParams(new URLSearchParams(conceptAddress(id)), { replace: true, state });
   function show(next: OpenDialog, from: Element | null = document.activeElement) {
     opener.current = from instanceof HTMLElement ? from : null;
     setDialog(next);
   }
   async function submit(result: Promise<boolean>, done?: () => void) {
-    if (await result) { setDialog(undefined); done?.(); }
+    if (await result) { done?.(); setDialog(undefined); }
   }
   /** The new concept opens with its name ready to be typed. */
   async function addConcept() {
     const id = crypto.randomUUID();
     if (!await change(current => ({ action: "addConcept", ...target(current), conceptId: id, name: `Concept ${current.concepts.length + 1}` }))) return;
     setAdded(id);
-    openConcept(id);
+    void navigate(conceptAddress(id), { replace: true, state });
   }
   const mayAdd = designing && (!several || undecided) && concepts.length < MAX_CONCEPTS;
   const addItems = (to: string, create: () => ItemFields[]) => change(current => ({ action: "saveItems", ...target(current), conceptId: to, items: create().map(item => ({ id: crypto.randomUUID(), ...itemFields({ ...item }) })) }));
   const update = (fields: Partial<ComponentFields>) => change(current => ({ action: "updateComponent", ...target(current), conceptId, ...componentFields({ ...conceptIn(current, conceptId), ...fields }) }));
   const setReady = (ready: boolean) => change(current => !!current.readyAt === ready ? null : { action: "setReady", ...target(current), ready });
-  /** Open comments are a reminder, and never stop the owners. */
+  /** What is missing is said before anybody is asked to confirm. The server checks the same. */
   function finish(trigger: HTMLButtonElement) {
-    const openComments = comments.filter(isOpen).length;
-    if (openComments) show({ kind: "finish", conceptId, openComments }, trigger); else void setReady(true);
+    const missing = !items.length ? "Add what the subsystem needs before locking the design." : items.some(item => item.unitOre === null) ? "Add the missing prices before locking the design." : null;
+    if (missing) notify(t("Could not save the subsystem"), t(missing), { variant: "error", href: null });
+    else show({ kind: "finish", conceptId }, trigger);
   }
+  // A reminder, which never stops the owners.
+  const openComments = comments.filter(comment => isOpen(comment) && aboutConcepts(comment)).length;
   const updateItem = (id: string, edit: (item: ComponentItem) => ComponentItem) => change(current => {
     const item = conceptIn(current, conceptId).items.find(candidate => candidate.id === id);
     if (!item) throw new ComponentInputError("This subsystem or item was removed. Reload the subsystems.");
@@ -133,7 +141,7 @@ export function useComponentDesign({ componentId, record, files, comments, headi
   const actions: MemberAction[] = [
     ...(data.managesCatalog ? [{ label: "Edit name and owners", onSelect: () => navigate(`${vehicleCatalogPath}?subsystem=${component.subsystemId}`) }] : []),
     ...(designing && several && !undecided ? [{ label: "Reopen choice", onSelect: () => void change(current => ({ action: "reopenChoice", ...target(current) })) }] : []),
-    ...(changeable && readyAt ? [{ label: "Reopen design", onSelect: started ? opens("reopen") : () => void setReady(false) }] : []),
+    ...(changeable && readyAt ? [{ label: "Unlock design", onSelect: started ? opens("reopen") : () => void setReady(false) }] : []),
     ...(changeable && !readyAt ? [{ label: "Delete", destructive: true, onSelect: opens("delete") }] : []),
   ];
   // The key keeps a draft from following along to another concept.
@@ -142,28 +150,26 @@ export function useComponentDesign({ componentId, record, files, comments, headi
 
   const subject = dialog && concepts.find(item => item.id === dialog.conceptId);
   return {
-    component, conceptId, canEdit, openConcept,
-    about: !several && about,
+    component, conceptId, canEdit,
     controls: next => <>
-      {designing && !undecided && <Button type="button" size="sm" variant={next?.kind === "finish" ? "default" : "outline"} onClick={event => finish(event.currentTarget)}>{t("Finish design")}</Button>}
+      {view === "design" && designing && !undecided && <Button type="button" size="sm" data-next="finish" variant={next?.kind === "finish" ? "default" : "outline"} onClick={event => finish(event.currentTarget)}>{t("Lock design")}</Button>}
+      {view === "concepts" && designing && undecided && <Button type="button" size="sm" data-next="choose" variant={next?.kind === "choose" ? "default" : "outline"} onClick={event => show({ kind: "choose", conceptId }, event.currentTarget)}>{t("Choose concept")}</Button>}
       {actions.length > 0 && <MemberActionsMenu name={name} actions={actions} />}
     </>,
-    sections: <>
-      {/* While a component is designed there is always room for another idea. */}
-      {(several || mayAdd) && <ConceptCards concepts={concepts} selected={conceptId} comments={comments} address={conceptAddress} onAdd={mayAdd ? () => void addConcept() : undefined} />}
+    // While a component is designed there is always room for another idea.
+    cards: <ConceptCards concepts={concepts} selected={conceptId} comments={comments} address={conceptAddress} onAdd={mayAdd ? () => void addConcept() : undefined} />,
+    body: <>
+      {!several && about}
       {several && <div className="space-y-1">
         <div className="flex min-h-8 items-center gap-3">
           {editing ? <InlineField key={conceptId} label={t("Concept name")} required inputRef={naming} value={concept.name} maxLength={CONCEPT_NAME_LIMIT} className="-ml-1.5 min-w-0 flex-1 text-base font-medium md:text-base" onSave={value => update({ name: value })} />
             : <h3 className="min-w-0 flex-1 text-base font-medium break-words">{concept.name}</h3>}
-          {editing && undecided && <div className="flex items-center gap-1">
-            <Button type="button" size="sm" variant="outline" data-next="choose" onClick={event => show({ kind: "choose", conceptId, openComments: openAbout(comments, conceptId) }, event.currentTarget)}>{t("Choose concept")}</Button>
-            <MemberActionsMenu name={concept.name} actions={[{ label: "Remove", destructive: true, onSelect: opens("removeConcept") }]} />
-          </div>}
+          {editing && undecided && <MemberActionsMenu name={concept.name} actions={[{ label: "Remove", destructive: true, onSelect: opens("removeConcept") }]} />}
         </div>
         {concept.chosen && concept.reason && <p className="text-sm break-words whitespace-pre-wrap"><span className="text-muted-foreground">{t("Chosen because")}</span> {concept.reason}</p>}
         {about}
       </div>}
-      <ItemTable key={conceptId} items={items} editing={editing} ordering={!!readyAt && concept.chosen} canEdit={canEdit} onSupply={(itemId, supply, deliveryOn) => void change(current => ({ action: "setSupply", componentId: current.id, itemId, supply, deliveryOn }))} onStage={(itemId, stage) => void change(current => ({ action: "setStage", componentId: current.id, itemId, stage }))} onChange={updateItem} onAdd={create => addItems(conceptId, create)} onPasteProblem={text => show({ kind: "rows", conceptId, text })}
+      <ItemTable key={conceptId} items={items} editing={editing} ordering={view === "design" && !!readyAt && concept.chosen} canEdit={canEdit && view === "design"} onSupply={(itemId, supply, deliveryOn) => void change(current => ({ action: "setSupply", componentId: current.id, itemId, supply, deliveryOn }))} onStage={(itemId, stage) => void change(current => ({ action: "setStage", componentId: current.id, itemId, stage }))} onChange={updateItem} onAdd={create => addItems(conceptId, create)} onPasteProblem={text => show({ kind: "rows", conceptId, text })}
         onRemove={id => change(current => conceptIn(current, conceptId).items.some(item => item.id === id) ? { action: "removeItem", ...target(current), conceptId, itemId: id } : null)} />
       <FilesSection record={files} conceptId={conceptId} items={items} canEdit={canEdit && (concept.chosen || undecided)} />
     </>,
@@ -173,12 +179,12 @@ export function useComponentDesign({ componentId, record, files, comments, headi
         (opener.current?.isConnected ? opener.current : heading.current)?.focus();
       }}>
         {!dialog ? null : dialog.kind === "rows" ? <PastedRows initial={dialog.text} busy={busy} onSave={rows => void submit(addItems(dialog.conceptId, () => rows))} />
-          : dialog.kind === "choose" ? subject && <ChooseConcept concept={subject} openComments={dialog.openComments} busy={busy}
-            onChoose={reason => void submit(change(current => ({ action: "chooseConcept", ...target(current), conceptId: dialog.conceptId, reason })))} />
-          : dialog.kind === "finish" ? <Confirm title={t("Finish design?")} text={openLabel(dialog.openComments)} action={t("Finish design")} safe busy={busy} onCancel={() => setDialog(undefined)} onConfirm={() => void submit(setReady(true))} />
+          : dialog.kind === "choose" ? <ChooseConcept concepts={concepts} selected={dialog.conceptId} comments={comments} busy={busy}
+            onChoose={(id, reason) => void submit(change(current => ({ action: "chooseConcept", ...target(current), conceptId: id, reason })), onChosen)} />
+          : dialog.kind === "finish" ? <Confirm title={t("Lock design?")} text={<>{t("Its parts join the car and can be ordered. Unlock it to change the design.")}{openComments > 0 && <span className="mt-2 block font-medium text-foreground">{openLabel(openComments)}</span>}</>} action={t("Lock design")} safe busy={busy} onCancel={() => setDialog(undefined)} onConfirm={() => void submit(setReady(true))} />
           : dialog.kind === "removeConcept" ? subject && <Confirm title={t("Remove {name}?", { name: subject.name })} text={t("Its items are deleted too.")} action={t("Remove")} busy={busy} onCancel={() => setDialog(undefined)}
             onConfirm={() => void submit(change(current => ({ action: "removeConcept", ...target(current), conceptId: dialog.conceptId })))} />
-          : dialog.kind === "reopen" ? <Confirm title={t("Reopen the design of {name}?", { name })} text={t("The status of made parts is lost.")} action={t("Reopen design")} busy={busy}
+          : dialog.kind === "reopen" ? <Confirm title={t("Unlock the design of {name}?", { name })} text={t("The status of made parts is lost.")} action={t("Unlock design")} busy={busy}
             onCancel={() => setDialog(undefined)} onConfirm={() => void submit(setReady(false))} />
           : <Confirm title={t("Delete {name}?", { name })} text={t("Its items, notes, feedback and the steps nobody has started are deleted too.")} action={t("Delete")} busy={busy}
             onCancel={() => setDialog(undefined)} onConfirm={() => void submit(change(current => ({ action: "deleteComponent", ...target(current) })), onDeleted)} />}

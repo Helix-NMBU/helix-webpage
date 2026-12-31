@@ -32,7 +32,7 @@ it("lets every member of the season comment, also outside the project", async ()
   await feedback("outsider", post("  Check the clearance  "));
   const seen = await feedback("viewer");
   expect(seen).toMatchObject({ viewerId: user("viewer").userId, access: "view" });
-  expect(seen.comments).toEqual([{ id: expect.any(String), conceptId: null, authorId: user("outsider").userId, authorName: "outsider", body: "Check the clearance", event: null, createdAt: expect.any(String), resolved: null }]);
+  expect(seen.comments).toEqual([{ id: expect.any(String), conceptId: null, production: false, authorId: user("outsider").userId, authorName: "outsider", body: "Check the clearance", event: null, createdAt: expect.any(String), resolved: null }]);
   for (const [role, access] of [["lead", "manage"], ["owner", "manage"], ["departmentLead", "manage"], ["colleague", "comment"], ["outsider", "comment"]] as const)
     expect([role, (await feedback(role)).access]).toEqual([role, access]);
   await expect(feedback("viewer", post("No"))).rejects.toMatchObject(refused(403));
@@ -60,6 +60,16 @@ it("is checked off by an owner or project lead, and keeps the answer", async () 
   await expect(feedback("owner", { action: "delete", commentId })).rejects.toMatchObject(refused(403));
   expect((await feedback("colleague", { action: "delete", commentId })).comments).toEqual([]);
   await expect(feedback("owner", { action: "reopen", commentId })).rejects.toMatchObject(refused(404));
+});
+
+it("keeps comments on production apart from the design", async () => {
+  const { concepts: [{ id: conceptId }] } = (await components("owner")).components[0];
+  await feedback("colleague", post("Too heavy", conceptId));
+  const { comments } = await feedback("outsider", { ...post("Use a slower feed"), production: true });
+  expect(comments.map(({ production, conceptId: about }) => [production, about])).toEqual([[false, conceptId], [true, null]]);
+  await expect(feedback("viewer", { ...post("No"), production: true })).rejects.toMatchObject(refused(403));
+  await expect(feedback("owner", { ...post("Both", conceptId), production: true })).rejects.toMatchObject(refused(400));
+  expect((await feedback("owner", { action: "resolve", commentId: comments[1].id, answer: "Done" })).comments[1]).toMatchObject({ production: true, resolved: { answer: "Done" } });
 });
 
 it("labels comments from the day of an event, and lets the label be changed", async () => {

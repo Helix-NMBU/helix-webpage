@@ -56,10 +56,10 @@ function HomeSection({ id, title, count, to, className, children }: {
   );
 }
 
-function Row({ to, marker, title, detail, meta }: { to: string; marker: ReactNode; title: string; detail: string; meta?: ReactNode }) {
+function Row({ to, state, marker, title, detail, meta }: { to: string; state?: object; marker: ReactNode; title: string; detail: string; meta?: ReactNode }) {
   return (
     <li>
-      <Link to={to} className="flex items-center gap-3 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      <Link to={to} state={state} className="flex items-center gap-3 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {marker}
         <span className="min-w-0 flex-1">
           <span className="block truncate" title={title}>{title}</span>
@@ -230,7 +230,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
         </HomeSection>}
         {!!components.data?.length && <HomeSection id="home-components" title="Your subsystems" className="motion-safe:delay-200 lg:col-span-2">
           <ul>{components.data.map(component => ({ ...component, ...componentProgress(component.readyAt, component.parts) })).map(component => (
-            <Row key={component.id} to={componentPath(component.id)}
+            <Row key={component.id} to={componentPath(component.id)} state={component.next ? { next: true } : undefined}
               marker={<span className="grid size-8 shrink-0 place-items-center"><TaskStatusIndicator status={COMPONENT_STAGES[component.stage].icon} showLabel={false} /></span>}
               title={component.name} detail={component.next ? component.next.kind === "step" ? component.next.title : t(NEXT_STEPS[component.next.kind]) : component.projectName} meta={<>{component.openFeedback > 0 && <>{openComments(component.openFeedback)} · </>}{[t(COMPONENT_STAGES[component.stage].label), component.stage === "in_production" && `${component.done}/${component.total}`].filter(Boolean).join(" ")}</>} />
           ))}</ul>

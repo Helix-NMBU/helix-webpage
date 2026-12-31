@@ -4,6 +4,19 @@ import { returningMember } from "./returning-member";
 const project = "/projects/00000000-0000-4000-8000-000000000100";
 /** The list of components in the project, or the page of one of them. */
 const design = (page: Page) => page.getByRole("region", { name: /^(Design|Systems)$/ });
+const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "breadcrumb" });
+/** Locks the design after confirming it. */
+async function lockDesign(page: Page) {
+  await design(page).getByRole("button", { name: "Lock design" }).press("Enter");
+  await page.getByRole("dialog", { name: "Lock design?" }).getByRole("button", { name: "Lock design" }).press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+/** Opens a page of the subsystem, and waits for it. */
+async function openView(page: Page, name: "Concepts" | "Design" | "Production" | "Files") {
+  const tab = design(page).getByRole("tab", { name: new RegExp(`^${name}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
 /** Systems with the page of a subsystem, or the schedule. */
 const schedule = (page: Page) => page.getByRole("region", { name: /^(Systems|Schedule)$/ });
 const step = (page: Page, title: string) => schedule(page).getByRole("table", { name: "Steps" }).getByRole("row").filter({ has: page.getByRole("button", { name: `${title} waits for`, exact: true }) });
@@ -23,13 +36,13 @@ async function readyComponent(page: Page, name: string) {
   await design(page).getByRole("button", { name: "Actions for Billet" }).press("Enter");
   await page.getByRole("menuitemcheckbox", { name: "Made in-house" }).press("Enter");
   await expect(design(page).getByRole("cell", { name: /Made in-house/ })).toBeVisible();
-  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
-  await expect(design(page).getByText("Design finished")).toBeVisible();
+  await lockDesign(page);
+  await expect(design(page)).toContainText("Design locked");
   // Production is planned once every part is in stock or on its way.
   await setSupply(page, "Billet", "Ordered");
   // Ten working days, which is also what getting parts usually takes.
   await setDelivery(page, "Billet", "2027-01-15");
-  await openSteps(page);
+  await openView(page, "Production");
 }
 async function setSupply(page: Page, item: string, status: string) {
   const field = schedule(page).getByRole("combobox", { name: `Order status for ${item}` });
@@ -44,12 +57,6 @@ async function setDelivery(page: Page, item: string, date: string) {
   await page.keyboard.press("Escape");
   await expect(field).toBeFocused();
   await expect(field).toContainText(String(Number(date.slice(8))));
-}
-/** The steps are folded away while a component is designed. */
-async function openSteps(page: Page) {
-  const steps = schedule(page).getByRole("button", { name: /^Steps/ });
-  await expect(steps).toBeVisible();
-  if (await steps.getAttribute("aria-expanded") === "false") await steps.press("Enter");
 }
 /** Makes the suggested steps of every stage into tasks, on the page of the component. */
 async function confirmPlan(page: Page) {
@@ -174,7 +181,8 @@ test("the components are grouped by vehicle system", async ({ page }) => {
   await expect(table.getByRole("link")).toHaveCount(1);
   // Both the grouping and the closed group are kept after a component has been open.
   await table.getByRole("link").press("Enter");
-  await schedule(page).getByRole("link", { name: "Schedule" }).click();
+  await expect(breadcrumb(page)).toContainText("Uprights");
+  await breadcrumb(page).getByRole("link", { name: "Schedule", exact: true }).click();
   await expect(table.getByRole("button", { expanded: false })).toHaveText(name);
   await expect(table.getByRole("link")).toHaveCount(1);
   await settings.press("Enter");
@@ -185,14 +193,18 @@ test("the components are grouped by vehicle system", async ({ page }) => {
 
 test("finishing steps moves the parts on, and other members only read", async ({ page }) => {
   await readyComponent(page, "Uprights");
-  await expect(design(page).getByRole("combobox", { name: "Status for Billet", exact: true })).toHaveText("Designed");
+  const part = design(page).getByRole("combobox", { name: "Status for Billet", exact: true });
+  await openView(page, "Design");
+  await expect(part).toHaveText("Designed");
+  await openView(page, "Production");
   await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Suggested");
   await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveCount(0);
   await confirmPlan(page);
   await schedule(page).getByRole("combobox", { name: "Status for Make Uprights" }).press("Enter");
   await page.getByRole("option", { name: "In progress" }).press("Enter");
   await expect(schedule(page).getByRole("combobox", { name: "Status for Make Uprights" })).toHaveText("In progress");
-  await expect(design(page).getByRole("combobox", { name: "Status for Billet", exact: true })).toHaveText("In production");
+  await openView(page, "Design");
+  await expect(part).toHaveText("In production");
 
   // Somebody else is responsible for the hubs.
   await readyComponent(page, "Wheel hubs");
@@ -306,7 +318,8 @@ test("the network leads every component through its stages to the car", async ({
   const zoomed = (await uprights.boundingBox())!;
   await details.getByRole("link", { name: "Open subsystem" }).click();
   await expect(schedule(page).getByRole("heading", { name: "Uprights", exact: true })).toBeVisible();
-  await schedule(page).getByRole("link", { name: "Systems", exact: true }).click();
+  await expect(breadcrumb(page)).toContainText("Uprights");
+  await breadcrumb(page).getByRole("link", { name: "Systems", exact: true }).click();
   await expect(uprights).toHaveAttribute("aria-pressed", "true");
   expect((await uprights.boundingBox())!.x).toBeCloseTo(zoomed.x, 0);
   await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
@@ -323,6 +336,7 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await design(page).getByRole("button", { name: "Add subsystem" }).press("Enter");
   await page.keyboard.type("Uprights");
   await page.keyboard.press("Enter");
+  await openView(page, "Concepts");
   await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
   await expect(design(page).getByRole("textbox", { name: "Concept name" })).toBeFocused();
   await page.goto("/production/systems");
@@ -340,7 +354,7 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   // The schedule starts with the finished design, and names what was chosen.
   const row = schedule(page).getByRole("table", { name: "Subsystems" }).getByRole("row", { name: /^Uprights/ });
   await page.goto("/production/schedule");
-  await expect(schedule(page)).toContainText("No finished designs yet");
+  await expect(schedule(page)).toContainText("No locked designs yet");
   await expect(row).toHaveCount(0);
   await schedule(page).getByRole("link", { name: "Open systems" }).press("Enter");
   await expect(stage).toBeVisible();
@@ -349,18 +363,20 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   const concept = async (press: () => Promise<void>) => { await page.goto(`${project}?tab=design`); await design(page).getByRole("link", { name: "Uprights" }).click(); await press(); };
   await concept(async () => {
     await design(page).getByRole("button", { name: "Choose concept", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Next" }).click();
     await page.getByRole("dialog").getByRole("textbox").fill("Lighter");
     await page.getByRole("dialog").getByRole("button", { name: "Choose concept" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
-  // Choosing is not enough: the design has to be finished as well.
+  // Choosing leads to the design, which has to be locked as well.
+  await expect(design(page).getByRole("tab", { name: /^Design/ })).toHaveAttribute("aria-selected", "true");
   await expect(schedule(page).getByRole("button", { name: /^Steps/ })).toHaveCount(0);
   await design(page).getByRole("textbox", { name: "New item" }).fill("Billet");
   await design(page).getByRole("textbox", { name: "Price", exact: true }).fill("100");
   await page.keyboard.press("Enter");
-  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await lockDesign(page);
   await setSupply(page, "Billet", "In stock");
-  await openSteps(page);
+  await openView(page, "Production");
   await confirmPlan(page);
   await page.goto("/production/schedule");
   await expect(row.getByRole("cell").nth(1)).toHaveText(/^Chosen\s*Concept [12]$/);
@@ -371,10 +387,11 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await network.getByRole("button", { name: /^Uprights/ }).first().click();
   await expect(schedule(page).getByRole("list", { name: "Concepts" }).getByRole("listitem").filter({ hasText: "Chosen" })).toHaveCount(1);
   await concept(async () => {
-    for (const action of ["Reopen design", "Reopen choice"]) {
+    for (const action of ["Unlock design", "Reopen choice"]) {
       await design(page).getByRole("button", { name: "Actions for Uprights" }).press("Enter");
       await page.getByRole("menuitem", { name: action }).press("Enter");
     }
+    await design(page).getByRole("link", { name: "Choose a concept first" }).click();
     await expect(design(page).getByRole("button", { name: "Choose concept", exact: true })).toBeVisible();
   });
   await page.goto("/tasks");
@@ -400,31 +417,27 @@ test("production is planned after the parts are ordered and have a delivery date
   const steps = schedule(page).getByRole("button", { name: /^Steps/ });
   const finishBy = schedule(page).getByRole("button", { name: "Finish by" });
   const status = (item: string) => schedule(page).getByRole("combobox", { name: `Order status for ${item}` });
-  await expect(design(page).getByRole("button", { name: "Finish design" })).toBeVisible();
+  await expect(design(page).getByRole("button", { name: "Lock design" })).toBeVisible();
   for (const hidden of [steps, finishBy, status("Billet")]) await expect(hidden).toHaveCount(0);
-  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await lockDesign(page);
   await expect(finishBy).toBeVisible();
 
-  // Next step goes over the parts one by one.
-  const next = (name: string) => schedule(page).getByRole("button", { name, exact: true });
-  await next("Check which parts to order").press("Enter");
-  await expect(status("Billet")).toBeFocused();
+  // Only what is needed to get the parts can be planned at first.
   await setSupply(page, "Billet", "In stock");
-  await next("Check which parts to order").press("Enter");
-  await expect(status("Bearing")).toBeFocused();
   await setSupply(page, "Bearing", "To order");
-  // Only what is needed to get the parts can be planned.
-  await next("Confirm the plan").press("Enter");
   const stages = schedule(page).getByRole("group", { name: "Confirm plan" }).getByRole("button");
+  await openView(page, "Production");
+  await expect(steps).toHaveAttribute("aria-expanded", "true");
   await expect(stages).toHaveText(["Prepare"]);
   await stages.first().press("Enter");
-  await next("Order the parts").press("Enter");
-  await expect(status("Bearing")).toBeFocused();
+  await expect(stages).toHaveCount(0);
+  await openView(page, "Design");
   await setSupply(page, "Bearing", "Ordered");
+  await openView(page, "Production");
+  await expect(schedule(page).getByRole("table", { name: "Steps" })).toBeVisible();
   await expect(schedule(page).getByRole("table", { name: "Steps" })).not.toContainText("Make Uprights");
-  await next("Add delivery dates").press("Enter");
+  await openView(page, "Design");
   const delivery = schedule(page).getByRole("button", { name: "Delivery date for Bearing" });
-  await expect(delivery).toBeFocused();
   await delivery.press("Enter");
   // Typed one key at a time, as on a real keyboard. The date is the same with the month first.
   await page.getByRole("dialog").getByLabel("Delivery date for Bearing", { exact: true }).focus();
@@ -434,9 +447,10 @@ test("production is planned after the parts are ordered and have a delivery date
   await expect(delivery).toContainText("2 Feb");
 
   // Production opens, and starts when the parts are here and two days of preparation are done.
-  await expect(next("Confirm the plan")).toBeVisible();
+  await openView(page, "Production");
   await expect(stages).toHaveText(["Production", "Assembly"]);
   await expect(step(page, "Make Uprights")).toContainText("5 Feb");
+  await openView(page, "Design");
   await page.reload();
   await expect(delivery).toContainText("2 Feb");
   // Others see what is on its way.
@@ -445,8 +459,10 @@ test("production is planned after the parts are ordered and have a delivery date
     localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), owners: {} }));
   });
   await page.goto(`${page.url().split("&memberRole")[0]}&memberRole=project_member`);
-  await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Uprights");
+  await expect(design(page).getByRole("table", { name: "Parts and materials" })).toContainText("2 Feb");
   await expect(schedule(page).getByRole("button", { name: /^Delivery date/ })).toHaveCount(0);
+  await openView(page, "Production");
+  await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Uprights");
 });
 
 test("everything to order is in one list", async ({ page }) => {
@@ -473,7 +489,8 @@ test("everything to order is in one list", async ({ page }) => {
   await row.getByRole("link", { name: "Uprights" }).press("Enter");
   await expect(schedule(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
   await expect(schedule(page).getByRole("combobox", { name: "Order status for Billet" })).toHaveText("In stock");
-  await schedule(page).getByRole("link", { name: "Schedule", exact: true }).click();
+  await expect(breadcrumb(page)).toContainText("Uprights");
+  await breadcrumb(page).getByRole("link", { name: "Schedule", exact: true }).click();
   await expect(orders).toBeVisible();
 });
 

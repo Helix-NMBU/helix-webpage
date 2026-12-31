@@ -5,6 +5,8 @@ export interface FeedbackComment {
   id: string;
   /** Null when it is about the whole component, or when its concept was removed. */
   conceptId: string | null;
+  /** About how the component is made, and not about its design. */
+  production: boolean;
   authorId: string;
   authorName: string;
   body: string;
@@ -17,7 +19,7 @@ export interface FeedbackComment {
 export type FeedbackAccess = "manage" | "comment" | "view";
 export interface ComponentFeedback { viewerId: string; access: FeedbackAccess; comments: FeedbackComment[] }
 export type FeedbackChange =
-  | { action: "post"; conceptId: string | null; body: string }
+  | { action: "post"; conceptId: string | null; production: boolean; body: string }
   | { action: "setEvent"; commentId: string; event: FeedbackEvent | null }
   | { action: "resolve"; commentId: string; answer: string }
   | { action: "reopen"; commentId: string }
@@ -45,7 +47,8 @@ export function parseFeedbackChange(body: unknown): FeedbackChange {
     case "post": {
       const text = typeof input.body === "string" ? input.body.trim() : "";
       if (!text || text.length > FEEDBACK_LIMIT) return refuse("Enter a comment of up to 4,000 characters.");
-      return { action: input.action, conceptId: input.conceptId === null ? null : id(input.conceptId), body: text };
+      const conceptId = input.conceptId === null ? null : id(input.conceptId), production = input.production === true;
+      return conceptId && production ? refuse("Check the comment.") : { action: input.action, conceptId, production, body: text };
     }
     case "setEvent": return { action: input.action, commentId: id(input.commentId), event: input.event === null || isEvent(input.event) ? input.event : refuse("Check the comment.") };
     case "resolve": {
@@ -62,5 +65,9 @@ export const eventOn = (date: string, phases: { id: string; endDate: string | nu
   phases.flatMap(({ id, endDate }) => isEvent(id) && endDate === date ? [id] : [])[0] ?? null;
 
 export const isOpen = ({ resolved }: Pick<FeedbackComment, "resolved">) => !resolved;
+/** Whether a comment is about the design: the chosen concept, or the whole component. */
+export const aboutDesign = (chosenId: string | undefined) => ({ conceptId, production }: Pick<FeedbackComment, "conceptId" | "production">) => !production && (conceptId === null || conceptId === chosenId);
+export const aboutProduction = ({ production }: Pick<FeedbackComment, "production">) => production;
+export const aboutConcepts = ({ production }: Pick<FeedbackComment, "production">) => !production;
 /** Open comments to consider before choosing a concept: about that concept, or about the whole component. */
-export const openAbout = (comments: FeedbackComment[], conceptId: string) => comments.filter(comment => isOpen(comment) && (comment.conceptId === null || comment.conceptId === conceptId)).length;
+export const openAbout = (comments: FeedbackComment[], conceptId: string) => comments.filter(comment => isOpen(comment) && aboutDesign(conceptId)(comment)).length;

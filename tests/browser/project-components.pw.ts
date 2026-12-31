@@ -6,8 +6,22 @@ const project = "/projects/00000000-0000-4000-8000-000000000100";
 const design = (page: Page) => page.getByRole("region", { name: /^(Design|Systems)$/ });
 const dialog = (page: Page) => page.getByRole("dialog");
 const field = (page: Page, name: string) => design(page).getByRole("textbox", { name, exact: true });
+const view = (page: Page, name: "Concepts" | "Design" | "Production" | "Files") => design(page).getByRole("tab", { name: new RegExp(`^${name}`) });
+const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "breadcrumb" });
 const toast = (page: Page) => page.locator("[data-sonner-toast]");
 
+/** Locks the design after confirming it. */
+async function lockDesign(page: Page) {
+  await design(page).getByRole("button", { name: "Lock design" }).press("Enter");
+  await page.getByRole("dialog", { name: "Lock design?" }).getByRole("button", { name: "Lock design" }).press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+/** Opens a page of the subsystem, and waits for it. */
+async function openView(page: Page, name: "Concepts" | "Design" | "Production" | "Files") {
+  const tab = design(page).getByRole("tab", { name: new RegExp(`^${name}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
 /** Adds a subsystem from the systems of the car, which then opens. */
 async function addComponent(page: Page, name: string) {
   await design(page).getByRole("button", { name: "Add subsystem" }).press("Enter");
@@ -43,9 +57,9 @@ test.beforeEach(async ({ page }) => { await returningMember(page); });
 test("a finished component reaches the project budget as one entry", async ({ page }) => {
   await page.goto(`${project}?tab=design&budgetRole=project_lead`);
   await addComponent(page, "Uprights");
-  const finish = design(page).getByRole("button", { name: "Finish design" });
+  const finish = design(page).getByRole("button", { name: "Lock design" });
   await finish.press("Enter");
-  await expect(toast(page)).toContainText("Add what the subsystem needs before finishing the design.");
+  await expect(toast(page)).toContainText("Add what the subsystem needs before locking the design.");
 
   // Refused text returns to the row, so it can be corrected.
   await addItem(page, "Billet", "2", "about 100");
@@ -69,8 +83,9 @@ test("a finished component reaches the project budget as one entry", async ({ pa
   await page.reload();
   await expect(design(page).getByRole("row", { name: /^Total/ })).toContainText(/3\s701/);
   await expect(design(page).getByRole("row", { name: /^Possible extra/ })).toContainText(/1\s200/);
-  await finish.press("Enter");
+  await lockDesign(page);
   await expect(finish).toHaveCount(0);
+  await expect(design(page)).toContainText("Design locked");
   await expect(field(page, "New item")).toHaveCount(0);
   await expect(design(page).getByRole("button", { name: "Actions for Uprights" })).toBeVisible();
 
@@ -123,6 +138,7 @@ test("several concepts are explored until one is chosen", async ({ page }) => {
   await addComponent(page, "Uprights");
   await addItem(page, "Billet", "1", "1850");
   await expect(field(page, "Item name")).toHaveCount(1);
+  await openView(page, "Concepts");
   await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
   await expect(field(page, "Concept name")).toBeFocused();
   await page.keyboard.type("Welded steel");
@@ -136,23 +152,49 @@ test("several concepts are explored until one is chosen", async ({ page }) => {
   // Each concept keeps its own list, and the design cannot be finished yet.
   await concepts.getByRole("link", { name: "Concept 1" }).press("Enter");
   await expect(field(page, "Item name")).toHaveValue("Billet");
-  await expect(design(page).getByRole("button", { name: "Finish design" })).toHaveCount(0);
+  await expect(design(page).getByRole("button", { name: "Lock design" })).toHaveCount(0);
 
   await concepts.getByRole("link", { name: "Welded steel" }).press("Enter");
+  await expect(field(page, "Concept name")).toHaveValue("Welded steel");
   const choose = design(page).getByRole("button", { name: "Choose concept", exact: true });
+  await expect(view(page, "Concepts")).not.toHaveAccessibleName(/Chosen/);
   await choose.press("Enter");
-  await expect(dialog(page).getByRole("textbox", { name: "Why this concept?" })).toBeFocused();
-  await expect(dialog(page).getByRole("button", { name: "Choose concept" })).toBeDisabled();
+  // The one that is open is suggested first.
+  const option = (name: string) => dialog(page).getByRole("radio", { name });
+  await expect(option("Welded steel")).toBeFocused();
+  await expect(option("Welded steel")).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(choose).toBeFocused();
   await choose.press("Enter");
+  await expect(option("Welded steel")).toBeFocused();
+  // The choice follows the arrow keys while they are held, as on a real keyboard.
+  await page.keyboard.press("ArrowUp", { delay: 60 });
+  await expect(option("Concept 1")).toBeChecked();
+  await dialog(page).getByRole("button", { name: "Next" }).press("Enter");
+  await expect(dialog(page)).toHaveAccessibleName("Make Concept 1 the design?");
+  await expect(dialog(page).getByRole("button", { name: "Choose concept" })).toBeDisabled();
   await page.keyboard.type("Half the cost.");
+  await dialog(page).getByRole("button", { name: "Back" }).press("Enter");
+  await expect(option("Concept 1")).toBeFocused();
+  await page.keyboard.press("ArrowDown", { delay: 60 });
+  await expect(option("Welded steel")).toBeChecked();
+  await dialog(page).getByRole("button", { name: "Next" }).press("Enter");
+  await expect(dialog(page)).toHaveAccessibleName("Make Welded steel the design?");
+  await expect(dialog(page).getByRole("textbox", { name: "Why this concept?" })).toHaveValue("Half the cost.");
   await dialog(page).getByRole("button", { name: "Choose concept" }).press("Enter");
+  // Choosing leads on to the design.
   await expect(dialog(page)).toHaveCount(0);
+  await expect(view(page, "Design")).toHaveAttribute("aria-selected", "true");
+  await expect(view(page, "Concepts")).toHaveAccessibleName(/Chosen/);
+  await openView(page, "Concepts");
   await page.reload();
   await expect(card("Welded steel")).toContainText("Chosen");
   await expect(card("Concept 1")).not.toContainText("Chosen");
   await expect(design(page)).toContainText("Chosen because Half the cost.");
+  // The design is the chosen one.
+  await openView(page, "Design");
+  await expect(field(page, "Item name")).toHaveValue("Steel plate");
+  await openView(page, "Concepts");
   // The other one can still be read.
   await concepts.getByRole("link", { name: "Concept 1" }).press("Enter");
   await expect(design(page).getByRole("table", { name: "Parts and materials" })).toContainText("Billet");
@@ -164,10 +206,11 @@ test("several concepts are explored until one is chosen", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Remove" }).press("Enter");
   // The one that is left needs no choice.
   await expect(concepts.getByRole("link")).toHaveCount(0);
-  await expect(concepts).not.toContainText("Chosen");
+  await expect(concepts).toContainText("Chosen");
   await expect(field(page, "Item name")).toHaveValue("Steel plate");
-  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
-  await expect(design(page)).toContainText("Design finished");
+  await openView(page, "Design");
+  await lockDesign(page);
+  await expect(design(page)).toContainText("Design locked");
 });
 
 test("rows copied from a sheet become items", async ({ page }) => {
@@ -238,10 +281,10 @@ test("a project member runs their own component but not the budget", async ({ pa
   await addComponent(page, "Pedal box");
   await addItem(page, "Sheet metal", "1", "300");
   await expect(field(page, "Item name")).toHaveCount(1);
-  await design(page).getByRole("button", { name: "Finish design" }).click();
-  await act(page, "Pedal box", "Reopen design");
-  await expect(design(page).getByRole("button", { name: "Finish design" })).toBeVisible();
-  await design(page).getByRole("button", { name: "Finish design" }).click();
+  await lockDesign(page);
+  await act(page, "Pedal box", "Unlock design");
+  await expect(design(page).getByRole("button", { name: "Lock design" })).toBeVisible();
+  await lockDesign(page);
   const budget = page.getByRole("tab", { name: "Budget" });
   if (await budget.count()) await budget.click();
   await expect(page.getByRole("region", { name: "Ready for budget" })).toHaveCount(0);
@@ -256,8 +299,7 @@ test("the parts join the car when the design is finished, and keep their numbers
   await expect(field(page, "Item name")).toHaveCount(3);
   await act(page, "Upright", "Made in-house", "menuitemcheckbox");
   await act(page, "Spare upright", "Possible extra", "menuitemcheckbox");
-  const finish = design(page).getByRole("button", { name: "Finish design" });
-  await finish.press("Enter");
+  await lockDesign(page);
   // Nobody creates a car or moves the parts.
   await expect(design(page).getByRole("link", { name: /-002/ })).toBeVisible();
   await expect(design(page).getByRole("link", { name: /-003/ })).toHaveCount(0);
@@ -281,19 +323,19 @@ test("the parts join the car when the design is finished, and keep their numbers
   // Reopening takes the parts out of the car, after a warning when some are made.
   await page.goto(`${project}?tab=design`);
   await design(page).getByRole("link", { name: "Uprights" }).click();
-  await act(page, "Uprights", "Reopen design");
+  await act(page, "Uprights", "Unlock design");
   await expect(dialog(page)).toContainText("The status of made parts is lost.");
   await page.keyboard.press("Escape");
   await expect(design(page).getByRole("button", { name: "Actions for Uprights" })).toBeFocused();
-  await act(page, "Uprights", "Reopen design");
-  await dialog(page).getByRole("button", { name: "Reopen design" }).press("Enter");
+  await act(page, "Uprights", "Unlock design");
+  await dialog(page).getByRole("button", { name: "Unlock design" }).press("Enter");
   await expect(field(page, "Item name")).toHaveCount(3);
   await page.goto("/production/systems?view=list&parts=1");
   await expect(parts).toContainText("Uprights");
   await expect(parts).not.toContainText("-001");
   await page.goto(`${project}?tab=design`);
   await design(page).getByRole("link", { name: "Uprights" }).click();
-  await finish.press("Enter");
+  await lockDesign(page);
   await expect(design(page).getByRole("link", { name: /-001/ })).toBeVisible();
   await expect(design(page).getByRole("link", { name: /-003/ })).toHaveCount(0);
 });
@@ -311,7 +353,7 @@ test("the item controls fit the narrowest supported window", async ({ page }) =>
   await expect(field(page, "New item")).toBeFocused();
   await addItem(page, "Bracket", "12", "125000");
   await expect(field(page, "Item name")).toHaveCount(1);
-  await design(page).getByRole("link", { name: "Design", exact: true }).click();
+  await breadcrumb(page).getByRole("link", { name: "Chassis & assembly" }).click();
   // The amounts are the last column, so they are the first thing a table that is too wide would hide.
   const cost = design(page).getByRole("row", { name: /^Mechanical steering/ }).getByRole("cell").last();
   await expect(cost).toHaveText(/1\s500\s000/);
@@ -359,13 +401,17 @@ test("feedback is given on a concept and checked off by the owner", async ({ pag
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("");
 
-  // With several concepts, a comment follows the one that is open.
+  // A comment that is being written is kept on the way to the concepts. With several, it follows the one that is open.
+  await composer.fill("Add drainage holes");
+  await openView(page, "Files");
+  await expect(feedback).toHaveCount(0);
+  await openView(page, "Concepts");
+  await expect(composer).toHaveValue("Add drainage holes");
   await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
   await expect(field(page, "Concept name")).toBeFocused();
   await page.keyboard.type("Welded steel");
   await page.keyboard.press("Enter");
   await expect(feedback.getByRole("combobox", { name: "What the comment is about" })).toHaveText("Welded steel");
-  await composer.fill("Add drainage holes");
   await feedback.getByRole("button", { name: "Post comment" }).click();
   await expect(open.filter({ hasText: "drainage" })).toContainText("Welded steel");
   await expect(open.filter({ hasText: "bearing" })).toContainText("Concept 1");
@@ -383,6 +429,7 @@ test("feedback is given on a concept and checked off by the owner", async ({ pag
 
   // Open comments are a reminder when choosing.
   await design(page).getByRole("button", { name: "Choose concept", exact: true }).press("Enter");
+  await dialog(page).getByRole("button", { name: "Next" }).press("Enter");
   await expect(dialog(page)).toContainText("1 open comment");
   await page.keyboard.press("Escape");
 
@@ -415,11 +462,49 @@ test("feedback is given on a concept and checked off by the owner", async ({ pag
   await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
   await dialog(page).getByRole("button", { name: "Delete comment" }).press("Enter");
   await expect(feedback).toContainText("No open comments");
-  await page.getByRole("region", { name: "Systems", exact: true }).getByRole("link", { name: "Systems", exact: true }).click();
+  await breadcrumb(page).getByRole("link", { name: "Systems", exact: true }).click();
   await expect(row).not.toContainText("open comment");
 });
 
-test("finishing a design reminds about open comments without stopping it", async ({ page }) => {
+test("comments on production have their own page beside the steps", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  await addItem(page, "Billet", "1", "1850");
+  const feedback = page.getByRole("region", { name: /^Feedback/ }), comments = page.getByRole("region", { name: /^Comments/ });
+  const composer = (region: Locator) => region.getByRole("textbox", { name: "Add a comment" });
+  await composer(feedback).fill("Draft about the design");
+  await openView(page, "Production");
+  await expect(feedback).toHaveCount(0);
+  // There is nothing to make before the design is locked, but it can be discussed.
+  await expect(design(page).getByRole("table", { name: "Steps" })).toHaveCount(0);
+  await expect(composer(comments)).toHaveValue("");
+  await composer(comments).fill("Use a slower feed");
+  await comments.getByRole("button", { name: "Post comment" }).press("Enter");
+  await expect(comments.getByRole("list", { name: "Open comments" })).toContainText("Use a slower feed");
+
+  // It does not follow along to the design, or remind anybody there.
+  await openView(page, "Design");
+  await expect(composer(feedback)).toHaveValue("Draft about the design");
+  await expect(feedback).toContainText("No open comments");
+  await design(page).getByRole("button", { name: "Lock design" }).press("Enter");
+  await expect(dialog(page)).not.toContainText("open comment");
+  await dialog(page).getByRole("button", { name: "Lock design" }).press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(design(page).getByRole("table", { name: "Steps" })).toHaveCount(0);
+
+  await openView(page, "Production");
+  await expect(design(page).getByRole("table", { name: "Steps" })).toBeVisible();
+  await page.reload();
+  await expect(view(page, "Production")).toHaveAttribute("aria-selected", "true");
+  await comments.getByRole("checkbox").press("Space");
+  await page.keyboard.type("Changed to 0.05 mm");
+  await page.keyboard.press("Enter");
+  await expect(comments).toContainText("No open comments");
+  await comments.getByRole("button", { name: "1 resolved" }).press("Enter");
+  await expect(comments).toContainText("Changed to 0.05 mm");
+});
+
+test("locking a design reminds about open comments without stopping it", async ({ page }) => {
   await page.goto(`${project}?tab=design`);
   await addComponent(page, "Uprights");
   await addItem(page, "Billet", "1", "1850");
@@ -427,13 +512,13 @@ test("finishing a design reminds about open comments without stopping it", async
   await page.getByRole("textbox", { name: "Add a comment" }).fill("Could this be one block?");
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByRole("list", { name: "Open comments" }).getByRole("listitem")).toHaveCount(1);
-  const finish = design(page).getByRole("button", { name: "Finish design" });
+  const finish = design(page).getByRole("button", { name: "Lock design" });
   await finish.press("Enter");
   await expect(dialog(page)).toContainText("1 open comment");
   await page.keyboard.press("Escape");
   await expect(finish).toBeFocused();
   await finish.press("Enter");
-  await dialog(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await dialog(page).getByRole("button", { name: "Lock design" }).press("Enter");
   await expect(finish).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Open comments" }).getByRole("listitem")).toHaveCount(1);
 });
@@ -442,8 +527,8 @@ test("the owners write down last year's approach, and next season reads this yea
   await page.goto(`${project}?tab=design`);
   await addComponent(page, "Wheel hubs");
   const section = design(page).getByRole("region", { name: "Last year's approach" });
-  const toggle = section.getByRole("button", { name: "Last year's approach" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const toggle = design(page).getByRole("switch", { name: "Compare with last year" });
+  await expect(toggle).toBeChecked();
   await section.getByRole("textbox", { name: "Notes about last year" }).fill("Stiff, but 200 g too heavy");
   await section.getByRole("textbox", { name: "Link to last year's files" }).fill("http://example.com");
   await expect(toast(page)).toHaveCount(0);
@@ -465,8 +550,8 @@ test("the owners write down last year's approach, and next season reads this yea
   await expect(design(page).getByRole("link", { name: "Hub assembly" })).toBeVisible();
   await page.reload();
   await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("Stiff, but 200 g too heavy");
-  await toggle.press("Enter");
-  await expect(section.getByRole("textbox")).toHaveCount(0);
+  await toggle.press("Space");
+  await expect(section).toHaveCount(0);
 
   // Someone who does not own it reads the notes.
   const address = page.url();
@@ -489,8 +574,20 @@ test("the owners write down last year's approach, and next season reads this yea
   await expect(section).toContainText("Milled from one billet");
   await expect(section).toContainText(/NOK\s3\s700/);
   await expect(section.getByRole("textbox", { name: "Notes about last year" })).toHaveValue("");
-  await section.getByRole("button", { name: "1 part" }).press("Enter");
-  await expect(section.getByRole("list", { name: "Parts from S27" })).toContainText("Billet");
+  const before = section.getByRole("list", { name: "Parts from S27" }).getByRole("listitem");
+  await expect(before).toHaveText([/^Billet/]);
+  await expect(section).not.toContainText("this year");
+  // The parts of this year show what changed.
+  await addItem(page, "Steel plate", "1", "420");
+  await expect(before).toContainText("Not used this year");
+  await expect(section).toContainText("New this year Steel plate");
+  await expect(section).toContainText(/−3\s280 this year/);
+  await addItem(page, "billet", "1", "1850");
+  await expect(before).toContainText(/This year 1 × 1\s850/);
+  // Files from both years are together.
+  await openView(page, "Files");
+  await expect(design(page).getByRole("table", { name: "All files" }).getByRole("row", { name: /Hub assembly/ })).toContainText("S27");
+  await openView(page, "Design");
   await section.getByRole("button", { name: "1 file" }).press("Enter");
   await expect(section.getByRole("list", { name: "Files from S27" }).getByRole("link", { name: "Hub assembly" })).toHaveAttribute("href", "https://drive.google.com/file/d/hub-assembly/view");
   await section.getByRole("button", { name: "1 comment" }).press("Enter");
@@ -533,7 +630,7 @@ test("files are linked, marked as not needed and kept after the design is finish
   await expect(files.getByRole("listitem")).toHaveCount(2);
   await act(page, "Billet", "Made in-house", "menuitemcheckbox");
   await expect(files.getByRole("listitem")).toHaveCount(4);
-  await design(page).getByRole("button", { name: "Finish design" }).press("Enter");
+  await lockDesign(page);
   await expect(field(page, "New item")).toHaveCount(0);
 
   await files.getByRole("button", { name: "Attach file to Drawings" }).click();
@@ -566,68 +663,74 @@ test("members who are not responsible for a component only open its files", asyn
   await expect(files.getByRole("button")).toHaveCount(0);
 });
 
-test("the next step leads the owners from last year to the car, also from Home", async ({ page }) => {
+test("Home leads the owners to the next step, from last year to the car", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto(`${project}?tab=design`);
   await addComponent(page, "Uprights");
-  const next = (name: string) => design(page).getByRole("button", { name, exact: true });
   const onHome = page.getByRole("region", { name: "Your subsystems" }).getByRole("link", { name: /Uprights/ });
-  await design(page).getByRole("button", { name: "Last year's approach", exact: true }).press("Enter");
-  await expect(field(page, "Notes about last year")).toHaveCount(0);
-  await next("Write down last year's approach").press("Enter");
+  const follow = async (step: string) => {
+    await page.goto("/");
+    await expect(onHome).toContainText(step);
+    await onHome.click();
+  };
+  // Leaving at once would stop a save on its way.
+  const saved = (text: string) => page.waitForFunction(value => Object.values(localStorage).some(item => String(item).includes(value)), text);
+  await follow("Write down last year's approach");
   await expect(field(page, "Notes about last year")).toBeFocused();
   await page.keyboard.type("Stiff, but too heavy");
   await page.keyboard.press("Tab");
-  await next("Describe your concept").press("Enter");
+  await saved("Stiff, but too heavy");
+  await follow("Describe your concept");
   await expect(field(page, "Description")).toBeFocused();
   await page.keyboard.type("Milled");
   await page.keyboard.press("Tab");
+  await saved("Milled");
+  // It leads there once, not every time the page is opened again.
+  await page.reload();
+  await expect(field(page, "Description")).toHaveValue("Milled");
+  await expect(page.locator("textarea:focus")).toHaveCount(0);
 
   // Another concept that is not ready yet opens before its field gets the focus.
+  await openView(page, "Concepts");
   await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
   await expect(field(page, "Concept name")).toBeFocused();
-  await design(page).getByRole("link", { name: "Concept 1" }).press("Enter");
-  await expect(field(page, "Description")).toHaveValue("Milled");
-  await next("Describe your concept").press("Enter");
+  await follow("Describe your concept");
+  await expect(field(page, "Concept name")).toHaveValue("Concept 2");
   await expect(field(page, "Description")).toBeFocused();
-  await expect(field(page, "Description")).toHaveValue("");
   await act(page, "Concept 2", "Remove");
   await dialog(page).getByRole("button", { name: "Remove" }).press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
 
-  await next("Add cost estimates").press("Enter");
+  await follow("Add cost estimates");
   await expect(field(page, "New item")).toBeFocused();
-  await addItem(page, "Billet", "1", "");
+  await addItem(page, "Billet", "1", "1850");
   await expect(field(page, "Item name")).toHaveCount(1);
-  await next("Add cost estimates").press("Enter");
-  await expect(field(page, "Price for Billet")).toBeFocused();
-  await page.keyboard.type("1850");
-  await page.keyboard.press("Enter");
-  await expect(next("Add cost estimates")).toHaveCount(0);
-  await page.goto("/");
-  await expect(onHome).toContainText("Finish design");
-  await onHome.click();
+  await follow("Lock design");
+  await expect(design(page).getByRole("button", { name: "Lock design" })).toBeFocused();
+  await lockDesign(page);
 
-  await next("Finish design").press("Enter");
-  await next("Check which parts to order").press("Enter");
+  await follow("Check which parts to order");
   const supply = design(page).getByRole("combobox", { name: "Order status for Billet" });
   await expect(supply).toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByRole("option", { name: "In stock" }).press("Enter");
-  await expect(supply).toBeFocused();
-  await next("Confirm the plan").press("Enter");
+  await expect(supply).toHaveText("In stock");
+  await follow("Confirm the plan");
+  await expect(view(page, "Production")).toHaveAttribute("aria-selected", "true");
   const stages = design(page).getByRole("group", { name: "Confirm plan" }).getByRole("button");
   await expect(stages.first()).toBeFocused();
   await stages.first().press("Enter");
   await expect(stages).toHaveCount(1);
   await stages.first().press("Enter");
-  await next("Attach the missing files").press("Enter");
+  await expect(stages).toHaveCount(0);
+  await follow("Attach the missing files");
   await expect(design(page).getByRole("button", { name: "Attach file to CAD" })).toBeFocused();
   await act(page, "CAD", "Not needed", "menuitemcheckbox");
   await act(page, "Design report", "Not needed", "menuitemcheckbox");
+  await expect(design(page).getByRole("listitem", { name: "Design report" })).toContainText("Not needed");
   // The rest follows the plan.
-  await next("Get parts for Uprights").press("Enter");
+  await follow("Get parts for Uprights");
   await expect(design(page).getByRole("table", { name: "Steps" }).locator("textarea:focus")).toHaveValue("Get parts for Uprights");
-  await page.goto("/");
-  await expect(onHome).toContainText("Get parts for Uprights");
 
   // Links from before components had their own page still work.
   await page.goto(`${project}?tab=design`);
@@ -637,4 +740,44 @@ test("the next step leads the owners from last year to the car, also from Home",
   // Others see how far it is, without anything to do.
   await page.goto(`${address}&memberRole=project_member`);
   await expect(design(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
+});
+
+test("each concept has its own files, and Files shows all of them", async ({ page }) => {
+  await page.goto(`${project}?tab=design`);
+  await addComponent(page, "Uprights");
+  const attach = async (row: string, id: string, name: string) => {
+    await design(page).getByRole("button", { name: `Attach file to ${row}` }).click();
+    await dialog(page).getByRole("textbox", { name: "Google Drive link" }).fill(`https://drive.google.com/file/d/${id}/view`);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill(name);
+    await page.keyboard.press("Enter");
+    await expect(design(page).getByRole("link", { name })).toBeVisible();
+  };
+  await openView(page, "Files");
+  await expect(design(page)).toContainText("No files yet");
+  await openView(page, "Design");
+  await attach("CAD", "milled-upright", "Milled upright");
+  await openView(page, "Concepts");
+  await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
+  await expect(field(page, "Concept name")).toBeFocused();
+  await page.keyboard.type("Welded steel");
+  await page.keyboard.press("Enter");
+  await expect(design(page).getByRole("link", { name: "Milled upright" })).toHaveCount(0);
+  await attach("Drawings", "steel-drawing", "Steel.pdf");
+
+  // There is no design before a concept is chosen.
+  await openView(page, "Design");
+  await expect(design(page).getByRole("table", { name: "Parts and materials" })).toHaveCount(0);
+  await design(page).getByRole("link", { name: "Choose a concept first" }).press("Enter");
+  await expect(view(page, "Concepts")).toHaveAttribute("aria-selected", "true");
+
+  await openView(page, "Files");
+  await expect(view(page, "Files")).toContainText("2");
+  await page.reload();
+  const rows = design(page).getByRole("table", { name: "All files" }).getByRole("row");
+  await expect(rows).toHaveText([/^Name/, /Milled upright.*CAD.*Concept 1/, /Steel\.pdf.*Drawings.*Welded steel/]);
+  await rows.getByRole("link", { name: "Welded steel" }).click();
+  await expect(field(page, "Concept name")).toHaveValue("Welded steel");
+  await expect(breadcrumb(page)).toContainText("Uprights");
+  await breadcrumb(page).getByRole("link", { name: "Chassis & assembly" }).click();
+  await expect(page).toHaveURL(/tab=design/);
 });
