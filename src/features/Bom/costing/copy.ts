@@ -47,10 +47,10 @@ export const costingNorwegian = {
   "Use a conversion of 1 for the report currency.": "Bruk 1 som omregningsfaktor for rapportvalutaen.",
   "Choose a report.": "Velg en rapport.",
   "This report is too large.": "Rapporten er for stor.",
-  "The build or report changed. Reload before saving.": "Bilbygget eller rapporten er endret. Last inn på nytt før du lagrer.",
+  "The car or report changed. Reload before saving.": "Bilen eller rapporten er endret. Last inn på nytt før du lagrer.",
   "Vehicle systems access is required.": "Du må kunne redigere kjøretøysystemer.",
   "Review every placement and include at least one.": "Vurder alle plasseringene og ta med minst én.",
   "Export internal JSON": "Eksporter intern JSON",
-  "No event reports for this build.": "Ingen konkurranserapporter for dette bilbygget.",
+  "No event reports for this car.": "Ingen konkurranserapporter for denne bilen.",
   "Could not update costing": "Kunne ikke oppdatere kostnadsberegningen",
 };

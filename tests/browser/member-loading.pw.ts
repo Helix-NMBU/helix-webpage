@@ -39,7 +39,7 @@ test("the first click after reading an email opens the next message during the r
 for (const [path, module, label] of [
   ["/companies", "PartnerDirectory", "Loading Companies"],
   ["/sponsor-pipeline", "Pipeline", "Loading Pipeline"],
-  ["/production/bom", "BomPage", "Loading Parts"],
+  ["/production/systems", "SystemsPage", "Loading Systems"],
   ["/production/schedule", "SchedulePage", "Loading schedule"],
   ["/calendar", "CalendarPage", "Loading calendar"],
 ]) {

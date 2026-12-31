@@ -8,6 +8,7 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { MEMBER_ACCESS_CHANGED } from "../MemberPlatform/member-access-api";
 import { clearProjectWorkspaceCache, ProjectRequestError } from "../ProjectManagement/repository";
+import { partPath } from "../ProjectComponents/components";
 import { ProjectLink, useRestoreProjectFocus } from "../Workspace/ProjectLink";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { Choice, revisionLabel } from "./BomForms";
@@ -23,7 +24,7 @@ export function projectPlacementRows(bom: BomWorkspace) {
     return summary.totals.flatMap(total => total.uses.map(node => ({
       ...node, build, label: revisionLabel(node.revision),
       path: build.name + " / " + summary.location(node),
-      href: "/production/bom?build=" + build.id + "&placement=" + node.placement.id,
+      href: partPath({ buildId: build.id, placementId: node.placement.id }),
     })));
   });
 }
@@ -192,6 +193,6 @@ export function ProjectBom(props: ProjectBomProps) {
     {taskId && <Link to={"/projects/" + projectId + "?tab=bom"} className="inline-block text-sm underline underline-offset-2">
       {t("Open project parts")}
     </Link>}
-    {!taskId && !rows.length && <Link to="/production/bom" className="text-sm underline">{t("Open parts")}</Link>}
+    {!taskId && !rows.length && <Link to="/production/systems?view=list" className="text-sm underline">{t("Open systems")}</Link>}
   </section>;
 }

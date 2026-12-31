@@ -150,15 +150,14 @@ export function AgreementDetailSkeleton() {
 }
 export function BomSkeleton() {
   const { t } = useMemberLanguage();
-  return <section role="status" aria-label={t("Loading {title}", { title: t("Parts") })} className="min-w-0 space-y-3">
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Systems") })} className="min-w-0 space-y-3">
     <div className="flex items-center gap-1.5"><Skeleton className="mr-auto h-8 w-32" />{[1, 2, 3].map(item => <Skeleton key={item} className="size-8 rounded-full" />)}<Skeleton className="h-8 w-16" /></div>
-    <div className="flex gap-1">{["w-14", "w-28", "w-32", "w-20", "w-18"].map((width, index) => <Skeleton key={index} className={`h-8 rounded-full ${width}`} />)}</div>
     <Rows columns={5} />
   </section>;
 }
 export function VehicleSystemsSkeleton() {
   const { t } = useMemberLanguage();
-  return <section role="status" aria-label={t("Loading {title}", { title: t("Vehicle systems") })} className="space-y-4">
+  return <section role="status" aria-label={t("Loading {title}", { title: t("Edit systems") })} className="space-y-4">
     <div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="size-9" /></div>
     <div className="grid gap-4 md:grid-cols-2">{[0, 1, 2, 3, 4, 5].map(i => <div key={i} className="space-y-4 rounded-xl border bg-card p-4"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-1/2" /></div>)}</div>
   </section>;
@@ -239,8 +238,9 @@ export function MemberRouteSkeleton() {
   else if (/^\/contacts\/?$/.test(pathname)) content = <PartnerDirectorySkeleton title="Contacts" />;
   else if (/^\/sponsor-pipeline\/?$/.test(pathname)) content = <PipelineSkeleton />;
   else if (/^\/partner-requests\/?$/.test(pathname)) content = <PartnerRequestsSkeleton />;
-  else if (/^\/production\/bom\/?$/.test(pathname)) content = <BomSkeleton />;
+  else if (/^\/production\/(?:systems|bom)\/?$/.test(pathname)) content = <BomSkeleton />;
   else if (/^\/production\/schedule\/?$/.test(pathname)) content = <RowsSkeleton label="Loading schedule" columns={6} rows={8} />;
+  else if (/^\/production\/inventory\/?$/.test(pathname)) content = <RowsSkeleton label="Loading inventory" columns={4} rows={8} />;
   else if (pathname.replace(/\/$/, "") === vehicleCatalogPath) content = <VehicleSystemsSkeleton />;
   else if (/^\/members\/[^/]+/.test(pathname)) content = <MemberDetailSkeleton />;
   else if (/^\/user-guide\/?$/.test(pathname)) content = <UserGuideSkeleton />;

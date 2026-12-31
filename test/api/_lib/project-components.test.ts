@@ -28,7 +28,7 @@ const item = (changes: Partial<ComponentItem> = {}): ComponentItem =>
   ({ id: randomUUID(), description: "Billet", quantity: 2, unitOre: "210000", source: "make", supplier: "", link: null, extra: false, ...changes });
 const save = (...items: ComponentItem[]) => ({ action: "saveItems", items });
 /** The items as they are read back before any of them is in the bill of materials. */
-const stored = (...items: ComponentItem[]): ProjectItem[] => items.map(saved => ({ ...saved, revisionId: null, part: null }));
+const stored = (...items: ComponentItem[]): ProjectItem[] => items.map(saved => ({ ...saved, supply: "unchecked", deliveryOn: null, revisionId: null, part: null }));
 async function readyComponent(subsystemId: string, ...extras: ComponentItem[]) {
   const componentId = randomUUID();
   await components("owner", create(componentId, subsystemId));
@@ -55,7 +55,7 @@ it("takes the name and owners from the vehicle catalog and offers what the membe
   for (const [role, subsystem, status] of [["colleague", uprights, 400], ["owner", panel, 400], ["lead", retired, 400], ["lead", vehicleSystem, 400], ["viewer", uprights, 403], ["outsider", uprights, 403]] as const)
     await expect(components(role, create(componentId, subsystem))).rejects.toMatchObject(refused(status));
   await components("owner", create(componentId));
-  await expect(components("coOwner", create(randomUUID()))).rejects.toMatchObject({ status: 409, message: "This component is already in the project." });
+  await expect(components("coOwner", create(randomUUID()))).rejects.toMatchObject({ status: 409, message: "This subsystem is already in the project." });
   expect(await offered("owner")).toEqual(["Front hub", "Rear hub"]);
   expect(await component(componentId)).toEqual({ id: componentId, subsystemId: uprights, name: "Test uprights", description: "", link: null, readyAt: null, revision: 1, budget: null, items: [],
     concepts: [{ id: expect.any(String), name: "", description: "", link: null, chosen: true, reason: "", items: [] }],
@@ -171,7 +171,7 @@ it("refuses incomplete requests", async () => {
 
 it("lets only a project lead add finished components to an open budget, once", async () => {
   const front = await readyComponent(frontHub, item({ description: "Spare billet", quantity: 1, unitOre: "100000", extra: true })), rear = await readyComponent(rearHub);
-  await expect(components("lead", { action: "addToBudget", components: [choice(front)] })).rejects.toMatchObject({ status: 409, message: "Create the project budget before adding components." });
+  await expect(components("lead", { action: "addToBudget", components: [choice(front)] })).rejects.toMatchObject({ status: 409, message: "Create the project budget before adding subsystems." });
   const { rows: [{ id: department }] } = await db.query<{ id: string }>("select id from project_management.departments where name='Electronics' and season='S27'");
   const created = await budgetChange("lead", { action: "createProjectBudget", projectId: project, responsibleDepartmentId: department });
   const budget = () => finance().projectBudget("lead", created.id!);
@@ -223,68 +223,60 @@ it("lets only a project lead add finished components to an open budget, once", a
   expect([(await component(front.id)).budget, (await component(rear.id)).budget]).toEqual(["approved", "draft"]);
 });
 
-it("moves finished parts into the bill of materials and follows them until they are done", async () => {
+it("puts the parts in the car when the design is finished, and follows them until they are done", async () => {
   await assign(panel, ["owner", "coOwner"]);
   const bom = createBomServices(deps());
-  const build = randomUUID();
-  const add = (itemIds: string[], buildId = build) => ({ action: "addToBom", buildId, itemIds });
+  // Every season has its car from the start.
+  const { builds: [car], version } = await bom.load("owner");
+  expect(car.name).toBe("S27 car");
   const parts = async (componentId: string) => (await component(componentId)).items.map(({ description, part }) => part && [description, part.number, part.revision, part.stage]);
-  const draft = randomUUID();
-  await components("owner", create(draft, panel));
-  await change("owner", draft, save(item()));
-  await db.query("insert into project_management.bom_builds(season_code,id,name) values('S27',$1,'Car')", [build]);
-  expect((await components("owner")).builds).toEqual([{ id: build, name: "Car" }]);
-  await expect(change("owner", draft, add((await component(draft)).items.map(({ id }) => id)))).rejects.toMatchObject({ status: 409, message: "Finish the design first." });
-  await change("owner", draft, { action: "deleteComponent" });
-
-  const { id: componentId, items: [billet, treatment, spare] } = await readyComponent(panel, item({ description: "Spare", extra: true }));
-  // The project Lead does not own the subsystem, so the bill of materials refuses the change.
-  for (const role of ["colleague", "viewer", "outsider", "lead"] as const) await expect(change(role, componentId, add([billet.id]))).rejects.toMatchObject(refused(403));
-  await expect(change("owner", componentId, add([billet.id], randomUUID()))).rejects.toThrow();
-  await expect(change("owner", componentId, add([randomUUID()]))).rejects.toMatchObject(refused(409));
-  await expect(components("owner", { ...add([billet.id]), componentId, expectedRevision: 1 })).rejects.toMatchObject(refused(409));
-  await expect(change("owner", componentId, { action: "removeFromBom" })).rejects.toMatchObject(refused(409));
-  expect((await bom.load("owner")).placements).toEqual([]);
-
-  await change("coOwner", componentId, add([billet.id, treatment.id]));
+  const placed = async () => (await bom.load("owner")).placements.filter(placement => placement.subsystemId === panel);
+  const { id: componentId, items: [billet, treatment, spare] } = await readyComponent(panel, item({ description: "Spare", source: "buy", extra: true }));
   expect(await parts(componentId)).toEqual([["Billet", "TST-PA-001", "A", "designed"], ["Heat treatment", "TST-PA-002", "A", "designed"], null]);
-  await expect(change("owner", componentId, add([billet.id]))).rejects.toMatchObject(refused(409));
-  await change("owner", componentId, add([spare.id]));
-  const placements = (await component(componentId)).items.map(({ part }) => part!.placementId);
-  const saved = await bom.load("owner");
-  expect(saved.placements.map(placement => placement.id).sort()).toEqual([...placements].sort());
-  expect((await db.query("select placement_id from project_management.bom_project_links where project_id=$1", [project])).rows).toHaveLength(3);
+  expect(await placed()).toHaveLength(2);
+  expect((await bom.load("owner")).version).toBe(version + 1);
 
-  // The project Lead can follow up the status, which leaves the version of the bill of materials alone.
+  // A possible extra joins when somebody decides to get it.
+  const supply = (itemId: string, value: string) => ({ action: "setSupply", componentId, itemId, supply: value });
+  for (const role of ["colleague", "viewer", "outsider"] as const) await expect(components(role, supply(spare.id, "order"))).rejects.toMatchObject(refused(403));
+  await components("lead", supply(spare.id, "ordered"));
+  expect((await parts(componentId))[2]).toEqual(["Spare", "TST-PA-003", "A", "ordered"]);
+  const placements = (await component(componentId)).items.map(({ part }) => part!.placementId);
+  expect((await placed()).map(placement => placement.id).sort()).toEqual([...placements].sort());
+  expect((await db.query("select placement_id from project_management.bom_project_links where project_id=$1 and placement_id=any($2::uuid[])", [project, placements])).rows).toHaveLength(3);
+
+  // A bought part has one order status, wherever it is changed.
+  const onBom = (index: number, stage: string) => ({ action: "set_stage", id: placements[index], stage, season: "S27", expectedVersion: 0 });
+  await expect(bom.save("lead", onBom(1, "done"))).rejects.toMatchObject(refused(403));
+  await bom.save("owner", onBom(1, "done"));
+  expect((await component(componentId)).items[1].supply).toBe("have");
+  await components("owner", supply(treatment.id, "order"));
+  expect((await bom.load("owner")).stages[placements[1]]).toBeUndefined();
   const stage = (itemId: string, value: string) => ({ action: "setStage", componentId, itemId, stage: value });
   await expect(components("colleague", stage(billet.id, "done"))).rejects.toMatchObject(refused(403));
   await expect(components("owner", stage(billet.id, "lost"))).rejects.toMatchObject(refused(400));
   await components("lead", stage(billet.id, "in_production"));
-  const onBom = { action: "set_stage", id: placements[1], stage: "done", season: "S27", expectedVersion: 0 };
-  await expect(bom.save("lead", onBom)).rejects.toMatchObject(refused(403));
-  await bom.save("owner", onBom);
-  expect(await bom.load("owner")).toMatchObject({ version: saved.version, stages: { [placements[0]]: "in_production", [placements[1]]: "done" } });
-  const mine = async () => (await service().mine("owner")).find(entry => entry.id === componentId)!;
-  expect((await mine()).parts.map(part => part.stage).sort()).toEqual(["designed", "done", "in_production"]);
-  for (const body of [{ action: "setReady", ready: false }, { action: "deleteComponent" }])
-    await expect(change("owner", componentId, body)).rejects.toMatchObject({ status: 409, message: "This component is in the bill of materials. Remove it there first." });
+  expect((await component(componentId)).items[0]).toMatchObject({ supply: "unchecked", part: { stage: "in_production" } });
+  expect((await service().mine("owner")).find(entry => entry.id === componentId)!.parts.map(part => part.stage).sort()).toEqual(["designed", "in_production", "ordered"]);
+  await expect(change("owner", componentId, { action: "deleteComponent" })).rejects.toMatchObject(refused(409));
 
-  // A purchase counts towards the part and keeps it in the bill of materials.
+  // A registered purchase proves that a part is ordered, and keeps it in the car.
   await db.query(`insert into project_management.bom_supply(season_code,project_id,placement_id,id,quantity,revision_id,unit)
-    select 'S27',$1,id,$3,2,revision_id,unit from project_management.bom_placements where id=$2`, [project, placements[0], randomUUID()]);
-  expect((await component(componentId)).items[0].part).toMatchObject({ required: 2, committed: 2, received: 0 });
-  await expect(change("owner", componentId, { action: "removeFromBom" })).rejects.toMatchObject(refused(409));
+    select 'S27',$1,id,$3,quantity,revision_id,unit from project_management.bom_placements where id=$2`, [project, placements[1], randomUUID()]);
+  expect((await component(componentId)).items[1]).toMatchObject({ supply: "ordered", part: { required: 1, committed: 1, received: 0 } });
+  await expect(change("owner", componentId, { action: "setReady", ready: false })).rejects.toMatchObject(refused(409));
   expect(await parts(componentId)).not.toContain(null);
-  await db.query("delete from project_management.bom_supply where placement_id=$1", [placements[0]]);
+  await db.query("delete from project_management.bom_supply where placement_id=$1", [placements[1]]);
 
-  await expect(change("lead", componentId, { action: "removeFromBom" })).rejects.toMatchObject(refused(403));
-  await change("owner", componentId, { action: "removeFromBom" });
-  expect(await parts(componentId)).toEqual([null, null, null]);
+  // The parts leave the car while the design is open, and come back with their numbers and order status.
+  await expect(change("colleague", componentId, { action: "setReady", ready: false })).rejects.toMatchObject(refused(403));
+  expect(await placed()).toHaveLength(3);
   await change("owner", componentId, { action: "setReady", ready: false });
+  expect(await parts(componentId)).toEqual([null, null, null]);
+  expect(await placed()).toEqual([]);
   await change("owner", componentId, save({ ...billet, description: "Lighter billet" }));
   await change("owner", componentId, { action: "setReady", ready: true });
-  await change("owner", componentId, add([billet.id, treatment.id]));
-  expect(await parts(componentId)).toEqual([["Lighter billet", "TST-PA-001", "B", "designed"], ["Heat treatment", "TST-PA-002", "A", "designed"], null]);
+  expect(await parts(componentId)).toEqual([["Lighter billet", "TST-PA-001", "B", "designed"], ["Heat treatment", "TST-PA-002", "A", "designed"], ["Spare", "TST-PA-003", "A", "ordered"]]);
 });
 
 it("stops changes in a closed season and for a banned account", async () => {

@@ -11,10 +11,11 @@ import { formatNok } from "../Finance/money";
 import { MemberActionsMenu } from "../MemberPlatform/MemberActionsMenu";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import {
-  componentTotals, formatAmount, ITEM_DESCRIPTION_LIMIT, itemTotal, priceToOre, supplierFields, type ComponentItem, type ItemFields, type ProjectItem,
+  partPath, componentTotals, formatAmount, ITEM_DESCRIPTION_LIMIT, itemTotal, priceToOre, supplierFields, type ComponentItem, type ItemFields, type ProjectItem,
 } from "./components";
 import { InlineField, inlineStyle } from "./InlineField";
 import { readSheetRows } from "./sheet-rows";
+import { DeliveryDate, SupplySelect, type SupplyChange } from "./SupplyFields";
 
 const EMPTY = { description: "", supplier: "", quantity: "", price: "" };
 /** Runs while saving, so an invalid value is reported like any other refused save. */
@@ -24,8 +25,9 @@ const numeric = "text-right tabular-nums";
 const supplierColumn = "hidden @lg:table-cell";
 const toQuantity = (value: string) => value.trim() ? Number(value) : NaN;
 
-export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, onRemove, onPasteProblem }: {
-  items: ProjectItem[]; editing: boolean; canEdit: boolean;
+export function ItemTable({ items, editing, ordering, canEdit, onStage, onSupply, onChange, onAdd, onRemove, onPasteProblem }: {
+  items: ProjectItem[]; editing: boolean; /** The design is finished, and its items are ordered. */ ordering: boolean; canEdit: boolean;
+  onSupply: SupplyChange;
   onStage: (id: string, stage: PartStage) => void;
   onChange: (id: string, change: ItemChange) => Promise<boolean>;
   onAdd: (create: () => ItemFields[]) => Promise<boolean>;
@@ -34,7 +36,8 @@ export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, o
 }) {
   const { t } = useMemberLanguage();
   const { expected, extra, hasExtra } = componentTotals(items);
-  const placed = items.some(item => item.part);
+  // A bought part only needs its order status.
+  const placed = items.some(item => item.part && item.source === "make");
   const [draft, setDraft] = useState(EMPTY);
   const adding = useRef<HTMLInputElement>(null);
   const names = useRef(new Map<string, HTMLTextAreaElement>());
@@ -76,6 +79,7 @@ export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, o
         <TableHead className={numeric}>{t("Qty")}</TableHead>
         <TableHead className={numeric}>{t("Price")}</TableHead>
         <TableHead className={numeric}>{t("Total")}</TableHead>
+        {ordering && <><TableHead className="pl-6!">{t("Order status")}</TableHead><TableHead>{t("Delivery")}</TableHead></>}
         {placed && <TableHead className="pl-6!">{t("Status")}</TableHead>}
         {editing && <TableHead><span className="sr-only">{t("Actions")}</span></TableHead>}
       </TableRow></TableHeader>
@@ -91,7 +95,7 @@ export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, o
               <div className={cn("flex items-center gap-2", tags.length > 0 && "flex-wrap @lg:flex-nowrap")}>
                 {editing ? <InlineField label={t("Item name")} required className={tags.length ? "w-auto" : undefined} value={name} maxLength={ITEM_DESCRIPTION_LIMIT} onSave={value => onChange(id, current => ({ ...current, description: value }))}
                   inputRef={node => { if (node) names.current.set(id, node); else names.current.delete(id); }} /> : <span className="min-w-0 px-1.5 py-1.5 break-words">{name}
-                  {part && <Link to={`/production/bom?build=${part.buildId}&placement=${part.placementId}`}
+                  {part && <Link to={partPath(part)}
                     className="block w-fit rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{part.number} {part.revision}</Link>}</span>}
                 {tags.map(tag => <Badge key={tag} variant="outline" className="shrink-0 font-normal text-muted-foreground">{t(tag)}</Badge>)}
               </div>
@@ -104,7 +108,9 @@ export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, o
             <TableCell className={numeric}>{editing ? <InlineField label={t("Price for {name}", { name })} inputMode="decimal" placeholder="–" className="min-w-20 text-right" value={price}
               onSave={value => onChange(id, current => ({ ...current, unitOre: priceToOre(value) }))} /> : <span className="px-1.5">{price || "–"}</span>}</TableCell>
             <TableCell className={cn(numeric, "px-2!")}>{unitOre === null ? <span className="text-muted-foreground">–</span> : formatAmount(itemTotal(item))}</TableCell>
-            {placed && <TableCell className="pl-6!">{part && <PartStageSelect name={name} part={part} canEdit={canEdit} onChange={stage => onStage(id, stage)} />}</TableCell>}
+            {ordering && <><TableCell className="pl-6!"><SupplySelect item={item} name={name} canEdit={canEdit} onChange={onSupply} /></TableCell>
+              <TableCell className="min-w-24 px-2! tabular-nums"><DeliveryDate item={item} name={name} canEdit={canEdit} onChange={onSupply} /></TableCell></>}
+            {placed && <TableCell className="pl-6!">{part && source === "make" && <PartStageSelect name={name} part={part} canEdit={canEdit} onChange={stage => onStage(id, stage)} />}</TableCell>}
             {editing && <TableCell className="w-9"><MemberActionsMenu name={name} actions={[
               { label: "Edit", onSelect: () => names.current.get(id)?.focus() },
               { label: "Made in-house", checked: source === "make", onCheckedChange: checked => void onChange(id, current => ({ ...current, source: checked ? "make" : "buy" })) },
@@ -122,17 +128,17 @@ export function ItemTable({ items, editing, canEdit, onStage, onChange, onAdd, o
         </TableRow>}
       </TableBody>
       {items.length > 0 && <TableFooter className="border-0 bg-transparent [&_td]:pt-2 [&_tr]:border-0">
-        <Sum label="Total" amount={expected} trailing={editing || placed} />
-        {hasExtra && <Sum label="Possible extra" amount={extra} trailing={editing || placed} className="font-normal text-muted-foreground [&_td]:pt-0" />}
+        <Sum label="Total" amount={expected} trailing={Number(editing || placed) + (ordering ? 2 : 0)} />
+        {hasExtra && <Sum label="Possible extra" amount={extra} trailing={Number(editing || placed) + (ordering ? 2 : 0)} className="font-normal text-muted-foreground [&_td]:pt-0" />}
       </TableFooter>}
     </Table>
   </div>;
 }
 
-function Sum({ label, amount, trailing, className }: { label: string; amount: bigint; trailing: boolean; className?: string }) {
+function Sum({ label, amount, trailing, className }: { label: string; amount: bigint; /** Columns after the total. */ trailing: number; className?: string }) {
   const { t } = useMemberLanguage();
   return <TableRow className={cn("hover:bg-transparent", className)}>
     <TableCell className="px-2!">{t(label)}</TableCell><TableCell className={supplierColumn} />
-    <TableCell colSpan={3} className={cn(numeric, "px-2!")}>{formatNok(amount).replace(/,00$/, "")}</TableCell>{trailing && <TableCell />}
+    <TableCell colSpan={3} className={cn(numeric, "px-2!")}>{formatNok(amount).replace(/,00$/, "")}</TableCell>{trailing > 0 && <TableCell colSpan={trailing} />}
   </TableRow>;
 }

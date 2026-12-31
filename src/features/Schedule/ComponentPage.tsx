@@ -15,19 +15,22 @@ import { useComponentDesign } from "../ProjectComponents/useComponentDesign";
 import { useFeedback } from "../ProjectComponents/useFeedback";
 import { useProjectComponents } from "../ProjectComponents/useProjectComponents";
 import { ProjectDatePicker } from "../ProjectManagement/ProjectDatePicker";
-import { projectDateLabel } from "../ProjectManagement/ProjectIndicators";
+import { projectDateLabel, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { ComponentPlan } from "./ComponentPlan";
 import type { Plan } from "./plan";
-import { canPlan, type Schedule, type ScheduleChange, type ScheduledComponent } from "./schedule";
+import { canPlan, componentStages, inProduction, type Schedule, type ScheduleChange, type ScheduledComponent } from "./schedule";
+import { stageName } from "./ScheduleGrid";
 import { Slack } from "./Slack";
 import { stepChanges } from "./step-changes";
 
 type SaveSchedule = (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>;
 interface PageProps {
-  schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; /** The schedule without this component. */ back: string; busy: boolean;
-  save: SaveSchedule; onOpen: (componentId: string) => void; /** Something outside the schedule changed what it shows. */ onChanged: () => void;
+  schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; /** The car without this component. */ back: string; busy: boolean;
+  save: SaveSchedule; /** Something outside the schedule changed what it shows. */ onChanged: () => void;
 }
+/** Where the page was opened from. */
+const backLabel = (from = "") => from.startsWith("/projects/") ? "Design" : from.startsWith("/production/schedule") ? "Schedule" : "Systems";
 const quietLink = "rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** What everybody in the season sees. The design comes in for those who can open the project. */
@@ -42,7 +45,7 @@ function useSharedParts({ component }: PageProps) {
   return { feedback, lastYear, lastYearOpen, setLastYearOpen, stepsOpen, setStepsOpen, titles };
 }
 
-function Layout({ schedule, plan, component, members, heading, back, busy, save, onOpen, onChanged, parts, controls, status, about, next, design, current }: PageProps & {
+function Layout({ schedule, plan, component, members, heading, back, busy, save, onChanged, parts, controls, status, about, next, design, current }: PageProps & {
   parts: ReturnType<typeof useSharedParts>; controls?: ReactNode; status?: ReactNode; about?: ReactNode; next?: ReactNode; design?: ReactNode; /** The concept a new comment is about. */ current: string | null;
 }) {
   const { t, language } = useMemberLanguage();
@@ -50,23 +53,28 @@ function Layout({ schedule, plan, component, members, heading, back, busy, save,
   const { id, name, owners, due, concepts } = component;
   const project = schedule.projects.find(item => item.id === component.projectId)!;
   const canEdit = canPlan(schedule, component);
+  const planned = inProduction(component, schedule.steps);
   const people = useMemo(() => {
     // Directory members have a photo. Everybody else is shown by name.
     const known = new Set(members.map(member => member.id));
     return [...members, ...schedule.members.filter(member => !known.has(member.id))];
   }, [members, schedule.members]);
   const changes = useMemo(() => stepChanges(save), [save]);
+  const stage = componentStages(component, schedule.steps, plan.steps).find(item => item.status !== "done");
   return <div className="space-y-6">
     <div className="max-w-4xl space-y-1">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <Link to={from ?? back} className={`inline-flex items-center gap-1 text-sm ${quietLink}`}><IconArrowLeft className="size-4" aria-hidden="true" />{t(from ? "Components" : "Schedule")}</Link>
+        <Link to={from ?? back} className={`inline-flex items-center gap-1 text-sm ${quietLink}`}><IconArrowLeft className="size-4" aria-hidden="true" />{t(backLabel(from))}</Link>
         {controls && <div className="flex items-center gap-1">{controls}</div>}
       </div>
       <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight break-words outline-none">{name}</h2>
       {about}
       <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-1 pt-1 text-sm">
+        {stage && <span className="flex items-center gap-2 whitespace-nowrap"><span className="text-muted-foreground">{t("Current stage")}</span><TaskStatusIcon status={stage.suggested ? "backlog" : stage.status} />{stageName(stage.stage, language)}
+          {stage.total > 1 && !stage.suggested && <span className="tabular-nums text-muted-foreground">{stage.done}/{stage.total}</span>}</span>}
         {status}
-        {due ? <>
+        {/* The schedule starts when the design is finished. */}
+        {!planned ? null : due ? <>
           <span className="flex items-center gap-2.5"><span className="text-muted-foreground">{t("Finish by")}</span>
             {canEdit ? <ProjectDatePicker id="component-finish" label={t("Finish by")} value={due} inline required showYear onChange={date => { if (date && date !== due) void save(() => ({ action: "setDue", componentId: id, due: date })); }} />
               : projectDateLabel(due, language)}</span>
@@ -77,16 +85,18 @@ function Layout({ schedule, plan, component, members, heading, back, busy, save,
       </div>
       {next}
     </div>
-    <div data-part="plan"><ComponentPlan schedule={schedule} plan={plan} component={component} people={people} busy={busy} changes={changes} titles={parts.titles} heading={heading} open={parts.stepsOpen} onOpen={parts.setStepsOpen} onOpenComponent={onOpen} /></div>
     <div className="max-w-4xl space-y-6">
       <LastYearSection record={parts.lastYear} open={parts.lastYearOpen} onOpen={parts.setLastYearOpen} />
       {design}
+    </div>
+    {planned && <ComponentPlan schedule={schedule} plan={plan} component={component} people={people} busy={busy} changes={changes} titles={parts.titles} heading={heading} open={parts.stepsOpen} onOpen={parts.setStepsOpen} />}
+    <div className="max-w-4xl">
       <div data-part="feedback"><Feedback feedback={parts.feedback} concepts={concepts} current={current} members={people} onChanged={onChanged} /></div>
     </div>
   </div>;
 }
 
-/** The one page of a component: what to do next, the plan, the design and what others say about it. Give it a key from the component. */
+/** The one page of a component: what to do next, the design, its steps and what others say about it. Give it a key from the component. */
 export function ComponentPage(props: PageProps) {
   const project = props.schedule.projects.find(item => item.id === props.component.projectId);
   return project?.access ? <DesignedPage {...props} /> : <PlannedPage {...props} />;
@@ -116,9 +126,12 @@ function DesignedPage(props: PageProps) {
   }, [save, load]);
 
   const next = design?.canEdit && lastYear.data && files.data && feedback.data
-    ? nextStep({ component: design.component, scheduled: { ...scheduled, openFeedback: feedback.data.comments.filter(comment => !comment.resolved).length }, steps: schedule.steps, lastYear: lastYear.data, files: files.data, hasBuild: design.canPlace }) : null;
+    ? nextStep({ component: design.component, scheduled: { ...scheduled, openFeedback: feedback.data.comments.filter(comment => !comment.resolved).length }, steps: schedule.steps, lastYear: lastYear.data, files: files.data }) : null;
   const root = useRef<HTMLDivElement>(null);
-  const [jump, setJump] = useState<NextStep>();
+  const [params] = useSearchParams();
+  const linked = params.get("step");
+  // A task leads to its step, which is below the design.
+  const [jump, setJump] = useState<NextStep | undefined>(linked ? { kind: "step", id: linked, title: "" } : undefined);
   const conceptId = design?.conceptId;
   // Runs once the concept it leads to is open.
   useEffect(() => {
@@ -137,7 +150,10 @@ function DesignedPage(props: PageProps) {
         }
         case "feedback": return inside('[data-part="feedback"] [role="checkbox"]');
         case "choose": return inside('[data-next="choose"]');
-        case "plan": return inside('[data-part="plan"] [role="group"]:not(:first-child) button');
+        case "check": return inside('[data-supply="unchecked"]');
+        case "order": return inside('[data-supply="order"]');
+        case "delivery": return inside('[data-delivery="missing"] button');
+        case "plan": return inside('[data-next="plan"] button');
         case "files": {
           const missing = fileRows(jump.conceptId, component.items, files.data!).find(row => !row.complete);
           return missing && labelled(t("Attach file to {name}", { name: t(missing.label) }));
@@ -149,22 +165,21 @@ function DesignedPage(props: PageProps) {
     found?.focus({ preventScroll: true });
     found?.scrollIntoView({ block: "center" });
   }, [jump, design, conceptId, files.data, titles, t]);
-  function start(step: NextStep, trigger: HTMLButtonElement) {
-    if (step.kind === "bom") return design!.addToBom(trigger);
+  function start(step: NextStep) {
     // What is folded away has to be there before the focus can move to it.
     if (step.kind === "lastYear") flushSync(() => setLastYearOpen(true));
-    if (step.kind === "step") flushSync(() => setStepsOpen(true));
+    if (step.kind === "step" || step.kind === "plan") flushSync(() => setStepsOpen(true));
     if ("conceptId" in step && step.conceptId !== conceptId) design!.openConcept(step.conceptId);
     setJump(step);
   }
   // The button at the top says it already.
-  const shown = next && next.kind !== "finish" && !(next.kind === "bom" && design!.component.items.every(item => !item.part)) ? next : null;
+  const shown = next?.kind !== "finish" ? next : null;
 
   return <div ref={root}>
-    <Layout {...props} save={saveSteps} parts={parts} current={conceptId ?? null} controls={design?.controls(next)} about={design?.about} status={design && <ComponentStatus component={design.component} />}
+    <Layout {...props} save={saveSteps} parts={parts} current={conceptId ?? null} controls={design?.controls(next)} about={design?.about} status={scheduled.readyAt && design && <ComponentStatus component={design.component} />}
       next={shown && <p className="flex min-h-8 items-center gap-3 pt-1 text-sm"><span className="text-muted-foreground">{t("Next step")}</span>
-        <Button type="button" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left" onClick={event => start(shown, event.currentTarget)}>{shown.kind === "step" ? shown.title : t(NEXT_STEPS[shown.kind])}</Button></p>}
-      design={design ? design.sections : record.failed ? <Button type="button" size="sm" variant="outline" onClick={() => void record.load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading components")} columns={4} rows={4} />} />
+        <Button type="button" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-left" onClick={() => start(shown)}>{shown.kind === "step" ? shown.title : t(NEXT_STEPS[shown.kind])}</Button></p>}
+      design={design ? design.sections : record.failed ? <Button type="button" size="sm" variant="outline" onClick={() => void record.load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading subsystems")} columns={4} rows={4} />} />
     {design?.dialog}
   </div>;
 }

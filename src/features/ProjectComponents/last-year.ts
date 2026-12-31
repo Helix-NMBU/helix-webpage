@@ -36,7 +36,7 @@ export const NOTES_LIMIT = 4000;
 export function parseLastYearChange(body: unknown): LastYearChange {
   const input = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const { expectedRevision } = input;
-  if (typeof input.notes !== "string" || typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new ComponentInputError("Check the component details.");
+  if (typeof input.notes !== "string" || typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new ComponentInputError("Check the subsystem details.");
   const notes = input.notes.trim();
   if (notes.length > NOTES_LIMIT) throw new ComponentInputError("Shorten the notes to 4,000 characters.");
   return { notes, link: secureLink(input.link), expectedRevision };

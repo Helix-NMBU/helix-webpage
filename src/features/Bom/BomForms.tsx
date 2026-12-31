@@ -76,7 +76,7 @@ export function BomDialog({ title, description, submitLabel, primary, disabled, 
   </Dialog>;
 }
 
-type Entry = "create_build" | "add_revision" | "place_revision";
+type Entry = "add_revision" | "place_revision";
 type EntryProps = { action: Entry; data: BomWorkspace; buildId: string; save: SaveBom; reload?: () => void };
 
 export function EntryForm({ action, data, buildId, save, reload, close, setBusy, submitLabel, editing }: EntryProps & {
@@ -109,18 +109,16 @@ export function EntryForm({ action, data, buildId, save, reload, close, setBusy,
     const value = values[key as keyof typeof options];
     return value && !choices.some(item => item.value === value);
   });
-  const priorSave = !editing && (action === "create_build" ? data.builds : action === "add_revision" ? data.revisions : data.placements)
+  const priorSave = !editing && (action === "add_revision" ? data.revisions : data.placements)
     .some(item => item.id === id);
-  const blocked = priorSave || stale || conflicts.length > 0 || (action !== "create_build" && !selected) || (action === "place_revision" && !revisionId);
+  const blocked = priorSave || stale || conflicts.length > 0 || !selected || (action === "place_revision" && !revisionId);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || reload || blocked) return;
     const fields = new FormData(event.currentTarget);
     const read = (key: string) => String(fields.get(key) ?? "").trim();
     const base = { season: data.season, expectedVersion: data.version };
-    const change: BomChange = action === "create_build"
-      ? { ...base, action, build: { id, name: read("name") } }
-      : action === "add_revision"
+    const change: BomChange = action === "add_revision"
         ? { ...base, action, subsystemId, revision: {
           id, name: read("name"), partNumber: read("partNumber"), revision: read("revision"),
           source: read("source") === "buy" ? "buy" : "make", kind: read("kind") === "assembly" ? "assembly" : "part",
@@ -135,12 +133,11 @@ export function EntryForm({ action, data, buildId, save, reload, close, setBusy,
 
   return <form onSubmit={submit} onChange={invalidate}>
     <fieldset disabled={pending} className="grid min-w-0 gap-4">
-      {action === "create_build" ? <Label className="grid gap-2">{t("Build name")}<Input name="name" maxLength={120} required /></Label> :
-        <div className="grid gap-1.5">
+      <div className="grid gap-1.5">
           <Choice label="Subsystem" value={subsystemId} options={options.subsystemId}
             onChange={id => { if (id !== subsystemId) update({ subsystemId: id, parentId: "" }); }} />
           {selected && <p className="text-xs text-muted-foreground">{t("Responsible")} · {selected.owners.map(item => item.name).join(", ") || t("Unassigned")}</p>}
-        </div>}
+        </div>
       {action === "add_revision" && <RevisionFields invalidate={invalidate} />}
       {action === "place_revision" && <>
         <Choice label="Part or assembly" value={revisionId} onChange={revisionId => update({ revisionId })} options={options.revisionId} />
@@ -177,9 +174,8 @@ export function EntryForm({ action, data, buildId, save, reload, close, setBusy,
 }
 
 export const entryLabels = {
-  create_build: { title: "New build", submitLabel: "Create build", description: "Start an empty bill of materials for the current season." },
-  add_revision: { title: "New revision", submitLabel: "Save revision", description: "Define a new part or assembly, or enter a new revision of an existing part number. Existing placements stay unchanged." },
-  place_revision: { title: "Add placement", submitLabel: "Add to build", description: "Choose the exact revision and how many are needed in each parent assembly." },
+  add_revision: { title: "New part or version", submitLabel: "Save", description: "Parts that are already in the car stay as they are." },
+  place_revision: { title: "Add part to the car", submitLabel: "Add", description: "Choose the exact version and how many are needed." },
 };
 
 export function BomEntry({ opened, ...props }: EntryProps & { opened: OpenedDialog }) {

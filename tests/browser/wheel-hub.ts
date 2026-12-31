@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test";
+import { systemsMenu } from "./parts-view";
 
 export async function seedWheelHub(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   return page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;

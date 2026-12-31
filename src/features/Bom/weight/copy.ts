@@ -3,7 +3,7 @@ import { useMemberLanguage } from "../../MemberPlatform/MemberLanguage";
 
 const nb: Record<string, string> = {
   "Weight": "Vekt",
-  "Build weight": "Bilens vekt",
+  "Car weight": "Bilens vekt",
   "Target": "Mål",
   "Current": "Nåværende",
   "Variance": "Avvik",
@@ -16,15 +16,15 @@ const nb: Record<string, string> = {
   "Mass unit": "Måleenhet",
   "Target weight": "Målvekt",
   "Measured weight": "Målt vekt",
-  "Per {unit} for all uses of this revision in this build. Leave a field blank to clear it.":
+  "Per {unit} for all uses of this revision in this car. Leave a field blank to clear it.":
     "Per {unit} for alle plasseringer av denne revisjonen i denne bilen. La et felt stå tomt for å fjerne verdien.",
   "Check the weight fields.": "Sjekk vektfeltene.",
   "Enter a non-negative weight to the nearest milligram or leave the field blank.":
     "Oppgi en vekt på minst null til nærmeste milligram, eller la feltet stå tomt.",
   "Could not save weights": "Kunne ikke lagre vektene",
   "Could not load weights": "Kunne ikke hente vektene",
-  "This build is no longer available.": "Denne bilen er ikke lenger tilgjengelig.",
-  "The build or its weights changed. Reload before saving.": "Bilen eller vektene er endret. Last inn på nytt før du lagrer.",
+  "This car is no longer available.": "Denne bilen er ikke lenger tilgjengelig.",
+  "The car or its weights changed. Reload before saving.": "Bilen eller vektene er endret. Last inn på nytt før du lagrer.",
   "Editing requires access to every branch using this revision and unit.": "Redigering krever tilgang til alle grenene som bruker denne revisjonen og enheten.",
   "Saved target": "Lagret målvekt",
   "Saved measurement": "Lagret måling",

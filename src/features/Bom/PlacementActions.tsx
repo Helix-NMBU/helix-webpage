@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Button } from "@libs/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@libs/components/ui/dialog";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
-import { focusBomTab } from "./focus";
+import { focusSystemsHeading } from "./focus";
 import { allowToastAction, EntryForm, revisionLabel } from "./BomForms";
 import { useBomSave, type SaveBom } from "./useBomSave";
 import type { BomPlacement, BomRevision, BomWorkspace } from "./types";
@@ -42,7 +42,7 @@ type DialogProps = Props & { trigger: HTMLButtonElement | null; close: () => voi
 function returnFocus(event: Event, trigger: HTMLButtonElement | null) {
   event.preventDefault();
   if (trigger?.isConnected) trigger.focus();
-  else focusBomTab();
+  else focusSystemsHeading();
 }
 
 export function RemovePlacement({ data, placement, revision, save, reload, trigger, close }: DialogProps) {
@@ -60,7 +60,7 @@ export function RemovePlacement({ data, placement, revision, save, reload, trigg
       <DialogHeader>
         <DialogTitle>{t("Remove placement")}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">
-          {t("Remove {name} from this build? Other placements and the revision will stay unchanged.", { name: revisionLabel(revision) })}
+          {t("Remove {name} from the car? Other placements and the revision will stay unchanged.", { name: revisionLabel(revision) })}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>

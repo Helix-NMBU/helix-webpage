@@ -5,13 +5,14 @@ import { Button } from "@libs/components/ui/button";
 import { cn } from "@libs/lib/utils";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { ChosenMark } from "../ProjectComponents/Concepts";
 import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { STATUS_LABELS, type ProjectMember } from "../ProjectManagement/types";
 import { CAR, cardHeight, carChain, layoutCar, linePath, NODE, stageId, type CarLayout, type CarNode } from "./car-layout";
 import type { Plan } from "./plan";
-import { canPlan, componentStages, type Schedule, type ScheduledComponent, type StageProgress } from "./schedule";
+import { canPlan, componentStages, type Schedule, type ScheduledComponent, type StageProgress, type Step } from "./schedule";
 import { Day, Slack } from "./Slack";
 import { stageName } from "./ScheduleGrid";
 import { StageSteps } from "./StageSteps";
@@ -40,7 +41,7 @@ function neighbor(nodes: CarNode[], from: CarNode, key: string): CarNode | undef
 
 interface Activities { components: Map<string, ScheduledComponent>; stages: Map<string, StageProgress & { component: ScheduledComponent }> }
 /** What the open cards need to edit their steps. */
-interface Editing { schedule: Schedule; members: ProjectMember[]; address: (componentId: string) => string; busy: boolean; changes: StepChanges }
+interface Editing { schedule: Schedule; /** Also the steps that are not shown yet, for how far the car is. */ all: Step[]; members: ProjectMember[]; address: (componentId: string) => string; busy: boolean; changes: StepChanges }
 
 const Network = memo(function Network({ layout, activities, plan, editing, far, open, selected, chain, active, onSelect, onFocus }: {
   layout: CarLayout; activities: Activities; plan: Plan; editing: Editing; /** Zoomed out so far that only names can be read. */ far: boolean; open: ReadonlyMap<string, number>;
@@ -48,13 +49,13 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
 }) {
   const { t, language } = useMemberLanguage();
   const { components, stages } = activities;
-  const { season, seasonEnd, steps } = editing.schedule;
+  const { season, seasonEnd } = editing.schedule;
   // The activities that decide when the car is finished.
   const least = plan.slack.size ? Math.min(...plan.slack.values()) : null;
   const slackOf = (id: string) => components.has(id) ? plan.slack.get(id) ?? null : stages.get(id)?.dates?.slack ?? null;
   const tight = (id: string) => least !== null && slackOf(id) === least;
   const nameOf = (id: string) => components.get(id)?.name ?? (stages.has(id) ? stageName(stages.get(id)!.stage, language) : "");
-  const counted = steps.filter(step => step.status !== "cancelled");
+  const counted = editing.all.filter(step => step.status !== "cancelled");
   const done = counted.filter(step => step.status === "done").length;
   const links = layout.links.map(link => {
     const inChain = !!chain?.has(link.from) && (link.to === null || chain.has(link.to));
@@ -68,8 +69,8 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
       {links.map(({ from, to, points, strong, dimmed }) => {
         const [x, y] = points[points.length - 1];
         return <g key={`${from}-${to ?? "car"}`} strokeWidth={far ? 2.5 : 1.5} className={strong ? "stroke-foreground/70" : dimmed ? "stroke-foreground/10" : "stroke-foreground/20"}>
-          {/* Steps are missing between a design and the car until the component is planned. */}
-          <path d={linePath(points)} strokeDasharray={to === null && !stages.get(from)?.component.due ? "4 5" : undefined} />
+          {/* Steps are missing on the way to the car until production is planned. */}
+          <path d={linePath(points)} strokeDasharray={to === null && (stages.get(from)?.stage !== "assembly" || !stages.get(from)?.component.due) ? "4 5" : undefined} />
           <path d={`m${x - 6} ${y - 4} 5 4-5 4`} strokeLinecap="round" strokeLinejoin="round" />
         </g>;
       })}
@@ -80,7 +81,8 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
       const slack = slackOf(node.id), dates = stage?.dates;
       const dimmed = !!chain && !chain.has(node.id), running = !dimmed && !isOpen && status === "in_progress";
       const concepts = stage?.stage === "design" && stage.component.concepts.length > 1 ? stage.component.concepts : undefined;
-      const concept = concepts && (concepts.find(item => item.chosen)?.name ?? t("{count} concepts", { count: concepts.length }));
+      const chosen = concepts?.find(item => item.chosen);
+      const concept = concepts && (chosen?.name ?? t("{count} concepts", { count: concepts.length }));
       const state = suggested ? t("Suggested") : status && t(STATUS_LABELS[status]);
       return <div key={node.id} data-card style={{ ...running && ripple, left: node.x, top: node.y, width: node.width, height: node.height }}
         className={cn("absolute rounded-lg border", component ? "bg-muted hover:border-foreground/40" : "bg-card", !dimmed && tight(node.id) && "border-foreground/40",
@@ -100,7 +102,7 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
           </span>
           {!far && <span className="flex w-full justify-between gap-2 text-xs tabular-nums text-muted-foreground">
             {component ? component.due ? <><Day date={component.due} />{slack !== null && <Slack days={slack} />}</> : <span className="truncate">{t("Not planned yet")}</span>
-              : <><span className="truncate whitespace-nowrap">{concept ?? (dates ? <><Day date={dates.start} />{dates.finish !== dates.start && <> – <Day date={dates.finish} /></>}</>
+              : <>{chosen && <ChosenMark />}<span className="mr-auto truncate whitespace-nowrap">{concept ?? (dates ? <><Day date={dates.start} />{dates.finish !== dates.start && <> – <Day date={dates.finish} /></>}</>
                 : t(stage?.readyForProduction ? "Ready for production" : STATUS_LABELS[status!]))}</span>{dates && slack !== null && <Slack days={slack} />}</>}
           </span>}
         </button>
@@ -110,7 +112,7 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
     <section aria-label={t("{season} car", { season })} className="absolute flex flex-col justify-center gap-2 rounded-xl border border-foreground/70 bg-card px-4" style={{ left: layout.car.x, top: layout.car.y, width: CAR.width, height: CAR.height }}>
       <div className="flex items-baseline justify-between gap-2"><h3 className={cn("font-semibold whitespace-nowrap", far ? "text-[1.625rem]" : "text-lg")}>{t("{season} car", { season })}</h3>
         {seasonEnd && !far && <span className="text-xs text-muted-foreground"><Day date={seasonEnd} /></span>}</div>
-      <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-success" style={{ width: `${counted.length ? done / counted.length * 100 : 0}%` }} /></div>
+      <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-[var(--success)]" style={{ width: `${counted.length ? done / counted.length * 100 : 0}%` }} /></div>
       <p className={cn("flex justify-between gap-2 tabular-nums text-muted-foreground", far ? "text-[1.25rem]" : "text-xs")}><span className="whitespace-nowrap">{t("{done} of {total} steps", { done, total: counted.length })}</span>{least !== null && !far && <Slack days={least} />}</p>
     </section>
   </>;
@@ -120,7 +122,7 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
   schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; address: string; busy: boolean; onPlan: () => void; onClose: () => void;
 }) {
   const { t } = useMemberLanguage();
-  const { id, name, due, owners } = component;
+  const { id, name, due, owners, concepts } = component;
   const people = owners.map(owner => ({ id: owner.memberId ?? owner.name, name: owner.name }));
   const project = schedule.projects.find(item => item.id === component.projectId);
   const row = (label: string, value: React.ReactNode) => <><dt className="text-muted-foreground">{t(label)}</dt><dd className="min-w-0 tabular-nums">{value}</dd></>;
@@ -134,8 +136,11 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
       {due && <>{row("Finish by", <Day date={due} />)}{row("Slack", <Slack days={plan.slack.get(id)} />)}</>}
       {people.length > 0 && row("People", <AssigneeAvatars assigneeIds={people.map(person => person.id)} members={[...members, ...people]} />)}
     </dl>
+    {concepts.length > 1 && <div className="space-y-1"><h4 className="text-muted-foreground">{t("Concepts")}</h4>
+      <ul aria-label={t("Concepts")} className="space-y-1">{concepts.map(concept => <li key={concept.id} className={cn("flex items-start gap-1.5", concepts.some(item => item.chosen) && !concept.chosen && "text-muted-foreground")}>
+        {concept.chosen ? <ChosenMark className="mt-0.5" /> : <span aria-hidden="true" className="mt-0.5 size-4 shrink-0 rounded-full border" />}<span className="min-w-0 break-words">{concept.name}</span></li>)}</ul></div>}
     <div className="flex flex-wrap gap-2">
-      <Button asChild size="sm" variant="outline"><Link to={address}>{t("Open component")}</Link></Button>
+      <Button asChild size="sm" variant="outline"><Link to={address}>{t("Open subsystem")}</Link></Button>
       {!due && canPlan(schedule, component) && <Button type="button" size="sm" disabled={busy} onClick={onPlan}>{t("Suggest plan")}</Button>}
     </div>
   </section>;
@@ -145,8 +150,8 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
 export interface CanvasMemory { view: RefObject<CanvasView | null>; selected: string | null; onSelect: (id: string | null) => void; /** Stages that show their steps. */ open: ReadonlySet<string>; onOpen: (open: ReadonlySet<string>) => void }
 
 /** Every component on its way through the stages to the finished car. A stage opens in place to show and edit its steps. */
-export function CarCanvas({ schedule, plan, members: directory, memory, address, busy, changes }: {
-  schedule: Schedule; plan: Plan; members: ProjectMember[]; memory: CanvasMemory; address: (componentId: string) => string; busy: boolean; changes: StepChanges;
+export function CarCanvas({ schedule, all, plan, members: directory, memory, address, busy, changes }: {
+  schedule: Schedule; all: Step[]; plan: Plan; members: ProjectMember[]; memory: CanvasMemory; address: (componentId: string) => string; busy: boolean; changes: StepChanges;
 }) {
   const { t } = useMemberLanguage();
   const surface = useRef<HTMLDivElement>(null);
@@ -205,7 +210,7 @@ export function CarCanvas({ schedule, plan, members: directory, memory, address,
   }
 
   const component = selected ? activities.components.get(selected) : undefined;
-  const editing = useMemo<Editing>(() => ({ schedule, members, address, busy, changes }), [schedule, members, address, busy, changes]);
+  const editing = useMemo<Editing>(() => ({ schedule, all, members, address, busy, changes }), [schedule, all, members, address, busy, changes]);
   const dots = DOTS * view.scale * (view.scale < 0.5 ? 2 : 1);
   return <div className="relative min-h-96 flex-1 overflow-clip rounded-lg border">
     <div ref={surface} role="group" aria-label={t("Activity network")} onKeyDown={onKeyDown} {...handlers} onClick={event => { const target = event.target as Element; if (event.currentTarget.contains(target) && !target.closest("[data-card]")) onSelect(null); }}

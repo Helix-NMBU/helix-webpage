@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { recordAction } from "./parts-view";
+import { openPage, recordAction } from "./parts-view";
 import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page) {
@@ -28,7 +28,7 @@ async function seed(page: Page) {
     localStorage.setItem(key, JSON.stringify(work));
   }, hub);
   await page.reload();
-  await page.getByRole("tab", { name: "Testing", exact: true }).press("Enter");
+  await openPage(page, "Test history");
 }
 
 async function draft(page: Page, day: string, setup: string, km: string) {

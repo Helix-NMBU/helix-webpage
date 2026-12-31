@@ -37,7 +37,10 @@ export interface BomTransfer {
   placements: BomPlacement[];
   items: { itemId: string; revisionId: string; placementId: string }[];
 }
-/** Adds items of a finished component to a car build. The bill of materials checks who may do it. */
+/** Whoever may finish or reopen a design also moves its parts, which is checked before this. */
+export const movingParts = (bom: BomWorkspace, subsystemId: string): BomWorkspace =>
+  ({ ...bom, canManage: true, subsystems: bom.subsystems.map(item => item.id === subsystemId ? { ...item, archived: false } : item) });
+/** Adds items of a finished component to the car. The bill of materials checks who may do it. */
 export function addItemsToBom(before: BomWorkspace, component: ProjectComponent, buildId: string, itemIds: string[]): BomTransfer {
   const subsystem = before.subsystems.find(item => item.id === component.subsystemId);
   if (!subsystem) throw new BomError("You cannot edit this subsystem.", 403);
@@ -46,7 +49,7 @@ export function addItemsToBom(before: BomWorkspace, component: ProjectComponent,
   const ownerId = before.members.some(member => member.id === owner) ? owner : null;
   for (const itemId of itemIds) {
     const item = component.items.find(candidate => candidate.id === itemId);
-    if (!item || item.part) throw new BomError("Someone else changed this component. Check the latest version and try again.", 409);
+    if (!item || item.part) throw new BomError("Someone else changed this subsystem. Check the latest version and try again.", 409);
     const version = () => ({ season: before.season, expectedVersion: result.bom.version });
     const revision = revisionFor(result.bom, item, subsystem.code, item.source === "make" ? component.link : null);
     if (!result.bom.revisions.includes(revision)) {
@@ -64,7 +67,7 @@ export function addItemsToBom(before: BomWorkspace, component: ProjectComponent,
 /** Takes all parts of a component out of the bill of materials again. Their part numbers stay with the items. */
 export function removeItemsFromBom(before: BomWorkspace, { items }: Pick<ProjectComponent, "items">): { bom: BomWorkspace; placementIds: string[] } {
   const placementIds = items.flatMap(item => item.part ? [item.part.placementId] : []);
-  if (!placementIds.length) throw new BomError("Someone else changed this component. Check the latest version and try again.", 409);
+  if (!placementIds.length) throw new BomError("Someone else changed this subsystem. Check the latest version and try again.", 409);
   const bom = placementIds.reduce((current, id) => applyBomChange(current, { action: "remove_placement", id, season: before.season, expectedVersion: current.version }), before);
   return { bom: { ...bom, version: before.version + 1 }, placementIds };
 }

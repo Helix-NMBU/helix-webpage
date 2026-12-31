@@ -72,8 +72,6 @@ beforeEach(async () => {
 });
 afterAll(() => db.close());
 
-const create = (n: number, expectedVersion: number) =>
-  ({ action: "create_build", build: { id: id(n), name: "Build " + n }, season: "S27", expectedVersion });
 const revision = (n: number, expectedVersion: number) => ({
   action: "add_revision", season: "S27", expectedVersion, subsystemId: dashboard,
   revision: { id: id(n), name: n === 20 ? "Dashboard" : "Connector", partNumber: n === 20 ? "D" : "C",
@@ -81,8 +79,9 @@ const revision = (n: number, expectedVersion: number) => ({
 });
 
 async function buildTree() {
-  await services.save("manager", create(10, 0));
-  await services.save("manager", create(11, 1));
+  // Older seasons can have more than one.
+  await db.query("insert into project_management.bom_builds(season_code,id,name) values('S27',$1,'S27 car'),('S27',$2,'Spare')", [id(10), id(11)]);
+  await db.exec("insert into project_management.bom_versions(season_code,version) values('S27',2)");
   await services.save("owner", revision(20, 2));
   await services.save("owner", revision(21, 3));
   const parent = { id: id(30), subsystemId: dashboard, buildId: id(10), revisionId: id(20),

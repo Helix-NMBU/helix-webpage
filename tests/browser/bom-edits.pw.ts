@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { newEntry } from "./parts-view";
+import { newEntry, systemsMenu } from "./parts-view";
 
 async function openBuild(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   await page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
@@ -64,7 +64,7 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await act(changed, /^Actions for/, "Remove");
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Build" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "S27", level: 2 })).toBeFocused();
   await page.reload();
   await expect(changed).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("3 pcs");
@@ -84,8 +84,8 @@ test("moving the parent moves its contents while ordinary viewers have no edit a
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/production/bom?memberRole=project_member");
-  await expect(page.getByRole("table", { name: "Placements" })).toContainText("Connector");
-  await expect(page.getByRole("button", { name: /^(Actions|Status) for/ })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Parts" })).toContainText("Connector");
+  await expect(page.getByRole("table", { name: "Parts" }).getByRole("button", { name: /^(Actions|Status) for/ })).toHaveCount(0);
 });
 
 test("concurrent placement edits retain the draft across moves and require a choice on conflicting fields", async ({ page, context }) => {
@@ -116,13 +116,13 @@ test("concurrent placement edits retain the draft across moves and require a cho
 
 async function draftPlug(page: Page) {
   await openBuild(page);
-  await newEntry(page, "Add placement");
+  await newEntry(page, "Add part to the car");
   await choose(page, "Subsystem", "Dashboard");
   await choose(page, "Part or assembly", "PLUG · B");
   await page.getByLabel("Quantity per parent").fill("9");
 }
 
-test("reload keeps the original build and requires replacing a deleted parent", async ({ page }) => {
+test("reload keeps the draft and requires replacing a deleted parent", async ({ page }) => {
   await draftPlug(page);
   await choose(page, "Parent assembly", "DASH");
   await page.evaluate(() => {
@@ -130,11 +130,10 @@ test("reload keeps the original build and requires replacing a deleted parent", 
     const build = records.S27;
     build.placements.shift();
     build.placements[0].parentId = null;
-    build.builds.unshift({ id: crypto.randomUUID(), name: "A car" });
     build.version++;
     localStorage.setItem("helix-local-bom-v1", JSON.stringify(records));
   });
-  const save = page.getByRole("button", { name: "Add to build" });
+  const save = page.getByRole("button", { name: "Add", exact: true });
   await save.click();
   await page.getByRole("dialog").getByRole("button", { name: "Reload saved version" }).click();
   await expect(page.getByRole("combobox", { name: "Parent assembly" })).toContainText("Unavailable");
@@ -142,7 +141,6 @@ test("reload keeps the original build and requires replacing a deleted parent", 
   await choose(page, "Parent assembly", "Directly under subsystem");
   await save.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: /Car build/ })).toContainText("Car");
   await expect(page.getByRole("row").filter({ hasText: "PLUG · B" })).toContainText("9 pcs");
 });
 
@@ -157,7 +155,7 @@ async function interruptSave(page: Page, persisted: boolean) {
       throw new TypeError("Connection lost");
     };
   }, persisted);
-  await page.getByRole("button", { name: "Add to build" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const retry = page.locator("[data-sonner-toast] button").filter({ hasText: "Try again" });
   await expect(retry).toBeVisible();
   return retry;
@@ -191,7 +189,7 @@ test("an interrupted commit cannot be mistaken for a different draft", async ({ 
   await draftPlug(page);
   await interruptSave(page, true);
   await page.getByLabel("Quantity per parent").fill("7");
-  const save = page.getByRole("button", { name: "Add to build" });
+  const save = page.getByRole("button", { name: "Add", exact: true });
   await save.click();
   await page.getByRole("dialog").getByRole("button", { name: "Reload saved version" }).click();
   await expect(page.getByText(/An earlier version of this draft was saved/)).toBeVisible();
@@ -227,19 +225,23 @@ test("history navigation closes the placement editor when the build changes", as
   await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("7 pcs");
 });
 
-test("reloading a different season discards a stale build draft", async ({ page }) => {
+test("reloading a different season discards a stale part draft", async ({ page }) => {
   await openBuild(page);
-  await newEntry(page, "New build");
-  await page.getByLabel("Build name").fill("Car for S27");
+  await newEntry(page, "New part or version");
+  const dialog = page.getByRole("dialog");
+  await choose(page, "Subsystem", "Dashboard");
+  await dialog.getByLabel("Name", { exact: true }).fill("Bracket");
+  await dialog.getByLabel("Part number").fill("BRACKET");
+  await dialog.getByLabel("Revision", { exact: true }).fill("A");
   await page.evaluate(() => {
     const key = "helix-member-local-projects-v1";
     const data = JSON.parse(localStorage.getItem(key)!);
     localStorage.setItem(key, JSON.stringify({ ...data, season: "S28" }));
   });
-  await page.getByRole("button", { name: "Create build" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reload saved version" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("Car build · S28")).toBeVisible();
-  await newEntry(page, "New build");
-  await expect(page.getByLabel("Build name")).toHaveValue("");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reload saved version" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "S28", level: 2 })).toBeVisible();
+  await newEntry(page, "New part or version");
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("");
 });

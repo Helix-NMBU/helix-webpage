@@ -71,8 +71,9 @@ const ProjectDetailPage = lazy(memberPages.ProjectDetailPage);
 const DepartmentHomePage = lazy(memberPages.DepartmentHomePage);
 const ProjectsPage = lazy(memberPages.ProjectsPage);
 const DepartmentsPage = lazy(memberPages.DepartmentsPage);
-const BomPage = lazy(memberPages.BomPage);
+const SystemsPage = lazy(memberPages.SystemsPage);
 const SchedulePage = lazy(memberPages.SchedulePage);
+const InventoryPage = lazy(memberPages.InventoryPage);
 const VehicleCatalogPage = lazy(memberPages.VehicleCatalogPage);
 const DepartmentProjectsPage = lazy(memberPages.DepartmentProjectsPage);
 const ModuleTasksPage = lazy(memberPages.ModuleTasksPage);
@@ -215,6 +216,32 @@ function EngineeringProjectsRedirect() {
   return <Navigate to={{ pathname: "/projects", search: params.toString(), hash: location.hash }} replace />;
 }
 
+/** Parts are in the list of the car. Older links keep the part they lead to. */
+function PartsRedirect() {
+  const { search, hash, state } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("view", "list");
+  if (!params.has("placement") && !params.has("tab")) params.set("parts", "1");
+  return <Navigate to={{ pathname: "/production/systems", search: params.toString(), hash }} state={state} replace />;
+}
+/** Stock and test history moved to Inventory. */
+function SystemsRoute() {
+  const { search, hash, state } = useLocation();
+  const params = new URLSearchParams(search), tab = params.get("tab");
+  if (tab !== "inventory" && tab !== "testing") return <SystemsPage />;
+  params.set("tab", tab === "inventory" ? "stock" : tab);
+  params.delete("view");
+  return <Navigate to={{ pathname: "/production/inventory", search: params.toString(), hash }} state={state} replace />;
+}
+/** A subsystem used to open in the schedule. Tasks and older links still lead there. */
+function ScheduleRoute() {
+  const { search, hash, state } = useLocation();
+  const params = new URLSearchParams(search);
+  if (!params.has("component") && !params.has("step")) return <SchedulePage />;
+  for (const name of ["view", "group", "collapsed"]) params.delete(name);
+  return <Navigate to={{ pathname: "/production/systems", search: params.toString(), hash }} state={state} replace />;
+}
+
 function TeamFeatureRoute() {
   const { teamId = "" } = useParams();
   return <RequireMemberFeature feature={`team.${teamId}`}><TeamWorkspacePreview /></RequireMemberFeature>;
@@ -280,8 +307,10 @@ export default function MemberPlatform() {
                 <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="departments" element={<DepartmentsPage />} />
                 <Route path="departments/:departmentId/tasks" element={<DepartmentTasksPage />} />
-                <Route path="production/bom" element={<BomPage />} />
-                <Route path="production/schedule" element={<SchedulePage />} />
+                <Route path="production/systems" element={<SystemsRoute />} />
+                <Route path="production/bom" element={<PartsRedirect />} />
+                <Route path="production/schedule" element={<ScheduleRoute />} />
+                <Route path="production/inventory" element={<InventoryPage />} />
                 <Route path={vehicleCatalogPath.slice(1)} element={<VehicleCatalogPage />} />
                 <Route path="departments/management/season-structure" element={<LegacyMemberRedirect to={vehicleCatalogPath} />} />
                 <Route path="departments/:departmentId/projects" element={<DepartmentProjectsPage />} />

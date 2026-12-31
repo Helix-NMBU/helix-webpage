@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { recordAction } from "./parts-view";
+import { openPage, recordAction, systemsMenu } from "./parts-view";
 import { expect, test, type Page } from "@playwright/test";
 
 async function download(page: Page) {
@@ -12,7 +12,7 @@ async function download(page: Page) {
 
 async function openBuild(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   await page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "CB-BODY").id;
@@ -32,9 +32,7 @@ async function openBuild(page: Page) {
     } }));
   });
   await page.reload();
-  const tab = page.getByRole("tab", { name: "Cost & CO₂e" });
-  await tab.press("Enter");
-  return tab;
+  await openPage(page, "Cost & CO₂e");
 }
 
 async function startReport(page: Page) {
@@ -51,7 +49,7 @@ async function startReport(page: Page) {
 test("map a purchased part as made, freeze the event report and export the original calculation", async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width: 768, height: 720 });
-  const tab = await openBuild(page);
+  await openBuild(page);
   const { fill, button } = await startReport(page);
   await button("Create report").click();
   await expect(button("Freeze report")).toBeDisabled();
@@ -131,13 +129,13 @@ test("map a purchased part as made, freeze the event report and export the origi
     localStorage.setItem("helix-local-bom-v1", JSON.stringify(state));
   });
   await page.reload();
-  await tab.click();
   expect(await download(page)).toEqual(original);
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Left panel/ })).toContainText("Chassis / Nose");
   await expect(page.getByRole("row").filter({ hasText: /Nose.*Right panel/ })).toContainText("Outside event scope");
   await page.goto("/production/bom?memberRole=project_member");
-  await expect(page.getByRole("tab", { name: "Build" })).toBeVisible();
-  await expect(tab).toHaveCount(0);
+  await systemsMenu(page).click();
+  await expect(page.getByRole("menuitem", { name: "Part versions" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Cost & CO₂e" })).toHaveCount(0);
 });
 
 async function language(page: Page, value: string) {
@@ -243,7 +241,7 @@ test("costing retries only the submitted draft while it is open and unchanged", 
   await page.keyboard.press("Escape");
   await retry.click();
   await expect(retry).toHaveCount(0);
-  await expect(page.getByText("No event reports for this build.")).toBeVisible();
+  await expect(page.getByText("No event reports for this car.")).toBeVisible();
   await startReport(page);
   await interrupt();
   await retry.click();

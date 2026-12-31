@@ -215,7 +215,7 @@ export function Costing({ data, buildId, refresh }: { data: BomWorkspace; buildI
         report && !data.closed && <Button size="sm" disabled={!ready(report)} onClick={() => edit({ action: "freeze", report })}>{t("Freeze report")}</Button>}
     </fieldset>
     {report ? <Review report={report} editable={!data.closed && !report.frozenAt} busy={busy} edit={edit} /> :
-      <p className="py-10 text-center text-sm text-muted-foreground">{t("No event reports for this build.")}</p>}
+      <p className="py-10 text-center text-sm text-muted-foreground">{t("No event reports for this car.")}</p>}
     {editor && <ReportEditor editor={editor} busy={busy} save={save} invalidate={invalidate} close={() => edit()}
       conflict={stale ? (discard ? "discard" : "reload") : undefined}
       reload={() => void run(selected.current, undefined, discard ? "discard" : "reload")} />}

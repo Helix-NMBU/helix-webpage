@@ -20,6 +20,7 @@ import {
   IconUsers,
   IconUserSquare,
   IconBuilding,
+  IconBuildingWarehouse,
   IconAddressBook,
   IconCheckbox,
   IconInbox,
@@ -32,6 +33,7 @@ import {
   IconSettings,
   IconSitemap,
   IconTimeline,
+  IconSubtask,
 } from "@tabler/icons-react";
 import { useLocation } from "react-router-dom";
 import { preloadMemberPage } from "@/features/MemberPlatform/member-pages";
@@ -97,9 +99,12 @@ export function AppSidebar({
   const sponsor = featureAccess.member?.sponsorPages;
   const toggles = featureAccess.member?.featureToggles;
   const production: Destination[] = [
-    ...(canBrowseBom(workspace) ? [{ title: "Schedule", url: "/production/schedule", icon: IconTimeline }] : []),
+    ...(canBrowseBom(workspace) ? [
+      { title: "Systems", url: "/production/systems", icon: IconSubtask, keywords: ["Parts", "Components", "Bill of materials", "BOM", "CCBOM", "Cost report"] },
+      { title: "Schedule", url: "/production/schedule", icon: IconTimeline, keywords: ["Orders", "Machines"] },
+      { title: "Inventory", url: "/production/inventory", icon: IconBuildingWarehouse, keywords: ["Stock", "Materials", "Bolts", "Tools", "Storage"] },
+    ] : []),
     ...(hasModuleWork(workspace, "production") ? [{ title: "Tasks", url: taskScopes.production.path, icon: IconCheckbox }] : []),
-    ...(canBrowseBom(workspace) ? [{ title: "Parts", url: "/production/bom", icon: IconChecklist, keywords: ["Bill of materials", "BOM", "CCBOM", "Cost report"] }] : []),
   ];
   const partnerships: Destination[] = [];
   if (sponsor?.pipeline) {
@@ -167,7 +172,7 @@ export function AppSidebar({
     ...(toggles?.inbox ? [{ title: "Inbox", url: "/mail", icon: IconInbox }] : []),
     ...work,
     ...modules.flatMap(item => modulePages(item)),
-    ...(canManageVehicleCatalog(workspace) ? [{ title: "Vehicle systems", url: vehicleCatalogPath, icon: IconSitemap, section: "Engineering" }] : []),
+    ...(canManageVehicleCatalog(workspace) ? [{ title: "Edit systems", url: vehicleCatalogPath, icon: IconSitemap, section: "Engineering" }] : []),
     ...organization,
     { title: "New chat", url: "/chats", icon: IconEdit },
     { title: "Profile", url: "/profile", icon: IconUser },

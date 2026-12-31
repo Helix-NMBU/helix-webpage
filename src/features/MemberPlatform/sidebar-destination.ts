@@ -22,7 +22,7 @@ type Destination = {
 // needs to be an appropriate, currently permitted origin for this record.
 export function sidebarDestination(pathname: string, from: unknown, directory?: WorkspaceDirectory | null, financeAllowed = false): Destination {
   const path = pathname.replace(/\/$/, "") || "/";
-  if (path === vehicleCatalogPath) return { activeUrl: "/production/schedule", breadcrumb: { href: "/production/schedule", label: "Schedule" } };
+  if (path === vehicleCatalogPath) return { activeUrl: "/production/systems", breadcrumb: { href: "/production/systems", label: "Systems" } };
   if (path.startsWith("/departments/")) return { activeUrl: "/departments" };
   if (path.startsWith("/members/")) return { activeUrl: "/members" };
   if (path.startsWith(financeRoutes.budgets + "/")) return { activeUrl: financeRoutes.budgets };
@@ -36,9 +36,9 @@ export function sidebarDestination(pathname: string, from: unknown, directory?: 
   const label = personal ? "My tasks" : "Projects";
   const href = typeof from === "string" ? memberReturnPath(from, "router") : "";
   const source = href.split(/[?#]/, 1)[0].replace(/\/$/, "");
-  if (source === "/production/bom" && directory?.projectAccess &&
+  if (source === "/production/systems" && directory?.projectAccess &&
       (personal ? canBrowseBom(directory) : canBrowseProjectBom(directory, id))) {
-    return { activeUrl: source, breadcrumb: { href, label: "Parts" } };
+    return { activeUrl: source, breadcrumb: { href, label: "Systems" } };
   }
   if (source === fallback) return { activeUrl: fallback, breadcrumb: { href, label } };
   if (source === "/season-overview" && directory?.projectAccess) {

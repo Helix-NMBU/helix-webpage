@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectWorkspace, Task } from "../ProjectManagement/types";
 import { withStepDeadlines } from "./deadlines";
-import { applyScheduleChange, canPlan, columnStatus, componentStages, finishDesign, followConcepts, partStagesFrom, planSchedule, usualSteps, type Schedule, type ScheduledComponent, type Step } from "./schedule";
+import { applyScheduleChange, canPlan, columnStatus, componentStages, finishDesign, followConcepts, openStages, partStagesFrom, planSchedule, usualSteps, type Schedule, type ScheduledComponent, type Step } from "./schedule";
 
 const step = (id: string, changes: Partial<Step> = {}): Step => ({ id, componentId: "hub", title: id, type: "manufacturing", status: "todo", days: 1, machine: "", waitsFor: [], assigneeIds: [], startedOn: null, revision: 1, suggested: false, ...changes });
-const component: ScheduledComponent & { due: string } = { id: "hub", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null, confirmations: [], openFeedback: 0 };
+const component: ScheduledComponent & { due: string } = { id: "hub", subsystemId: "hub-system", projectId: "rear", name: "Hub", system: "Suspension", owners: [{ memberId: "me", name: "Me" }], readyAt: "2027-01-01", due: "2027-01-15", sources: ["make"], supplies: [], concepts: [{ id: "only", name: "", chosen: true, stepId: null }], choiceStepId: null, confirmations: [], openFeedback: 0 };
 const schedule = (changes: Partial<Schedule> = {}): Schedule => ({
   season: "S27", viewerId: "me", closed: false, seasonEnd: "2027-04-01", members: [], components: [component],
   projects: [{ id: "rear", name: "Rear", access: "member", deadline: null, memberIds: ["me", "other"] }], steps: [step("order", { type: "procurement" }), step("make", { waitsFor: ["order"] }), step("fit", { type: "assembly", waitsFor: ["make"] })], ...changes,
@@ -55,18 +55,20 @@ it("makes a first plan that fits how the parts are made", () => {
 describe("a suggested plan", () => {
   const suggested = (type: Step["type"], id: string, waitsFor: string[] = []) => step(id, { type, waitsFor, suggested: true });
   const from = schedule({ members: [{ id: "me", name: "Me" }], components: [{ ...component, readyAt: null }], steps: [suggested("design", "draw"), suggested("procurement", "order", ["draw"]), suggested("preparation", "book", ["order"]), suggested("manufacturing", "make", ["book"])] });
+  /** The design is finished, and every part is in stock. */
+  const ready = { ...from, components: [component] };
   const confirm = (schedule: Schedule, stage: "design" | "prepare" | "production" | "assembly") => applyScheduleChange(schedule, { action: "confirmStage", componentId: "hub", stage });
   const flags = ({ steps }: Schedule) => Object.fromEntries(steps.map(item => [item.id, item.suggested]));
   const add = (schedule: Schedule, type: Step["type"], last?: true) => applyScheduleChange(schedule, { action: "addStep", componentId: "hub", id: "new", fields: { ...fields, type }, ...last && { last } });
 
   it("is confirmed one stage at a time, in any order", () => {
-    const after = confirm(from, "prepare");
+    const after = confirm(ready, "prepare");
     expect(flags(after)).toEqual({ draw: true, order: false, book: false, make: true });
     expect(after.steps.map(item => item.revision)).toEqual([1, 2, 2, 1]);
     expect(after.components[0].confirmations).toEqual([{ stage: "prepare", name: "Me", at: expect.any(String) }]);
     expect(() => confirm(after, "prepare")).toThrow("already confirmed");
-    expect(() => confirm(from, "assembly")).toThrow("already confirmed");
-    expect(() => confirm({ ...from, viewerId: "other" }, "design")).toThrow("Only the owners");
+    expect(() => confirm(ready, "assembly")).toThrow("already confirmed");
+    expect(() => confirm({ ...ready, viewerId: "other" }, "design")).toThrow("Only the owners");
   });
   it("can be edited but not worked on", () => {
     expect(() => applyScheduleChange(from, { action: "setStatus", id: "draw", expectedRevision: 1, status: "in_progress" })).toThrow("Confirm the plan for this stage first.");
@@ -74,8 +76,8 @@ describe("a suggested plan", () => {
     expect(applyScheduleChange(confirm(from, "design"), { action: "setStatus", id: "draw", expectedRevision: 2, status: "in_progress" }).steps[0].status).toBe("in_progress");
   });
   it("decides whether new and moved steps are suggested too", () => {
-    const after = confirm(from, "prepare");
-    expect(flags(add(from, "preparation")).new).toBe(true);
+    const after = confirm(ready, "prepare");
+    expect(flags(add(ready, "preparation")).new).toBe(true);
     expect(flags(add(after, "preparation")).new).toBe(false);
     // Nothing is confirmed in an empty stage, unless it was before the last step went away.
     expect(flags(add(after, "assembly")).new).toBe(true);
@@ -85,9 +87,9 @@ describe("a suggested plan", () => {
     expect([move("make", "procurement"), move("book", "manufacturing"), move("book", "procurement")]).toEqual([false, true, false]);
   });
   it("gets steps at the end of a stage, before whatever follows", () => {
-    const { steps } = add(from, "preparation", true);
+    const { steps } = add(ready, "preparation", true);
     expect(Object.fromEntries(steps.map(item => [item.id, item.waitsFor]))).toEqual({ draw: [], order: ["draw"], book: ["order"], make: ["new"], new: ["book"] });
-    expect(add(from, "assembly", true).steps.slice(-1)[0].waitsFor).toEqual([]);
+    expect(add(ready, "assembly", true).steps.slice(-1)[0].waitsFor).toEqual([]);
   });
   it("waits for a concept after the design, and leaves nothing of the concepts that were not chosen", () => {
     const concepts = [{ id: "steel", name: "Steel", chosen: false, stepId: null }, { id: "wood", name: "Wood", chosen: false, stepId: null }];
@@ -110,7 +112,7 @@ describe("a suggested plan", () => {
   });
   it("is not a task for anybody", () => {
     const workspace = { tasks: [{ id: "draw", deadline: null }, { id: "order", deadline: null }], progressEvents: [{ taskId: "draw" }, { taskId: "order" }] } as unknown as ProjectWorkspace;
-    const shown = withStepDeadlines(workspace, confirm(from, "prepare").steps.map(item => ({ ...item, due: component.due })));
+    const shown = withStepDeadlines(workspace, confirm(ready, "prepare").steps.map(item => ({ ...item, due: component.due })));
     expect([shown.tasks.map(task => task.id), shown.progressEvents.map(event => event.taskId)]).toEqual([["order"], ["order"]]);
   });
 });
@@ -199,7 +201,7 @@ it("sums up the steps of one stage", () => {
 
 it("moves parts on with the work", () => {
   expect(partStagesFrom([step("a", { type: "procurement" }), step("b")])).toEqual({});
-  expect(partStagesFrom([step("a", { type: "procurement", status: "done" }), step("b", { type: "procurement" })])).toEqual({ buy: "ordered" });
+  expect(partStagesFrom([step("a", { type: "procurement", status: "done" }), step("b", { type: "procurement" })])).toEqual({});
   expect(partStagesFrom([step("a", { status: "done" }), step("b", { type: "inspection" })])).toEqual({ make: "in_production" });
   expect(partStagesFrom([step("a", { status: "done" }), step("b", { type: "inspection", status: "cancelled" })])).toEqual({ make: "done" });
   expect(partStagesFrom([step("b", { type: "inspection", status: "done" })])).toEqual({});
@@ -213,4 +215,43 @@ it("gives tasks the deadline that the plan shows", () => {
   expect(tasks).toEqual([{ id: "order", deadline: "2027-01-13", scheduled: true }, { id: "elsewhere", deadline: "2027-01-14" }, { id: "fit", deadline: "2027-01-15", scheduled: true }]);
   expect(planSchedule(schedule(), "2027-01-04").steps.get("order")!.latest).toBe("2027-01-13");
   expect(withStepDeadlines(workspace, [])).toBe(workspace);
+});
+
+describe("the way to production", () => {
+  const steps = [step("draw", { type: "design" }), step("order", { type: "procurement", suggested: true, days: 10 }), step("make", { suggested: true, waitsFor: ["order"] }), step("fit", { type: "assembly", suggested: true, waitsFor: ["make"] })];
+  const supply = (supply: "unchecked" | "order" | "ordered" | "have", deliveryOn: string | null = null, extra = false) => ({ id: "part", name: "Bearing", quantity: 1, source: "buy" as const, supply, deliveryOn, extra });
+  const at = (changes: Partial<ScheduledComponent>, own = steps) => schedule({ components: [{ ...component, ...changes }], steps: own });
+  const open = (value: Schedule) => openStages(value).steps.map(item => item.id);
+  const confirm = (value: Schedule, stage: "prepare" | "production") => () => applyScheduleChange(value, { action: "confirmStage", componentId: "hub", stage });
+
+  it("opens one stage at a time", () => {
+    expect(open(at({ readyAt: null, supplies: [supply("have")] }))).toEqual(["draw"]);
+    expect(confirm(at({ readyAt: null }), "prepare")).toThrow("Finish the design first.");
+    const unchecked = at({ supplies: [supply("unchecked")] });
+    expect(open(unchecked)).toEqual(["draw", "order"]);
+    expect(confirm(unchecked, "prepare")).toThrow("Check which parts to order first.");
+    for (const left of [supply("order"), supply("ordered")]) {
+      const waiting = at({ supplies: [supply("have"), left] });
+      expect(open(waiting)).toEqual(["draw", "order"]);
+      expect(confirm(waiting, "prepare")).not.toThrow();
+      expect(confirm(waiting, "production")).toThrow("Every part needs to be in stock or have a delivery date first.");
+      expect(() => applyScheduleChange(waiting, { action: "addStep", componentId: "hub", id: "new", fields })).toThrow("Every part needs");
+    }
+    // A possible extra that nobody has decided on does not hold production back.
+    const settled = at({ supplies: [supply("have"), supply("ordered", "2027-01-08"), supply("unchecked", null, true)] });
+    expect(open(settled)).toEqual(["draw", "order", "make", "fit"]);
+    expect(confirm(settled, "production")).not.toThrow();
+  });
+
+  it("keeps showing work that somebody has agreed to", () => {
+    expect(open(at({ readyAt: null }, steps.map(item => item.id === "make" ? { ...item, suggested: false } : item)))).toEqual(["draw", "make"]);
+  });
+
+  it("starts production after the last delivery", () => {
+    const own = steps.slice(1), dates = (supplies: ScheduledComponent["supplies"]) => { const plan = planSchedule(at({ supplies }, own), "2027-01-04"); return [plan.steps.get("order")!.finish, plan.steps.get("make")!.start]; };
+    // The guess is ten working days until the dates are confirmed.
+    expect(dates([supply("ordered")])).toEqual(["2027-01-15", "2027-01-18"]);
+    expect(dates([supply("ordered", "2027-01-06"), supply("ordered", "2027-01-08")])).toEqual(["2027-01-08", "2027-01-11"]);
+    expect(dates([supply("have")])).toEqual(["2027-01-04", "2027-01-05"]);
+  });
 });

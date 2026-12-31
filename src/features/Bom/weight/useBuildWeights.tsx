@@ -33,7 +33,7 @@ export function useBuildWeights({ data, buildId, summary, refresh, enabled }: {
       if (current !== generation.current) return;
       if (next.viewerId !== data.viewerId) throw new ProjectRequestError("Current membership is required.", 403);
       if (next.season !== data.season || (!reloadDraft && next.bomVersion !== data.version)) {
-        throw new ProjectRequestError("The build or its weights changed. Reload before saving.", 409);
+        throw new ProjectRequestError("The car or its weights changed. Reload before saving.", 409);
       }
       setWeights(next);
       setConflict(false);

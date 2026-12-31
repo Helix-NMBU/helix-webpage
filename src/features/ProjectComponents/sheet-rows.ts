@@ -6,7 +6,7 @@ export type SheetRow = { name: string } & ({ item: ItemFields } | { problem: str
 type Column = "description" | "quantity" | "price" | "source" | "supplier" | "link";
 
 /** Splits cells copied from a sheet. A cell is quoted only when it holds a tab or a line break, so 1/4" is ordinary text. */
-function cells(text: string): string[][] {
+export function cells(text: string): string[][] {
   const rows: string[][] = [[]];
   for (const [, quoted, plain, end] of text.replace(/\r\n?/g, "\n").matchAll(/(?:"((?:[^"]|"")*)"|([^\t\n]*))(\t|\n|$)/g)) {
     rows[rows.length - 1].push((quoted?.replace(/""/g, '"') ?? plain).replace(/\s+/g, " ").trim());

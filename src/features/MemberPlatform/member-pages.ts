@@ -20,8 +20,9 @@ export const memberPages = {
   DepartmentHomePage: () => import("../Workspace/DepartmentHomePage").then(module => ({ default: module.DepartmentHomePage })),
   ProjectsPage: () => import("../Workspace/ProjectsPage").then(module => ({ default: module.ProjectsPage })),
   DepartmentsPage: () => import("../Workspace/DepartmentsPage").then(module => ({ default: module.DepartmentsPage })),
-  BomPage: () => import("../Bom/BomPage"),
+  SystemsPage: () => import("../Schedule/SystemsPage"),
   SchedulePage: () => import("../Schedule/SchedulePage"),
+  InventoryPage: () => import("../Inventory/InventoryPage"),
   VehicleCatalogPage: () => import("../VehicleCatalog/VehicleCatalogPage"),
   DepartmentProjectsPage: () => import("../Workspace/DepartmentViews").then(module => ({ default: module.DepartmentProjectsPage })),
   ModuleTasksPage: () => import("../Workspace/ModuleTasksPage"),
@@ -51,8 +52,9 @@ const destinations = new Map<string, () => Promise<unknown>>([
   ["/partner-access", memberPages.PartnerAccess],
   [financeRoutes.overview, memberPages.FinanceEntry],
   [financeRoutes.budgets, memberPages.FinanceEntry],
-  ["/production/bom", memberPages.BomPage],
+  ["/production/systems", memberPages.SystemsPage],
   ["/production/schedule", memberPages.SchedulePage],
+  ["/production/inventory", memberPages.InventoryPage],
   [vehicleCatalogPath, memberPages.VehicleCatalogPage],
 ]);
 

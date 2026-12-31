@@ -3,6 +3,7 @@ import { ProjectLink } from "../Workspace/ProjectLink";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { ProjectRequestError } from "../ProjectManagement/repository";
+import { partPath } from "../ProjectComponents/components";
 import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { bomProjectRepository } from "./repository";
 import { outstandingQuantity } from "./supply/model";
@@ -58,15 +59,15 @@ export function PlacementProjectProvider({ data, children, onDenied }: { data: B
   return <Projects.Provider value={placements}>{children}</Projects.Provider>;
 }
 
-export function PlacementProjects({ placementId, buildId }: { placementId: string; buildId: string }) {
-  const projects = useContext(Projects).links.get(placementId);
+export function PlacementProjects({ placementId, buildId, own }: { placementId: string; buildId: string; /** The project the subsystem is designed in. It only shows here with a task. */ own?: string }) {
+  const projects = useContext(Projects).links.get(placementId)?.filter(({ id, tasks }) => id !== own || tasks.some(task => task.placementIds.includes(placementId)));
   const { t } = useMemberLanguage();
   if (!projects?.length) return null;
   const origin = {
-    origin: "/production/bom?build=" + buildId + "&placement=" + placementId,
+    origin: partPath({ buildId, placementId }),
     focusId: "bom-placement-" + placementId,
   };
-  return <ul aria-label={t("Linked projects")} className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+  return <ul aria-label={t("Linked projects")} className="flex flex-wrap gap-x-3 gap-y-1">
     {projects.map(project => <li key={project.id}>
       <ProjectLink {...origin} className="underline underline-offset-2" to={"/projects/" + project.id + "?tab=bom"}>{project.name}</ProjectLink>
       {project.tasks.filter(task => task.placementIds.includes(placementId)).map(task =>

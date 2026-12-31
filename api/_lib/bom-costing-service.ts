@@ -42,7 +42,7 @@ export function createCostingService(deps: BomDependencies) {
       if (error instanceof MemberCvError) throw error;
       if (error instanceof BomError) throw new MemberCvError(error.status, error.message);
       if (error && typeof error === "object" && "code" in error && error.code === "23505")
-        throw new MemberCvError(409, "The build or report changed. Reload before saving.");
+        throw new MemberCvError(409, "The car or report changed. Reload before saving.");
       throw new MemberCvError(503, "Please try again.");
     }
   };

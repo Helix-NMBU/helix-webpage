@@ -120,7 +120,7 @@ test("the same guide grants specialist links to an authorized account", async ({
   await expect(guide.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/sponsor-pipeline");
   await expect(guide).toContainText("Grants");
   await page.goto("/user-guide#vehicles");
-  await expect(guide.getByRole("link", { name: "Vehicle systems" })).toHaveAttribute("href", "/departments/management/vehicle-systems");
+  await expect(guide.getByRole("link", { name: "Edit systems" })).toHaveAttribute("href", "/departments/management/vehicle-systems");
   await page.goto("/user-guide#agreements");
   await expect(guide.getByRole("link", { name: "Agreements" })).toHaveAttribute("href", "/partner-deals");
 });

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { recordAction, recordActions } from "./parts-view";
+import { openPage, openParts, recordAction, recordActions } from "./parts-view";
 import { seedWheelHub } from "./wheel-hub";
 
 async function seed(page: Page, installed = false) {
@@ -31,14 +31,13 @@ async function seed(page: Page, installed = false) {
     return { key, first: placementId, second };
   }, { ...hub, installed });
   await page.reload();
-  await page.getByRole("tab", { name: "Inventory", exact: true }).press("Enter");
+  await openPage(page, "Deliveries and serial numbers");
   return ids;
 }
 
 test("tracks one receipt, bulk use and a serialized hub swap after reload", async ({ page }) => {
   test.setTimeout(75000);
   await seed(page);
-  const tab = page.getByRole("tab", { name: "Inventory", exact: true });
   const dialog = page.getByRole("dialog");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const submit = async (name: string) => {
@@ -92,7 +91,6 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   await page.reload();
   await expect(page.getByRole("heading", { name: "Increase your window size" })).toBeVisible();
   await page.setViewportSize({ width: 768, height: 844 });
-  await tab.click();
   const batch = page.getByRole("article").filter({ hasText: "Shelf B" });
   await expect(batch.locator("li").filter({ hasText: "H1" })).toContainText("Retired");
   await expect(batch.locator("li").filter({ hasText: "H2" })).toContainText("Installed");
@@ -111,7 +109,6 @@ test("tracks one receipt, bulk use and a serialized hub swap after reload", asyn
   const memberUrl = new URL(page.url());
   memberUrl.searchParams.set("memberRole", "project_member");
   await page.goto(memberUrl.toString());
-  await tab.click();
   await expect(batch).toBeVisible();
   await expect(recordActions(page, "")).toHaveCount(0);
   await expect(button("Add existing stock")).toHaveCount(0);
@@ -189,8 +186,8 @@ for (const duringWrite of [false, true]) {
     });
     if (duringWrite) await page.getByRole("dialog").getByRole("button", { name: "Remove component" }).click();
     else await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.getByText("No builds in this season yet.")).toBeVisible();
     await expect(page.getByText("H1", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("This season has no car yet. Try again.")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 }
@@ -214,8 +211,7 @@ test("revoked branch access hides pending receipts even if the stock refresh fai
   const member = new URL(page.url());
   member.searchParams.set("memberRole", "project_member");
   await page.goto(member.toString());
-  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
-  const inventory = page.getByRole("tabpanel", { name: "Inventory" });
+  const inventory = page.getByRole("region", { name: "Deliveries and serial numbers", exact: true });
   await expect(inventory).toContainText(receipt);
   await expect(inventory).toContainText("37 pcs");
   await expect(recordActions(inventory, "H1")).toBeVisible();
@@ -242,7 +238,6 @@ test("one shared receipt and its final unit can each be claimed by only one tab"
   const { key } = await seed(page);
   const other = await context.newPage();
   await other.goto(page.url());
-  await other.getByRole("tab", { name: "Inventory", exact: true }).click();
   for (const action of ["Accept delivery", "Consume stock"]) {
     for (const tab of [page, other]) {
       if (action === "Consume stock") await recordAction(tab, "HUB", action);
@@ -321,7 +316,6 @@ test("rejects invalid dates, retired serial reuse and installation after the tar
     .toMatchObject({ action: "register", serial: "H2" });
   await page.keyboard.press("Escape");
   await page.reload();
-  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
   await open("Install component");
   await target.click();
   await expect(page.getByRole("option", { name: /HUB · A/ })).toBeVisible();
@@ -339,14 +333,14 @@ test("preserves the original subsystem when a placement moves after removal", as
   const removal = page.getByText(/Remove component · HUB/);
   await expect(removal).toContainText("Dashboard");
   const original = await removal.innerText();
-  await page.getByRole("tab", { name: "Build" }).click();
+  await openParts(page);
   await page.getByRole("button", { name: new RegExp("Actions for HUB.*" + first.slice(0, 8)) }).first().press("Enter");
   await page.getByRole("menuitem", { name: "Edit" }).press("Enter");
   await page.getByRole("combobox", { name: "Subsystem", exact: true }).click();
   await page.getByRole("option", { name: "Spaceframe" }).click();
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Inventory", exact: true }).click();
+  await openPage(page, "Deliveries and serial numbers");
   await history.click();
   await expect(removal).toHaveText(original);
 });
