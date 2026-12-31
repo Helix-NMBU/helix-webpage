@@ -37,6 +37,7 @@ import { useWorkspace, useWorkAccessKey } from "../Workspace/WorkspaceContext";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { departmentPath } from "../Workspace/types";
 import { MemberPagePreferences } from "./MemberPagePreferences";
+import { MemberPageRecordContext, type PageRecord } from "./MemberPageRecord";
 import { useMemberViewport } from "./MemberViewport";
 import { PhoneNavigation } from "./PhoneNavigation";
 
@@ -97,6 +98,7 @@ function Workspace({ children }: { children?: ReactNode }) {
   const { setOpenMobile, isMobile } = useSidebar();
   const navigation = useMemberNavigation();
   const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<PageRecord | null>(null);
   const notify = useNotify();
   const mail = location.pathname.startsWith("/mail");
   const taskDetail = /^\/tasks\/[^/]+\/?$/.test(location.pathname);
@@ -139,14 +141,14 @@ function Workspace({ children }: { children?: ReactNode }) {
   const pageTitle = currentTitle();
   const disabled = busy || Boolean(navigation?.editor?.busy);
   const content = (
-    <MemberPageBoundary path={location.pathname} translate={uiText}>
+    <MemberPageRecordContext value={setOpened}><MemberPageBoundary path={location.pathname} translate={uiText}>
       <Suspense key={workKey} fallback={<MemberRouteSkeleton />}>
         {showPage && <>
           {children ?? <Outlet />}
           <MemberRouteTiming />
         </>}
       </Suspense>
-    </MemberPageBoundary>
+    </MemberPageBoundary></MemberPageRecordContext>
   );
 
   const tour = useGetStarted(go, disabled, breadcrumb?.href, compact || !showPage);
@@ -245,10 +247,16 @@ function Workspace({ children }: { children?: ReactNode }) {
                       </BreadcrumbItem>
                       <BreadcrumbSeparator />
                     </>}
+                    {opened && <>
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbLink asChild><a className="truncate" {...destinationLink(opened.href, disabled, go)}>{opened.parent}</a></BreadcrumbLink>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>}
                     <BreadcrumbItem className="min-w-0">
                       <BreadcrumbPage className="flex min-w-0 items-center gap-2 font-medium">
                         {project && <IconCube aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-                        <span className="truncate">{pageTitle}</span>
+                        <span className="truncate">{opened?.name ?? pageTitle}</span>
                       </BreadcrumbPage>
                     </BreadcrumbItem>
                   </BreadcrumbList>

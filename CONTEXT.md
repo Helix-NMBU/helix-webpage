@@ -30,10 +30,10 @@ _Avoid_: using "role" without saying whether it means an organizational position
 A member assigned to lead a particular project. This assignment is distinct from the platform-wide Project Manager role.
 
 **Component**:
-A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A component with a finished design is locked, and the project lead can add its total to the project budget as one entry. When the design is finished, its parts join the car by themselves, and each one gets a part number that follows it from then on. They leave it while the design is open again. The interface says subsystem, because members see the two as the same thing.
+A subsystem from the vehicle catalog that a project designs and builds, such as uprights, with a list of the parts and materials it needs. Its name comes from the catalog, and its owners are the people responsible for the subsystem that season. A finished design is locked by its owners or a project lead, and the project lead can add its total to the project budget as one entry. When the design is finished, its parts join the car by themselves, and each one gets a part number that follows it from then on. They leave it while the design is open again. The interface says subsystem, because members see the two as the same thing.
 
 **Concept**:
-One way to solve a component, with its own description, files and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. Only the chosen concept reaches the budget and the bill of materials.
+One way to solve a component, with its own description, files and list of parts. A component with several concepts has no chosen design until its owners or a project lead choose one and write why. The others are kept as they were. The chosen concept is the design of the component, and only that one reaches the budget and the bill of materials.
 
 **Component files**:
 The files a concept hands in: CAD, drawings, production files and a design report. Drawings and production files are left out when every part is bought. A row is complete when it links to at least one file in Google Drive or is marked as not needed. Files can still change after the design is finished.
@@ -42,10 +42,10 @@ The files a concept hands in: CAD, drawings, production files and a design repor
 The one thing the owners of a component should do now, worked out from its design and plan: last year's approach, a description, cost estimates, open feedback, a choice, and after the design which parts to order, the plan, delivery dates, files and its steps. It is a guide and never stops anybody from doing something else first.
 
 **Last year's approach**:
-What the owners of a component should know before they design it again: the chosen design, parts, files and feedback from the latest earlier season Helix has, and notes the owners write themselves. The earlier design is read-only, and the notes belong to this season's component.
+What the owners of a component should know before they design it again: the chosen design, parts, files and feedback from the latest earlier season Helix has, and notes the owners write themselves. It is shown beside the new design, with the parts that changed. The earlier design is read-only, and the notes belong to this season's component.
 
 **Feedback**:
-Comments on a component, from a presentation such as the Concept Event or from any member at any time. Each one is about a concept or the whole component. The owners or a project lead check it off when it is handled, with an optional answer. A resolved comment is kept, so the reasons behind a design stay available.
+Comments on a component, from a presentation such as the Concept Event or from any member at any time. Each one is about a concept, the whole component or its production. The owners or a project lead check it off when it is handled, with an optional answer. A resolved comment is kept, so the reasons behind a design stay available.
 
 **Stage**:
 One of the four parts of a component schedule: Design, Prepare, Production and Assembly. The type of a step decides its stage, so nobody sets it. Each one opens in turn: Prepare when the design is finished, and Production and Assembly when every part is in stock or has a delivery date. A stage that is not open is not shown, unless it was confirmed earlier. A component is ready for production when its design is finished and every step in Prepare is done.

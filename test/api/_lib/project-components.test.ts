@@ -109,7 +109,7 @@ it("saves several items at once, protects them from stale edits and locks the de
   expect((await change("coOwner", componentId, save(billet, bearing))).items).toEqual(stored(billet, bearing));
   await expect(components("owner", { ...save(billet), componentId, expectedRevision: 1 })).rejects.toMatchObject(refused(409));
   // Every price has to be known before the budget can use the total.
-  await expect(change("owner", componentId, { action: "setReady", ready: true })).rejects.toMatchObject({ status: 400, message: "Add the missing prices before finishing the design." });
+  await expect(change("owner", componentId, { action: "setReady", ready: true })).rejects.toMatchObject({ status: 400, message: "Add the missing prices before locking the design." });
   const priced = { ...bearing, unitOre: "0", quantity: 3 };
   expect((await change("owner", componentId, save(priced))).items).toEqual(stored(billet, priced));
   // A list that is too long is refused as a whole.
@@ -152,7 +152,7 @@ it("explores several concepts, and only the chosen one goes on", async () => {
   await change("owner", componentId, { ...save({ ...tube, quantity: 3 }), conceptId: second });
   await change("owner", componentId, { action: "setReady", ready: true });
   for (const body of [{ action: "reopenChoice" }, concept("addConcept", randomUUID(), { name: "Third" })])
-    await expect(change("owner", componentId, body)).rejects.toMatchObject({ status: 409, message: "The design is finished. Reopen it before changing it." });
+    await expect(change("owner", componentId, body)).rejects.toMatchObject({ status: 409, message: "The design is locked. Unlock it before changing it." });
   await change("owner", componentId, { action: "setReady", ready: false });
   expect((await change("lead", componentId, { action: "reopenChoice" })).concepts.map(item => item.chosen)).toEqual([false, false]);
   // One that is left needs no choice.

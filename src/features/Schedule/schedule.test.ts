@@ -226,7 +226,7 @@ describe("the way to production", () => {
 
   it("opens one stage at a time", () => {
     expect(open(at({ readyAt: null, supplies: [supply("have")] }))).toEqual(["draw"]);
-    expect(confirm(at({ readyAt: null }), "prepare")).toThrow("Finish the design first.");
+    expect(confirm(at({ readyAt: null }), "prepare")).toThrow("Lock the design first.");
     const unchecked = at({ supplies: [supply("unchecked")] });
     expect(open(unchecked)).toEqual(["draw", "order"]);
     expect(confirm(unchecked, "prepare")).toThrow("Check which parts to order first.");

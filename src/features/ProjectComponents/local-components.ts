@@ -180,10 +180,10 @@ async function save(projectId: string, change: ComponentChange) {
     const shown = scope.components.find(item => item.id === component.id)!;
     if (!componentPermissions(scope, shown).canEdit) fail("You cannot make this change to the subsystem.", 403);
     if (change.action !== "setStage" && change.action !== "setSupply" && component.revision !== change.expectedRevision) fail("Someone else changed this subsystem. Check the latest version and try again.", 409);
-    if (component.readyAt && ["saveItems", "removeItem", "updateComponent", "addConcept", "removeConcept", "chooseConcept", "reopenChoice"].includes(change.action)) fail("The design is finished. Reopen it before changing it.", 409);
+    if (component.readyAt && ["saveItems", "removeItem", "updateComponent", "addConcept", "removeConcept", "chooseConcept", "reopenChoice"].includes(change.action)) fail("The design is locked. Unlock it before changing it.", 409);
     if ((change.action === "setReady" || change.action === "deleteComponent") && budgetStage(component))
       fail("This subsystem is in the project budget. The project lead must remove it there first.", 409);
-    if (change.action === "deleteComponent" && placedParts(shown).length) fail("Reopen the design before deleting this.", 409);
+    if (change.action === "deleteComponent" && placedParts(shown).length) fail("Unlock the design before deleting this.", 409);
     if (change.action === "setStage" || change.action === "setSupply") {
       let next = bom;
       if (change.action === "setStage") {
@@ -191,7 +191,7 @@ async function save(projectId: string, change: ComponentChange) {
         if (!part) return fail("This subsystem or item was removed. Reload the subsystems.", 404);
         next = { ...bom, stages: { ...bom.stages, [part.placementId]: change.stage } };
       } else {
-        if (!component.readyAt) return fail("Finish the design first.", 409);
+        if (!component.readyAt) return fail("Lock the design first.", 409);
         const item = chosenItems(component).find(entry => entry.id === change.itemId) ?? fail("This subsystem or item was removed. Reload the subsystems.", 404);
         Object.assign(item, { supply: change.supply, deliveryOn: change.deliveryOn });
         const { components } = view(saved);
@@ -220,8 +220,8 @@ async function save(projectId: string, change: ComponentChange) {
   } else if (component && change.action === "setReady") {
     const items = chosenItems(component);
     if (change.ready && isUndecided(component)) fail("Choose a concept first.", 409);
-    if (change.ready && !items.length) fail("Add what the subsystem needs before finishing the design.", 400);
-    if (change.ready && items.some(item => item.unitOre === null)) fail("Add the missing prices before finishing the design.", 400);
+    if (change.ready && !items.length) fail("Add what the subsystem needs before locking the design.", 400);
+    if (change.ready && items.some(item => item.unitOre === null)) fail("Add the missing prices before locking the design.", 400);
     const shown = scope.components.find(item => item.id === component.id)!;
     moved = moveParts(() => change.ready ? placeParts(bom, projectId, component, shown) : takeParts(bom, projectId, shown));
     component.readyAt = change.ready ? new Date().toISOString() : null;

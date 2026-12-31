@@ -167,7 +167,7 @@ type Gated = Pick<ScheduledComponent, "id" | "concepts" | "readyAt"> & { supplie
 function stageRefusal(component: Omit<Gated, "id">, stage: Stage): string | null {
   if (stage === "design") return null;
   if (isUndecided(component)) return "Choose a concept before confirming this.";
-  if (!component.readyAt) return "Finish the design first.";
+  if (!component.readyAt) return "Lock the design first.";
   return stage === "prepare" || supplyProgress(component.supplies).settled ? null : "Every part needs to be in stock or have a delivery date first.";
 }
 /** Work that somebody has agreed to is always shown, also when the design is reopened. */

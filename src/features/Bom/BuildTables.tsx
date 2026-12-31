@@ -104,7 +104,7 @@ function SubsystemStage({ component, schedule, plan }: { component: ScheduledCom
   const { t, language } = useMemberLanguage();
   const stage = componentStages(component, schedule.steps, plan.steps).find(item => item.status !== "done");
   const planned = inProduction({ ...component, readyAt: null }, schedule.steps);
-  const label = stage ? stageName(stage.stage, language) : t(planned ? "Done" : "Design finished");
+  const label = stage ? stageName(stage.stage, language) : t(planned ? "Done" : "Design locked");
   return <span className="flex items-center gap-2 whitespace-nowrap"><TaskStatusIcon status={stage ? stage.suggested ? "backlog" : stage.status : planned ? "done" : "todo"} /><span className="sr-only @3xl:not-sr-only">{label}</span></span>;
 }
 

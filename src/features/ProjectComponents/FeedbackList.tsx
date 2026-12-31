@@ -15,7 +15,7 @@ import type { ProjectMember } from "../ProjectManagement/types";
 import { ANSWER_LIMIT, FEEDBACK_EVENTS, isOpen, type FeedbackChange, type FeedbackComment, type FeedbackConcept, type FeedbackEvent } from "./feedback";
 import type { useFeedback } from "./useFeedback";
 
-const WHOLE = "component", ALL = "all";
+const WHOLE = "component", PRODUCTION = "production", ALL = "all";
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: { value: string; name: string }[]; onChange: (value: string) => void }) {
   return <Select value={value} onValueChange={onChange}>
@@ -70,8 +70,8 @@ function Comment({ comment, about, members, viewerId, canManage, canWrite, busy,
 }
 
 /** Comments on a component from presentations and other members. Its owners check them off, and the answers are kept. */
-export function Feedback({ feedback, concepts, current, members, onChanged }: {
-  feedback: ReturnType<typeof useFeedback>; concepts: FeedbackConcept[]; /** What a new comment is about, unless the author chooses something else. */ current: string | null; members: ProjectMember[]; onChanged?: () => void;
+export function Feedback({ feedback, concepts, production, includes = () => true, current, members, onChanged }: {
+  feedback: ReturnType<typeof useFeedback>; concepts: FeedbackConcept[]; /** "only" when every comment here is about production, and "offered" when the author can choose it. */ production?: "only" | "offered"; /** The comments that belong here. */ includes?: (comment: FeedbackComment) => boolean; /** What a new comment is about, unless the author chooses something else. */ current: string | null; members: ProjectMember[]; onChanged?: () => void;
 }) {
   const { t } = useMemberLanguage();
   const { data, failed, busy, load, save } = feedback;
@@ -83,36 +83,38 @@ export function Feedback({ feedback, concepts, current, members, onChanged }: {
   const input = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
-  const several = concepts.length > 1;
-  const subjects = [...concepts.map(({ id, name, chosen: isChosen }) => ({ value: id, name: isChosen ? t("{name} (chosen)", { name }) : name })), { value: WHOLE, name: t("Whole subsystem") }];
-  const has = (value: string) => value === WHOLE || concepts.some(concept => concept.id === value);
+  const several = concepts.length > 1 || production === "offered";
+  const subjects = [...concepts.map(({ id, name, chosen: isChosen }) => ({ value: id, name: isChosen ? t("{name} (chosen)", { name }) : name })), { value: WHOLE, name: t("Whole subsystem") }, ...(production ? [{ value: PRODUCTION, name: t("Production") }] : [])];
+  const has = (value: string) => subjects.some(subject => subject.value === value);
+  const subjectOf = ({ conceptId, production: made }: FeedbackComment) => made ? PRODUCTION : conceptId && has(conceptId) ? conceptId : WHOLE;
   // Opening another concept makes the next comment about that one.
-  const about = chosen && chosen.from === current && has(chosen.about) ? chosen.about : current ?? WHOLE;
+  const about = production === "only" ? PRODUCTION : chosen && chosen.from === current && has(chosen.about) ? chosen.about : current ?? WHOLE;
   // A concept can be removed while it is shown.
   const shown = several && filter !== ALL && has(filter) ? filter : ALL;
-  const comments = (data?.comments ?? []).filter(comment => shown === ALL || (comment.conceptId ?? WHOLE) === shown);
+  const relevant = (data?.comments ?? []).filter(includes);
+  const comments = relevant.filter(comment => shown === ALL || subjectOf(comment) === shown);
   const open = comments.filter(isOpen), resolved = comments.filter(comment => !isOpen(comment));
-  const total = data?.comments.filter(isOpen).length ?? 0;
+  const total = relevant.filter(isOpen).length;
   async function change(next: FeedbackChange) {
     const saved = await save(() => next);
     if (saved) onChanged?.();
     return saved;
   }
   async function post(body: string) {
-    if (!await change({ action: "post", conceptId: about === WHOLE ? null : about, body })) return;
+    if (!await change({ action: "post", conceptId: about === WHOLE || about === PRODUCTION ? null : about, production: about === PRODUCTION, body })) return;
     setDraft("");
     // The new comment would be hidden behind another filter.
     if (shown !== about) setFilter(ALL);
     input.current?.focus();
   }
   const list = (items: FeedbackComment[], label: string) => <ul aria-label={label} className="divide-y">{items.map(comment => <Comment key={comment.id} comment={comment} members={members} viewerId={data!.viewerId}
-    about={several ? concepts.find(concept => concept.id === comment.conceptId)?.name : undefined} canManage={data!.access === "manage"} canWrite={data!.access !== "view"} busy={busy} save={change}
+    about={!several ? undefined : comment.production ? t("Production") : concepts.find(concept => concept.id === comment.conceptId)?.name} canManage={data!.access === "manage"} canWrite={data!.access !== "view"} busy={busy} save={change}
     onMoved={() => heading.current?.focus()} onDelete={trigger => { removeTrigger.current = trigger; setRemoving(comment); }} />)}</ul>;
   return <section aria-labelledby={headingId} aria-busy={busy} className="max-w-4xl space-y-2">
     <div className="flex min-h-8 items-center justify-between gap-3">
-      <h3 ref={heading} tabIndex={-1} id={headingId} className="flex items-baseline gap-2 text-sm font-medium outline-none">{t("Feedback")}
+      <h3 ref={heading} tabIndex={-1} id={headingId} className="flex items-baseline gap-2 text-sm font-medium outline-none">{t(production === "only" ? "Comments" : "Feedback")}
         {total > 0 && <span className="text-xs font-normal tabular-nums text-muted-foreground">{t(total === 1 ? "1 open" : "{count} open", { count: total })}</span>}</h3>
-      {several && !!data?.comments.length && <Choice label={t("Show feedback on")} value={shown} options={[{ value: ALL, name: t("All feedback") }, ...subjects]} onChange={setFilter} />}
+      {several && relevant.length > 0 && <Choice label={t("Show feedback on")} value={shown} options={[{ value: ALL, name: t("All feedback") }, ...subjects]} onChange={setFilter} />}
     </div>
     {!data ? failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <TextSkeleton label="Loading feedback" /> : <>
       {open.length > 0 ? list(open, t("Open comments")) : <p className="text-sm text-muted-foreground">{t("No open comments")}</p>}

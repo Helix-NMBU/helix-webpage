@@ -242,10 +242,10 @@ it("keeps the steps in line with the concepts, wherever a task is changed", asyn
 
   const byTitle = (steps: Step[]) => Object.fromEntries(steps.map(step => [step.title, step.status]));
   expect(byTitle(await act({ action: "chooseConcept", conceptId: steel, reason: "Light" }))).toMatchObject({ "Explore Concept 1": "cancelled", "Explore Welded steel": "done", "Choose concept for Rear hub": "done", "Design Rear hub": "todo" });
-  await expect(change("owner", { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(refused(409, "Finish the design first."));
+  await expect(change("owner", { action: "confirmStage", componentId: id, stage: "prepare" })).rejects.toMatchObject(refused(409, "Lock the design first."));
   const [part] = ["make"].map(source => ({ id: randomUUID(), description: "Plate", quantity: 1, unitOre: "100", source, supplier: "", link: null, extra: false }));
   await act({ action: "saveItems", conceptId: steel, items: [part] });
-  await expect(components("owner", supply(id, part.id, "have"))).rejects.toMatchObject(refused(409, "Finish the design first."));
+  await expect(components("owner", supply(id, part.id, "have"))).rejects.toMatchObject(refused(409, "Lock the design first."));
   await act({ action: "setReady", ready: true });
   await stock(id);
   await confirm(id, ["prepare"]);

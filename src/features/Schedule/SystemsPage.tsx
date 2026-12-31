@@ -47,7 +47,7 @@ function CarView({ members, managesCatalog }: { members: ProjectMember[]; manage
   const [toggled, setToggled] = useState<OpenSubsystems>(new Set());
   const address = useCallback((id?: string) => {
     const next = new URLSearchParams(params);
-    for (const name of ["step", "concept", "placement"]) next.delete(name);
+    for (const name of ["step", "concept", "section", "placement"]) next.delete(name);
     if (id) next.set("component", id); else next.delete("component");
     return `?${next}`;
   }, [params]);
