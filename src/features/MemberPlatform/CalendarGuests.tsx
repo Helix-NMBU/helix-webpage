@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconCheck, IconQuestionMark, IconX } from "@tabler/icons-react";
-import { AvatarBadge, AvatarGroup, AvatarGroupCount } from "@libs/components/ui/avatar";
+import { AvatarBadge } from "@libs/components/ui/avatar";
+import { AvatarStack, AvatarStackCount } from "@libs/components/avatar-stack";
 import { Button } from "@libs/components/ui/button";
 import { cn } from "@libs/lib/utils";
 import { MemberAvatar } from "../ProjectManagement/TaskAssignees";
@@ -52,12 +53,12 @@ export function CalendarGuestStack({ event, people }: { event: CalendarEvent; pe
   return (
     <span className="flex pt-1">
       <span className="sr-only">{t("{count} guests", { count: guests.length })}</span>
-      <AvatarGroup aria-hidden="true" className="-space-x-1">
+      <AvatarStack aria-hidden="true">
         {guests.slice(0, 4).map((guest, index) => (
           <MemberAvatar key={guest.email ?? index} member={guestPerson(guest, people)} />
         ))}
-        {guests.length > 4 && <AvatarGroupCount className="text-[11px]">+{guests.length - 4}</AvatarGroupCount>}
-      </AvatarGroup>
+        {guests.length > 4 && <AvatarStackCount>+{guests.length - 4}</AvatarStackCount>}
+      </AvatarStack>
     </span>
   );
 }
