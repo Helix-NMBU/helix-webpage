@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createBomServices } from "../../../api/_lib/bom-service.js";
@@ -277,6 +278,44 @@ it("puts the parts in the car when the design is finished, and follows them unti
   await change("owner", componentId, save({ ...billet, description: "Lighter billet" }));
   await change("owner", componentId, { action: "setReady", ready: true });
   expect(await parts(componentId)).toEqual([["Lighter billet", "TST-PA-001", "B", "designed"], ["Heat treatment", "TST-PA-002", "A", "designed"], ["Spare", "TST-PA-003", "A", "ordered"]]);
+});
+
+it("gives the same order status as before the functions kept their plan", async () => {
+  // The definitions from before migration 137, under their own names.
+  for (const [file, name] of [["123_project_components", "component_part"], ["134_season_car", "item_supply"]]) {
+    const source = readFileSync(new URL(`../../../db/migrations/${file}.sql`, import.meta.url), "utf8");
+    const start = source.indexOf(`create function project_management.${name}(`);
+    await db.exec(source.slice(start, source.indexOf("\n$$;", start) + 4).replace(/(?<=project_management\.)(?=component_part\(|item_supply\()/g, "earlier_"));
+  }
+  const concept = randomUUID(), numbers = Array.from({ length: 48 }, (_, index) => index);
+  await db.exec("begin");
+  try {
+    await db.query("insert into project_management.project_component_concepts(id,component_id) select $1,id from project_management.project_components limit 1", [concept]);
+    for (const n of numbers) {
+      const [item, revision, placement, supply] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()], placed = n % 6 > 0;
+      if (placed) {
+        await db.query("insert into project_management.bom_revisions(season_code,id,kind,part_number,revision,name,source) values('S27',$1,'part',$2,'A','Part','buy')", [revision, `SAME-${n}`]);
+        await db.query(`insert into project_management.bom_placements(season_code,id,build_id,subsystem_id,revision_id,quantity,unit)
+          select 'S27',$1,id,$2,$3,4,'pcs' from project_management.bom_builds where season_code='S27'`, [placement, uprights, revision]);
+      }
+      // Nothing, part of it, all of it, and an order for another unit that does not count.
+      if (n % 6 > 1) await db.query("insert into project_management.bom_project_links(season_code,project_id,placement_id) values('S27',$1,$2)", [project, placement]);
+      if (n % 6 > 1) await db.query("insert into project_management.bom_supply(season_code,project_id,placement_id,id,quantity,revision_id,unit) values('S27',$1,$2,$3,$4,$5,$6)",
+        [project, placement, supply, n % 6 === 2 ? 2 : 4, revision, n % 6 === 5 ? "m" : "pcs"]);
+      if (n % 6 > 3) await db.query("insert into project_management.bom_receipts(id,allocation_id,quantity,recorded_by) values($1,$2,4,$3)", [randomUUID(), supply, user("lead").userId]);
+      await db.query(`insert into project_management.project_component_items(id,concept_id,description,quantity,source,supply,revision_id,placement_id) values($1,$2,'Part',4,$3,$4,$5,$6)`,
+        [item, concept, n >= 24 ? "make" : "buy", ["unchecked", "order", "ordered", "have"][Math.floor(n / 6) % 4], placed ? revision : null, placed ? placement : null]);
+    }
+    const { rows } = await db.query<{ same: boolean; supply: string; committed: number | null; received: number | null }>(`select now.supply,(now.part->>'committed')::integer as committed,(now.part->>'received')::integer as received,
+        now.supply is not distinct from project_management.earlier_item_supply(i) and now.part is not distinct from project_management.earlier_component_part(i.placement_id) as same
+      from project_management.project_component_items i cross join lateral (select project_management.item_supply(i) as supply,project_management.component_part(i.placement_id) as part) now where i.concept_id=$1`, [concept]);
+    expect(rows).toHaveLength(numbers.length);
+    expect(rows.filter(row => !row.same)).toEqual([]);
+    expect(new Set(rows.map(row => row.supply))).toEqual(new Set(["unchecked", "order", "ordered", "have"]));
+    expect(new Set(rows.map(row => [row.committed, row.received].join("/")))).toEqual(new Set(["/", "0/0", "2/0", "4/0", "4/4"]));
+    // An SQL function plans its whole body again for every item, which took seconds for one schedule.
+    expect((await db.query("select distinct l.lanname from pg_proc p join pg_language l on l.oid=p.prolang where p.proname in ('component_part','item_supply')")).rows).toEqual([{ lanname: "plpgsql" }]);
+  } finally { await db.exec("rollback"); }
 });
 
 it("stops changes in a closed season and for a banned account", async () => {
