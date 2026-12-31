@@ -193,7 +193,7 @@ export function MemberSearch({ pages, companies, disabled, onNavigate }: {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-keyshortcuts="Meta+K Control+K"
-        className="w-36 min-w-0 shrink justify-start gap-2 rounded-lg border-sidebar-border bg-background px-2.5 font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground dark:hover:bg-sidebar-accent"
+        className="min-w-0 flex-1 justify-start gap-2 rounded-lg border-sidebar-border bg-background px-2.5 font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground dark:hover:bg-sidebar-accent"
         onClick={() => change(true)}
       >
         <IconSearch aria-hidden="true" />
