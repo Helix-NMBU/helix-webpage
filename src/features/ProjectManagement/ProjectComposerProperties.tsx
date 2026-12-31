@@ -11,15 +11,13 @@ import {
   SelectValue,
 } from "@libs/components/ui/select";
 import { AssigneePicker } from "./TaskAssignees";
-import { PriorityIndicator } from "./MilestoneTableControls";
-import { PriorityGlyph } from "./PriorityGlyph";
+import { PriorityPicker } from "./PriorityPicker";
 import { TaskStatusIcon } from "./TaskStatus";
 import { ProjectDatePicker } from "./ProjectDatePicker";
 import {
   CATEGORY_LABELS,
   ORGANIZATION_DEPARTMENTS,
   TASK_CATEGORIES,
-  TASK_PRIORITIES,
   TASK_WORKFLOW_STATUSES,
   STATUS_LABELS,
   type ProjectInput,
@@ -81,24 +79,7 @@ export function ProjectComposerProperties({
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 pb-5 pt-1">
       <PropertyChoice id="project-status" label="Status" value={draft.status ?? "todo"} options={TASK_WORKFLOW_STATUSES.map(value => ({ value, label: STATUS_LABELS[value] }))} icon={<TaskStatusIcon status={draft.status ?? "todo"} />} disabled={busy} onChange={value => setDraft({ ...draft, status: value as ProjectInput["status"] })} />
-      <PropertyChoice
-        id="project-priority"
-        label="Priority"
-        value={draft.priority ?? "normal"}
-        options={TASK_PRIORITIES.map((value) => ({
-          value,
-          label: value === "normal" ? "Medium" : value[0].toUpperCase() + value.slice(1),
-          icon: <PriorityGlyph priority={value} />,
-        }))}
-        icon={<PriorityIndicator priority={draft.priority ?? "normal"} />}
-        disabled={busy}
-        onChange={(value) =>
-          setDraft({
-            ...draft,
-            priority: value as ProjectInput["priority"],
-          })
-        }
-      />
+      <PriorityPicker id="project-priority" label={t("Priority")} variant="composer" value={draft.priority ?? "none"} disabled={busy} onChange={priority => setDraft({ ...draft, priority })} />
       <div className="max-w-56 [&>button]:h-8 [&>button]:w-auto [&>button]:rounded-full [&>button]:bg-muted/40">
         <AssigneePicker
           id="project-leads"

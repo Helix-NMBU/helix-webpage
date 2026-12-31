@@ -113,7 +113,7 @@ export const taskNorwegian: Record<string, string> = {
   "Change milestone for {title}": "Endre milepæl for {title}",
   "No milestone": "Ingen milepæl",
   "Change priority for {title}": "Endre prioritet for {title}",
-  "Change priority": "Endre prioritet",
+  "Change priority to…": "Endre prioritet til…",
   "Change leads for {title}": "Endre ledere for {title}",
   "Change target date for {title}": "Endre måldato for {title}",
   "Target date for {title}": "Måldato for {title}",

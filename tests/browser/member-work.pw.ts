@@ -244,7 +244,7 @@ test("project changes persist across grouped lists, board moves and reloads", as
   await group.press("Space");
   await expect(link).toBeVisible();
   await page.getByLabel("Change priority for Chassis & assembly").click();
-  await page.getByRole("option", { name: /Urgent/ }).click();
+  await page.getByRole("menuitemradio", { name: /Urgent/ }).click();
   await expect(
     page.getByLabel("Change priority for Chassis & assembly").getByTitle("Urgent priority"),
   ).toBeVisible();

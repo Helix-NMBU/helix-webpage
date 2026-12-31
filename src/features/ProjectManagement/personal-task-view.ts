@@ -83,7 +83,7 @@ export function personalTaskGroups(
       .filter((task) => task.kind === "milestone")
       .map((task) => [task.id, task]),
   );
-  const priorityOrder = ["urgent", "high", "normal", "low"];
+  const priorityOrder = ["urgent", "high", "normal", "low", "none"];
   const tasks = assignedTasks(workspace)
     .filter(
       (task) =>

@@ -19,7 +19,23 @@ it("upgrades an existing member database through the complete migration chain an
         insert into project_management.projects(id,season,name,category,lead_ids) values('20000000-0000-4000-8000-000000000001','S27','Existing project','production',array['${memberId}'::uuid]);
         insert into project_management.tasks(id,season,title,category,project_id,deadline,status,priority,kind) values('20000000-0000-4000-8000-000000000002','S27','Existing milestone','production','20000000-0000-4000-8000-000000000001','2026-12-01','todo','normal','milestone');
         insert into project_management.tasks(id,season,title,category,project_id,milestone_id,status,priority,kind,blocked_reason) values('20000000-0000-4000-8000-000000000003','S27','Existing task','production','20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','blocked','normal','task','Waiting');`);
+      if (file === "136_no_priority_and_project_created.sql") await db.exec(`
+        insert into project_management.projects(id,season,name,category,priority,lead_ids) values('20000000-0000-4000-8000-000000000001','S27','Older project','production','high',array['${memberId}'::uuid])`);
       await db.exec(readFileSync(new URL(file, path), "utf8"));
+      if (file === "136_no_priority_and_project_created.sql") {
+        const project = async () => (await db.query<{ priority: string; created_at: Date | null }>("select priority,created_at from project_management.projects where id='20000000-0000-4000-8000-000000000001'")).rows[0];
+        expect(await project()).toEqual({ priority: "high", created_at: null });
+        await db.exec(readFileSync(new URL(file, path), "utf8"));
+        await db.exec("update project_management.projects set priority='none'");
+        expect(await project()).toEqual({ priority: "none", created_at: null });
+        await expect(db.exec("update project_management.projects set priority='someday'")).rejects.toThrow();
+        const definition = (await db.query<{ sql: string }>("select pg_get_functiondef('project_management.mutate(uuid,text,text,jsonb)'::regprocedure) as sql")).rows[0].sql;
+        expect(definition).toContain("not in ('none','low','normal','high','urgent')");
+        await db.exec("delete from project_management.projects where id='20000000-0000-4000-8000-000000000001'");
+        await db.exec(`insert into project_management.projects(id,season,name,category,lead_ids) values('20000000-0000-4000-8000-000000000004','S27','New project','production',array['${memberId}'::uuid])`);
+        expect((await db.query("select 1 from project_management.projects where created_at is not null")).rows).toHaveLength(1);
+        await db.exec("delete from project_management.projects where id='20000000-0000-4000-8000-000000000004'");
+      }
       if (file === "002_member_helix_role.sql") await db.query("insert into identity.members(id,auth_user_id,google_sub,email,full_name) values($1,$1,'existing-google','existing@helixnmbu.no','Existing Member')", [memberId]);
       if (file === "033_project_status.sql") {
         const readStatus = async () => (await db.query<{ status: string }>("select status from project_management.projects where id='20000000-0000-4000-8000-000000000001'")).rows[0].status;

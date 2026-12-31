@@ -76,7 +76,7 @@ describe("project task filters", () => {
     );
     expect(result.every((task) => task.status !== "done")).toBe(true);
     const ranks = result.map((task) =>
-      ["urgent", "high", "normal", "low"].indexOf(task.priority),
+      ["urgent", "high", "normal", "low", "none"].indexOf(task.priority),
     );
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });

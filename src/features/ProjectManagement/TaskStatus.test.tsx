@@ -221,7 +221,7 @@ describe("task status menu", () => {
     await act(async () => resolve(true));
     expect(container.querySelector('[data-task-status="done"]')).not.toBeNull();
   });
-  it("uses the requested icon families and fills the right half of In progress", async () => {
+  it("uses the requested icon families and Linear's ring with a half disc for In progress", async () => {
     await act(async () =>
       root.render(
         <>
@@ -231,16 +231,16 @@ describe("task status menu", () => {
         </>,
       ),
     );
-    const classes = ["circle-dotted", "circle", "circle-half", "circle-check", "circle-minus"];
+    const classes = ["circle-dotted", "circle", null, "circle-check", "circle-minus"];
     expect(
       [...container.querySelectorAll("svg")].map((icon, index) =>
-        icon.classList.contains(`tabler-icon-${classes[index]}`),
+        classes[index] ? icon.classList.contains(`tabler-icon-${classes[index]}`) : icon.dataset.taskStatus === "in_progress",
       ),
     ).toEqual(Array(5).fill(true));
     expect(
       container
         .querySelector('[data-task-status="in_progress"] path[fill="currentColor"]')
         ?.getAttribute("d"),
-    ).toBe("M12 3a9 9 0 0 1 0 18Z");
+    ).toBe("M7 3a4 4 0 0 1 0 8Z");
   });
 });

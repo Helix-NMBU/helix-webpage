@@ -168,7 +168,7 @@ function ProjectViews({ directory, moduleScope, departmentIdScope }: ProjectScop
     }
   }
   function renderCreate(id: string, name: string, saving: boolean) {
-    if (!canCreate || !acceptsProject(id)) return null;
+    if (!canCreate || !acceptsProject(id, options.group)) return null;
     if (options.group === "department" && !data?.canManageProjects && !leadDepartments.includes(id)) return null;
     return (
       <MemberIconButton

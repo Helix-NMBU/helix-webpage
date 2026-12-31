@@ -12,8 +12,9 @@ export const TASK_TYPE_LABELS: Record<TaskType, string> = {
   general: "General", design: "Design", "design-review": "Design review", manufacturing: "Manufacturing",
   procurement: "Procurement", preparation: "Preparation", assembly: "Assembly", inspection: "Inspection", testing: "Testing", repair: "Repair",
 };
-export const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+export const TASK_PRIORITIES = ["none", "low", "normal", "high", "urgent"] as const;
 export type TaskPriority = typeof TASK_PRIORITIES[number];
+export const PRIORITY_LABELS: Record<TaskPriority, string> = { none: "No priority", low: "Low", normal: "Medium", high: "High", urgent: "Urgent" };
 export const MAX_TASK_ASSIGNEES = 20;
 export const MAX_PROJECT_MILESTONES = 20;
 export const MAX_DEPARTMENT_MEMBERS = 500;
@@ -39,6 +40,8 @@ export interface Project extends ProjectInput {
   id: string;
   season: string;
   revision: number;
+  /** Empty for projects made before the date was recorded. */
+  createdAt?: string | null;
   readonly moduleKeys: readonly ProjectModuleKey[];
 }
 export interface TaskInput {

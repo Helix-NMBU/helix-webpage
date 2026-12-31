@@ -35,7 +35,7 @@ export function ProgressRing({
           strokeWidth="2"
           className="text-muted-foreground/30"
         />
-        <circle
+        {percent > 0 && <circle
           cx="10"
           cy="10"
           r="8"
@@ -45,7 +45,7 @@ export function ProgressRing({
           pathLength="100"
           strokeDasharray={`${percent} 100`}
           strokeLinecap="round"
-        />
+        />}
       </svg>
       <span
         className={`tabular-nums ${showTotal ? "" : "font-medium text-foreground"}`}

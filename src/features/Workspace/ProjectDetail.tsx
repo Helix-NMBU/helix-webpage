@@ -47,7 +47,7 @@ import { TaskComposer } from "../ProjectManagement/TaskComposer";
 import { formatDate, validateProject } from "../ProjectManagement/model";
 import { useWorkspace } from "./WorkspaceContext";
 import type { WorkspaceDirectory, WorkspaceProject } from "./types";
-import { type TaskStatus } from "../ProjectManagement/types";
+import { PRIORITY_LABELS, type TaskStatus } from "../ProjectManagement/types";
 import { ProjectTaskList } from "./ProjectTaskList";
 import { boardAssignmentMutation, boardPropertyMutation } from "../ProjectManagement/TaskBoard";
 import { ProjectSidebar } from "./ProjectSidebar";
@@ -427,7 +427,7 @@ export function ProjectDetail({
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm" aria-label="Project summary">
                     <span className="text-muted-foreground">Properties</span>
                     <span className="inline-flex items-center gap-2"><TaskStatusIcon status={project.status ?? "todo"} />{STATUS_LABELS[project.status ?? "todo"]}</span>
-                    <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{project.priority === "normal" || !project.priority ? "Medium" : project.priority[0].toUpperCase() + project.priority.slice(1)}</span>
+                    <span className="inline-flex items-center gap-2"><PriorityIndicator priority={project.priority ?? "normal"} />{PRIORITY_LABELS[project.priority ?? "normal"]}</span>
                     <AssigneeAvatars assigneeIds={project.leadIds ?? []} members={directory.members} assignmentRole="lead" showNames />
                     <span className="text-muted-foreground">{formatDate(project.startDate ?? null)} – {formatDate(project.deadline)}</span>
                   </div>

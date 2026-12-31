@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import {
   Calendar,
@@ -26,6 +26,7 @@ export function DatePicker({
   onError,
   locale = "en-GB",
   format,
+  icon,
   clearable = true,
   text = (value) => value,
 }: {
@@ -40,6 +41,8 @@ export function DatePicker({
   locale?: string;
   /** Replaces the default "20 Oct 2026" on the button. */
   format?: (value: string) => string;
+  /** Shown before the date. */
+  icon?: ReactNode;
   /** Turn off for a date that must have a value. */
   clearable?: boolean;
   /** Translates the picker's own wording. */
@@ -94,7 +97,8 @@ export function DatePicker({
             className,
           )}
         >
-          <span id={id + "-date"}>{value
+          {icon}
+          <span id={id + "-date"} className={value || placeholder ? undefined : "sr-only"}>{value
             ? format?.(value) ?? new Intl.DateTimeFormat(locale, {
                 day: "numeric",
                 month: "short",

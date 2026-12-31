@@ -39,8 +39,8 @@ export function initialLocalWorkspace(): ProjectWorkspace {
   return { season: "S27", seasonSchedule: { phases: s27Schedule as SeasonPhase[], revision: 1 }, viewerId: id(1), canManage: true, taskLeadCategories: [...TASK_CATEGORIES],
     departments: fixedDepartmentRecords([{ id: id(300), season: "S27", revision: 1, name: "Mechanical & Production", memberIds: [id(1), id(2)], leadId: id(1) }, { id: id(301), season: "S27", revision: 1, name: "Electronics", memberIds: [id(2)], leadId: id(2) }]),
     members: [{ id: id(1), name: "Alex Example" }, { id: id(2), name: "Sam Example" }],
-    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", moduleKeys: localModuleKeys("production"), departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 },
-      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, moduleKeys: localModuleKeys(category), departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), revision: 1 })),
+    projects: [{ id: id(100), season: "S27", name: "Chassis & assembly", description: "Coordinate fabrication, electronics fit and final assembly.", category: "production", moduleKeys: localModuleKeys("production"), departments: ["Mechanical & Production", "Electronics"], leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), createdAt: `${addDays(today, -7)}T10:00:00.000Z`, revision: 1 },
+      ...([['Marketing', 'marketing', 101], ['Partnerships', 'partnership-deliverables', 102], ['Operations', 'operations', 103]] as const).map(([name, category, number]) => ({ id: id(number), season: "S27", name, description: "", category, moduleKeys: localModuleKeys(category), departments: fixedProjectDepartments([name]), leadIds: [id(1)], startDate: addDays(today, -7), deadline: addDays(today, 35), createdAt: `${addDays(today, -7)}T10:00:00.000Z`, revision: 1 })),
     ],
     tasks,
     progressEvents: [
@@ -182,7 +182,7 @@ export function createLocalProjectRepository(overrides: Record<string, ModuleOve
           workspace.tasks.push(...tasks);
           workspace.progressEvents.push(...tasks.map(task => progressEvent(task, now)));
         }
-        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, moduleKeys: localModuleKeys(project.category, overrides[mutation.id]), id: mutation.id, season: workspace.season, revision: mutation.expectedRevision + 1 }];
+        workspace.projects = [...workspace.projects.filter(item => item.id !== mutation.id), { ...project, moduleKeys: localModuleKeys(project.category, overrides[mutation.id]), id: mutation.id, season: workspace.season, createdAt: previousProject ? previousProject.createdAt : now, revision: mutation.expectedRevision + 1 }];
       } else if (mutation.action === "estimate_history") {
         const previous = workspace.tasks.find(item => item.id === mutation.id);
         if (!previous || previous.kind !== "task") throw new Error("Choose a task.");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { directoryFixture } from "./fixtures.test-support";
-import { moduleProjects, projectGroups, projectView, projectVisibility, visibleProjectParams, visibleProjects } from "./project-view";
+import { acceptsProject, moduleProjects, projectGroupChanges, projectGroups, projectView, projectVisibility, visibleProjectParams, visibleProjects } from "./project-view";
 import { milestonePositions, offscreenProject, timelinePointerDate, timelinePointerPosition, timelineRange, timelineTicks } from "./ProjectTimeline";
 
 describe("project views", () => {
@@ -194,5 +194,12 @@ describe("project views", () => {
     expect(range.months.length).toBeLessThan(80);
     expect(project.deadline).toBeNull();
     expect(projectView(new URLSearchParams("columns=&view=timeline")).columns).toEqual([]);
+  });
+
+  it("accepts No priority as a group, but not a missing lead or department", () => {
+    expect(acceptsProject("none", "priority")).toBe(true);
+    expect(projectGroupChanges("priority", "none")).toEqual({ priority: "none" });
+    expect(acceptsProject("none", "lead")).toBe(false);
+    expect(acceptsProject("none", "department")).toBe(false);
   });
 });

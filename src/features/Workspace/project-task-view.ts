@@ -43,7 +43,7 @@ export function visibleProjectTasks(
     if (options.deadline === "week") return !!task.deadline && task.deadline >= today && task.deadline <= end;
     return true;
   }
-  const priorities = ["urgent", "high", "normal", "low"];
+  const priorities = ["urgent", "high", "normal", "low", "none"];
   return tasks
     .filter(
       (task) =>

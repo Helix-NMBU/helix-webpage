@@ -21,6 +21,8 @@ import {
 } from "./TaskStatus";
 import { MilestoneDateControl, MilestonePriorityControl, PriorityIndicator, TargetDate } from "./MilestoneTableControls";
 import { ProgressRing } from "./ProgressRing";
+import { CreatedDate } from "./ProjectIndicators";
+import { boardCard, boardCardContent, boardCardFooter, boardCardProperties, boardCardTitle, boardPill } from "./board-card";
 import { milestoneProgress } from "./progress";
 import { osloDate } from "./model";
 import {
@@ -104,7 +106,7 @@ export function TaskBoard({
   onSaveAssignees?: SaveBoardAssignees;
   onSaveProperties?: SaveTaskProperties;
 }) {
-  const { t, language } = useMemberLanguage();
+  const { t } = useMemberLanguage();
   const board = useRef<HTMLDivElement>(null);
   const titles = useRef(new Map<string, HTMLButtonElement>());
   const records = tasks.filter((task) => task.kind === kind);
@@ -208,12 +210,12 @@ export function TaskBoard({
                       movable={movement.canMove(task)}
                       render={<Card />}
                       data-slot="card"
-                      className="relative min-h-32 shrink-0 gap-0 bg-card py-2.5 transition-colors hover:border-muted-foreground/40 dark:bg-card dark:ring-foreground/5 dark:hover:ring-foreground/35 data-movable:touch-pan-y data-movable:cursor-grab data-movable:active:cursor-grabbing data-dragging:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                      className={boardCard}
                       role="article"
                       aria-label={task.title}
                     >
-                      <CardContent className="flex h-full min-w-0 flex-col gap-2 px-3">
-                        <div className="flex min-w-0 shrink-0 items-start gap-1.5">
+                      <CardContent className={boardCardContent}>
+                        <div className={boardCardTitle}>
                           <div className="relative z-10 -ml-1 -mt-1">
                             <TaskStatusControl
                               key={task.followUpDealId ? task.revision : undefined}
@@ -237,24 +239,23 @@ export function TaskBoard({
                             </span>
                           </button>
                           {show("assignee") && (
-                            <span className="relative z-10 shrink-0">
+                            <span className="relative z-10 -mt-1 shrink-0">
                               <BoardAssignees task={task} workspace={workspace} busy={busy || movement.locked} onSave={onSaveAssignees} onOpen={onOpen} />
                             </span>
                           )}
                         </div>
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <div className={boardCardProperties}>
                           <TaskTypeLabel task={task} />
                           {show("priority") && (
                             <span className="relative z-10 inline-flex shrink-0 items-center">
-                              {onSaveProperties && canManageTask(task, workspace) ? <MilestonePriorityControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} compact /> : <PriorityIndicator priority={task.priority} />}
+                              {onSaveProperties && canManageTask(task, workspace) ? <MilestonePriorityControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} variant="card" /> : <span className="inline-flex rounded-full border"><PriorityIndicator priority={task.priority} /></span>}
                             </span>
                           )}
-                          {show("deadline") && <span className={`relative z-10 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className="inline-flex h-6 items-center rounded-full border px-2">{task.deadline ? <TargetDate deadline={task.deadline} /> : t("No target date")}</span>}</span>}
-                          {show("project") && task.followUpDealId && <span className="inline-flex h-6 items-center rounded-full border px-2">{t("Pipeline")}</span>}
+                          {show("deadline") && (task.deadline || (onSaveProperties && !task.scheduled && canManageTask(task, workspace))) && <span className={`relative z-10 shrink-0 ${overdue ? "text-[oklch(0.577_0.245_27.325)] dark:text-[#D18A8A]" : "text-muted-foreground"}`}>{onSaveProperties && canManageTask(task, workspace) ? <MilestoneDateControl task={task} busy={busy || movement.locked} onSave={onSaveProperties} pill /> : <span className={boardPill}><TargetDate deadline={task.deadline} /></span>}</span>}
+                          {show("project") && task.followUpDealId && <span className={boardPill}>{t("Pipeline")}</span>}
                           {kind === "task" && show("project") && project && <ProjectLink draggable={false} to={`/projects/${project.id}`} title={project.name} aria-label={t("Open project {name}", { name: project.name })} className="relative z-10 inline-flex h-6 min-w-0 max-w-44 items-center gap-1.5 rounded-full border px-2 hover:bg-accent"><IconCube aria-hidden="true" className="size-3.5 shrink-0 text-primary" /><span className="truncate">{project.name}</span></ProjectLink>}
-                          {kind === "task" && show("milestone") && milestone && project && <MilestonePill milestone={milestone} projectId={project.id} />}
                           {kind === "milestone" && (
-                            <span className="inline-flex h-6 shrink-0 items-center rounded-full border px-2">
+                            <span className={boardPill}>
                               <ProgressRing
                                 {...milestoneProgress(
                                   workspace.tasks.filter(
@@ -279,7 +280,10 @@ export function TaskBoard({
                           )}
                         </div>
                         {renderReference?.(task)}
-                        {task.createdAt && <p className="text-xs text-muted-foreground"><time dateTime={task.createdAt}>{t("Created")} {new Intl.DateTimeFormat(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(task.createdAt))}</time></p>}
+                        <div className={boardCardFooter}>
+                          <CreatedDate value={task.createdAt} />
+                          {kind === "task" && show("milestone") && milestone && project && <span className="ml-auto flex min-w-0"><MilestonePill milestone={milestone} projectId={project.id} /></span>}
+                        </div>
                       </CardContent>
                     </BoardTransferCard>
                   );

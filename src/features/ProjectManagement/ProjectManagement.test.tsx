@@ -274,8 +274,8 @@ describe("project management interface", () => {
     await act(async()=>document.getElementById("new-task-status")!.click());
     await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option=>option.textContent==="Blocked")!.click());
     await fill("new-task-blocked","Waiting for partner approval.");
-    await act(async()=>document.getElementById("new-task-priority")!.click());
-    await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option=>option.textContent==="High")!.click());
+    await act(async()=>document.getElementById("new-task-priority")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })));
+    await act(async()=>[...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(option=>option.textContent==="High")!.click());
     await click("Create task");
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({action:"save_task",task:expect.objectContaining({title:"Prepare launch assets",description:"Use the approved partner photographs.",status:"blocked",priority:"high",blockedReason:"Waiting for partner approval."})}));
   });
@@ -312,7 +312,7 @@ describe("project management interface", () => {
     await click(task.title);
     const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Task priority"]')!;
     await act(async () => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
-    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === "Urgent")!;
+    const option = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent === "Urgent")!;
     await act(async () => option.click());
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "save_task", id: task.id, expectedRevision: task.revision, task: expect.objectContaining({ priority: "urgent" }) }));
   });

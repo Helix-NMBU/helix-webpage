@@ -3,8 +3,11 @@ import { projectGroupChanges, acceptsProject, type projectGroups, type ProjectVi
 import { useId, type ReactNode } from "react";
 import { ProjectLink as Link } from "./ProjectLink";
 import { BoardTransfer, BoardTransferCard, BoardTransferColumn } from "@libs/components/ui/board-transfer";
-import { Card } from "@libs/components/ui/card";
-import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
+import { Card, CardContent } from "@libs/components/ui/card";
+import { IconDiamonds } from "@tabler/icons-react";
+import { boardCard, boardCardContent, boardCardFooter, boardCardProperties, boardCardTitle, boardPill } from "../ProjectManagement/board-card";
+import { ProgressRing } from "../ProjectManagement/ProgressRing";
+import { CreatedDate, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import type { STATUS_LABELS } from "../ProjectManagement/types";
 import { canEditProject } from "./access";
 import { ProjectProperty, useProjectEdit } from "./ProjectTimelineProperties";
@@ -47,11 +50,11 @@ export function ProjectBoard({
           const source = byId.get(id);
           return !!source && movable(source.project);
         }}
-        accepts={acceptsProject}
+        accepts={(column) => acceptsProject(column, options.group)}
         columnLabel={(key) => groups.find((group) => group.id === key)?.name ?? key}
         onMove={(id, column) => {
           const source = byId.get(id);
-          if (source && acceptsProject(column)) {
+          if (source && acceptsProject(column, options.group)) {
             void edit.save(source.project, projectGroupChanges(options.group, column, source));
           }
         }}
@@ -89,38 +92,53 @@ export function ProjectBoard({
                   role="article"
                   aria-label={project.name}
                   render={<Card />}
-                  className="gap-2 bg-card p-3 data-movable:touch-pan-y data-movable:cursor-grab data-dragging:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+                  className={boardCard}
                 >
-                  <div className="flex items-start gap-2">
-                    {show("status") && (
-                      <ProjectProperty project={project} edit={edit} field="status" compact />
-                    )}
-                    <Link
-                      data-board-drag-handle
-                      draggable={false}
-                      className="min-w-0 flex-1 pt-1 text-sm font-medium wrap-anywhere hover:underline"
-                      to={`/projects/${project.id}`}
-                    >
-                      {project.name}
-                    </Link>
-                    {show("leads") && <ProjectProperty project={project} edit={edit} field="leads" compact />}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    {show("priority") && <ProjectProperty project={project} edit={edit} field="priority" />}
-                    {show("deadline") && <ProjectProperty project={project} edit={edit} field="deadline" />}
-                    {show("start") && <ProjectProperty project={project} edit={edit} field="start" />}
-                    {show("department") && (
-                      <ProjectProperty project={project} edit={edit} field="department" />
-                    )}
-                    {show("milestones") && project.milestones[0] && (
-                      <span className="truncate">{project.milestones[0].title}</span>
-                    )}
-                    {show("tasks") && (
-                      <span className="ml-auto">
-                        {project.done}/{project.total} tasks
-                      </span>
-                    )}
-                  </div>
+                  <CardContent className={boardCardContent}>
+                    <div className={boardCardTitle}>
+                      {show("status") && (
+                        <span className="-mt-1 -ml-1">
+                          <ProjectProperty project={project} edit={edit} field="status" compact />
+                        </span>
+                      )}
+                      <Link
+                        data-board-drag-handle
+                        draggable={false}
+                        title={project.name}
+                        className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-medium wrap-anywhere hover:underline"
+                        to={`/projects/${project.id}`}
+                      >
+                        {project.name}
+                      </Link>
+                      {show("leads") && <ProjectProperty project={project} edit={edit} field="leads" compact />}
+                    </div>
+                    <div className={boardCardProperties}>
+                      {show("priority") && <ProjectProperty project={project} edit={edit} field="priority" card />}
+                      {show("deadline") && <ProjectProperty project={project} edit={edit} field="deadline" card />}
+                      {show("start") && <ProjectProperty project={project} edit={edit} field="start" card />}
+                      {show("department") && <ProjectProperty project={project} edit={edit} field="department" card />}
+                      {show("tasks") && (
+                        <span className={boardPill}>
+                          <ProgressRing
+                            done={project.done}
+                            total={project.total}
+                            percent={project.total ? Math.round((project.done / project.total) * 100) : 0}
+                            label={project.name}
+                            valueFormat="count"
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <div className={boardCardFooter}>
+                      <CreatedDate value={project.createdAt} />
+                      {show("milestones") && project.milestones[0] && (
+                        <span className={`${boardPill} ml-auto min-w-0 shrink`} title={project.milestones[0].title}>
+                          <IconDiamonds aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                          <span className="truncate">{project.milestones[0].title}</span>
+                        </span>
+                      )}
+                    </div>
+                  </CardContent>
                 </BoardTransferCard>
               ))}
             </div>
