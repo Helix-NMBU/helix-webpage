@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProjectRequestError } from "../ProjectManagement/repository";
+import { currentAccess, keepRecord, keptRecord } from "./kept-records";
 import { useMemberLanguage } from "./MemberLanguage";
 import { useNotify } from "./MemberNotifications";
 
@@ -13,33 +14,36 @@ export interface SharedRecord<Data, Change> {
   change: (change: Change) => Promise<Data>;
   /** Tells what a member typed wrong from a bug, for errors while a change is created. */
   isInputError?: (error: unknown) => boolean;
+  /** Names the record in memory. The page then opens with the latest answer while it loads again. */
+  keep?: string;
 }
 
 /** A record that several people edit field by field. It refreshes when the window gets the focus, and a refused save shows the latest version. */
-export function useSharedRecord<Data, Change>({ id, loadError, saveError, load: read, change: write, isInputError }: SharedRecord<Data, Change>) {
+export function useSharedRecord<Data, Change>({ id, loadError, saveError, load: read, change: write, isInputError, keep }: SharedRecord<Data, Change>) {
   const notify = useNotify();
   const { t } = useMemberLanguage();
-  const [data, setData] = useState<Data>();
+  const [data, setData] = useState(() => keep === undefined ? undefined : keptRecord<Data>(keep));
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
   const saving = useRef(false);
-  const latest = useRef<Data>(undefined);
+  const latest = useRef(data);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const show = useCallback((next: Data | undefined) => {
+  const show = useCallback((next: Data | undefined, readWith = currentAccess()) => {
     latest.current = next;
+    if (keep !== undefined) keepRecord(keep, next, readWith);
     setData(next);
     setFailed(!next);
-  }, []);
+  }, [keep]);
 
   const load = useCallback(async (quiet = false) => {
     // A refresh that overlaps a save could bring back the version from before it.
     if (saving.current) return;
-    const request = ++version.current;
+    const request = ++version.current, readWith = currentAccess();
     try {
       const next = await read();
       if (request !== version.current) return;
-      show(next);
+      show(next, readWith);
     } catch (error) {
       if (request !== version.current) return;
       const lostAccess = error instanceof ProjectRequestError && [401, 403, 404].includes(error.status);
@@ -74,11 +78,11 @@ export function useSharedRecord<Data, Change>({ id, loadError, saveError, load: 
     }
     if (!change) return true;
     saving.current = true;
-    const request = ++version.current;
+    const request = ++version.current, readWith = currentAccess();
     setBusy(true);
     try {
       const next = await write(change);
-      if (request === version.current) show(next);
+      if (request === version.current) show(next, readWith);
       return true;
     } catch (error) {
       reject(error);

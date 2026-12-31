@@ -15,8 +15,8 @@ import { stepChanges } from "./step-changes";
 
 /** The order status belongs to the part, but the schedule shows it for the whole car. */
 type OrderChange = { projectId: string; order: Extract<ComponentChange, { action: "setSupply" }> };
-const record = {
-  id: "schedule-load", loadError: "Could not load the schedule", saveError: "Could not save the schedule", load: scheduleRepository.load,
+export const scheduleRecord = {
+  keep: "schedule", id: "schedule-load", loadError: "Could not load the schedule", saveError: "Could not save the schedule", load: scheduleRepository.load,
   async change(change: ScheduleChange | OrderChange) {
     if (!("order" in change)) return scheduleRepository.change(change);
     await componentsRepository.change(change.projectId, change.order);
@@ -26,7 +26,7 @@ const record = {
 
 /** The subsystems of the car with their steps and dates. */
 export function useSchedule() {
-  const { data, failed, busy, load, save } = useSharedRecord<Schedule, ScheduleChange | OrderChange>(record);
+  const { data, failed, busy, load, save } = useSharedRecord<Schedule, ScheduleChange | OrderChange>(scheduleRecord);
   const today = osloDate();
   const plan = useMemo(() => data && planSchedule(data, today), [data, today]);
   // The dates count on every stage, but the later ones are not shown before it is time to plan them.

@@ -4,18 +4,23 @@ import { IconList, IconSchema } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { SystemList, type OpenSubsystems } from "../Bom/SystemList";
 import { systemTabs, isSystemTab } from "../Bom/system-tabs";
+import { bomRecord } from "../Bom/useBomWorkspace";
 import { MemberActionsMenu, type MemberAction } from "../MemberPlatform/MemberActionsMenu";
 import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { keptRecord, useEarlyLoad } from "../MemberPlatform/kept-records";
 import { ViewSwitch } from "../MemberPlatform/ViewSwitch";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { canManageVehicleCatalog, vehicleCatalogPath } from "../VehicleCatalog/access";
+import { useWorkspace } from "../Workspace/WorkspaceContext";
 import { CarCanvas } from "./CarCanvas";
 import { ComponentPage } from "./ComponentPage";
 import type { CanvasView } from "./useCanvas";
-import { CurrentMembers, useSchedule } from "./useSchedule";
+import { CurrentMembers, scheduleRecord, useSchedule } from "./useSchedule";
 
 const views = [{ value: "canvas", label: "Canvas", icon: IconSchema }, { value: "list", label: "List", icon: IconList }] as const;
+
+const showsList = (params: URLSearchParams) => params.get("view") === "list" || isSystemTab(params.get("tab"));
 
 /** The car of the season: its systems, their subsystems and the parts in them. A subsystem opens on its own page. */
 function CarView({ members, managesCatalog }: { members: ProjectMember[]; managesCatalog: boolean }) {
@@ -53,7 +58,7 @@ function CarView({ members, managesCatalog }: { members: ProjectMember[]; manage
   ], [build, managesCatalog, navigate]);
   if (!data || !shown || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
 
-  const list = params.get("view") === "list" || isSystemTab(params.get("tab"));
+  const list = showsList(params);
   const viewSwitch = <ViewSwitch label="View" options={views} value={list ? "list" : "canvas"} onChange={value => {
     const next = new URLSearchParams(params);
     if (value === "list") next.set("view", value); else next.delete("view");
@@ -75,5 +80,9 @@ function CarView({ members, managesCatalog }: { members: ProjectMember[]; manage
 }
 
 export default function SystemsPage() {
+  const [params] = useSearchParams();
+  const directory = useWorkspace();
+  // The list shows once the schedule is there, so both are asked for at the same time.
+  useEarlyLoad(bomRecord.key, bomRecord.load, showsList(params) && !params.has("component") && !params.has("step") && (!directory?.data || !keptRecord(scheduleRecord.keep)));
   return <CurrentMembers>{directory => <CarView members={directory.members} managesCatalog={canManageVehicleCatalog(directory)} />}</CurrentMembers>;
 }

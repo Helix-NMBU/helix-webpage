@@ -22,7 +22,7 @@ import { recordTabs, StockRecords } from "./StockRecords";
 
 const path = "/production/inventory";
 const record = {
-  id: "inventory-load", loadError: "Could not load the inventory", saveError: "Could not save the inventory", load: inventoryRepository.load, change: inventoryRepository.change,
+  keep: "inventory", id: "inventory-load", loadError: "Could not load the inventory", saveError: "Could not save the inventory", load: inventoryRepository.load, change: inventoryRepository.change,
   isInputError: (error: unknown) => error instanceof InventoryInputError,
 };
 const groupings = [{ value: "", label: "Type" }, { value: "location", label: "Location" }, { value: "season", label: "Season" }] as const;
