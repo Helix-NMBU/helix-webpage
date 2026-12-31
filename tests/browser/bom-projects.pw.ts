@@ -74,7 +74,7 @@ test("two projects share the exact build placement and preserve demand when unli
   await expect(page.getByText("No placements linked to this project.")).toBeVisible();
   await page.goto(source);
   await expect(plug.getByRole("link")).toHaveText(["Integrate and Test the Car"]);
-  await expect(plug).toContainText("6 pcs");
+  await expect(plug).toContainText("3 pcs per assembly");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("helix-local-bom-v1")!).S27.version)).toBe(5);
 });
 

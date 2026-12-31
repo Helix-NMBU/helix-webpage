@@ -6,9 +6,9 @@ import { cn } from "@libs/lib/utils";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ChosenMark } from "../ProjectComponents/Concepts";
+import { OwnerPictures } from "../ProjectComponents/ComponentStatus";
 import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
-import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
 import { STATUS_LABELS, type ProjectMember } from "../ProjectManagement/types";
 import { CAR, cardHeight, carChain, layoutCar, linePath, NODE, stageId, type CarLayout, type CarNode } from "./car-layout";
 import type { Plan } from "./plan";
@@ -123,7 +123,6 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
 }) {
   const { t } = useMemberLanguage();
   const { id, name, due, owners, concepts } = component;
-  const people = owners.map(owner => ({ id: owner.memberId ?? owner.name, name: owner.name }));
   const project = schedule.projects.find(item => item.id === component.projectId);
   const row = (label: string, value: React.ReactNode) => <><dt className="text-muted-foreground">{t(label)}</dt><dd className="min-w-0 tabular-nums">{value}</dd></>;
   return <section aria-label={name} className="absolute top-3 right-3 max-h-[calc(100%-1.5rem)] w-72 max-w-[calc(100%-1.5rem)] space-y-3 overflow-y-auto rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-sm"
@@ -134,7 +133,7 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
     </div>
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5">
       {due && <>{row("Finish by", <Day date={due} />)}{row("Slack", <Slack days={plan.slack.get(id)} />)}</>}
-      {people.length > 0 && row("People", <AssigneeAvatars assigneeIds={people.map(person => person.id)} members={[...members, ...people]} />)}
+      {owners.length > 0 && row("People", <OwnerPictures owners={owners} members={members} />)}
     </dl>
     {concepts.length > 1 && <div className="space-y-1"><h4 className="text-muted-foreground">{t("Concepts")}</h4>
       <ul aria-label={t("Concepts")} className="space-y-1">{concepts.map(concept => <li key={concept.id} className={cn("flex items-start gap-1.5", concepts.some(item => item.chosen) && !concept.chosen && "text-muted-foreground")}>

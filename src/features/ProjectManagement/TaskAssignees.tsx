@@ -3,7 +3,8 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { useState, type ReactNode } from "react";
 import { allowToastAction } from "../MemberPlatform/allowToastAction";
 import { useInlineTaskDraft } from "./InlineTaskDrafts";
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@libs/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@libs/components/ui/avatar";
+import { AvatarStack, AvatarStackCount } from "@libs/components/avatar-stack";
 import { Button } from "@libs/components/ui/button";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Input } from "@libs/components/ui/input";
@@ -35,10 +36,10 @@ export function AssigneeAvatars({ assigneeIds, members, maxVisible = 3, assignme
   const remaining = assigned.slice(maxVisible);
   const label = t(assignmentRole === "member" ? "Members: {names}" : assignmentRole === "lead" ? "Leads: {names}" : "Assigned to {names}",
     { names: assigned.map(member => member.name).join(", ") });
-  const avatars = <AvatarGroup role="group" aria-label={label}>
+  const avatars = <AvatarStack role="group" aria-label={label}>
     {assigned.slice(0, maxVisible).map(member => <MemberAvatar key={member.id} member={member} />)}
-    {showOverflowCount && remaining.length > 0 && <AvatarGroupCount role="img" aria-label={remaining.map(member => member.name).join(", ")} title={remaining.map(member => member.name).join(", ")}>+{remaining.length}</AvatarGroupCount>}
-  </AvatarGroup>;
+    {showOverflowCount && remaining.length > 0 && <AvatarStackCount role="img" aria-label={remaining.map(member => member.name).join(", ")} title={remaining.map(member => member.name).join(", ")}>+{remaining.length}</AvatarStackCount>}
+  </AvatarStack>;
   return showNames ? <div className={`inline-flex items-center gap-2 ${showNamesAtAllSizes ? "max-w-full" : "max-w-64 gap-0 xl:gap-2"}`} title={assigned.map(member => member.name).join(", ")}>{avatars}<span data-assignee-names className={`${showNamesAtAllSizes ? "inline min-w-0 whitespace-normal break-words" : "hidden truncate xl:inline"} text-sm`} title={assigned.map(member => member.name).join(", ")} aria-hidden="true">{assigned.map(member => member.name).join(", ")}</span></div> : avatars;
 }
 

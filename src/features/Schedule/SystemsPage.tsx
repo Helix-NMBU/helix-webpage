@@ -66,7 +66,7 @@ function CarView({ members, managesCatalog }: { members: ProjectMember[]; manage
   }} />;
   return <section aria-label={t("Systems")} aria-busy={busy} className="flex min-w-0 flex-1 flex-col">
     {component ? <ComponentPage key={component.id} schedule={shown} plan={plan} component={component} members={members} heading={heading} back={address()} busy={busy} save={save} onChanged={() => void load(true)} />
-      : list ? <SystemList schedule={shown} plan={plan} heading={heading} address={address} toggled={toggled} onToggled={setToggled} viewSwitch={viewSwitch} menu={menu} />
+      : list ? <SystemList members={members} schedule={shown} plan={plan} heading={heading} address={address} toggled={toggled} onToggled={setToggled} viewSwitch={viewSwitch} menu={menu} />
         : <div className="flex flex-1 flex-col gap-3">
           <div data-tour-target="bom" className="flex min-h-8 items-center justify-between gap-3">
             <h2 ref={heading} tabIndex={-1} className="text-base font-medium outline-none">{data.season}</h2>
