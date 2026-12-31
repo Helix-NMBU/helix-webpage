@@ -383,7 +383,7 @@ describe("internal member platform", () => {
     await act(async () => directory(Response.json({ ...workspaceDirectory, season: "S27", projects })));
     const moduleLinks = () => [...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href"));
     await act(async () => sidebarItem("Engineering")!.click());
-    expect(moduleLinks()).toEqual(["/production/schedule", "/production/tasks", "/production/bom"]);
+    expect(moduleLinks()).toEqual(["/production/systems", "/production/schedule", "/production/inventory", "/production/tasks"]);
     await act(async () => sidebarItem("Business & Marketing")!.click());
     expect(moduleLinks()).toEqual(["/business/projects", "/business/tasks"]);
     expect(sidebarItem("Recruiting")).toBeUndefined();
@@ -393,13 +393,13 @@ describe("internal member platform", () => {
     expect(sidebarItem("Modules")).toBeUndefined();
   });
 
-  it("keeps catalogue access independent from shared work and uses Schedule for its active state", async () => {
+  it("keeps catalogue access independent from shared work and uses Systems for its active state", async () => {
     session.landing.mockResolvedValue(signedIn);
     workspaceDirectory.projectAccess = false;
     workspaceDirectory.departments.push({ ...departmentDirectory[0], id: "management", name: "Management" });
     await open("/departments/management/vehicle-systems");
     const sidebar = container.querySelector('[data-sidebar="content"]')!;
-    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Schedule");
+    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toBe("Systems");
     expect(sidebar.querySelector('a[href="/production/tasks"]')).toBeNull();
     expect(sidebarItem("Departments")?.getAttribute("aria-current")).toBeNull();
   });

@@ -51,7 +51,7 @@ export function Inventory(props: HistoryProps) {
   });
   const serials = new Map(components.map(c => [c.id, c.serial]));
 
-  return <section className="space-y-3 text-sm [overflow-wrap:anywhere]" aria-busy={busy} aria-label={t("Inventory")}>
+  return <section className="space-y-3 text-sm [overflow-wrap:anywhere]" aria-busy={busy} aria-label={t("Deliveries and serial numbers")}>
     <header className="flex min-h-8 flex-wrap items-center gap-2 pl-2">
       <h3 className="mr-auto flex items-baseline gap-2 font-medium">{t("Stock batches")} <Count value={batches.length} /></h3>
       {controls.reload && <Button variant="outline" size="sm" disabled={busy} onClick={controls.reload}>
@@ -71,7 +71,7 @@ export function Inventory(props: HistoryProps) {
         </li>;
       })}
     </ul>}
-    {!batches.length && <p className="py-10 text-center text-muted-foreground">{t("No stock recorded for this build.")}</p>}
+    {!batches.length && <p className="py-10 text-center text-muted-foreground">{t("No stock recorded for this car.")}</p>}
     {batches.map(batch => {
       const units = components.filter(c => c.batchId === batch.id);
       const available = batch.remaining + units.filter(c => !c.placementId && !c.retired).length;
@@ -92,9 +92,12 @@ export function Inventory(props: HistoryProps) {
               <div key={label}><dt className="text-xs text-muted-foreground">{t(label)}</dt>
                 <dd>{count} {batch.unit}</dd></div>)}
           </dl>
-          {canEdit && batch.remaining > 0 && <RecordActions name={[name, batch.location, batch.id.slice(0, 8)].join(" · ")} disabled={locked} actions={[
-            move({ action: "register", serial: "", batchId: batch.id }, { placementId: batch.placementId, description }),
-            move({ action: "consume", quantity: 1, batchId: batch.id }, { placementId: batch.placementId, description }),
+          {canEdit && available + installed > 0 && <RecordActions name={[name, batch.location, batch.id.slice(0, 8)].join(" · ")} disabled={locked} actions={[
+            ...(batch.remaining > 0 ? [
+              move({ action: "register", serial: "", batchId: batch.id }, { placementId: batch.placementId, description }),
+              move({ action: "consume", quantity: 1, batchId: batch.id }, { placementId: batch.placementId, description }),
+            ] : []),
+            move({ action: "move", location: "", batchId: batch.id }, { placementId: batch.placementId, description }),
           ]} />}
         </div>
         {!!units.length && <Collapsible defaultOpen>

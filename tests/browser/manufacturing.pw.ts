@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ProjectWorkspace } from "../../src/features/ProjectManagement/types";
+import { systemsMenu } from "./parts-view";
 
 const title = "Assemble suspension mounts";
 const jig = "Make suspension arm jig";
 const drawing = "https://example.invalid/arm-b";
 async function seed(page: Page, assigned = true) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   return page.evaluate(({ title, jig, drawing, assigned }) => {
     const key = "helix-member-local-projects-v1";
     const work: ProjectWorkspace = JSON.parse(localStorage.getItem(key)!);

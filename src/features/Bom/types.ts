@@ -1,3 +1,4 @@
+/** The car of a season. There is one, and it comes with the season. */
 export interface BomBuild {
   id: string;
   name: string;
@@ -56,7 +57,6 @@ export interface BomWorkspace {
 }
 
 export type BomChange = { season: string; expectedVersion: number } & (
-  | { action: "create_build"; build: BomBuild }
   | { action: "add_revision"; subsystemId: string; revision: BomRevision }
   | { action: "place_revision"; placement: BomPlacement }
   | { action: "edit_placement"; placement: BomPlacement }

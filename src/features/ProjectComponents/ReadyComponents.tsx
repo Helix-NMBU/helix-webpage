@@ -60,7 +60,7 @@ export function ReadyComponents({ projectId, systems, stage, disabled, repositor
         }}>
           <DialogHeader>
             <DialogTitle>{t("Add to budget")}</DialogTitle>
-            <DialogDescription className="sr-only">{t("Choose a system and priority for each component.")}</DialogDescription>
+            <DialogDescription className="sr-only">{t("Choose a system and priority for each subsystem.")}</DialogDescription>
           </DialogHeader>
           <ul className="text-sm">{ready.map(({ id, name, items, totals }) => {
             const { systemId, priority, extraPriority, included: chosen } = choiceFor(id);

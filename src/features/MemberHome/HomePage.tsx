@@ -126,7 +126,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
   const projects = useHomeSource<ProjectWorkspace>("tasks", projectAccess ? loadProjects : null, "Could not load tasks", cachedProjectWorkspace(viewerId));
   // Projects open on wider screens only. Most members have no components, so the panel waits until there is one.
   const openComments = useOpenComments();
-  const components = useHomeSource("components", projectAccess && !compact ? loadComponents : null, "Could not load your components");
+  const components = useHomeSource("components", projectAccess && !compact ? loadComponents : null, "Could not load your subsystems");
   const followUps = useDealFollowUps({ viewerId, season });
   const requests = useHomeSource<RequestList>("requests", useMemo(() => pages.requests
     ? async () => complete(await partnerRequestsTransport(authUserId, reload)<RequestList>("requests"), "requests", "administrators") : null, [pages.requests, authUserId, reload]), "Could not load requests");
@@ -228,7 +228,7 @@ function HomeContent({ directory, member }: { directory: WorkspaceDirectory; mem
             : projects.failed ? retry([projects])
             : <Quiet>{t("No upcoming tasks.")}</Quiet>}
         </HomeSection>}
-        {!!components.data?.length && <HomeSection id="home-components" title="Your components" className="motion-safe:delay-200 lg:col-span-2">
+        {!!components.data?.length && <HomeSection id="home-components" title="Your subsystems" className="motion-safe:delay-200 lg:col-span-2">
           <ul>{components.data.map(component => ({ ...component, ...componentProgress(component.readyAt, component.parts) })).map(component => (
             <Row key={component.id} to={componentPath(component.id)}
               marker={<span className="grid size-8 shrink-0 place-items-center"><TaskStatusIndicator status={COMPONENT_STAGES[component.stage].icon} showLabel={false} /></span>}

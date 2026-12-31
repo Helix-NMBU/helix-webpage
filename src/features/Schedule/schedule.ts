@@ -1,6 +1,6 @@
 import { osloDate } from "../ProjectManagement/model.js";
 import { TASK_TYPES, TASK_WORKFLOW_STATUSES, type TaskStatus, type TaskType } from "../ProjectManagement/types.js";
-import type { ComponentAccess, ComponentOwner } from "../ProjectComponents/components.js";
+import { supplyProgress, type ComponentAccess, type ComponentOwner, type ItemSupply } from "../ProjectComponents/components.js";
 import type { PartStage } from "../Bom/types.js";
 import { hasCycle, isFinished, makePlan, type PlannedStep, type StepDates } from "./plan.js";
 
@@ -19,8 +19,11 @@ export interface Step extends PlannedStep {
 export interface StageConfirmation { stage: Stage; name: string | null; at: string }
 /** A concept that is explored for a component, with the step where that happens. */
 export interface ScheduledConcept { id: string; /** Empty while it is the only one. */ name: string; chosen: boolean; stepId: string | null }
+/** Everybody sees the parts of the car. The name is null until the part is in it. */
+export interface ScheduledPart extends ItemSupply { id: string; name: string | null; quantity: number; source: "make" | "buy" }
 export interface ScheduledComponent {
   id: string;
+  subsystemId: string;
   projectId: string;
   name: string;
   system: string;
@@ -30,6 +33,8 @@ export interface ScheduledComponent {
   due: string | null;
   /** Whether its items are made, bought or both. */
   sources: ("make" | "buy")[];
+  /** Whether the parts of the chosen concept are ordered, and when they arrive. */
+  supplies: ScheduledPart[];
   concepts: ScheduledConcept[];
   /** The step where one of several concepts is chosen. */
   choiceStepId: string | null;
@@ -146,7 +151,7 @@ export const isUndecided = ({ concepts }: Pick<ScheduledComponent, "concepts">) 
 export function stepRefusal(component: Pick<ScheduledComponent, "concepts" | "choiceStepId">, before: Pick<Step, "type" | "status"> | undefined, after: Pick<Step, "id" | "type" | "status" | "suggested">): string | null {
   if (after.suggested && !["backlog", "todo", "cancelled"].includes(after.status)) return "Confirm the plan for this stage first.";
   if (!isStarted(after.status) || !isUndecided(component)) return null;
-  if (after.id === component.choiceStepId) return after.status === "done" ? "Choose the concept on the page of the component." : null;
+  if (after.id === component.choiceStepId) return after.status === "done" ? "Choose the concept on the page of the subsystem." : null;
   if (stageOf(after) === "design" || before && isStarted(before.status) && before.type === after.type) return null;
   return "Choose a concept before starting this.";
 }
@@ -157,10 +162,27 @@ function isSuggested({ id, readyAt, confirmations }: Pick<ScheduledComponent, "i
   const own = inStage(steps, id, stage);
   return own.length ? own.some(step => step.suggested) : !confirmations.some(item => item.stage === stage) && !(stage === "design" && readyAt);
 }
+type Gated = Pick<ScheduledComponent, "id" | "concepts" | "readyAt"> & { supplies: ItemSupply[] };
+/** Why a stage is not open yet. First the design is finished, then its parts are ordered, and then production is planned. */
+function stageRefusal(component: Omit<Gated, "id">, stage: Stage): string | null {
+  if (stage === "design") return null;
+  if (isUndecided(component)) return "Choose a concept before confirming this.";
+  if (!component.readyAt) return "Finish the design first.";
+  return stage === "prepare" || supplyProgress(component.supplies).settled ? null : "Every part needs to be in stock or have a delivery date first.";
+}
+/** Work that somebody has agreed to is always shown, also when the design is reopened. */
+const isHidden = (component: Gated, steps: Step[], stage: Stage) => !!stageRefusal(component, stage) && !inStage(steps, component.id, stage).some(step => !step.suggested);
+/** The schedule without the stages that it is too early to plan. */
+export function openStages(schedule: Schedule): Schedule {
+  const hidden = new Set(schedule.components.flatMap(component => STAGES.filter(stage => isHidden(component, schedule.steps, stage)).map(stage => `${component.id}:${stage}`)));
+  return { ...schedule, steps: schedule.steps.filter(step => !step.suggested || !hidden.has(`${step.componentId}:${stageOf(step)}`)) };
+}
+/** Whether there is something to order or make. The schedule has the open stages. */
+export const inProduction = ({ id, readyAt }: Pick<ScheduledComponent, "id" | "readyAt">, steps: Step[]) => !!readyAt || steps.some(step => step.componentId === id && stageOf(step) !== "design");
 /** Why the plan for a stage cannot be confirmed yet. */
-export function confirmRefusal(component: Pick<ScheduledComponent, "id" | "concepts">, steps: Step[], stage: Stage): string | null {
+export function confirmRefusal(component: Gated, steps: Step[], stage: Stage): string | null {
   if (!inStage(steps, component.id, stage).some(step => step.suggested)) return "This plan is already confirmed.";
-  return stage !== "design" && isUndecided(component) ? "Choose a concept before confirming this." : null;
+  return stageRefusal(component, stage) ?? (stage === "prepare" && supplyProgress(component.supplies).unchecked ? "Check which parts to order first." : null);
 }
 
 const USUAL_DAYS = { design: 10, "design-review": 2, procurement: 10, preparation: 2, manufacturing: 5, inspection: 1, assembly: 1 } as const;
@@ -273,7 +295,7 @@ export function followConcepts(schedule: Schedule, componentId: string, before: 
 /** The first finish date: the project's own, or else when the car has to be finished. */
 export function defaultDue(schedule: Schedule, component: ScheduledComponent): string {
   return schedule.projects.find(project => project.id === component.projectId)?.deadline ?? schedule.seasonEnd
-    ?? refuse("Give the project a target date before planning its components.", 409);
+    ?? refuse("Give the project a target date before planning its subsystems.", 409);
 }
 
 /** With `last`, the step comes after everything in its stage, and whatever waited for the end of the stage waits for it. */
@@ -291,17 +313,17 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
   if (schedule.closed) return refuse("This season is closed.", 409);
   const step = "id" in change && change.action !== "addStep" ? schedule.steps.find(item => item.id === change.id) ?? refuse("This step was removed. Reload the schedule.", 404) : undefined;
   const componentId = "componentId" in change ? change.componentId : step!.componentId;
-  const component = schedule.components.find(item => item.id === componentId) ?? refuse("This component was removed. Reload the schedule.", 404);
-  if (!(change.action === "setStatus" ? canReport(schedule, step!) : canPlan(schedule, component))) return refuse("Only the owners of the component and project leads can change its schedule.", 403);
+  const component = schedule.components.find(item => item.id === componentId) ?? refuse("This subsystem was removed. Reload the schedule.", 404);
+  if (!(change.action === "setStatus" ? canReport(schedule, step!) : canPlan(schedule, component))) return refuse("Only the owners of the subsystem and project leads can change its schedule.", 403);
   if (step && "expectedRevision" in change && step.revision !== change.expectedRevision) return refuse("Someone else changed this step. Check the latest version and try again.", 409);
   const withComponent = (changes: Partial<ScheduledComponent>) => ({ ...schedule, components: schedule.components.map(item => item === component ? { ...item, ...changes } : item) });
   const withStep = (changes: Partial<Step>) => schedule.steps.map(item => item === step ? { ...item, ...changes, revision: item.revision + 1 } : item);
 
   if (change.action === "planComponent") {
-    if (component.due) return refuse("This component is already planned.", 409);
+    if (component.due) return refuse("This subsystem is already planned.", 409);
     return withComponent({ due: defaultDue(schedule, component) });
   }
-  if (!component.due) return refuse("Plan the component first.", 409);
+  if (!component.due) return refuse("Plan the subsystem first.", 409);
   if (change.action === "setDue") return withComponent({ due: change.due });
   if (change.action === "confirmStage") {
     const { stage } = change, refused = confirmRefusal(component, schedule.steps, stage);
@@ -332,6 +354,8 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
     if (schedule.steps.filter(item => item.componentId === componentId).length >= MAX_COMPONENT_STEPS) return refuse("This list is full.");
   }
   const stage = stageOf(fields);
+  // It would disappear from the schedule.
+  if ((!step || stageOf(step) !== stage) && isHidden(component, schedule.steps, stage)) return refuse(stageRefusal(component, stage)!, 409);
   const suggested = isSuggested(component, schedule.steps.filter(item => item !== step), stage);
   const steps = change.action === "addStep" ? withNewStep(schedule.steps, { ...fields, machine, id: change.id, componentId, status: "todo", startedOn: null, suggested, revision: 1 }, change.last)
     // A step that moves to another stage follows the plan there, unless somebody already works on it.
@@ -341,7 +365,14 @@ export function applyScheduleChange(schedule: Schedule, change: ScheduleChange, 
 }
 
 export function planSchedule(schedule: Schedule, today = osloDate()) {
-  return makePlan(schedule.steps, new Map(schedule.components.flatMap(({ id, due }) => due ? [[id, due]] : [])), today);
+  const supplies = new Map(schedule.components.map(component => [component.id, { ready: !!component.readyAt, ...supplyProgress(component.supplies) }]));
+  const steps = schedule.steps.map(step => {
+    const { ready, settled, lastDelivery } = supplies.get(step.componentId) ?? {};
+    if (!ready || !settled) return step;
+    // Confirmed deliveries replace the guess for how long it takes to get the parts.
+    return step.type === "procurement" ? { ...step, until: lastDelivery ?? today } : ["production", "assembly"].includes(stageOf(step)) ? { ...step, notBefore: lastDelivery } : step;
+  });
+  return makePlan(steps, new Map(schedule.components.flatMap(({ id, due }) => due ? [[id, due]] : [])), today);
 }
 export interface StageProgress {
   stage: Stage;
@@ -383,14 +414,15 @@ export function columnStatus(steps: Pick<Step, "status">[]): { status: TaskStatu
   return { status, done, total: statuses.length };
 }
 
-/** How far finished steps bring the parts of a component. Migration 124 follows the same rules. */
+/** How far finished steps bring the parts of a component. Migration 134 follows the same rules. */
 export function partStagesFrom(steps: Pick<Step, "type" | "status">[]): Partial<Record<"make" | "buy", PartStage>> {
   const of = (...types: TaskType[]) => steps.filter(step => types.includes(step.type) && step.status !== "cancelled").map(step => step.status);
   const started = (statuses: TaskStatus[]) => statuses.some(status => status === "in_progress" || status === "done");
   const finished = (statuses: TaskStatus[]) => statuses.every(status => status === "done");
   const order = of("procurement");
   return {
-    ...(started(order) ? { buy: finished(order) ? "done" : "ordered" } : {}),
+    // Until everything is here, each part has its own order status.
+    ...(started(order) && finished(order) ? { buy: "done" } : {}),
     ...(started(of("manufacturing")) ? { make: finished(of("manufacturing", "inspection")) ? "done" : "in_production" } : {}),
   };
 }

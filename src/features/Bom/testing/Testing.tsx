@@ -74,7 +74,7 @@ export function Testing(props: HistoryProps) {
       {reload && <Button variant="outline" size="sm" disabled={busy} onClick={reload}>{t("Reload saved version")}</Button>}
       {edit && <TestDialog {...controls} action="record" description={t("Record usage for components fitted to {build} at the run time.", { build: build.name })} />}
     </header>
-    {!view.components.length && <p className="px-2 text-muted-foreground">{t("Install a serialized component in Inventory before recording a run.")}</p>}
+    {!view.components.length && <p className="px-2 text-muted-foreground">{t("Install a serialized component in Deliveries and serial numbers before recording a run.")}</p>}
     {view.runs.map(item => {
       const when = date.format(new Date(item.at));
       const description = [when, item.setup, distance(item.metres)].join(" · ");

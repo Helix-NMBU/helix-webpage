@@ -1,8 +1,8 @@
 import type { Stage } from "../Schedule/schedule";
-import type { ComponentConcept, ComponentItem, ProjectComponent } from "./components";
+import type { ComponentConcept, ComponentItem, ItemSupply, ProjectComponent } from "./components";
 
 const key = "helix-member-local-components-v2";
-type SavedItem = ComponentItem & { revisionId?: string; placementId?: string };
+type SavedItem = ComponentItem & Partial<Pick<ItemSupply, "supply" | "deliveryOn">> & { revisionId?: string; placementId?: string };
 export type SavedConcept = Omit<ComponentConcept, "items"> & { items: SavedItem[]; stepId?: string | null };
 export type SavedComponent = Pick<ProjectComponent, "id" | "subsystemId" | "readyAt" | "revision"> & {
   projectId: string; concepts: SavedConcept[]; entryId?: string; extraEntryId?: string; milestoneId?: string; choiceStepId?: string | null;

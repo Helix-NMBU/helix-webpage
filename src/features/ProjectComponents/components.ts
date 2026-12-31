@@ -1,4 +1,4 @@
-import { currentStage, partStage, type PartProgress } from "../Bom/model.js";
+import { currentStage, partStage, suppliedStage, type PartProgress } from "../Bom/model.js";
 import type { PartStage } from "../Bom/types.js";
 import { formatOreNb, parseNokToOre } from "../Finance/money.js";
 import type { OrdinaryBudgetPriority } from "../Finance/project-budget-types.js";
@@ -20,7 +20,11 @@ export interface ComponentItem {
 }
 /** Where an item stands in the bill of materials. */
 export interface ItemPart extends PartProgress { placementId: string; buildId: string; number: string; revision: string }
-export interface ProjectItem extends ComponentItem {
+/** Whether an item of a finished design has to be ordered. */
+export const SUPPLIES = ["unchecked", "order", "ordered", "have"] as const;
+export type Supply = typeof SUPPLIES[number];
+export interface ItemSupply { supply: Supply; /** When an ordered item arrives. Null until the supplier has confirmed it. */ deliveryOn: string | null; extra: boolean }
+export interface ProjectItem extends ComponentItem, ItemSupply {
   /** Kept after the part leaves the bill of materials, so it gets the same number back. */
   revisionId: string | null;
   part: ItemPart | null;
@@ -67,8 +71,6 @@ export interface ProjectComponents {
   access: ComponentAccess;
   closed: boolean;
   managesCatalog: boolean;
-  /** Car builds of the season. */
-  builds: { id: string; name: string }[];
   /** Grouped by system, with the project's own vehicle system first. */
   choices: ComponentSubsystem[];
   components: ProjectComponent[];
@@ -98,10 +100,9 @@ export type ComponentChange =
   | { action: "reopenChoice" } & Target
   | { action: "setReady"; ready: boolean } & Target
   | { action: "deleteComponent" } & Target
-  | { action: "addToBom"; buildId: string; itemIds: string[] } & Target
-  | { action: "removeFromBom" } & Target
   /** The last change counts, so it needs no revision. */
   | { action: "setStage"; componentId: string; itemId: string; stage: PartStage }
+  | { action: "setSupply"; componentId: string; itemId: string; supply: Supply; deliveryOn: string | null }
   | { action: "addToBudget"; components: ComponentBudgetChoice[] };
 /** Changes that the schedule follows, because its steps depend on them. */
 export type PlanChange = Extract<ComponentChange, { action: "createComponent" | "setReady" | "updateComponent" | "addConcept" | "removeConcept" | "chooseConcept" | "reopenChoice" }>;
@@ -114,7 +115,9 @@ export interface ComponentsRepository {
 }
 
 /** A component has one page, with its design and its plan. */
-export const componentPath = (id: string) => `/production/schedule?component=${id}`;
+export const componentPath = (id: string) => `/production/systems?component=${id}`;
+/** A part in the list of the whole car. */
+export const partPath = ({ buildId, placementId }: { buildId: string; placementId: string }) => `/production/systems?view=list&build=${buildId}&placement=${placementId}`;
 export const CONCEPT_NAME_LIMIT = 80;
 export const REASON_LIMIT = 1000;
 export const MAX_CONCEPTS = 10;
@@ -142,13 +145,9 @@ export function componentTotals(items: Priced[]) {
 export const componentsToBudget = (components: ProjectComponent[]) => components.filter(component => component.readyAt && component.budget === null);
 
 /** What the viewer may do with a component. The database checks the same rules. */
-export function componentPermissions({ access, viewerId, closed, managesCatalog }: Pick<ProjectComponents, "access" | "viewerId" | "closed" | "managesCatalog">, { owners }: Pick<ProjectComponent, "owners">) {
+export function componentPermissions({ access, viewerId, closed }: Pick<ProjectComponents, "access" | "viewerId" | "closed">, { owners }: Pick<ProjectComponent, "owners">) {
   const isOwner = owners.some(owner => owner.memberId === viewerId);
-  return {
-    canEdit: !closed && (access === "manage" || access === "member" && isOwner),
-    // The bill of materials is edited by those who own the subsystem or manage the vehicle systems.
-    canBuild: !closed && access !== "view" && (managesCatalog || isOwner),
-  };
+  return { canEdit: !closed && (access === "manage" || access === "member" && isOwner) };
 }
 
 export const COMPONENT_STAGES = {
@@ -163,6 +162,21 @@ export function componentProgress(readyAt: string | null, parts: PartProgress[])
   const started = current.some(stage => stage !== "designed");
   return { stage: !readyAt ? "designing" : !started ? "ready" : done === parts.length ? "done" : "in_production", done, total: parts.length };
 }
+/** What is left before production can be planned, and when the last ordered item arrives. */
+export function supplyProgress(items: ItemSupply[]) {
+  // A possible extra only counts when somebody has decided to get it.
+  const needed = items.filter(item => !item.extra || item.supply !== "unchecked");
+  const unchecked = needed.some(item => item.supply === "unchecked"), toOrder = needed.some(item => item.supply === "order");
+  const undated = needed.some(item => item.supply === "ordered" && !item.deliveryOn);
+  return { unchecked, toOrder, undated, settled: !unchecked && !toOrder && !undated, lastDelivery: needed.flatMap(item => item.deliveryOn ?? []).sort().pop() ?? null };
+}
+/** Purchases and deliveries that cover the whole quantity count without anybody repeating them on the part. */
+export function currentSupply({ source, supply, part }: Pick<ProjectItem, "source" | "supply" | "part">): Supply {
+  const proven = source === "buy" && part ? suppliedStage(part) : "designed";
+  return proven === "done" ? "have" : proven === "ordered" && (supply === "unchecked" || supply === "order") ? "ordered" : supply;
+}
+/** What belongs to the car. A possible extra joins when somebody has decided to get it. */
+export const itemsToPlace = ({ items }: Pick<ProjectComponent, "items">) => items.filter(item => !item.part && (!item.extra || item.supply !== "unchecked"));
 /** Several concepts, and nobody has chosen one yet. */
 export const isUndecided = ({ concepts }: { concepts: Pick<ComponentConcept, "chosen">[] }) => concepts.length > 1 && !concepts.some(concept => concept.chosen);
 /** The concepts that were not chosen are kept as they were. */
@@ -200,7 +214,7 @@ export function itemFields(input: Record<string, unknown>): ItemFields {
   if (unitOre !== null && (typeof unitOre !== "string" || !/^\d{1,10}$/.test(unitOre))) return refuse("Enter a price of zero or more.");
   const supplier = typeof input.supplier === "string" ? input.supplier.trim() : "";
   if (supplier.length > SUPPLIER_LIMIT) return refuse("Shorten the supplier to 120 characters.");
-  if (source !== "make" && source !== "buy" || typeof extra !== "boolean") return refuse("Check the component details.");
+  if (source !== "make" && source !== "buy" || typeof extra !== "boolean") return refuse("Check the subsystem details.");
   return { description, quantity, unitOre: unitOre === null ? null : BigInt(unitOre).toString(), source, supplier, link: secureLink(input.link), extra };
 }
 /** Reads the one field for where an item comes from. A pasted address becomes a link named after its site. */
@@ -221,8 +235,10 @@ export function priceToOre(value: string): string | null {
 }
 
 function isId(value: unknown): value is string { return typeof value === "string" && UUID.test(value); }
+const isDate = (value: unknown) => typeof value === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`))
+  && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
 function revision(value: unknown): number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : refuse("Check the component details.");
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : refuse("Check the subsystem details.");
 }
 const record = (value: unknown) => (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
 
@@ -235,22 +251,28 @@ export function parseComponentChange(body: unknown): ComponentChange {
       const choice = record(value);
       const priority = COMPONENT_PRIORITIES.find(item => item === choice.priority);
       const extraPriority = COMPONENT_PRIORITIES.find(item => item === choice.extraPriority);
-      if (!isId(choice.componentId) || !isId(choice.systemId) || !priority || !extraPriority) return refuse("Choose a system and priority for each component.");
+      if (!isId(choice.componentId) || !isId(choice.systemId) || !priority || !extraPriority) return refuse("Choose a system and priority for each subsystem.");
       return { componentId: choice.componentId, expectedRevision: revision(choice.expectedRevision), systemId: choice.systemId, priority, extraPriority };
     });
     if (new Set(components.map(item => item.componentId)).size !== components.length) return refuse("Choose the components to add to the budget.");
     return { action, components };
   }
-  if (!isId(componentId)) return refuse("Check the component details.");
+  if (!isId(componentId)) return refuse("Check the subsystem details.");
   if (action === "setStage" && isId(itemId)) return { action, componentId, itemId, stage: partStage(input.stage) };
-  if (action === "createComponent") return isId(input.subsystemId) ? { action, componentId, subsystemId: input.subsystemId } : refuse("Check the component details.");
+  if (action === "setSupply" && isId(itemId)) {
+    const supply = SUPPLIES.find(item => item === input.supply) ?? refuse("Check the subsystem details.");
+    const { deliveryOn = null } = input;
+    if (deliveryOn !== null && (supply !== "ordered" || !isDate(deliveryOn))) return refuse("Enter a valid date between 2000 and 2100.");
+    return { action, componentId, itemId, supply, deliveryOn: deliveryOn as string | null };
+  }
+  if (action === "createComponent") return isId(input.subsystemId) ? { action, componentId, subsystemId: input.subsystemId } : refuse("Check the subsystem details.");
   const target = { componentId, expectedRevision: revision(input.expectedRevision) };
   if (action === "reopenChoice") return { action, ...target };
   const { conceptId } = input;
   if (action === "updateComponent" || action === "saveItems" || action === "removeItem" || action === "addConcept" || action === "removeConcept" || action === "chooseConcept") {
     // Pages from before concepts leave it out. The database then uses the chosen one.
     const legacy = conceptId === undefined && (action === "updateComponent" || action === "saveItems" || action === "removeItem");
-    if (!legacy && !isId(conceptId)) return refuse("Check the component details.");
+    if (!legacy && !isId(conceptId)) return refuse("Check the subsystem details.");
   }
   const concept = { ...target, conceptId: conceptId as string };
   if (action === "updateComponent") return { action, ...concept, ...componentFields(input) };
@@ -261,18 +283,11 @@ export function parseComponentChange(body: unknown): ComponentChange {
     if (items.length > MAX_COMPONENT_ITEMS) return refuse("This list is full.");
     return { action, ...concept, items: items.map((value: unknown) => {
       const item = record(value);
-      return { id: isId(item.id) ? item.id : refuse("Check the component details."), ...itemFields(item) };
+      return { id: isId(item.id) ? item.id : refuse("Check the subsystem details."), ...itemFields(item) };
     }) };
   }
   if (action === "removeItem" && isId(itemId)) return { action, ...concept, itemId };
   if (action === "setReady" && typeof input.ready === "boolean") return { action, ...target, ready: input.ready };
-  if (action === "addToBom" && isId(input.buildId)) {
-    const { buildId, itemIds } = input;
-    if (!Array.isArray(itemIds) || !itemIds.length || itemIds.length > MAX_COMPONENT_ITEMS || !itemIds.every(isId) || new Set(itemIds).size !== itemIds.length)
-      return refuse("Choose the parts to add.");
-    return { action, ...target, buildId, itemIds };
-  }
-  if (action === "removeFromBom") return { action, ...target };
   if (action === "deleteComponent") return { action, ...target };
-  return refuse("Check the component details.");
+  return refuse("Check the subsystem details.");
 }

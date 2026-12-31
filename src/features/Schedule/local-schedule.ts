@@ -1,7 +1,10 @@
 import { canBrowseBom } from "../Bom/access";
+import { loadLocalBom } from "../Bom/local-repository";
 import { chosenItems, readLocalComponents, saveLocalComponents, type SavedComponent } from "../ProjectComponents/component-storage";
+import { currentSupply } from "../ProjectComponents/components";
 import { localOpenFeedback } from "../ProjectComponents/feedback-storage";
 import { localProjectAccess, localSubsystems } from "../ProjectComponents/local-catalog";
+import { localParts } from "../ProjectComponents/local-parts";
 import { createLocalProjectRepository } from "../ProjectManagement/local-repository";
 import { ProjectRequestError } from "../ProjectManagement/repository";
 import type { Task } from "../ProjectManagement/types";
@@ -17,11 +20,16 @@ async function read(): Promise<Schedule> {
   if (!canBrowseBom({ viewerId, season, departments, canManageProjects: canManage })) throw new ProjectRequestError("Current season membership is required.", 403);
   const catalog = localSubsystems(workspace);
   const finish = localFinishDates(workspace);
+  const partOf = localParts((await loadLocalBom()).workspace);
   const projects = new Map(workspace.projects.map(project => [project.id, project]));
   const components = readLocalComponents().filter(item => projects.has(item.projectId)).map(({ id, projectId, subsystemId, readyAt, confirmations = [], ...saved }) => ({
-    id, projectId, readyAt, ...localConcepts({ id, projectId, subsystemId, readyAt, ...saved }), name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
+    id, projectId, subsystemId, readyAt, ...localConcepts({ id, projectId, subsystemId, readyAt, ...saved }), name: catalog.name(subsystemId), system: catalog.system(subsystemId), owners: catalog.owners(subsystemId),
     confirmations: confirmations.map(({ memberId, ...rest }) => ({ ...rest, name: workspace.members.find(member => member.id === memberId)?.name ?? null })),
     openFeedback: localOpenFeedback(id), due: finish.get(id)?.due ?? null, sources: [...new Set(chosenItems(saved).map(item => item.source))],
+    supplies: chosenItems(saved).map(({ id, description, quantity, source, supply: noted = "unchecked", deliveryOn = null, extra, placementId }) => {
+      const part = partOf(placementId), supply = currentSupply({ source, supply: noted, part });
+      return { id, name: part && description, quantity, source, supply, deliveryOn: supply === "ordered" ? deliveryOn : null, extra };
+    }),
   })).sort((a, b) => a.name.localeCompare(b.name));
   return {
     season, viewerId, closed: false, members: workspace.members.map(({ id, name }) => ({ id, name })), components,

@@ -7,6 +7,7 @@ export type StockReceipt = Receipt & { placementId: string; revisionId: string; 
 export type StockAction =
   | { action: "add"; location: string; quantity: number }
   | { action: "accept"; location: string; receiptId: string }
+  | { action: "move"; batchId: string; location: string }
   | { action: "consume"; batchId: string; quantity: number }
   | { action: "register"; batchId: string; serial: string }
   | { action: "install" | "remove" | "retire"; componentId: string };
@@ -57,6 +58,8 @@ export function stockState(movements: StockMovement[], at?: string) {
     const { id, action, revisionId, unit, placementId } = row;
     if (action === "add" || action === "accept") {
       batches.set(id, { id, revisionId, unit, placementId, at: row.at, location: row.location!, remaining: row.quantity });
+    } else if (action === "move") {
+      batches.get(row.batchId!)!.location = row.location!;
     } else if (action === "consume" || action === "register") {
       batches.get(row.batchId!)!.remaining -= row.quantity;
       if (action === "register") {
@@ -145,18 +148,19 @@ export function stockMovement(bom: BomWorkspace, view: StockView, input: unknown
       if (Date.parse(at) < Date.parse(receipt.receivedAt)) throw new BomError("Choose a time on or after delivery.");
       return { ...row, receiptId: receipt.id, quantity: quantity(receipt.quantity), location: field(change.location) };
     }
+    case "move":
     case "consume":
     case "register": {
       const batch = batches.find(b => b.id === stockId(change.batchId) && b.placementId === placementId);
       if (!batch) stale();
       const count = action === "consume" ? quantity(change.quantity) : 1;
-      if (count > batch.remaining) throw new BomError("This batch has too few units left.");
+      if (action !== "move" && count > batch.remaining) throw new BomError("This batch has too few units left.");
       if (at < batch.at) throw new BomError("Choose a time after the previous movement.");
       const serial = action === "register" ? field(change.serial) : null;
       if (serial && components.some(c => c.serial.toLowerCase() === serial.toLowerCase())) {
         throw new BomError("This serial number is already in use.");
       }
-      return { ...row, batchId: batch.id, serial, quantity: count, revisionId: batch.revisionId, unit: batch.unit };
+      return { ...row, batchId: batch.id, serial, location: action === "move" ? field(change.location) : null, quantity: count, revisionId: batch.revisionId, unit: batch.unit };
     }
     case "install":
     case "remove":

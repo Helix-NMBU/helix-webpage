@@ -1,10 +1,10 @@
-import { partsView } from "./parts-view";
+import { partsView, systemsMenu } from "./parts-view";
 import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
 async function seed(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   return page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
@@ -24,7 +24,7 @@ async function seed(page: Page) {
       version: 5, builds: [{ id: crypto.randomUUID(), name: "Prototype" }, { id: buildId, name: "Track car" }],
       revisions: [assembly, part], placements: [panel, plug],
     } }));
-    return { a: "/projects/" + first.id, b: "/projects/" + second.id, source: "/production/bom?build=" + buildId + "&placement=" + plug.id };
+    return { a: "/projects/" + first.id, b: "/projects/" + second.id, source: "/production/systems?view=list&build=" + buildId + "&placement=" + plug.id };
   });
 }
 
@@ -57,11 +57,11 @@ test("two projects share the exact build placement and preserve demand when unli
   await expect(plug.getByRole("link")).toHaveText(["Chassis and Body", "Integrate and Test the Car"]);
   await partsView(page, "Part");
   await expect(plug).toContainText("6 pcs");
-  await partsView(page, "Vehicle system");
+  await partsView(page, "System");
   await plug.getByRole("link", { name: "Chassis and Body" }).click();
   await expect(page).toHaveURL(a + "?tab=bom");
-  await expect(page.locator('a[aria-current="page"][href="/production/bom"]')).toBeVisible();
-  await page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" }).click();
+  await expect(page.locator('a[aria-current="page"][href="/production/systems"]')).toBeVisible();
+  await page.locator('a[href="' + source + '"]').filter({ hasText: "Systems" }).click();
   await expect(plug).toBeFocused();
   await plug.getByRole("link", { name: "Chassis and Body" }).press("Enter");
   const unlink = page.getByRole("button", { name: /Unlink placement · PLUG/ });
@@ -172,8 +172,8 @@ test("a task shares project placements and links back from both the build and th
   const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
   await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
   await expect(page).toHaveURL(task);
-  await expect(page.locator('a[aria-current="page"][href="/production/bom"]')).toBeVisible();
-  await expect(page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" })).toBeVisible();
+  await expect(page.locator('a[aria-current="page"][href="/production/systems"]')).toBeVisible();
+  await expect(page.locator('a[href="' + source + '"]').filter({ hasText: "Systems" })).toBeVisible();
   await page.goBack();
   await expect(plug).toBeFocused();
   await plug.getByRole("link", { name: "Confirm material delivery" }).click();
@@ -191,6 +191,8 @@ test("a task shares project placements and links back from both the build and th
   await page.goBack();
   await expect(taskLink).toBeFocused();
   await taskLink.click();
+  // The project has a button with the same name.
+  await expect(page).toHaveURL(task);
   await page.getByRole("button", { name: /Unlink placement · PLUG/ }).press("Enter");
   await expect(page.getByRole("link", { name: /PLUG · A/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /DASH · A/ })).toBeVisible();
@@ -296,7 +298,7 @@ test("a denied reverse index clears the build when returning from totals", async
     work.departments = [];
     localStorage.setItem(key, JSON.stringify(work));
   });
-  await partsView(page, "Vehicle system");
+  await partsView(page, "System");
   await expect(page).toHaveURL("/");
   await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
 });
@@ -314,7 +316,7 @@ async function failDirectoryReload(page: Page) {
 async function expectDirectoryCleared(page: Page) {
   await expect(page.getByText("Directory unavailable")).toBeVisible();
   await expect(page.getByText("Chassis and Body")).toHaveCount(0);
-  await expect(page.locator('a[href="/production/bom"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/production/systems"]')).toHaveCount(0);
 }
 
 for (const detail of ["project", "task"]) {
@@ -362,7 +364,7 @@ for (const read of ["build", "reverse index"]) {
     });
     await failDirectoryReload(page);
     if (read === "build") await page.getByRole("button", { name: "Refresh parts" }).click();
-    else await partsView(page, "Vehicle system");
+    else await partsView(page, "System");
     await expect(page).toHaveURL("/");
     await expectDirectoryCleared(page);
     await expect(page.getByText(/PLUG · A/)).toHaveCount(0);
@@ -390,7 +392,7 @@ test("Get started restores the task breadcrumb to the original build and placeme
   await expect(page).toHaveURL(source);
   const plug = page.getByRole("row").filter({ hasText: "PLUG · A" });
   await plug.getByRole("link", { name: "Confirm material delivery" }).press("Enter");
-  const back = page.locator('a[href="' + source + '"]').filter({ hasText: "Parts" });
+  const back = page.locator('a[href="' + source + '"]').filter({ hasText: "Systems" });
   await expect(back).toBeVisible();
   await finishTour(page);
   await expect(page).toHaveURL(task);

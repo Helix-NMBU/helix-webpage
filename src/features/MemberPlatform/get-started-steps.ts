@@ -29,9 +29,9 @@ const instructions: Record<TourId, { path?: string; title: string; detail: strin
     detail: "In Projects, search by name. Use the sliders to switch between list, board and timeline. Open a project to see its milestones and tasks.",
   },
   bom: {
-    path: "/production/bom",
+    path: "/production/systems",
     title: "Explore the car",
-    detail: "Under Engineering, open Parts. When a build is available, select it here. The table shows where parts go. In View settings, group by part to see how many you need.",
+    detail: "Under Engineering, open Systems to see the car and its subsystems. Switch to List and open a subsystem to see its parts.",
   },
   members: {
     path: "/members",
@@ -73,7 +73,7 @@ export function tourReturnPath(href: string, steps: { id: TourId }[]) {
   }
   if (path === "/calendar" && !allowed("calendar")) return "/";
   if (path === "/mail" && !allowed("inbox")) return "/";
-  if (path === instructions.bom.path && !allowed("bom")) return "/";
+  if ((path === instructions.bom.path || path === "/production/bom") && !allowed("bom")) return "/";
   if (!allowed("projects") && (isProjectTaskPath(path) ||
       /^\/(?:projects|tasks)(?:\/|$)/.test(path) ||
       /^\/departments\/[^/]+\/(?:projects|tasks)$/.test(path) ||

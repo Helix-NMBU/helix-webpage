@@ -1,10 +1,10 @@
-import { partsView } from "./parts-view";
+import { partsView, systemsMenu } from "./parts-view";
 import { finishTour } from "./finish-tour";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openBuild(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   await page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;
@@ -30,7 +30,7 @@ async function editWeight(page: Page, part: "PLUG" | "DASH") {
 test("weighs nested parts once, replaces them with measured assembly mass, and persists for readers", async ({ page }) => {
   test.setTimeout(90000);
   await openBuild(page);
-  const build = page.getByRole("region", { name: "Build weight" });
+  const build = page.getByRole("region", { name: "Car weight" });
   await expect(build).toContainText("1 unmeasured");
   const plug = page.getByRole("button", { name: /^Actions for PLUG/ });
   await plug.press("Enter");
@@ -56,7 +56,7 @@ test("weighs nested parts once, replaces them with measured assembly mass, and p
   await expect(build).toContainText("0 unmeasured");
   // The column shows the same total for the assembly, and for each part wherever it sits.
   await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toContainText("70 g");
-  await expect(page.getByRole("button", { name: /^Dashboard 2/ })).toContainText("70 g");
+  await expect(page.locator("[data-subsystem]").filter({ hasText: "Dashboard" })).toContainText("70 g");
   await partsView(page, "Part");
   await expect(page.getByRole("table", { name: "Totals" }).getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("60 g+6 g from target");
   await page.goto("/production/bom?memberRole=project_member");
@@ -108,7 +108,7 @@ test("retains a draft after stale writes and failed saves", async ({ page }) => 
   await expect(field).toHaveValue("12");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Build weight" })).toContainText("72 g");
+  await expect(page.getByRole("region", { name: "Car weight" })).toContainText("72 g");
 });
 
 test("keeps Bokmål controls reachable on a narrow screen", async ({ page }) => {
@@ -156,9 +156,9 @@ test("a background refresh cannot advance the weight draft version", async ({ pa
 test("Get started restores the selected build and its weights after pause and resume", async ({ page }) => {
   test.setTimeout(60000);
   await openBuild(page);
-  await expect(page.getByRole("region", { name: "Build weight" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Car weight" })).toBeVisible();
   const here = page.url();
   await finishTour(page);
   await expect(page).toHaveURL(here);
-  await expect(page.getByRole("region", { name: "Build weight" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Car weight" })).toBeVisible();
 });

@@ -10,6 +10,10 @@ export interface PlannedStep {
   waitsFor: string[];
   /** When the work began, for a step in progress. */
   startedOn: string | null;
+  /** It cannot start until the day after this one, when the last ordered part arrives. */
+  notBefore?: string | null;
+  /** The day it is known to finish, which replaces the working days as an estimate. */
+  until?: string | null;
 }
 export interface StepDates {
   /** First and last day, if everything goes as early as it can. */
@@ -72,10 +76,10 @@ function timings(steps: PlannedStep[], due: ReadonlyMap<string, string>, today: 
     else if (step.status === "in_progress") {
       const start = Math.min(step.startedOn ? workday(step.startedOn) : now, now);
       // Unfinished work takes at least the rest of today.
-      result = { start, end: Math.max(start + step.days, now + 1) };
+      result = { start, end: Math.max(step.until ? after(step.until) : start + step.days, now + 1) };
     } else {
-      const start = Math.max(now, ...step.waitsFor.flatMap(id => byId.get(id) ?? []).map(before => earliest(before).end));
-      result = { start, end: start + step.days };
+      const start = Math.max(now, step.notBefore ? after(step.notBefore) : now, ...step.waitsFor.flatMap(id => byId.get(id) ?? []).map(before => earliest(before).end));
+      result = { start, end: step.until ? Math.max(after(step.until), start + 1) : start + step.days };
     }
     early.set(step.id, result);
     return result;

@@ -8,7 +8,7 @@ import { useNotify } from "../../MemberPlatform/MemberNotifications";
 import { allowToastAction, revisionLabel } from "../BomForms";
 import { BomError } from "../model";
 import type { BomRevision } from "../types";
-import { focusBomTab } from "../focus";
+import { focusSystemsHeading } from "../focus";
 import { useWeightText } from "./copy";
 import type { Mass, Weight } from "./model";
 import { decimal, milligrams, type MassUnit } from "./rollup";
@@ -43,11 +43,11 @@ export function WeightEditor({ editor, saved, close, save, reload, pending }: {
       onCloseAutoFocus={event => {
         event.preventDefault();
         if (editor.trigger?.isConnected) editor.trigger.focus();
-        else focusBomTab();
+        else focusSystemsHeading();
       }}>
       <DialogHeader>
         <DialogTitle>{t("Edit weight")}</DialogTitle>
-        <DialogDescription>{revisionLabel(editor.revision)} · {t("Per {unit} for all uses of this revision in this build. Leave a field blank to clear it.", { unit: editor.unit })}</DialogDescription>
+        <DialogDescription>{revisionLabel(editor.revision)} · {t("Per {unit} for all uses of this revision in this car. Leave a field blank to clear it.", { unit: editor.unit })}</DialogDescription>
       </DialogHeader>
       <form ref={form} className="grid gap-4" onChange={() => { draft.current++; }} onSubmit={event => {
         event.preventDefault();

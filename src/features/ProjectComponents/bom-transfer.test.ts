@@ -11,7 +11,7 @@ const empty: BomWorkspace = {
   members: [{ id: owner, name: "Owner" }], builds: [{ id: buildId, name: "Car" }], revisions: [], placements: [], stages: {},
 };
 const item = (n: number, changes: Partial<ProjectItem> = {}): ProjectItem =>
-  ({ id: id(n), description: `Item ${n}`, quantity: 2, unitOre: "100", source: "make", supplier: "", link: null, extra: false, revisionId: null, part: null, ...changes });
+  ({ id: id(n), description: `Item ${n}`, quantity: 2, unitOre: "100", source: "make", supplier: "", link: null, extra: false, supply: "unchecked", deliveryOn: null, revisionId: null, part: null, ...changes });
 const component = (items: ProjectItem[], changes: Partial<ProjectComponent> = {}): ProjectComponent =>
   ({ id: id(5), subsystemId, name: "Uprights", owners: [{ memberId: owner, name: "Owner" }], description: "", link: "https://example.com/cad", readyAt: "2027-01-04", revision: 1, budget: null, items, concepts: [], ...changes });
 const numbers = (bom: BomWorkspace) => bom.placements.map(({ revisionId }) => bom.revisions.find(revision => revision.id === revisionId)!).map(part => `${part.partNumber} ${part.revision}`);
@@ -54,5 +54,5 @@ it("assigns nobody when several people share the subsystem, and refuses what the
   expect(() => addItemsToBom(empty, component(items), id(99), [id(10)])).toThrow();
   const first = addItemsToBom(empty, component(items), buildId, [id(10)]);
   for (const change of [() => addItemsToBom(first.bom, component(placed(items, first)), buildId, [id(10)]), () => removeItemsFromBom(first.bom, { items })])
-    expect(change).toThrow("Someone else changed this component.");
+    expect(change).toThrow("Someone else changed this subsystem.");
 });

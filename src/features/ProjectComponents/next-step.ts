@@ -1,12 +1,12 @@
-import { confirmRefusal, STAGES, type ScheduledComponent, type Step } from "../Schedule/schedule.js";
+import { confirmRefusal, STAGES, stageOf, type ScheduledComponent, type Step } from "../Schedule/schedule.js";
 import { isFinished } from "../Schedule/plan.js";
 import { fileRows, type ComponentFiles } from "./files.js";
 import type { LastYear } from "./last-year.js";
-import { isUndecided, type ProjectComponent } from "./components.js";
+import { isUndecided, supplyProgress, type ProjectComponent } from "./components.js";
 
 export const NEXT_STEPS = {
   lastYear: "Write down last year's approach", describe: "Describe your concept", cost: "Add cost estimates", feedback: "Go through the open comments", choose: "Choose a concept",
-  finish: "Finish design", bom: "Add to bill of materials", plan: "Confirm the plan", files: "Attach the missing files",
+  finish: "Finish design", check: "Check which parts to order", order: "Order the parts", delivery: "Add delivery dates", plan: "Confirm the plan", files: "Attach the missing files",
 } as const;
 /** What the owners of a component should do now. */
 export type NextStep =
@@ -16,9 +16,9 @@ export type NextStep =
   | { kind: "step"; id: string; title: string };
 
 /** The same rule on Home and on the page of the component. It is only a guide, and never stops the owners from doing something else first. */
-export function nextStep({ component, scheduled, steps, lastYear, files, hasBuild }: {
-  component: Pick<ProjectComponent, "readyAt" | "concepts" | "items">; scheduled: Pick<ScheduledComponent, "id" | "concepts" | "openFeedback">; steps: Step[];
-  lastYear: Pick<LastYear, "notes" | "link" | "previous">; files: ComponentFiles; hasBuild: boolean;
+export function nextStep({ component, scheduled, steps, lastYear, files }: {
+  component: Pick<ProjectComponent, "readyAt" | "concepts" | "items">; scheduled: Pick<ScheduledComponent, "id" | "openFeedback">; steps: Step[];
+  lastYear: Pick<LastYear, "notes" | "link" | "previous">; files: ComponentFiles;
 }): NextStep | null {
   const { readyAt, concepts, items } = component;
   const chosen = concepts.find(concept => concept.chosen);
@@ -32,10 +32,14 @@ export function nextStep({ component, scheduled, steps, lastYear, files, hasBuil
     if (scheduled.openFeedback) return { kind: "feedback" };
     return { kind: isUndecided(component) ? "choose" : "finish" };
   }
-  // Possible extras are only bought if there is money left.
-  if (hasBuild && items.some(item => !item.part && !item.extra)) return { kind: "bom" };
   const own = steps.filter(step => step.componentId === scheduled.id);
-  if (STAGES.some(stage => !confirmRefusal(scheduled, own, stage))) return { kind: "plan" };
+  const { unchecked, toOrder, undated } = supplyProgress(items);
+  // Components from before parts were checked can be on their way already.
+  const early = !own.some(step => ["production", "assembly"].includes(stageOf(step)) && !step.suggested);
+  if (early && unchecked) return { kind: "check" };
+  if (STAGES.some(stage => !confirmRefusal({ id: scheduled.id, readyAt, concepts: concepts.map(concept => ({ ...concept, stepId: null })), supplies: items }, own, stage))) return { kind: "plan" };
+  if (early && toOrder) return { kind: "order" };
+  if (early && undated) return { kind: "delivery" };
   if (chosen && fileRows(chosen.id, items, files).some(row => !row.complete)) return { kind: "files", conceptId: chosen.id };
   if (scheduled.openFeedback) return { kind: "feedback" };
   const open = own.filter(step => !isFinished(step.status) && !step.suggested);

@@ -14,7 +14,7 @@ export function weightKey(item: Reference) {
 }
 
 export function checkBuild(data: BomWorkspace, buildId: unknown): asserts buildId is string {
-  if (!data.builds.some(item => item.id === buildId)) throw new BomError("This build is no longer available.", 409);
+  if (!data.builds.some(item => item.id === buildId)) throw new BomError("This car is no longer available.", 409);
 }
 
 export function buildWeights(data: BomWorkspace, buildId: string, rows: Weight[]): Weights {
@@ -51,7 +51,7 @@ export function updateWeight(data: BomWorkspace, weights: Weights, body: unknown
   const key = weightKey({ revisionId, unit });
   const previous = weights.records.find(row => weightKey(row) === key);
   if (data.season !== season || data.version !== expectedBomVersion || (previous?.version ?? 0) !== expectedVersion) {
-    throw new BomError("The build or its weights changed. Reload before saving.", 409);
+    throw new BomError("The car or its weights changed. Reload before saving.", 409);
   }
   if (!data.revisions.some(item => item.id === revisionId) || !editableWeights(data, weights.buildId).has(key)) {
     throw new BomError("Editing requires access to every branch using this revision and unit.", 403);

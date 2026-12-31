@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { systemsMenu } from "./parts-view";
 
 async function seed(page: Page) {
   await page.goto("/production/bom");
-  await expect(page.getByRole("button", { name: "New build" })).toBeVisible();
+  await expect(systemsMenu(page)).toBeVisible();
   const projectId = await page.evaluate(() => {
     const { components } = JSON.parse(localStorage.getItem("helix-local-vehicle-catalog-v1")!);
     const subsystemId = components.find((item: { code: string }) => item.code === "LV-DASH").id;

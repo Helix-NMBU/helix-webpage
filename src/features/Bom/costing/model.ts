@@ -27,7 +27,7 @@ export type Summary = Pick<Report, "id" | "event" | "rules" | "frozenAt">;
 export type CostView = { bomVersion: number; reports: Summary[]; report: Report | null };
 
 function invalid(): never { throw new BomError("Check the report fields and evidence."); }
-function conflict(): never { throw new BomError("The build or report changed. Reload before saving.", 409); }
+function conflict(): never { throw new BomError("The car or report changed. Reload before saving.", 409); }
 
 export function costId(value: unknown): string {
   return bomId(value, "Check the report fields and evidence.");

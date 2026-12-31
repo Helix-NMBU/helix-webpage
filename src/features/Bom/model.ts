@@ -99,10 +99,6 @@ export function parseBomChange(value: unknown): BomChange {
   }
   const base = { season: field(body.season, "season", 32), expectedVersion };
   switch (action) {
-    case "create_build": {
-      const build = record(body.build);
-      return { ...base, action, build: { id: bomId(build.id), name: field(build.name, "build name", 120) } };
-    }
     case "add_revision":
       return { ...base, action, subsystemId: bomId(body.subsystemId), revision: parseRevision(body.revision) };
     case "place_revision":
@@ -231,14 +227,6 @@ export function applyBomChange(workspace: BomWorkspace, input: BomChange): BomWo
   if (workspace.version !== change.expectedVersion) return conflict();
   const next = { ...workspace, version: workspace.version + 1 };
   switch (change.action) {
-    case "create_build": {
-      if (!workspace.canManage) throw new BomError("Vehicle systems access is required to create builds.", 403);
-      if (workspace.builds.some(build => build.id === change.build.id)) return conflict();
-      if (workspace.builds.some(build => build.name.toLowerCase() === change.build.name.toLowerCase())) {
-        return invalid("This build name is already in use.");
-      }
-      return { ...next, builds: [...workspace.builds, change.build] };
-    }
     case "add_revision":
       requireEdit(workspace, change.subsystemId);
       return { ...next, revisions: addRevision(workspace, change.revision) };

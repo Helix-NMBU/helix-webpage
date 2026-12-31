@@ -98,8 +98,7 @@ beforeEach(async () => {
 });
 afterAll(() => db.close());
 
-const create = (n: number, expectedVersion: number) =>
-  ({ action: "create_build", build: { id: id(n), name: "Build " + n }, season: "S27", expectedVersion });
+const car = { id: id(10), name: "S27 car" }, spare = { id: id(11), name: "Spare" };
 const revision = (n: number, expectedVersion: number) => ({
   action: "add_revision", season: "S27", expectedVersion, subsystemId: dashboard,
   revision: { id: id(n), name: n === 20 ? "Dashboard" : "Connector", partNumber: n === 20 ? "D" : "C",
@@ -107,8 +106,9 @@ const revision = (n: number, expectedVersion: number) => ({
 });
 
 async function buildTree() {
-  await services.save("manager", create(10, 0));
-  await services.save("manager", create(11, 1));
+  // Older seasons can have more than one.
+  await db.query("insert into project_management.bom_builds(season_code,id,name) values('S27',$1,'S27 car'),('S27',$2,'Spare')", [id(10), id(11)]);
+  await db.exec("insert into project_management.bom_versions(season_code,version) values('S27',2)");
   await services.save("owner", revision(20, 2));
   await services.save("owner", revision(21, 3));
   const parent = { id: id(30), subsystemId: dashboard, buildId: id(10), revisionId: id(20),
@@ -121,16 +121,17 @@ async function buildTree() {
 
 it("protects both routes and prevents a viewer, recorded name or spoofed grant from writing", async () => {
   expect((await call("")).status).toBe(401);
-  expect((await call("member-local", create(10,0))).status).toBe(401);
+  expect((await call("member-local", revision(20,0))).status).toBe(401);
   expect((await call("outsider")).status).toBe(403);
-  expect((await call("manager", create(10,0), "10001")).status).toBe(413);
-  expect((await call("manager", { ...create(10,0), padding: "ø".repeat(5000) })).status).toBe(413);
+  expect((await call("manager", revision(20,0), "10001")).status).toBe(413);
+  expect((await call("manager", { ...revision(20,0), padding: "ø".repeat(5000) })).status).toBe(413);
   expect(await call("viewer")).toMatchObject({ status: 200, headers: { "Cache-Control": "no-store" }, result: { canManage: false, version: 0 } });
-  expect((await call("owner", { ...create(10,0), canManage: true })).status).toBe(403);
+  // Every season has its car already.
+  expect((await call("manager", { action: "create_build", build: spare, season: "S27", expectedVersion: 0 })).status).toBe(400);
   expect((await call("member", { ...revision(20,0), viewerId: owner.userId, editableSubsystemIds: [dashboard] })).status).toBe(403);
   expect((await call("viewer", revision(20,0))).status).toBe(403);
   expect((await call("owner", { ...revision(20,0), subsystemId: other })).status).toBe(403);
-  expect((await call("manager", create(10,0))).status).toBe(200);
+  expect((await call("manager", revision(20,0))).status).toBe(200);
   const { rows } = await db.query(`select relname from pg_class where relnamespace='project_management'::regnamespace
     and relkind='r' and relname like 'bom_%' and (not relrowsecurity or has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))`);
   expect(rows).toEqual([]);
@@ -140,7 +141,7 @@ it("keeps existing placements pinned after adding revision B, even in another pr
   const { parent, child } = await buildTree();
   await services.save("owner", revision(22,6));
   const saved = await services.load("member");
-  expect(saved.builds).toEqual([create(10,0).build, create(11,1).build]);
+  expect(saved.builds).toEqual([car, spare]);
   expect(saved.revisions).toContainEqual(revision(22,6).revision);
   expect(saved.placements).toEqual([parent, child]);
   expect(saved.subsystems.find(s => s.id === dashboard)?.owners).toContainEqual({ memberId: owner.userId, name: owner.name });
@@ -165,17 +166,17 @@ it("checks both sides of a move and preserves the whole previous tree on invalid
 });
 
 it("rejects duplicate submissions, revoked access, a closed season and stale season IDs", async () => {
-  const results = await Promise.all([call("manager", create(10,0)), call("manager", create(11,0))]);
+  const results = await Promise.all([call("manager", revision(20,0)), call("manager", revision(21,0))]);
   expect(results.map(r => r.status).sort()).toEqual([200,409]);
   await db.query("update project_management.department_members set access_level='viewer' where member_id=$1", [owner.userId]);
   expect((await call("owner", revision(20,1))).status).toBe(403);
   await db.query('update neon_auth."user" set banned=true where id=$1', [owner.userId]);
   expect((await call("owner")).status).toBe(403);
   await db.exec("update finance.seasons set status='closed' where code='S27'");
-  expect((await call("manager", create(12,1))).status).toBe(409);
+  expect((await call("manager", revision(22,1))).status).toBe(409);
   await db.exec(`update finance.settings set setting_value='"S28"' where setting_key='current_season'`);
-  expect(await services.load("manager")).toMatchObject({ season: "S28", builds: [], version: 0 });
-  expect((await call("manager", create(12,0))).status).toBe(409);
+  expect(await services.load("manager")).toMatchObject({ season: "S28", version: 0 });
+  expect((await call("manager", revision(22,0))).status).toBe(409);
 });
 
 it("explains how to retain a subsystem referenced by the BOM", async () => {
@@ -293,7 +294,8 @@ it("links shared placements only under current project permissions, including th
 });
 
 it("requires authenticated current-season membership and Vehicle systems edit access to log runs", async () => {
-  await services.save("manager", create(10, 0));
+  await db.query("insert into project_management.bom_builds(season_code,id,name) values('S27',$1,'S27 car')", [id(10)]);
+  await db.exec("insert into project_management.bom_versions(season_code,version) values('S27',1)");
   const query = { view: "bom-testing", buildId: id(10) };
   const body = { action: "record", id: id(900), season: "S27", buildId: id(10),
     expectedVersion: 1, expectedCount: 0, expectedStock: 0, canManage: true,

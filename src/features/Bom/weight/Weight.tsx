@@ -23,7 +23,7 @@ export function WeightValue({ total }: { total: Total | undefined }) {
 
 /** One line for a heading. The parts below it show what is estimated. */
 export function SubsystemWeight({ total }: { total: Total | undefined }) {
-  return total && total.current !== null ? <span className="mr-3">{grams(total.current)}</span> : null;
+  return total && total.current !== null ? <>{grams(total.current)}</> : null;
 }
 
 export function BuildWeight({ weights: { total } }: { weights: BuildWeights }) {
@@ -36,8 +36,8 @@ export function BuildWeight({ weights: { total } }: { weights: BuildWeights }) {
     ["Target", show(target)],
     ["Variance", current === null || target === null ? t("Unknown") : signed(current - target)],
   ];
-  return <section aria-label={t("Build weight")} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 px-2 pb-1 text-sm tabular-nums">
-    <h3 className="font-medium">{t("Build weight")}</h3>
+  return <section aria-label={t("Car weight")} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 px-2 pb-1 text-sm tabular-nums">
+    <h3 className="font-medium">{t("Car weight")}</h3>
     <dl className="flex flex-wrap gap-x-5 gap-y-1">{values.map(([label, value]) => <div key={label} className="flex gap-1.5">
       <dt className="text-muted-foreground">{t(label)}</dt><dd>{value}</dd>
     </div>)}</dl>

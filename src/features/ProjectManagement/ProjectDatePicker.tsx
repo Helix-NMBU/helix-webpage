@@ -11,6 +11,7 @@ import { ProjectCalendar, projectCalendarMonth } from "./ProjectCalendar";
 export function ProjectDatePicker({
   id,
   label,
+  placeholder = label,
   value,
   onChange,
   minimum = "2000-01-01",
@@ -22,6 +23,8 @@ export function ProjectDatePicker({
 }: {
   id: string;
   label: string;
+  /** Shown without a date, when the label is too long for it. */
+  placeholder?: string;
   value: string | null;
   onChange: (value: string | null) => void;
   minimum?: string;
@@ -34,12 +37,15 @@ export function ProjectDatePicker({
   const [open, setOpen] = useState(false);
   const initialMonth = projectCalendarMonth(value ?? osloDate(), minimum, maximum);
   const [month, setMonth] = useState(initialMonth);
+  // Kept while the field is open, because a new value from outside would clear a half-typed year.
+  const [typed, setTyped] = useState<string>();
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         if (!disabled) {
           setOpen(next);
+          setTyped(undefined);
           if (next) setMonth(initialMonth);
         }
       }}
@@ -54,7 +60,7 @@ export function ProjectDatePicker({
           className={inline ? "-mx-2 h-8 gap-2 px-2 font-normal" : "h-8 gap-2 rounded-full bg-muted/40 px-3 font-normal shadow-none"}
         >
           <IconCalendar className="size-3.5 text-muted-foreground" aria-hidden="true" />
-          {value ? (showYear ? formatDate(value) : shortDate(value)) : label}
+          {value ? (showYear ? formatDate(value) : shortDate(value)) : placeholder}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -71,11 +77,14 @@ export function ProjectDatePicker({
           type="date"
           min={minimum}
           max={maximum}
-          value={value ?? ""}
+          value={typed ?? value ?? ""}
           disabled={disabled}
           required={required}
           onChange={(event) => {
             const next = event.target.value;
+            setTyped(next || undefined);
+            // The first digits of a year read as year 2, 20 and 202.
+            if (next.startsWith("0")) return;
             onChange(next || null);
             if (next) setMonth(projectCalendarMonth(next, minimum, maximum));
           }}

@@ -20,7 +20,7 @@ describe("Get started", () => {
     "/%63alendar", "/MAIL/", "/members/record/projects",
     "/calendar?date=2026-12-21", "/mail/#thread", "/tasks?view=board", "/tasks/record",
     "/projects", "/projects/record?tab=tasks#work", "/production/tasks", "/business/projects",
-    "/departments/team/tasks", "/departments/team/projects", "/production/bom?build=car&placement=part",
+    "/departments/team/tasks", "/departments/team/projects", "/production/bom?build=car&placement=part", "/production/systems?view=list",
   ])("restores %s only while the corresponding step is available", href => {
     const before = tourSteps(resolveFeatureToggles({}), { ...directory, projectAccess: true, canManageProjects: true });
     const after = tourSteps(resolveFeatureToggles({ calendar: false, inbox: false }), directory);

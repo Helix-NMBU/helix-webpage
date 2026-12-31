@@ -12,6 +12,7 @@ import type { StockAction, StockChange, StockView } from "./model";
 export const movementLabels = {
   add: "Add existing stock",
   accept: "Accept delivery",
+  move: "Move stock",
   consume: "Consume stock",
   register: "Register serial",
   install: "Install component",
@@ -80,7 +81,7 @@ function MovementForm({ draft, view, options, placementId, busy, reload, save, c
     }}>
     {options && <Choice label="Placement" value={designChanged || reload ? "" : target} options={reload ? [] : options}
       onChange={value => { invalidate(); setTarget(value); }} />}
-    {(action === "add" || action === "accept") && <Label className="grid gap-2">
+    {(action === "add" || action === "accept" || action === "move") && <Label className="grid gap-2">
       {t("Storage location")}<Input name="location" maxLength={80} required autoComplete="off" />
     </Label>}
     {(action === "add" || action === "consume") && <Label className="grid gap-2">

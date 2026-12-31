@@ -23,14 +23,14 @@ describe("sidebar destination", () => {
   it("restores authorized BOM origins for both details, including the exact source placement", () => {
     const directory = directoryFixture();
     directory.season = directory.projects[0].season;
-    const href = "/production/bom?build=car&placement=part";
+    const href = "/production/systems?view=list&build=car&placement=part";
     const project = "/projects/" + directory.projects[0].id;
     for (const path of [project, "/tasks/example"]) {
       expect(sidebarDestination(path, href, directory)).toEqual({
-        activeUrl: "/production/bom", breadcrumb: { href, label: "Parts" },
+        activeUrl: "/production/systems", breadcrumb: { href, label: "Systems" },
       });
       expect(sidebarDestination(path, href, { ...directory, departments: [], canManageProjects: false }).activeUrl)
-        .not.toBe("/production/bom");
+        .not.toBe("/production/systems");
     }
     expect(sidebarDestination(project, href, { ...directory, season: "S99" }).activeUrl).toBe("/projects");
   });
@@ -54,14 +54,14 @@ describe("sidebar destination", () => {
     expect(sidebarDestination(detail, partner, directory).activeUrl).toBe("/projects");
   });
 
-  it("keeps permitted team tasks under Teams and the catalogue under Schedule", () => {
+  it("keeps permitted team tasks under Teams and the catalogue under Systems", () => {
     const directory = directoryFixture();
     const href = "/departments/mechanical-and-production/tasks?view=board#review";
     expect(sidebarDestination("/tasks/record", href, directory)).toMatchObject({ activeUrl: "/departments", breadcrumb: { href } });
     expect(sidebarDestination("/tasks/record", href, { ...directory, departments: [] }).activeUrl).toBe("/tasks");
     const catalog = "/departments/management/vehicle-systems";
     expect(sidebarDestination(catalog, undefined, directory)).toEqual({
-      activeUrl: "/production/schedule", breadcrumb: { href: "/production/schedule", label: "Schedule" },
+      activeUrl: "/production/systems", breadcrumb: { href: "/production/systems", label: "Systems" },
     });
     expect(sidebarDestination("/members/example/projects", null).activeUrl).toBe("/members");
     expect(sidebarDestination("/finance/budgets/finance", null).activeUrl).toBe("/finance/budgets");

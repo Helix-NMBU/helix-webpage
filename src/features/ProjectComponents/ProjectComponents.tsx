@@ -32,14 +32,14 @@ export function ProjectComponents({ project, directory, repository }: { project:
   return <section aria-label={t("Design")} aria-busy={busy} className="max-w-4xl">
     {!data ? failed
       ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button>
-      : <RowsSkeleton label={t("Loading components")} columns={4} rows={4} />
+      : <RowsSkeleton label={t("Loading subsystems")} columns={4} rows={4} />
       : <div className="space-y-4">
         <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 className="flex items-baseline gap-2 text-base font-medium">{t("Components")}
+          <h2 className="flex items-baseline gap-2 text-base font-medium">{t("Subsystems")}
             {data.components.length > 0 && <span className="text-xs font-normal tabular-nums text-muted-foreground">{data.components.length}</span>}</h2>
           {!data.closed && (data.choices.length > 0 || data.managesCatalog && data.access === "manage") && <AddComponent choices={data.choices} managesCatalog={data.managesCatalog} onAdd={id => void add(id)} />}
         </div>
-        {data.components.length ? <Table aria-label={t("Components")} className="[&_td]:h-10 [&_td]:py-0">
+        {data.components.length ? <Table aria-label={t("Subsystems")} className="[&_td]:h-10 [&_td]:py-0">
           <TableHeader><TableRow className="hover:bg-transparent">
             <TableHead className="w-full">{t("Name")}</TableHead><TableHead>{t("Owners")}</TableHead><TableHead>{t("Status")}</TableHead><TableHead className="text-right">{t("Cost")}</TableHead>
           </TableRow></TableHeader>
@@ -53,8 +53,8 @@ export function ProjectComponents({ project, directory, repository }: { project:
             <TableCell colSpan={3}>{t("Total")}</TableCell><TableCell className="text-right tabular-nums">{formatNok(totals.expected).replace(/,00$/, "")}</TableCell>
           </TableRow></TableFooter>}
         </Table> : <div className="py-10 text-center text-sm text-muted-foreground">
-          <p>{t("No components yet")}</p>
-          {data.access === "member" && !data.choices.length && <p>{t("Management assigns them in Vehicle systems.")}</p>}
+          <p>{t("No subsystems yet")}</p>
+          {data.access === "member" && !data.choices.length && <p>{t("Management assigns them in Edit systems.")}</p>}
         </div>}
       </div>}
   </section>;

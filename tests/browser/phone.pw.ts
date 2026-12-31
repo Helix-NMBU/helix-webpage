@@ -185,7 +185,7 @@ test("a phone opens the files attached to a task but does not change them", asyn
 });
 
 test("other addresses show the desktop message without loading their page", async ({ page }) => {
-  for (const path of ["/finance", "/recruiting", "/production/bom", "/calendar", "/projects", "/settings"]) {
+  for (const path of ["/finance", "/recruiting", "/production/systems", "/calendar", "/projects", "/settings"]) {
     apiRequests.length = 0;
     const modules: string[] = [];
     const record = (request: { url: () => string }) => { modules.push(new URL(request.url()).pathname); };

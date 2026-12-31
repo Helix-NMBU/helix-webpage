@@ -5,7 +5,7 @@ import { projectError } from "./project-management-service.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const refusals: Record<string, [number, string]> = {
-  component_files_forbidden: [403, "You cannot change the files of this component."],
+  component_files_forbidden: [403, "You cannot change the files of this subsystem."],
   component_files_season_closed: [409, "This season is closed."],
   component_files_unavailable: [404, "This file or concept was removed. Reload the page."],
   component_files_concept_closed: [409, "A concept is already chosen. Reopen the choice first."],

@@ -66,10 +66,6 @@ export async function readBomWorkspace(db: CvDatabase, identity: WorkspaceIdenti
 async function persist(db: CvDatabase, change: BomChange, before: BomWorkspace, after: BomWorkspace) {
   const season = before.season;
   switch (change.action) {
-    case "create_build":
-      await db.query("insert into project_management.bom_builds(season_code,id,name) values ($1,$2,$3)",
-        [season, change.build.id, change.build.name]);
-      break;
     case "add_revision": {
       const r = change.revision;
       await db.query(`insert into project_management.bom_revisions

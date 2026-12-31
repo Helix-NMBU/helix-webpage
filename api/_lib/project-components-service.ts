@@ -1,7 +1,7 @@
 import { BomError } from "../../src/features/Bom/model.js";
-import { addItemsToBom, removeItemsFromBom } from "../../src/features/ProjectComponents/bom-transfer.js";
+import { addItemsToBom, movingParts, removeItemsFromBom } from "../../src/features/ProjectComponents/bom-transfer.js";
 import {
-  changesPlan, ComponentInputError, parseComponentChange, type ComponentChange, type MemberComponent, type ProjectComponents,
+  changesPlan, ComponentInputError, itemsToPlace, parseComponentChange, type MemberComponent, type ProjectComponents,
 } from "../../src/features/ProjectComponents/components.js";
 import type { ComponentFiles } from "../../src/features/ProjectComponents/files.js";
 import type { LastYear } from "../../src/features/ProjectComponents/last-year.js";
@@ -17,22 +17,23 @@ import { projectError } from "./project-management-service.js";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const refusals: Record<string, [number, string]> = {
-  component_forbidden: [403, "You cannot make this change to the component."],
-  component_unavailable: [404, "This component or item was removed. Reload the components."],
-  component_conflict: [409, "Someone else changed this component. Check the latest version and try again."],
+  component_forbidden: [403, "You cannot make this change to the subsystem."],
+  component_unavailable: [404, "This subsystem or item was removed. Reload the subsystems."],
+  component_conflict: [409, "Someone else changed this subsystem. Check the latest version and try again."],
   component_season_closed: [409, "This season is closed."],
   component_ready: [409, "The design is finished. Reopen it before changing it."],
-  component_in_budget: [409, "This component is in the project budget. The project lead must remove it there first."],
-  component_in_bom: [409, "This component is in the bill of materials. Remove it there first."],
+  component_in_budget: [409, "This subsystem is in the project budget. The project lead must remove it there first."],
+  component_in_bom: [409, "Reopen the design before deleting this."],
+  component_car_missing: [409, "This season has no car yet. Try again."],
   component_not_ready: [409, "Finish the design first."],
   component_concept_undecided: [409, "Choose a concept first."],
   component_concept_closed: [409, "A concept is already chosen. Reopen the choice first."],
-  component_items_required: [400, "Add what the component needs before finishing the design."],
+  component_items_required: [400, "Add what the subsystem needs before finishing the design."],
   component_prices_required: [400, "Add the missing prices before finishing the design."],
-  component_exists: [409, "This component is already in the project."],
-  component_subsystem: [400, "You cannot add this component. Reload the components."],
+  component_exists: [409, "This subsystem is already in the project."],
+  component_subsystem: [400, "You cannot add this subsystem. Reload the subsystems."],
   component_limit: [400, "This list is full."],
-  component_budget_missing: [409, "Create the project budget before adding components."],
+  component_budget_missing: [409, "Create the project budget before adding subsystems."],
   component_budget_closed: [409, "The budget is not open for editing."],
 };
 
@@ -66,47 +67,55 @@ async function withNextSteps(db: CvDatabase, actor: WorkspaceIdentity, own: Omit
     const component = project?.components.find(entry => entry.id === item.id), scheduled = schedule?.components.find(entry => entry.id === item.id);
     const { lastYear, files } = records.rows.find(entry => entry.id === item.id) ?? {};
     const next = schedule && project && component && scheduled && lastYear && files && canPlan(schedule, scheduled)
-      ? nextStep({ component, scheduled, steps: schedule.steps, lastYear, files, hasBuild: project.builds.length > 0 }) : null;
+      ? nextStep({ component, scheduled, steps: schedule.steps, lastYear, files }) : null;
     return { ...item, next };
   });
 }
 
-type BomComponentChange = Extract<ComponentChange, { action: "addToBom" | "removeFromBom" }>;
-/** Moves the parts, their project links and the component in one transaction, under the same lock as every other change to them. */
-async function changeBom(db: CvDatabase, actor: WorkspaceIdentity, projectId: string, change: BomComponentChange) {
-  await lockBomWorkspace(db, actor);
-  const scope = await readComponents(db, actor, projectId);
-  if (!scope || scope.access === "view") throw new Error("component_forbidden");
-  if (scope.closed) throw new Error("component_season_closed");
-  const component = scope.components.find(item => item.id === change.componentId);
+async function findComponent(db: CvDatabase, actor: WorkspaceIdentity, projectId: string, componentId: string) {
+  const component = (await readComponents(db, actor, projectId))?.components.find(item => item.id === componentId);
   if (!component) throw new Error("component_unavailable");
-  if (component.revision !== change.expectedRevision) throw new Error("component_conflict");
-  const before = await readBomWorkspace(db, actor);
-  const { season } = before;
-  if (change.action === "addToBom") {
-    if (!component.readyAt) throw new Error("component_not_ready");
-    const { bom, revisions, placements, items } = addItemsToBom(before, component, change.buildId, change.itemIds);
-    await db.query(`insert into project_management.bom_revisions(season_code,id,kind,part_number,revision,name,source,drawing_url)
-      select $1,r.id,r.kind,r."partNumber",r.revision,r.name,r.source,r."drawingUrl" from jsonb_to_recordset($2::jsonb)
-        as r(id uuid,kind text,"partNumber" text,revision text,name text,source text,"drawingUrl" text)`, [season, JSON.stringify(revisions)]);
-    await db.query(`insert into project_management.bom_placements(season_code,id,build_id,subsystem_id,revision_id,quantity,unit,owner_id)
-      select $1,p.id,p."buildId",p."subsystemId",p."revisionId",p.quantity,p.unit,p."ownerId" from jsonb_to_recordset($2::jsonb)
-        as p(id uuid,"buildId" uuid,"subsystemId" uuid,"revisionId" uuid,quantity integer,unit text,"ownerId" uuid)`, [season, JSON.stringify(placements)]);
-    await db.query(`update project_management.project_component_items i set revision_id=c."revisionId",placement_id=c."placementId"
-      from jsonb_to_recordset($1::jsonb) as c("itemId" uuid,"revisionId" uuid,"placementId" uuid) where i.id=c."itemId"`, [JSON.stringify(items)]);
-    // Purchases are tied to a part through its project.
-    await db.query("insert into project_management.bom_project_links(season_code,project_id,placement_id) select $1,$2,unnest($3::uuid[])",
-      [season, projectId, placements.map(placement => placement.id)]);
-    await saveBomVersion(db, bom);
-  } else {
-    const { bom, placementIds } = removeItemsFromBom(before, component);
-    await db.query("delete from project_management.bom_project_links where season_code=$1 and project_id=$2 and placement_id=any($3::uuid[])", [season, projectId, placementIds]);
-    await db.query("delete from project_management.bom_placements where season_code=$1 and id=any($2::uuid[])", [season, placementIds]);
-    await saveBomVersion(db, bom);
-  }
+  return component;
+}
+async function raiseProjectLinks(db: CvDatabase, season: string, projectId: string) {
   await db.query(`insert into project_management.bom_project_versions(season_code,project_id,version) values($1,$2,1)
     on conflict(season_code,project_id) do update set version=bom_project_versions.version+1`, [season, projectId]);
-  await db.query("update project_management.project_components set revision=revision+1 where id=$1", [component.id]);
+}
+/** The parts of a finished design join the car. Runs after the change that decides who may do it, under the same lock. */
+async function placeParts(db: CvDatabase, actor: WorkspaceIdentity, projectId: string, componentId: string) {
+  const component = await findComponent(db, actor, projectId, componentId);
+  const itemIds = itemsToPlace(component).map(item => item.id);
+  if (!itemIds.length) return;
+  const before = await readBomWorkspace(db, actor);
+  const { season, builds: [car] } = before;
+  if (!car) throw new Error("component_car_missing");
+  const { bom, revisions, placements, items } = addItemsToBom(movingParts(before, component.subsystemId), component, car.id, itemIds);
+  await db.query(`insert into project_management.bom_revisions(season_code,id,kind,part_number,revision,name,source,drawing_url)
+    select $1,r.id,r.kind,r."partNumber",r.revision,r.name,r.source,r."drawingUrl" from jsonb_to_recordset($2::jsonb)
+      as r(id uuid,kind text,"partNumber" text,revision text,name text,source text,"drawingUrl" text)`, [season, JSON.stringify(revisions)]);
+  await db.query(`insert into project_management.bom_placements(season_code,id,build_id,subsystem_id,revision_id,quantity,unit,owner_id)
+    select $1,p.id,p."buildId",p."subsystemId",p."revisionId",p.quantity,p.unit,p."ownerId" from jsonb_to_recordset($2::jsonb)
+      as p(id uuid,"buildId" uuid,"subsystemId" uuid,"revisionId" uuid,quantity integer,unit text,"ownerId" uuid)`, [season, JSON.stringify(placements)]);
+  await db.query(`update project_management.project_component_items i set revision_id=c."revisionId",placement_id=c."placementId"
+    from jsonb_to_recordset($1::jsonb) as c("itemId" uuid,"revisionId" uuid,"placementId" uuid) where i.id=c."itemId"`, [JSON.stringify(items)]);
+  // The order status is kept while a design is open again.
+  await db.query("select project_management.follow_item_supply($1::uuid[])", [itemIds]);
+  // Purchases are tied to a part through its project.
+  await db.query("insert into project_management.bom_project_links(season_code,project_id,placement_id) select $1,$2,unnest($3::uuid[])",
+    [season, projectId, placements.map(placement => placement.id)]);
+  await saveBomVersion(db, bom);
+  await raiseProjectLinks(db, season, projectId);
+}
+/** The parts leave the car while the design is changed, and keep their numbers. The change that follows checks who may do it. */
+async function takeParts(db: CvDatabase, actor: WorkspaceIdentity, projectId: string, componentId: string) {
+  const component = await findComponent(db, actor, projectId, componentId);
+  if (!component.items.some(item => item.part)) return;
+  const before = await readBomWorkspace(db, actor);
+  const { bom, placementIds } = removeItemsFromBom(movingParts(before, component.subsystemId), component);
+  await db.query("delete from project_management.bom_project_links where season_code=$1 and project_id=$2 and placement_id=any($3::uuid[])", [before.season, projectId, placementIds]);
+  await db.query("delete from project_management.bom_placements where season_code=$1 and id=any($2::uuid[])", [before.season, placementIds]);
+  await saveBomVersion(db, bom);
+  await raiseProjectLinks(db, before.season, projectId);
 }
 
 export function createProjectComponentsService(deps: BomDependencies) {
@@ -119,14 +128,21 @@ export function createProjectComponentsService(deps: BomDependencies) {
         const scope = [actor.userId, actor.googleSub, actor.email, projectId];
         if (body !== undefined) {
           const change = parseComponentChange(body);
-          if (change.action === "addToBom" || change.action === "removeFromBom") {
-            await withErrors(() => deps.transaction(db => changeBom(db, actor, projectId, change)));
+          if (change.action === "setSupply") {
+            await withErrors(() => deps.transaction(async db => {
+              await lockBomWorkspace(db, actor);
+              await db.query("select project_management.set_item_supply($1::uuid,$2,$3,$4::uuid,$5::jsonb)", [...scope, JSON.stringify(change)]);
+              // A possible extra joins the car now, and so do parts from designs that were finished before this was automatic.
+              await placeParts(db, actor, projectId, change.componentId);
+            }));
           } else if (changesPlan(change)) {
             await withErrors(() => deps.transaction(async db => {
-              // The database checks access and the revision, and takes the lock that every change to the steps uses.
-              await db.query("select pg_advisory_xact_lock(72704,12)");
+              // The database checks access and the revision. The lock is the one that every change to the steps and parts uses.
+              await lockBomWorkspace(db, actor);
+              if (change.action === "setReady" && !change.ready) await takeParts(db, actor, projectId, change.componentId);
               await withComponentSteps(db, actor, change.componentId, () =>
                 db.query("select project_management.change_project_component($1::uuid,$2,$3,$4::uuid,$5::jsonb)", [...scope, JSON.stringify(change)]));
+              if (change.action === "setReady" && change.ready) await placeParts(db, actor, projectId, change.componentId);
             }));
           } else {
             const routine = change.action === "addToBudget" ? "add_components_to_budget" : "change_project_component";
@@ -134,7 +150,7 @@ export function createProjectComponentsService(deps: BomDependencies) {
           }
         }
         const components = await readComponents(deps.db, actor, projectId);
-        if (!components) throw new MemberCvError(403, "You do not have access to these components.");
+        if (!components) throw new MemberCvError(403, "You do not have access to these subsystems.");
         return components;
       } catch (error) { return fail(error); }
     },

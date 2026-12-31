@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { CARD, cardHeight, carChain, layoutCar, linePath, NODE, stageId, stagesOf, type CarLayout } from "./car-layout";
 import { STAGES, type ScheduledComponent, type Step } from "./schedule";
 
-const component = (id: string, system: string): ScheduledComponent => ({ id, system, name: id, projectId: "p", owners: [], readyAt: "2027-01-01", due: "2027-02-01", sources: ["make"], concepts: [], choiceStepId: null, confirmations: [], openFeedback: 0 });
+const component = (id: string, system: string): ScheduledComponent => ({ id, subsystemId: id, system, name: id, projectId: "p", owners: [], readyAt: "2027-01-01", due: "2027-02-01", sources: ["make"], supplies: [], concepts: [], choiceStepId: null, confirmations: [], openFeedback: 0 });
 const step = (id: string, componentId: string, type: Step["type"], waitsFor: string[] = []): Step => ({ id, componentId, waitsFor, title: id, type, days: 1, machine: "", assigneeIds: [], revision: 1, status: "todo", startedOn: null, suggested: false });
 const car = {
   components: [component("uprights", "Suspension"), component("wing", "Aero"), component("hubs", "Suspension"), component("seat", "Cockpit")],

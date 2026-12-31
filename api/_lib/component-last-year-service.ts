@@ -21,7 +21,7 @@ export function createLastYearService(deps: { db: CvDatabase; authenticate(token
       if (body !== undefined) await deps.db.query("select project_management.change_component_last_year($1::uuid,$2,$3,$4::uuid,$5::jsonb)", [...scope, JSON.stringify(parseLastYearChange(body))]);
       const lastYear = (await deps.db.query<{ last_year: LastYear | null }>(
         "select project_management.read_component_last_year($1::uuid,$2,$3,$4::uuid) as last_year", scope)).rows[0]?.last_year;
-      if (!lastYear) throw new MemberCvError(403, "You do not have access to this component.");
+      if (!lastYear) throw new MemberCvError(403, "You do not have access to this subsystem.");
       return lastYear;
     } catch (error) {
       if (error instanceof ComponentInputError) throw new MemberCvError(400, error.message);

@@ -23,7 +23,7 @@ export const tourNorwegian: Record<string, string> = {
   "Follow a project": "Følg et prosjekt",
   "In Projects, search by name. Use the sliders to switch between list, board and timeline. Open a project to see its milestones and tasks.": "Søk etter navn i Prosjekter. Bruk glidebryterne for å bytte mellom liste, tavle og tidslinje. Åpne et prosjekt for å se milepæler og oppgaver.",
   "Explore the car": "Utforsk bilen",
-  "Under Engineering, open Parts. When a build is available, select it here. The table shows where parts go. In View settings, group by part to see how many you need.": "Åpne Deler under Teknisk. Velg et tilgjengelig bygg her. Tabellen viser hvor delene sitter. Grupper etter del i Visningsinnstillinger for å se hvor mange du trenger.",
+  "Under Engineering, open Systems to see the car and its subsystems. Switch to List and open a subsystem to see its parts.": "Åpne Systemer under Teknisk for å se bilen og delsystemene. Bytt til Liste og åpne et delsystem for å se delene.",
   "Find a teammate": "Finn en lagkamerat",
   "Search Members by name and open a profile to see their departments. Favorites narrows the directory to people you’ve starred.": "Søk etter navn i Medlemmer og åpne en profil for å se avdelingene. Favoritter viser bare dem du har stjernemerket.",
   "Make the workspace yours": "Tilpass arbeidsområdet",

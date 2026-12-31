@@ -37,9 +37,8 @@ const edit = (placement: BomPlacement) => ({ ...base, action: "edit_placement" a
 const remove = (item: BomPlacement) => ({ ...base, action: "remove_placement" as const, id: item.id });
 
 describe("season bill of materials", () => {
-  it("creates independent builds and keeps both pinned when adding another revision", () => {
-    let state = applyBomChange(empty, { ...base, action: "create_build", build });
-    state = applyBomChange(state, { ...base, expectedVersion: 1, action: "create_build", build: spare });
+  it("keeps both builds pinned when adding another revision", () => {
+    let state: BomWorkspace = { ...empty, version: 2, builds: [build, spare] };
     state = applyBomChange(state, { ...base, expectedVersion: 2, action: "add_revision", subsystemId, revision: board });
     state = applyBomChange(state, { ...base, expectedVersion: 3, action: "place_revision", placement: root });
     const duplicate = { ...root, id: id(20), buildId: spare.id };
@@ -58,7 +57,6 @@ describe("season bill of materials", () => {
     expect(canEditSubsystem({ ...assigned, editableSubsystemIds: [other] }, other)).toBe(false);
     expect(canEditSubsystem({ ...assigned, subsystems: [{ ...assigned.subsystems[0], archived: true }] }, subsystemId)).toBe(false);
     expect(() => applyBomChange({ ...assigned, editableSubsystemIds: [] }, remove(child))).toThrow(expect.objectContaining({ status: 403 }));
-    expect(() => applyBomChange(assigned, { ...base, action: "create_build", build })).toThrow(expect.objectContaining({ status: 403 }));
     expect(() => applyBomChange(assigned, { ...base, action: "add_revision", subsystemId: other, revision: board })).toThrow(expect.objectContaining({ status: 403 }));
   });
 

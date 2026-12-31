@@ -84,7 +84,7 @@ export function Feedback({ feedback, concepts, current, members, onChanged }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const several = concepts.length > 1;
-  const subjects = [...concepts.map(({ id, name, chosen: isChosen }) => ({ value: id, name: isChosen ? t("{name} (chosen)", { name }) : name })), { value: WHOLE, name: t("Whole component") }];
+  const subjects = [...concepts.map(({ id, name, chosen: isChosen }) => ({ value: id, name: isChosen ? t("{name} (chosen)", { name }) : name })), { value: WHOLE, name: t("Whole subsystem") }];
   const has = (value: string) => value === WHOLE || concepts.some(concept => concept.id === value);
   // Opening another concept makes the next comment about that one.
   const about = chosen && chosen.from === current && has(chosen.about) ? chosen.about : current ?? WHOLE;

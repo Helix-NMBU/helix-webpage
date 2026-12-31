@@ -21,7 +21,7 @@ async function open(componentId: string) {
 
 async function save(componentId: string, change: ComponentFilesChange) {
   const { component, canEdit } = await open(componentId);
-  if (!canEdit) fail("You cannot change the files of this component.", 403);
+  if (!canEdit) fail("You cannot change the files of this subsystem.", 403);
   const { conceptId } = change;
   const concept = component.concepts.find(item => item.id === conceptId) ?? fail("This file or concept was removed. Reload the page.", 404);
   if (!concept.chosen && !isUndecided(component)) fail("A concept is already chosen. Reopen the choice first.", 409);
