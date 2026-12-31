@@ -21,6 +21,14 @@ export type CarRecord = {
   };
 };
 
+export type MemberRecord = {
+  id: number;
+  name: string;
+  fieldOfStudy: string | string[];
+  department: string | string[];
+  position?: string | string[];
+};
+
 async function loadJson<T>(path: string): Promise<T> {
   const response = await fetch(path);
   if (!response.ok) {
@@ -37,5 +45,10 @@ export async function loadSponsors(): Promise<SponsorRecord[]> {
 
 export async function loadCars(): Promise<CarRecord[]> {
   const data = await loadJson<CarRecord[]>("/CarInfo.json");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function loadMembers(): Promise<MemberRecord[]> {
+  const data = await loadJson<MemberRecord[]>("/members.json");
   return Array.isArray(data) ? data : [];
 }

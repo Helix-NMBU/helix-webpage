@@ -1,21 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
+import { loadMembers, type MemberRecord } from '../../libs/lib/staticContent'
 import JoinUsSection from '../Home/components/JoinUsSection'
 
 gsap.registerPlugin(useGSAP)
 
-type RawMember = {
-  id: number
-  name: string
-  fieldOfStudy: string | string[]
-  department: string | string[]
-  position?: string | string[]
-  yearOfStudy: number | string
-  seasonsInHelix: number
-}
-
-type Member = RawMember & { position: string; photo: string; mappedDepts: string[] }
+type Member = MemberRecord & { position: string; photo: string; mappedDepts: string[] }
 
 // ─── Departments (same order as Apply page) ───────────────────────────────────
 
@@ -209,6 +200,7 @@ function DeptSection({ dept, members, navReady }: { dept: string; members: Membe
 
 export default function Members() {
   const [members, setMembers] = useState<Member[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const [activeFilter, setActiveFilter] = useState<string>('All')
   const [navReady, setNavReady] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -235,9 +227,8 @@ export default function Members() {
   )
 
   useEffect(() => {
-    fetch('/members.json')
-      .then(r => r.json())
-      .then((data: RawMember[]) => {
+    loadMembers()
+      .then((data) => {
         const deptCounters: Record<string, number> = {}
         const enriched: Member[] = data.map((m) => {
           const mappedDepts = Array.isArray(m.department) ? m.department : [m.department]
@@ -253,6 +244,11 @@ export default function Members() {
           return { ...m, position, photo, mappedDepts }
         })
         setMembers(enriched)
+        setLoadFailed(enriched.length === 0)
+      })
+      .catch((error) => {
+        console.error('Failed to load members.json', error)
+        setLoadFailed(true)
       })
   }, [])
 
@@ -332,6 +328,9 @@ export default function Members() {
 
       {/* ── Content ── */}
       <div className="max-w-screen-xl px-6 pb-8 mx-auto mt-8 lg:px-12">
+        {loadFailed && (
+          <p role="alert" className="py-12 text-sm text-gray-600">Could not load the team. Try again later.</p>
+        )}
         {(activeFilter === 'All' || activeFilter === 'Executive Team') && (
           <DeptSection
             dept="Executive Team"
