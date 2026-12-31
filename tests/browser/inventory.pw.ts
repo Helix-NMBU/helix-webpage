@@ -31,6 +31,25 @@ test("one search finds parts, materials, bolts and tools from every season", asy
   await expect(table(page).locator("tbody").first()).toContainText("S26");
 });
 
+test("a new grouping keeps a search that was changed just before it", async ({ page }) => {
+  await page.goto("/production/inventory?q=nothing");
+  await expect(page.getByText("No results found.")).toBeVisible();
+  await page.getByRole("button", { name: "View settings" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Location" })).toBeVisible();
+  // Both changes come before the page has shown the first one.
+  const typed = await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "m6");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent === "Location")!.click();
+    return input.value;
+  });
+  expect(typed).toBe("m6");
+  await expect(page).toHaveURL("/production/inventory?q=m6&group=location");
+  await expect(search(page)).toHaveValue("m6");
+  await expect(table(page).getByRole("button", { name: "Drawer 4 1" })).toBeVisible();
+});
+
 test("members add, move, count and remove items", async ({ page }) => {
   await page.goto("/production/inventory?q=drill");
   const add = page.getByRole("button", { name: "Add to inventory" }), dialog = page.getByRole("dialog");

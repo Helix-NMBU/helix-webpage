@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -10,6 +10,7 @@ import { RowsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { MemberActionsMenu, type MemberAction } from "../MemberPlatform/MemberActionsMenu";
 import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
+import { useLatestSearchParams } from "../MemberPlatform/useLatestSearchParams";
 import { useSharedRecord } from "../MemberPlatform/useSharedRecord";
 import { InlineField } from "../ProjectComponents/InlineField";
 import { ListGroup, useListGroups } from "../ProjectManagement/ListGroup";
@@ -30,22 +31,24 @@ type Open = { kind: "add" | "paste" } | { kind: "edit" | "remove"; id: string };
 function InventoryView() {
   const { t, language } = useMemberLanguage();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { params, latestParams, updateParams } = useLatestSearchParams();
   const { data, failed, busy, load, save } = useSharedRecord<Inventory, InventoryChange>(record);
   const disclosure = useListGroups();
   const [open, setOpen] = useState<Open>();
   const opener = useRef<HTMLElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const query = params.get("q") ?? "";
+  // The address can follow a little later than the typing.
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  useEffect(() => setQuery(latestParams.current.get("q") ?? ""), [params, latestParams]);
   const grouping = groupings.find(item => item.value === params.get("group"))?.value ?? "";
   const locations = useMemo(() => [...new Set(data?.items.map(item => item.location).filter(Boolean))].sort((a, b) => a!.localeCompare(b!, undefined, { numeric: true })) as string[], [data]);
   if (!data) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading inventory")} columns={4} rows={8} />;
 
   const setParam = (name: string, value: string) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(latestParams.current);
     if (name === "group") next.delete("collapsed");
     if (value) next.set(name, value); else next.delete(name);
-    setParams(next, { replace: true });
+    updateParams(next);
   };
   const found = searchItems(data.items, query, kind => t(KIND_LABELS[kind]));
   const groupOf = (item: InventoryItem) => grouping === "location" ? item.location : grouping === "season" ? item.season ?? "" : item.kind;
@@ -72,9 +75,9 @@ function InventoryView() {
     if (!await add(read)) return;
     setOpen(undefined);
     // What was added is not hidden by a search or a closed group.
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(latestParams.current);
     for (const name of ["q", "collapsed"]) next.delete(name);
-    setParams(next, { replace: true });
+    updateParams(next);
   }
   const records = recordTabs.map(({ value, label }) => ({ label, onSelect: () => void navigate(`${path}?tab=${value}`) }));
   const menu: MemberAction[] = [...(data.canEdit ? [{ label: "Paste from a sheet", onSelect: (trigger: HTMLElement | null) => show({ kind: "paste" }, trigger) }] : []), ...records];
@@ -84,7 +87,7 @@ function InventoryView() {
   return <section aria-label={t("Inventory")} aria-busy={busy} className="flex min-w-0 flex-col gap-3">
     <h2 className="sr-only">{t("Inventory")}</h2>
     <div className="flex min-h-8 items-center gap-1.5">
-      <Input ref={search} type="search" aria-label={t("Search inventory")} placeholder={t("Search inventory…")} value={query} onChange={event => setParam("q", event.target.value)} className="mr-auto h-8 max-w-80" />
+      <Input ref={search} type="search" aria-label={t("Search inventory")} placeholder={t("Search inventory…")} value={query} onChange={event => { setQuery(event.target.value); setParam("q", event.target.value); }} className="mr-auto h-8 max-w-80" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild><MemberIconButton label="View settings" icon={IconAdjustmentsHorizontal} /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
