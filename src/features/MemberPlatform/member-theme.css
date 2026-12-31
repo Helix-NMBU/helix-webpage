@@ -170,11 +170,13 @@ html[data-member-theme] .typeset-chat {
 }
 
 /* Progress series retain contrast on both card surfaces. */
-html[data-member-theme] [data-project-progress] {
+html[data-member-theme] .portal-root,
+html[data-member-theme] body:has(.member-platform) {
   --progress-started: var(--chart-3);
   --progress-completed: var(--chart-4);
 }
-html[data-member-theme="dark"] [data-project-progress] {
+html[data-member-theme="dark"] .portal-root,
+html[data-member-theme="dark"] body:has(.member-platform) {
   --progress-started: var(--chart-2);
   --progress-completed: var(--chart-1);
 }
