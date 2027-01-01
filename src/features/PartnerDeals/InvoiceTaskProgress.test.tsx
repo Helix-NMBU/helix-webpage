@@ -41,3 +41,8 @@ it('keeps unsaved dates and offers reload after a conflicting payment change',as
  expect(element.querySelector<HTMLInputElement>('#invoice-sent-invoice')!.value).toBe('2026-11-01');
  expect(notify).toHaveBeenCalledWith('Could not save invoice progress',expect.any(String),expect.objectContaining({action:{label:'Reload invoice',onClick:expect.any(Function)}}));
 });
+it('sends Finance to the funding reviews when the payment has no funding record',async()=>{
+ await render({load:vi.fn().mockResolvedValue({...progress,hasFunding:false}),save:vi.fn()});
+ expect(element.querySelector('a')!.getAttribute('href')).toBe('/finance/sponsor-reviews');
+ expect(element.querySelector<HTMLInputElement>('#invoice-received-invoice')!.disabled).toBe(true);
+});

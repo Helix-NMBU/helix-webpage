@@ -14,6 +14,7 @@ import { ProgressRing } from "../ProjectManagement/ProgressRing";
 import { CvRequestError } from "../MemberCV/repository";
 import { memberSessionToken } from "../MemberCV/session";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
+import { useMemberFeatureAccess } from "../MemberPlatform/MemberFeatureAccess";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { AgreementChanges } from "./AgreementChanges";
 import { ManualFundingReview } from "./ManualFundingReview";
@@ -88,7 +89,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
   const generation = useRef(0);
   const [deals, setDeals] = useState<WonDeal[] | null>(null);
   const [seasons,setSeasons]=useState<{id:string;code:string;status:string}[]>([]);
-  const [canManage,setCanManage]=useState(false); const [canViewFinance,setCanViewFinance]=useState(false);
+  const [canManage,setCanManage]=useState(false); const canReviewFunding=useMemberFeatureAccess().member?.sponsorPages.financeReviews===true;
   const [search, setSearch] = useSearchParams();
   const [query, setQuery] = useState("");
   const [detailTab, setDetailTab] = useState("deliverables");
@@ -108,7 +109,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
     // Keep the open agreement mounted while it refreshes, so an unfinished form survives.
     try {
       const result = await (loadShared ? loadShared() : loadAgreements(owner));
-      if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setCanViewFinance(result.canViewFinance===true);setSeasons(result.seasons??[]); }
+      if (generation.current === current) { setDeals(result.deals);setCanManage(result.canManage===true);setSeasons(result.seasons??[]); }
     } catch (error) {
       if (generation.current !== current) return;
       if (!isOutage(error)) setDeals(null);
@@ -251,7 +252,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
         </TabsList>
         <TabsContent value="deliverables"><AgreementDeliverables key={deal.id} deal={deal} templates={templates} onManage={canManage ? () => setDetailTab("changes") : undefined} /></TabsContent>
         <TabsContent value="contributions"><Card><CardContent>
-        <div><h2 className="font-semibold">Contributions</h2>{deal.contributions.length ? <ul className="mt-2 space-y-2">{deal.contributions.map(c => <li key={c.id} className="rounded-md border p-3"><span>{c.seasonName} ({c.seasonCode}) · {c.kind === "cash" ? "Cash" : c.kind === "product" ? "Product" : "Service"}</span><p>{c.description}</p><p>{c.kind === "cash" ? amount(c.amountOre) : `Estimated value: ${amount(c.amountOre)}`}</p>{c.retiredAt&&<p>Retired; historical records retained.</p>}{c.invoiceDate ? <p>Invoice sent: {dateLabel(c.invoiceDate)}</p> : null}{c.manualHandling&&<p>Changes to this contribution were handled manually; the original financial record was preserved at that time.</p>}{c.manualReviewNote&&<p>Manual funding review: {c.manualReviewNote}</p>}{c.fundingStatus&&<p>Funding status: {fundingStatusLabel(c.fundingStatus as FundingStatus,deal.opportunityKind==="grant"?"grant":"sponsor_cash")}</p>}{c.fundingNeedsReview&&<p>Funding needs review. {canViewFinance?<Link to="/finance/financing" className="underline">Open Financing</Link>:"Ask Finance to review the funding record."}</p>}{canManage&&!deal.cancelledAt&&c.manualHandling&&c.fundingNeedsReview&&c.manualFinanceReviewed&&c.manualReviewToken&&<ManualFundingReview dealId={deal.id} revision={deal.revision??0} contributionId={c.id} reviewToken={c.manualReviewToken} onReload={()=>void load()}/>}</li>)}</ul> : <p>No contributions recorded.</p>}</div>
+        <div><h2 className="font-semibold">Contributions</h2>{deal.contributions.length ? <ul className="mt-2 space-y-2">{deal.contributions.map(c => <li key={c.id} className="rounded-md border p-3"><span>{c.seasonName} ({c.seasonCode}) · {c.kind === "cash" ? "Cash" : c.kind === "product" ? "Product" : "Service"}</span><p>{c.description}</p><p>{c.kind === "cash" ? amount(c.amountOre) : `Estimated value: ${amount(c.amountOre)}`}</p>{c.retiredAt&&<p>Retired; historical records retained.</p>}{c.invoiceDate ? <p>Invoice sent: {dateLabel(c.invoiceDate)}</p> : null}{c.manualHandling&&<p>Changes to this contribution were handled manually; the original financial record was preserved at that time.</p>}{c.manualReviewNote&&<p>Manual funding review: {c.manualReviewNote}</p>}{c.fundingStatus&&<p>Funding status: {fundingStatusLabel(c.fundingStatus as FundingStatus,deal.opportunityKind==="grant"?"grant":"sponsor_cash")}</p>}{c.fundingNeedsReview&&<p>Funding needs review. {!deal.financeReviews?.some(review=>review.contributionId===c.id&&review.status==="pending")?"Ask Finance to review the funding record.":canReviewFunding?<Link to="/finance/sponsor-reviews" className="underline">Open funding reviews</Link>:"Finance is reviewing it."}</p>}{canManage&&!deal.cancelledAt&&c.manualHandling&&c.fundingNeedsReview&&c.manualFinanceReviewed&&c.manualReviewToken&&<ManualFundingReview dealId={deal.id} revision={deal.revision??0} contributionId={c.id} reviewToken={c.manualReviewToken} onReload={()=>void load()}/>}</li>)}</ul> : <p>No contributions recorded.</p>}</div>
         </CardContent></Card></TabsContent>
         <TabsContent value="tasks"><Card><CardContent>
         <div><h2 className="font-semibold">Tasks</h2>{deal.tasks.length || (deal.opportunityKind!=="grant" && deal.contributions.some(c => c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id))) ? <ul className="mt-2 space-y-2">{deal.tasks.map(t => <li key={t.id} className="rounded-md border p-3">{t.canOpen ? <Link to={`/tasks/${t.id}`} className="underline">{t.title}</Link> : <span>{t.title}</span>}<span> · {statusNames[t.status] ?? t.status}</span></li>)}{deal.contributions.filter(c => deal.opportunityKind!=="grant" && c.kind === "cash" && !c.retiredAt && c.seasonId && !deal.tasks.some(t => (t.kind === "invoice" || t.kind === "finance_review") && t.contributionId === c.id)).map(c => <li key={`planned-${c.id}`} className="rounded-md border p-3"><p>Invoice {deal.organizationName} · {c.seasonName}</p><p>{c.manualHandling?"Handled manually":deal.cancelledAt||deal.changes?.some(change=>change.status==="pending")?"Paused":"Planned"} · {amount(c.amountOre)}</p></li>)}</ul> : <p>No tasks recorded.</p>}</div>

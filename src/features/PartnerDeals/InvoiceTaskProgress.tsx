@@ -62,7 +62,7 @@ export function InvoiceTaskProgress({taskId,repository:supplied}:{taskId:string;
         <div className="space-y-2"><Label htmlFor={`invoice-received-${taskId}`}>Payment received date</Label><Input id={`invoice-received-${taskId}`} type="date" min="2000-01-01" max={osloToday()} disabled={saving||!progress.canRecordPayment||!progress.hasFunding} value={received} onInput={event=>setReceived(event.currentTarget.value)}/></div>
       </div>
       {!progress.canRecordPayment&&<p className="text-sm text-muted-foreground">Finance access is required to record payment.</p>}
-      {!progress.hasFunding&&progress.canRecordPayment&&<p className="text-sm text-muted-foreground">Link this contribution to its funding record in <Link to="/finance/funding" className="underline">Manage financing</Link> before recording payment.</p>}
+      {!progress.hasFunding&&progress.canRecordPayment&&<p className="text-sm text-muted-foreground">Link the funding record in <Link to="/finance/sponsor-reviews" className="underline">Sponsor funding reviews</Link> before recording payment.</p>}
       {editable&&<Button type="submit" variant="outline" disabled={saving||!changed}>{saving?'Saving…':'Save invoice progress'}</Button>}
     </form>
   </section>;

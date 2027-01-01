@@ -146,7 +146,7 @@ function errorFor(error: unknown): never {
   if (message.includes("invoice_payment_forbidden")) throw new MemberCvError(403, "Finance access is required to record money received.");
   if (message.includes("invoice_forbidden")) throw new MemberCvError(403, "You do not have access to update this invoice task.");
   if (message.includes("invoice_closed")) throw new MemberCvError(403, "This invoice belongs to a closed season.");
-  if (message.includes("invoice_funding_required")) throw new MemberCvError(409, "Review the linked sponsor funding in Financing before recording payment.");
+  if (message.includes("invoice_funding_required")) throw new MemberCvError(409, "Resolve this funding in Sponsor funding reviews before recording payment.");
   if (message.includes("invoice_conflict")) throw new MemberCvError(409, "The invoice or payment changed. Reload the task before saving again.");
   if (message.includes("invoice_invalid_date")) throw new MemberCvError(400, "Choose valid invoice dates that are not in the future.");
 
@@ -194,7 +194,7 @@ function errorFor(error: unknown): never {
   if (message.includes("deal_marketing_lead_missing")) throw new MemberCvError(409, "Assign an active Business & Marketing lead before creating the deliverables project.");
   if (message.includes("deal_marketing_department_missing")) throw new MemberCvError(409, "Set up the Business & Marketing department before confirming the deal.");
   if (message.includes("deal_finance_lead_missing")) throw new MemberCvError(409, "Assign an active Finance lead before confirming the deal.");
-  if (message.includes("deal_won_funding_correct_first")) throw new MemberCvError(409, "Correct the existing funding in Financing before confirming this review.");
+  if (message.includes("deal_won_funding_correct_first")) throw new MemberCvError(409, "The funding record does not match the agreement. Reload reviews and correct it first.");
   if (message.includes("deal_finance_department_missing")) throw new MemberCvError(409, "Set up the Finance department before confirming the deal.");
   if (message.includes("deal_invalid_marketing_owner")) throw new MemberCvError(409, "Choose a deliverable owner in the Business & Marketing department.");
   if (message.includes("deal_funding_unavailable")) throw new MemberCvError(503, "Funding is not configured. Ask an administrator to complete setup, then try again.");
