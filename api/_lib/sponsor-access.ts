@@ -131,4 +131,3 @@ export function createSponsorAccess(deps: {
   };
 }
 
-export function neonSponsorAccess(): SponsorAccess { return createSponsorAccess({ db: sponsorDatabase() }); }

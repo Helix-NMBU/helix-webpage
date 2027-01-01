@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { active, fields, id, input, name } from "./sponsor-admin.js";
+import { active, fields, id, input, name } from "./sponsor-input.js";
 import { normalizeSponsorEmail, requireAdmin, sponsorBearer, SponsorError, type SponsorAccess, type SponsorDatabase } from "./sponsor-access.js";
 import { PARTNER_TIERS, type PartnerAccessList, type PartnerAccount, type PartnerTier } from "../../src/features/PartnerAccess/types.js";
 
