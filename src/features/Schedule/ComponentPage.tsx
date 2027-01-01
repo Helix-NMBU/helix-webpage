@@ -20,12 +20,12 @@ import { COMPONENT_VIEWS, useComponentDesign, type ComponentView } from "../Proj
 import { useFeedback } from "../ProjectComponents/useFeedback";
 import { useProjectComponents } from "../ProjectComponents/useProjectComponents";
 import { ProjectDatePicker } from "../ProjectManagement/ProjectDatePicker";
-import { projectDateLabel, TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
+import { projectDateLabel } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMember } from "../ProjectManagement/types";
 import { ComponentPlan } from "./ComponentPlan";
 import type { Plan } from "./plan";
 import { canPlan, componentStages, inProduction, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
-import { stageName } from "./ScheduleGrid";
+import { PhaseIndicator } from "./PhaseIcon";
 import { Slack } from "./Slack";
 import { stepChanges } from "./step-changes";
 
@@ -68,7 +68,7 @@ function Header({ schedule, allSteps, plan, component, members, heading, back, s
     <h2 ref={heading} tabIndex={-1} className="sr-only">{name}</h2>
     <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">{tabs}<div className="ml-auto flex items-center gap-1">{controls}</div></div>
     <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-      {stage && <span className="flex items-center gap-2 whitespace-nowrap"><span className="text-muted-foreground">{t("Current stage")}</span><TaskStatusIcon status={stage.suggested ? "backlog" : stage.status} />{stageName(stage.stage, language)}
+      {stage && <span className="flex items-center gap-2 whitespace-nowrap"><span className="text-muted-foreground">{t("Current stage")}</span><PhaseIndicator progress={stage} />
         {stage.total > 1 && !stage.suggested && <span className="tabular-nums text-muted-foreground">{stage.done}/{stage.total}</span>}</span>}
       {status}
       {/* The schedule starts when the design is finished. */}

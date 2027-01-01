@@ -157,7 +157,7 @@ export const articles: readonly GuideTopic[] = [
     id: "component-schedule", group: "Work", feature: "componentSchedule",
     links: [{ label: "Schedule", to: "/production/schedule" }],
     en: article("Order parts and plan production", "Schedule shows what to order and make once a design is locked, and when.", [
-      "Under Modules, expand Engineering and choose Schedule. The canvas takes each subsystem through Design, Prepare, Production and Assembly to the finished car. Select a stage to open its steps in the card, and select it again to close it. Drag to move, and scroll with Ctrl or ⌘ to zoom.",
+      "Under Modules, expand Engineering and choose Schedule. The canvas takes each subsystem through Design, Prepare, Production and Assembly to the finished car. A subsystem with several concepts starts with Concept. Select a stage to open its steps in the card, and select it again to close it. Drag to move, and scroll with Ctrl or ⌘ to zoom.",
       "A new subsystem gets a suggested plan with the usual steps. Change the names, days and people under Production on its page or in the canvas, and choose Confirm plan when a stage is right. Its steps then appear in My tasks.",
       "When the design is locked, the subsystem appears in Plan. Slack is the number of working days it can slip before it misses its finish date, and the least slack comes first.",
       "Switch to Orders for the parts of the whole car. Set each one to To order, Ordered or In stock, and add the delivery date when the supplier has confirmed it. A registered purchase or delivery updates the status for you.",
@@ -165,7 +165,7 @@ export const articles: readonly GuideTopic[] = [
       "Switch to Machines to see what waits for each shared machine and which steps the queue delays.",
     ], "Confirmed steps are ordinary tasks in the project, and the schedule sets their deadlines.", "If a subsystem has no steps, choose Suggest plan. Its project needs a target date first."),
     nb: article("Bestill deler og planlegg produksjonen", "Plan viser hva som skal bestilles og lages når et design er låst, og når.", [
-      "Åpne Teknisk under Moduler og velg Plan. Lerretet tar hvert delsystem gjennom Design, Klargjøring, Produksjon og Montering til ferdig bil. Velg en fase for å åpne stegene i kortet, og velg den igjen for å lukke det. Dra for å flytte, og rull med Ctrl eller ⌘ for å zoome.",
+      "Åpne Teknisk under Moduler og velg Plan. Lerretet tar hvert delsystem gjennom Design, Klargjøring, Produksjon og Montering til ferdig bil. Et delsystem med flere konsepter starter med Konsept. Velg en fase for å åpne stegene i kortet, og velg den igjen for å lukke det. Dra for å flytte, og rull med Ctrl eller ⌘ for å zoome.",
       "Et nytt delsystem får en foreslått plan med de vanlige stegene. Endre navn, dager og personer under Produksjon på siden eller i lerretet, og velg Bekreft planen når fasen stemmer. Da kommer stegene i Mine oppgaver.",
       "Når designet er låst, vises delsystemet i Plan. Slakk er antall arbeidsdager det kan forsinkes før det ikke lenger rekker sluttdatoen, og minst slakk står øverst.",
       "Bytt til Bestillinger for delene til hele bilen. Sett hver del til Må bestilles, Bestilt eller På lager, og legg inn leveringsdatoen når leverandøren har bekreftet den. Et registrert kjøp eller en levering oppdaterer statusen for deg.",

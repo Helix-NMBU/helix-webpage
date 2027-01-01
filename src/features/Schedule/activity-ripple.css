@@ -1,4 +1,4 @@
-/* Work in progress on the schedule canvas. Two rings leave the border in turn, in the color of the status or of a delay. */
+/* Work in progress on the schedule canvas. Two rings leave the border in turn, in the color of the phase or of a delay. */
 @media (prefers-reduced-motion: no-preference) {
   .activity-ripple::before,
   .activity-ripple::after {

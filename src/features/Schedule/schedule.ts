@@ -86,6 +86,19 @@ const STAGE_OF: Record<TaskType, Stage> = {
   manufacturing: "production", inspection: "production", general: "production", repair: "production", assembly: "assembly", testing: "assembly",
 };
 export const stageOf = ({ type }: Pick<Step, "type">): Stage => STAGE_OF[type];
+/** What members see. Choosing between concepts comes before the design, but the two are confirmed as one stage. */
+export const PHASES = ["concept", ...STAGES] as const;
+export type Phase = typeof PHASES[number];
+export const PHASE_LABELS: Record<Phase, string> = { concept: "Concept", ...STAGE_LABELS };
+type Explored = Pick<ScheduledComponent, "concepts" | "choiceStepId">;
+/** A component with one concept has nothing to choose, and starts with its design. */
+export const hasConceptPhase = ({ concepts }: Pick<Explored, "concepts">) => concepts.length > 1;
+export function phaseOf(step: Pick<Step, "id" | "type">, component: Explored | undefined): Phase {
+  const explores = component && hasConceptPhase(component) && (step.id === component.choiceStepId || component.concepts.some(concept => concept.stepId === step.id));
+  return explores ? "concept" : stageOf(step);
+}
+/** The stage that is confirmed together with a phase. */
+export const stageOfPhase = (phase: Phase): Stage => phase === "concept" ? "design" : phase;
 
 export class ScheduleError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -375,7 +388,7 @@ export function planSchedule(schedule: Schedule, today = osloDate()) {
   return makePlan(steps, new Map(schedule.components.flatMap(({ id, due }) => due ? [[id, due]] : [])), today);
 }
 export interface StageProgress {
-  stage: Stage;
+  stage: Phase;
   steps: Step[];
   status: TaskStatus;
   /** Nobody has confirmed the plan for it yet. */
@@ -387,14 +400,17 @@ export interface StageProgress {
   /** For the steps that are left: the earliest dates, the last day to finish and the least slack. */
   dates: Pick<StepDates, "start" | "finish" | "latest"> & { slack: number } | null;
 }
-/** How far a component has come in each stage. Stages without steps are left out, but there is always a design. */
-export function componentStages(component: Pick<ScheduledComponent, "id" | "readyAt">, steps: Step[], dates: ReadonlyMap<string, StepDates>): StageProgress[] {
+/** How far a component has come in each phase. Phases without steps are left out, but there is always a design, and a concept while there are several. */
+export function componentStages(component: Pick<ScheduledComponent, "id" | "readyAt" | "concepts" | "choiceStepId">, steps: Step[], dates: ReadonlyMap<string, StepDates>): StageProgress[] {
   const own = steps.filter(step => step.componentId === component.id);
-  return STAGES.flatMap(stage => {
-    const steps = own.filter(step => stageOf(step) === stage);
+  const undecided = isUndecided(component);
+  return PHASES.flatMap(stage => {
+    const steps = own.filter(step => phaseOf(step, component) === stage);
     const sum = columnStatus(steps);
-    if (!sum && stage !== "design") return [];
-    let status = sum?.status ?? "in_progress";
+    if (!sum && stage !== "design" && !(stage === "concept" && hasConceptPhase(component))) return [];
+    let status = sum?.status ?? (stage === "design" && undecided ? "todo" : "in_progress");
+    // Choosing is what finishes the concept.
+    if (stage === "concept") status = !undecided ? "done" : status === "done" ? "in_progress" : status;
     // A design is finished when its owners say so.
     if (stage === "design") status = component.readyAt ? "done" : status === "done" ? "in_progress" : status;
     const open = steps.flatMap(step => { const planned = dates.get(step.id); return planned && planned.slack !== null ? [planned as StepDates & { slack: number }] : []; });

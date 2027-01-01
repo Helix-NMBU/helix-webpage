@@ -12,11 +12,11 @@ import { revisionLabel } from "./BomForms";
 import type { BuildSummary, PlacementNode } from "./build-summary";
 import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
 import { OwnerPictures } from "../ProjectComponents/ComponentStatus";
-import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMember } from "../ProjectManagement/types";
 import type { Plan } from "../Schedule/plan";
 import { componentStages, inProduction, type Schedule, type ScheduledComponent, type Step } from "../Schedule/schedule";
-import { ConceptNames, stageName } from "../Schedule/ScheduleGrid";
+import { PhaseIcon, PhaseIndicator } from "../Schedule/PhaseIcon";
+import { ConceptNames } from "../Schedule/ScheduleGrid";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { Chevron, Count, GroupHeading } from "./GroupHeading";
 import { PlacementActions, RemovePlacement } from "./PlacementActions";
@@ -101,11 +101,12 @@ function EmptyBuild() {
 
 /** How far a subsystem has come, in the same words as on its page. It is not done while a stage is left that is too early to plan. */
 function SubsystemStage({ component, allSteps, plan }: { component: ScheduledComponent; allSteps: Step[]; plan: Plan }) {
-  const { t, language } = useMemberLanguage();
+  const { t } = useMemberLanguage();
   const stage = componentStages(component, allSteps, plan.steps).find(item => item.status !== "done");
   const planned = inProduction({ ...component, readyAt: null }, allSteps);
-  const label = stage ? stageName(stage.stage, language) : t(planned ? "Done" : "Design locked");
-  return <span className="flex items-center gap-2 whitespace-nowrap"><TaskStatusIcon status={stage ? stage.suggested ? "backlog" : stage.status : planned ? "done" : "todo"} /><span className="sr-only @3xl:not-sr-only">{label}</span></span>;
+  const narrow = "sr-only @3xl:not-sr-only";
+  if (stage) return <PhaseIndicator progress={stage} className={narrow} />;
+  return <span className="flex items-center gap-2 whitespace-nowrap"><PhaseIcon phase={planned ? "done" : "design"} /><span className={narrow}>{t(planned ? "Done" : "Design locked")}</span></span>;
 }
 
 type System = { name: string; subsystems: BomSubsystem[] };

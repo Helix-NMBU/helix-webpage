@@ -53,8 +53,24 @@ it("opens a stage where it is, and moves only what is below or after it", () => 
 it("keeps every line clear of the cards when everything is open", () => {
   const layout = layoutCar(car, everything);
   expect(layout.nodes.filter(node => node.kind === "stage").every(node => node.width === CARD.width)).toBe(true);
-  expect(layout.nodes.filter(node => node.componentId === "wing")).toHaveLength(1 + stagesOf(car.steps.filter(step => step.componentId === "wing")).length);
+  expect(layout.nodes.filter(node => node.componentId === "wing")).toHaveLength(1 + stagesOf(car.components[1], car.steps.filter(step => step.componentId === "wing")).length);
   expectClear(layout);
+});
+it("starts with the concept where there are several, and keeps the other phases in line", () => {
+  const concepts = ["steel", "wood"].map(id => ({ id, name: id, chosen: false, stepId: `explore-${id}` }));
+  const explored = {
+    components: car.components.map(item => item.id === "hubs" ? { ...item, concepts, choiceStepId: "choose" } : item),
+    steps: [...car.steps, step("explore-steel", "hubs", "design"), step("explore-wood", "hubs", "design"), step("choose", "hubs", "design", ["explore-steel", "explore-wood"]), step("draw", "hubs", "design", ["choose", "u1"])],
+  };
+  const layout = layoutCar(explored);
+  expect(layout.nodes.filter(node => node.componentId === "hubs").map(node => node.id).slice(0, 3)).toEqual(["hubs", "hubs:concept", "hubs:design"]);
+  expect(place(layout, "uprights:concept")).toBeUndefined();
+  expect(place(layout, "uprights:design").x).toBe(place(layout, "hubs:design").x);
+  expect(layout.links.some(link => link.from === "uprights:prepare" && link.to === "hubs:design")).toBe(true);
+  expect(carChain("hubs:concept", explored).has("hubs:assembly")).toBe(true);
+  expectClear(layout);
+  // Without a choice there is no empty column.
+  expect(place(layoutCar(car), "uprights:design").x).toBeLessThan(place(layout, "uprights:design").x);
 });
 it("finds what belongs together", () => {
   const wing = carChain("wing:production", car);
