@@ -58,6 +58,8 @@ function InventoryView() {
   // What has no place yet comes first, since somebody has to find it. The latest season is the first of the others.
   const sorted = [...groups].sort(([a], [b]) => grouping === "location" ? a.localeCompare(b, undefined, { numeric: true }) : grouping === "season" ? b.localeCompare(a) : KINDS.indexOf(a as Kind) - KINDS.indexOf(b as Kind));
   const number = new Intl.NumberFormat(language === "nb" ? "nb-NO" : "en-GB", { maximumFractionDigits: 3 });
+  // Without a thousands separator, which would be read back as a decimal.
+  const editableNumber = new Intl.NumberFormat(language === "nb" ? "nb-NO" : "en-GB", { maximumFractionDigits: 3, useGrouping: false });
 
   function show(next: Open, from: Element | null = document.activeElement) {
     opener.current = from instanceof HTMLElement ? from : null;
@@ -126,7 +128,7 @@ function InventoryView() {
                 {grouping !== "season" && <TableCell className="hidden text-muted-foreground lg:table-cell">{season}</TableCell>}
                 <TableCell className={text}>{editable ? <InlineField label={t("Location of {name}", { name })} value={location} maxLength={LOCATION_LIMIT} placeholder={t("Add location")} onSave={value => change(item.id, current => ({ ...fieldsOf(current), location: value }))} />
                   : <span className="px-1.5">{location}</span>}</TableCell>
-                <TableCell className="tabular-nums"><span className="flex items-center gap-1">{editable ? <InlineField label={t("Quantity for {name}", { name })} required inputMode="decimal" className="w-14 min-w-0 shrink-0" value={number.format(quantity)} onSave={value => change(item.id, current => ({ ...fieldsOf(current), quantity: readQuantity(value) }))} />
+                <TableCell className="tabular-nums"><span className="flex items-center gap-1">{editable ? <InlineField label={t("Quantity for {name}", { name })} required inputMode="decimal" className="w-14 min-w-0 shrink-0" value={editableNumber.format(quantity)} onSave={value => change(item.id, current => ({ ...fieldsOf(current), quantity: readQuantity(value) }))} />
                   : <span className="px-1.5">{number.format(quantity)}</span>}<span className="text-muted-foreground">{t(unit)}</span></span></TableCell>
                 <TableCell className="w-9">{actions.length > 0 && <MemberActionsMenu name={name} actions={actions} />}</TableCell>
               </TableRow>;

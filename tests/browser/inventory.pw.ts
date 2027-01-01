@@ -76,9 +76,20 @@ test("members add, move, count and remove items", async ({ page }) => {
   await quantity.fill("many");
   await quantity.press("Enter");
   await expect(page.getByText("Enter a quantity of zero or more.")).toBeVisible();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("helix-local-inventory-v1")!).find((item: { name: string }) => item.name === "Rivet gun").quantity);
+  // A large number is edited as it is shown.
+  await quantity.fill("12500.5");
+  await quantity.press("Enter");
+  await expect.poll(saved).toBe(12500.5);
+  await expect(quantity).toHaveValue("12500.5");
+  await quantity.press("End");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("25");
+  await page.keyboard.press("Enter");
+  await expect.poll(saved).toBe(12500.25);
   await quantity.fill("0");
   await quantity.press("Enter");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("helix-local-inventory-v1")!).find((item: { name: string }) => item.name === "Rivet gun").quantity)).toBe(0);
+  await expect.poll(saved).toBe(0);
   await page.reload();
   await expect(location).toHaveValue("Drawer 9");
   await expect(quantity).toHaveValue("0");
