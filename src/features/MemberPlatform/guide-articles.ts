@@ -346,11 +346,11 @@ export const articles: readonly GuideTopic[] = [
     en: article("Register income", "Finance members with registration access can record a payment received.", [
       "Open Finance, then Income & Spend. Check existing income for the same payment before selecting Register income.",
       "Enter the category, source, amount and date received. Check the payment method and reference before saving.",
-    ], "The payment appears in the income records.", "If the confirmation is missing, search by reference before submitting again."),
+    ], "The payment appears under Financing, in the group it belongs to.", "If the confirmation is missing, search by reference before submitting again."),
     nb: article("Registrer inntekt", "Økonomimedlemmer med registreringstilgang kan føre innbetalinger.", [
       "Åpne Økonomi og deretter Inntekter og utgifter. Sjekk om innbetalingen allerede er registrert før du velger Register income.",
       "Fyll inn kategori, kilde, beløp og mottaksdato. Sjekk betalingsmåte og referanse før du lagrer.",
-    ], "Innbetalingen vises blant inntektene.", "Hvis bekreftelsen uteblir, søk på referansen før du prøver igjen."),
+    ], "Innbetalingen vises under Financing, i gruppen den hører til.", "Hvis bekreftelsen uteblir, søk på referansen før du prøver igjen."),
   },
   {
     id: "purchases", group: "Finances", feature: "purchases",

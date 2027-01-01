@@ -120,6 +120,7 @@ export const platformNorwegian: Record<string, string> = {
   "Refresh applications": "Oppdater søknader",
   "Refresh submissions": "Oppdater innsendinger",
   "Actions for {name}": "Handlinger for {name}",
+  "Void payment": "Annuller betaling",
   "Edit department resources": "Rediger avdelingsressurser",
   "Remove line {number}": "Fjern linje {number}",
   "Remove link {number}": "Fjern lenke {number}",

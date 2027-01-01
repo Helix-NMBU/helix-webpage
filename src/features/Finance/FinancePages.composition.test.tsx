@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinanceEntry } from "./FinancePages";
 
-const mocks = vi.hoisted(() => ({ session: {} as Record<string, unknown>, loadPage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: {} as Record<string, unknown>, loadPage: vi.fn(), notify: vi.fn() }));
 vi.mock("../MemberPlatform/FinanceAccess", () => ({
   FinanceGate: ({ children }: { children: React.ReactNode }) => children,
   useFinanceAccess: () => mocks.session,
@@ -15,7 +15,7 @@ vi.mock("./DepartmentBudgetsPanel", () => ({ DepartmentBudgetsPanel: () => <h2>D
 vi.mock("./ProjectBudgetsPanel", () => ({ ProjectBudgetsPanel: () => <h2>Project budgets</h2> }));
 vi.mock("./BudgetsPage", () => ({ BudgetsBoard: () => <p>Season budget entries</p> }));
 vi.mock("./SpendingPurchases", () => ({ SpendingPurchases: () => <div>Registered purchase cards</div> }));
-vi.mock("./FinancingIncome", () => ({ FinancingIncome: () => <h2>Financing</h2> }));
+vi.mock("../MemberPlatform/MemberNotifications", () => ({ useNotify: () => mocks.notify }));
 const container = document.createElement("div");
 let root: ReturnType<typeof createRoot>;
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); mocks.loadPage.mockReset(); });
@@ -66,7 +66,7 @@ it.each([false, true])("shows financing on Income & Spend only with financing ac
 it("shows Season Income for an authorized income-only reader without requesting or exposing the purchase register", async()=>{
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   document.body.append(container);root=createRoot(container);
-  mocks.session={access:"allowed",capabilities:{financing:true,purchaseRegister:false},profiles:[],viewVersion:1,overview:{viewVersion:1,budgetStatus:"absent",departments:[],publicEarmarks:[]},financing:{viewVersion:1,funding:[{id:"received",sourceName:"Grant",status:"received",amountNok:"900.25",receivedDate:"2026-11-24"}],wonIncome:[],parts:[],scenarios:[]},loadPage:mocks.loadPage};
+  mocks.session={access:"allowed",capabilities:{financing:true,purchaseRegister:false},profiles:[],viewVersion:1,overview:{viewVersion:1,budgetStatus:"absent",departments:[],publicEarmarks:[]},financing:{viewVersion:1,funding:[{id:"received",sourceName:"Grant",fundingType:"grant",status:"received",amountNok:"900.25",receivedDate:"2026-11-24"}],wonIncome:[],parts:[],scenarios:[]},loadPage:mocks.loadPage};
   await act(async()=>root.render(<MemoryRouter><FinanceEntry page="overview"/></MemoryRouter>));
   const summary=container.querySelector('[aria-label="Season income and spend"]')!;
   expect(summary.textContent).toContain("Season Income");

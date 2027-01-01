@@ -14,8 +14,6 @@ import { BankSnapshotEditor } from "./BankSnapshotEditor";
 import { OverviewBoard } from "./OverviewPage";
 import { SpendingPurchases } from "./SpendingPurchases";
 import { FinancingIncome } from "./FinancingIncome";
-import { RegisterIncomeDialog } from "./RegisterIncomeDialog";
-import { IncomeReceiptList } from "./IncomeReceiptList";
 import { SeasonFinanceSummary } from "./SeasonSpending";
 import { PurchasesBoard } from "./PurchasesPage";
 import type { FinancePageId } from "./routes";
@@ -89,9 +87,6 @@ function FinanceSection({ page }: { page: FinancePageId }) {
   return (
     <section className="-m-4 min-w-0 space-y-6 p-3" aria-labelledby="finance-page-title">
       <h1 id="finance-page-title" className="sr-only">{current.title}</h1>
-      {incomeRecords && incomeSeason && (
-        <div className="flex justify-end"><RegisterIncomeDialog seasonCode={incomeSeason} /></div>
-      )}
       {page === "overview" && session.access === "allowed" && (session.capabilities?.financing || session.capabilities?.purchaseRegister) && <SeasonFinanceSummary
         financing={session.capabilities?.financing ? session.financing : undefined}
         purchases={session.capabilities?.purchaseRegister ? session.purchases ? session.purchases.register ?? [] : null : undefined}
@@ -99,8 +94,7 @@ function FinanceSection({ page }: { page: FinancePageId }) {
       {page === "overview" && session.access === "allowed" && session.capabilities &&
         mutationAllowed("setBankSnapshot", session.capabilities) && <BankSnapshotEditor />}
       {page === "overview" && session.profiles?.includes("head_of_finance") && <Button asChild variant="outline"><Link to="/finance/funding-applications">Funding applications</Link></Button>}
-      {page === "overview" && session.capabilities?.financing ? <FinancingIncome financing={session.financing} /> : null}
-      {incomeRecords && incomeSeason && <IncomeReceiptList records={incomeRecords} seasonCode={incomeSeason} />}
+      {page === "overview" && session.capabilities?.financing ? <FinancingIncome financing={session.financing} receipts={incomeRecords} seasonCode={incomeSeason ?? undefined} /> : null}
       {page === "overview" && session.capabilities?.purchaseRegister ? <section aria-labelledby="spending-purchases-title" className="space-y-4"><h2 id="spending-purchases-title" className="text-xl font-medium">Spend</h2><SpendingPurchases /></section> : page === "budgets" ? (
         <BudgetDashboard />
       ) : page === "financing" ? <FinancingPage /> : !loaded ? (
