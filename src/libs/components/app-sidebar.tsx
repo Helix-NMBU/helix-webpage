@@ -119,7 +119,8 @@ export function AppSidebar({
     { title: "Partner requests", url: "/partner-requests", icon: IconMessages },
     { title: "Partner access", url: "/partner-access", icon: IconKey },
   );
-  if (hasModuleWork(workspace, "deliverables")) {
+  // Agreement viewers keep the page while it is empty. Loading it still needs project access.
+  if (hasModuleWork(workspace, "deliverables") || (sponsor?.agreements && workspace?.projectAccess)) {
     partnerships.push({ title: taskScopes.deliverables.title, url: taskScopes.deliverables.path, icon: IconChecklist });
   }
   const marketing: Destination[] = hasModuleWork(workspace, "business") ? [

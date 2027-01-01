@@ -274,11 +274,13 @@ export function ProjectTaskList({
           {!milestones.length && !allTasks.length && <EmptyIllustration kind="diamond" />}
           <EmptyHeader>
             <EmptyTitle>
-              {t(allTasks.length ? "No matching tasks" : "No tasks yet")}
+              {t(allTasks.length ? "No matching tasks" : moduleKey === "deliverables" ? "No deliverables yet" : "No tasks yet")}
             </EmptyTitle>
             <EmptyDescription>
               {moduleKey
-                ? t(allTasks.length ? "Try another filter or clear the filters." : "Tasks from projects in this module will appear here.")
+                ? t(allTasks.length ? "Try another filter or clear the filters."
+                  : moduleKey === "deliverables" ? "Deliverables from won deals you can access will appear here."
+                  : "Tasks from projects in this module will appear here.")
                 : allTasks.length ? "Choose another milestone or clear the filters."
                 : "Tasks added to this project’s milestones will appear here."}
             </EmptyDescription>
