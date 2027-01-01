@@ -7,7 +7,7 @@ import { createProjectServices } from "../../../api/_lib/project-management-serv
 import { createScheduleService } from "../../../api/_lib/schedule-service.js";
 import { createWorkspaceServices } from "../../../api/_lib/workspace-service.js";
 import { stageOf, type ScheduleChange, type Step, type StepFields } from "../../../src/features/Schedule/schedule.js";
-import { assign, authenticate, createComponentDatabase, dependencies, frontHub, project, rearHub, uprights, user, type Role } from "./component-database.js";
+import { assign, authenticate, createComponentDatabase, dependencies, frontHub, otherProject, project, rearHub, uprights, user, type Role } from "./component-database.js";
 
 let db: PGlite;
 const load = (role: Role) => createScheduleService(dependencies(db))(role);
@@ -179,15 +179,30 @@ it("lets people report on their steps, which moves the parts on", async () => {
   expect((await parts()).make).toBe("done");
 });
 
-it("uses a milestone that already exists and survives its removal", async () => {
+it("uses a milestone that already exists, survives its removal and cannot be changed from the task pages", async () => {
   const { milestone_id: milestoneId } = (await db.query<{ milestone_id: string }>("select milestone_id from project_management.project_components c join project_management.vehicle_components v on v.id=c.subsystem_id where v.id=$1", [frontHub])).rows[0];
   const [{ id }] = (await load("lead")).components.filter(item => item.name === "Front hub");
   await db.query("update project_management.project_components set milestone_id=null where id=$1", [id]);
   expect(await stepsOf(id)).toEqual([]);
   await change("lead", { action: "planComponent", componentId: id });
   expect((await stepsOf(id)).map(step => step.type)).toEqual(["design", "design-review", "procurement", "assembly"]);
-  const { revision } = (await tasks().load("lead")).tasks.find(task => task.id === milestoneId)!;
-  await tasks().mutate("lead", { action: "delete_task", id: milestoneId, expectedRevision: revision });
+  // The plan of a subsystem is changed on the page of the subsystem, so the task pages cannot delete or move it.
+  const locked = refused(409, "This belongs to the plan of a subsystem. Change it on the page of the subsystem.");
+  const loaded = (await tasks().load("lead")).tasks;
+  const milestone = loaded.find(task => task.id === milestoneId)!;
+  const [first] = await stepsOf(id);
+  const step = loaded.find(task => task.id === first.id)!;
+  expect(milestone.planned).toBe(true);
+  expect(step.planned).toBeUndefined();
+  for (const { id: target, revision } of [milestone, step]) await expect(tasks().mutate("lead", { action: "delete_task", id: target, expectedRevision: revision })).rejects.toMatchObject(locked);
+  const { id: _id, season: _season, revision: _revision, createdAt: _created, updatedAt: _updated, completedAt: _completed, scheduled: _scheduled, planned: _planned, historicalEstimate: _estimate, creatorId: _creator, ...input } = step;
+  await expect(tasks().mutate("lead", { action: "save_task", id: step.id, expectedRevision: step.revision, task: { ...input, projectId: otherProject } })).rejects.toMatchObject(locked);
+  await expect(tasks().mutate("lead", { action: "save_task", id: step.id, expectedRevision: step.revision, task: { ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "taskType")), milestoneId: null, kind: "milestone" } as typeof input })).rejects.toMatchObject(locked);
+  expect((await load("lead")).components.find(item => item.id === id)!.due).not.toBeNull();
+  expect(await stepsOf(id)).toHaveLength(4);
+  // Removed some other way, such as with its project, the component is left without a plan.
+  await db.query("delete from project_management.tasks where milestone_id=$1", [milestoneId]);
+  await db.query("delete from project_management.tasks where id=$1", [milestoneId]);
   expect((await load("lead")).components.find(item => item.id === id)!.due).toBeNull();
   // A task that leaves the milestone is no step any more, and nothing waits for it.
   const uprightsId = (await load("lead")).components.find(item => item.name === "Test uprights")!.id;
