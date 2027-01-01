@@ -1,5 +1,5 @@
 import { ReviewCardsSkeleton } from "../MemberPlatform/LoadingSkeletons";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Button } from "@libs/components/ui/button";
@@ -155,7 +155,7 @@ export function FinanceReviews({repository}:{repository?:FinanceReviewRepository
      <CardContent className="space-y-3 text-sm">
        {linked && <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2">{row(linked,
          linked.matchesAgreement ? "Linked" : linked.canUnlink !== false || canAlign(item, linked.status) ? "Linked · Does not match"
-           : <>Correct the existing record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</>,
+           : "Linked · Does not match. Ask an administrator to correct this record.",
          linked.matchesAgreement ? button(item.manualFunding ? "Confirm reviewed funding" : "Confirm corrected funding", false, () => void resolve(item, "verified", linked.id, linked.revision))
            : canAlign(item, linked.status) ? button(`Update to ${agreed}`, false, () => void resolve(item, "align", linked.id, linked.revision))
              : linked.canUnlink !== false && button("Remove mismatched link", false, () => void resolve(item, "unlink", linked.id, linked.revision)))}</div>}
@@ -168,7 +168,7 @@ export function FinanceReviews({repository}:{repository?:FinanceReviewRepository
            align ? button("Use this record", Boolean(linked), () => void resolve(item, "align", record.id, record.revision))
              : button("Link this record", Boolean(linked) || Boolean(blocker), () => void resolve(item, "link", record.id, record.revision)))}</li>;
        })}</ul>}
-       {item.manualFunding && !linked && item.candidates.length === 0 && <p>Find or restore the original funding record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</p>}
+       {item.manualFunding && !linked && item.candidates.length === 0 && <p>The original funding record is missing. Ask an administrator to restore it.</p>}
        {!item.manualFunding && !linked && <div className="flex flex-wrap items-center justify-between gap-3">
          {item.candidates.length > 0
            ? <label className="flex items-center gap-2"><Checkbox checked={approved[item.id] === reviewFingerprint(item)} onCheckedChange={value => setApproved(previous => ({ ...previous, [item.id]: value === true ? reviewFingerprint(item) : "" }))} /><span>None of these is this {grant ? "grant" : "deal"}</span></label>
