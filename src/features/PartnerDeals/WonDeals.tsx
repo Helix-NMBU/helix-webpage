@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { sponsorLevelLabels } from "./types";
 import { loadAgreements, type AgreementContribution, type SharedAgreements, type WonDeal } from "./agreements-repository";
 import { agreementStages, agreementStageLabels, stagedAgreements } from "./agreement-stage";
-import { AgreementStageBadge, useDaysLeftLabel } from "./AgreementStageBadge";
+import { AgreementStageBadge, MissingExpirationBadge, useDaysLeftLabel } from "./AgreementStageBadge";
 import { ProgressRing } from "../ProjectManagement/ProgressRing";
 import { CvRequestError } from "../MemberCV/repository";
 import { memberSessionToken } from "../MemberCV/session";
@@ -181,6 +181,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
             <TableRow>
               <TableHead>{t("Company")}</TableHead>
               <TableHead>{t("Status")}</TableHead>
+              <TableHead>{t("Expiration")}</TableHead>
               <TableHead>{t("Season")}</TableHead>
               <TableHead>{t("Sponsor level")}</TableHead>
               <TableHead className="text-right">{t("Deal value")}</TableHead>
@@ -204,13 +205,10 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
                     className="rounded-sm font-medium after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                     {item.organizationName}
                   </Link>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{item.title}</div>
                 </TableCell>
-                <TableCell>
-                  <AgreementStageBadge stage={stage} />
-                  {item.endsOn && stage !== "cancelled" && <div className="mt-1 text-xs text-muted-foreground tabular-nums">
-                    {stage === "expiring" || stage === "expired" ? daysLeft(item.endsOn, today) : t("Until {date}", { date: dateLabel(item.endsOn, language) })}
-                  </div>}
+                <TableCell><AgreementStageBadge stage={stage} /></TableCell>
+                <TableCell className="tabular-nums">
+                  {item.endsOn ? dateLabel(item.endsOn, language) : stage === "cancelled" ? "—" : <MissingExpirationBadge />}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{seasonCodes.join(", ") || season || "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{item.sponsorLevel ? (sponsorLevelLabels[item.sponsorLevel] ?? item.sponsorLevel) : "—"}</TableCell>
@@ -221,7 +219,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
                 <TableCell>{progress.total ? <ProgressRing {...progress} label={item.organizationName + " deliverables"} unit="deliverables" showTotal={false} /> : "—"}</TableCell>
               </TableRow>;
             })}
-            {!visibleDeals.length && <NoResults columns={9}>
+            {!visibleDeals.length && <NoResults columns={10}>
               {deals?.length ? t(stageFilter === "all" ? "No agreements match your search." : "No agreements match your search and filter.") : t("No partner agreements yet.")}
             </NoResults>}
           </TableBody>
@@ -233,7 +231,7 @@ export function WonDeals({ loadShared }: { loadShared?: () => Promise<SharedAgre
   return <section className="mx-auto w-full max-w-5xl space-y-6 p-2" aria-labelledby="won-deals-heading">
       <Button ref={back} variant="outline" type="button" onClick={() => setSelected(null)}>{t("Back to agreements")}</Button>
       <div className="flex flex-wrap items-start justify-between gap-5">
-        <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><h1 id="won-deals-heading" className="text-3xl font-semibold tracking-tight">{deal.organizationName}</h1>{deal.sponsorLevel ? <Badge variant="secondary">{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge> : null}<AgreementStageBadge stage={selectedAgreement.stage} />{pendingReview(deal) ? <Badge variant="outline">{pendingReview(deal)}</Badge> : null}</div><p className="text-muted-foreground">{deal.title}</p><p className="text-sm text-muted-foreground">{deal.startsOn ? dateLabel(deal.startsOn, language) : "Start not specified"} – {deal.endsOn ? dateLabel(deal.endsOn, language) : "End not specified"}{deal.endsOn && (selectedAgreement.stage === "expiring" || selectedAgreement.stage === "expired") ? ` · ${daysLeft(deal.endsOn, today)}` : ""}</p></div>
+        <div className="space-y-2"><div className="flex flex-wrap items-center gap-2"><h1 id="won-deals-heading" className="text-3xl font-semibold tracking-tight">{deal.organizationName}</h1>{deal.sponsorLevel ? <Badge variant="secondary">{sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel}</Badge> : null}<AgreementStageBadge stage={selectedAgreement.stage} />{pendingReview(deal) ? <Badge variant="outline">{pendingReview(deal)}</Badge> : null}</div><p className="text-muted-foreground">{deal.title}</p><p className="text-sm text-muted-foreground">{deal.startsOn ? dateLabel(deal.startsOn, language) : "Start not specified"} – {deal.endsOn ? dateLabel(deal.endsOn, language) : selectedAgreement.stage === "cancelled" ? "End not specified" : <MissingExpirationBadge />}{deal.endsOn && (selectedAgreement.stage === "expiring" || selectedAgreement.stage === "expired") ? ` · ${daysLeft(deal.endsOn, today)}` : ""}</p></div>
         {agreementUrl(deal.agreementLink) ? <Button variant="outline" asChild><a href={agreementUrl(deal.agreementLink)!} target="_blank" rel="noreferrer">Open agreement</a></Button> : null}
       </div>
       <dl className="grid gap-4 sm:grid-cols-3">

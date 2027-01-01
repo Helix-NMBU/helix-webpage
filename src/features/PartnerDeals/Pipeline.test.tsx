@@ -136,6 +136,13 @@ describe("Pipeline",()=>{
   await act(async()=>button("Save").click());
   expect(save).toHaveBeenCalledWith(expect.objectContaining({id:"one",organizationId:"other",contactId:"person",contactName:"Robin",contactEmail:"robin@example.test"}));
  });
+ it("flags an open deal without a confidence level as undefined, but not a lost one",async()=>{
+  load.mockResolvedValueOnce({...data,deals:[{...deal,probability:null},{...deal,id:"lost",title:"Lost deal",stage:"lost",probability:null}]});
+  await render();
+  const flagged=[...container.querySelectorAll('[data-slot="badge"]')].filter(badge=>badge.textContent==="Undefined");
+  expect(flagged).toHaveLength(1);
+  expect(flagged[0].className).toContain("yellow");
+ });
  it("shows the requested deal card details and totals across seasons",async()=>{
   load.mockResolvedValueOnce({...data,deals:[{...deal,ownerMemberId:"m1",sponsorLevel:"silver",probability:75,followUpOn:"2026-11-30",contributions:[...deal.contributions,{seasonId:"s28",kind:"product",description:"Components",amountOre:"50000",invoiceDate:null},{seasonId:"s28",kind:"service",description:"Support",amountOre:null,invoiceDate:null}]}],seasons:[...data.seasons,{id:"s28",code:"S28",name:"2028",startDate:"2027-08-01",endDate:"2028-07-31",status:"planning"}]});
   await render();const text=container.querySelector('[aria-label="Lead"]')!.textContent!;

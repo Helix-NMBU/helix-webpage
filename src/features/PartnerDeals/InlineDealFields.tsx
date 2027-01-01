@@ -20,12 +20,13 @@ import { formatNok } from "../Finance/money";
 import {
   confidenceLabels,
   confidenceValues,
+  unsetConfidenceLabel,
   dealConfidence,
   dealConfidences,
   type DealConfidence,
 } from "./confidence";
 import { withTierDeliverables } from "./sponsor-tier-terms";
-import { confidencePillColor, sponsorPillColor } from "./deal-pill-styles";
+import { confidencePillColor, dealConfidencePillColor, sponsorPillColor, undefinedPillColor } from "./deal-pill-styles";
 import {
   editableDeal,
   sponsorLevelLabels,
@@ -131,7 +132,7 @@ export function InlineDealFields({
         : "Set in-kind value",
     Confidence: dealConfidence(deal.probability)
       ? confidenceLabels[dealConfidence(deal.probability)!]
-      : "Set confidence",
+      : deal.stage === "lost" ? "Not set" : unsetConfidenceLabel,
     "Follow-up date": deal.followUpOn ?? "Set follow-up date",
     "Sponsor level": deal.sponsorLevel
       ? (sponsorLevelLabels[deal.sponsorLevel] ?? deal.sponsorLevel)
@@ -287,7 +288,7 @@ export function InlineDealFields({
             className={
               children
                 ? "inline-flex min-h-6 min-w-0 max-w-full items-center rounded-md text-left hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring"
-                : `rounded text-left break-words hover:underline focus-visible:outline focus-visible:outline-2 ${values[name].startsWith("Set ") || values[name] === "Unassigned" || values[name] === "Not estimated" ? "text-muted-foreground" : (name === "Sponsor level" && deal.sponsorLevel) || (name === "Confidence" && deal.probability != null) ? "" : "text-foreground"} ${name === "Sponsor level" && deal.sponsorLevel ? `rounded-full border px-2 py-0.5 text-xs ${sponsorPillColor(deal.sponsorLevel)}` : name === "Confidence" && deal.probability != null ? `rounded-full border px-2 py-0.5 text-xs ${confidencePillColor(deal.probability)}` : ""} ${name === "Season" && season ? "bg-muted px-1.5 py-0.5 text-foreground" : ""}`
+                : `rounded text-left break-words hover:underline focus-visible:outline focus-visible:outline-2 ${values[name].startsWith("Set ") || values[name] === "Unassigned" || values[name] === "Not estimated" ? "text-muted-foreground" : (name === "Sponsor level" && deal.sponsorLevel) || name === "Confidence" ? "" : "text-foreground"} ${name === "Sponsor level" && deal.sponsorLevel ? `rounded-full border px-2 py-0.5 text-xs ${sponsorPillColor(deal.sponsorLevel)}` : name === "Confidence" ? `rounded-full border px-2 py-0.5 text-xs ${dealConfidencePillColor(deal)}` : ""} ${name === "Season" && season ? "bg-muted px-1.5 py-0.5 text-foreground" : ""}`
             }
             disabled={busy}
           >
@@ -321,7 +322,7 @@ export function InlineDealFields({
                       {confidenceLabels[confidenceInput]}
                     </Badge>
                   ) : (
-                    "Not set"
+                    <Badge variant="outline" className={undefinedPillColor}>{unsetConfidenceLabel}</Badge>
                   )}
                 </SelectValue>
               </SelectTrigger>
@@ -333,7 +334,9 @@ export function InlineDealFields({
                     </Badge>
                   </SelectItem>
                 ))}
-                <SelectItem value="unset">Not set</SelectItem>
+                <SelectItem value="unset">
+                  <Badge variant="outline" className={undefinedPillColor}>{unsetConfidenceLabel}</Badge>
+                </SelectItem>
               </SelectContent>
             </Select>
           )}

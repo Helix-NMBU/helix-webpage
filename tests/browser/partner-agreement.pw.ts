@@ -9,7 +9,7 @@ test("a won sponsor agreement exposes its contribution and linked work", async (
   await expect(directory.getByRole("heading", { name: "Agreements", exact: true })).toBeVisible();
   const row = directory.getByRole("row").filter({ has: agreement });
   await expect(row).toContainText("Expiring soon");
-  await expect(row).toContainText("45 days left");
+  await expect(row).toContainText(/\d{1,2} \w{3} \d{4}/);
   await search.fill("no matching agreement");
   await expect(directory.getByText("No agreements match your search.")).toBeVisible();
   await search.fill("atlas");

@@ -9,7 +9,7 @@ const LAPSED_REMINDER_DAYS = 30;
 export const agreementStages = ["expiring", "expired", "no_end_date", "active", "upcoming", "renewed", "cancelled"] as const;
 export type AgreementStage = typeof agreementStages[number];
 export const agreementStageLabels: Record<AgreementStage, string> = {
-  expiring: "Expiring soon", expired: "Expired", no_end_date: "No end date", active: "Active",
+  expiring: "Expiring soon", expired: "Expired", no_end_date: "Missing expiration", active: "Active",
   upcoming: "Not started", renewed: "Renewed", cancelled: "Cancelled",
 };
 

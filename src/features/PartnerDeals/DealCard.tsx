@@ -7,7 +7,7 @@ import { RecordIcon } from "./RecordIcon";
 import { CardContent } from "@libs/components/ui/card";
 import { avatarFallbackStyle } from "@libs/components/avatar-colors";
 import { AssigneeAvatars } from "../ProjectManagement/TaskAssignees";
-import { confidencePillColor, sponsorPillColor } from "./deal-pill-styles";
+import { dealConfidencePillColor, sponsorPillColor } from "./deal-pill-styles";
 import { stages, stageLabels, type DealStage } from "./types";
 import {
   IconWorld,
@@ -221,8 +221,8 @@ export function DealCard({
                 )}
                 {edit(
                   "Confidence",
-                  <Badge variant="outline" className={pill + " " + confidencePillColor(deal.probability)}>
-                    {deal.probability == null ? "Confidence" : values.Confidence}
+                  <Badge variant="outline" className={pill + " " + dealConfidencePillColor(deal)}>
+                    {values.Confidence}
                   </Badge>,
                 )}
               </>,
