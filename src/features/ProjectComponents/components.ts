@@ -117,7 +117,7 @@ export interface ComponentsRepository {
 /** A component has one page, with its design and its plan. */
 export const componentPath = (id: string) => `/production/systems?component=${id}`;
 /** A part in the list of the whole car. */
-export const partPath = ({ buildId, placementId }: { buildId: string; placementId: string }) => `/production/systems?view=list&build=${buildId}&placement=${placementId}`;
+export const partPath = ({ buildId, placementId }: { buildId: string; placementId: string }) => `/production/systems?build=${buildId}&placement=${placementId}`;
 export const CONCEPT_NAME_LIMIT = 80;
 export const REASON_LIMIT = 1000;
 export const MAX_CONCEPTS = 10;

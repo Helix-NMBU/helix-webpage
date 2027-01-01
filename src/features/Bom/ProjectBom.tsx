@@ -193,6 +193,6 @@ export function ProjectBom(props: ProjectBomProps) {
     {taskId && <Link to={"/projects/" + projectId + "?tab=bom"} className="inline-block text-sm underline underline-offset-2">
       {t("Open project parts")}
     </Link>}
-    {!taskId && !rows.length && <Link to="/production/systems?view=list" className="text-sm underline">{t("Open systems")}</Link>}
+    {!taskId && !rows.length && <Link to="/production/systems" className="text-sm underline">{t("Open systems")}</Link>}
   </section>;
 }

@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode, type RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconAdjustmentsHorizontal, IconArrowLeft, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
@@ -31,7 +31,7 @@ import { BuildWeight } from "./weight/Weight";
 export type OpenSubsystems = ReadonlySet<string>;
 interface CarProps {
   members: ProjectMember[]; schedule: Schedule; /** Also the steps that are not shown yet, for how far the car is. */ allSteps: Step[]; plan: Plan; heading: RefObject<HTMLHeadingElement | null>; address: (componentId: string) => string;
-  toggled: OpenSubsystems; onToggled: (toggled: OpenSubsystems) => void; viewSwitch: ReactNode; /** What leads to the rest of the car. */ menu: MemberAction[];
+  toggled: OpenSubsystems; onToggled: (toggled: OpenSubsystems) => void; /** What leads to the rest of the car. */ menu: MemberAction[];
 }
 
 /** The parts of the car by subsystem or summed by part, with their weight when it is chosen. */
@@ -50,7 +50,7 @@ function BuildParts({ data, buildId, summary, byPart, weight, save, reload, refr
   </>;
 }
 
-function BuildView({ data, save, refresh, loading, conflict, onDenied, heading, viewSwitch, menu, ...car }: CarProps & {
+function BuildView({ data, save, refresh, loading, conflict, onDenied, heading, menu, ...car }: CarProps & {
   onDenied: (status: number) => void;
   data: BomWorkspace; save: SaveBom; refresh: () => void; loading: boolean; conflict: boolean;
 }) {
@@ -95,7 +95,7 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied, heading, 
 
   if (tab) return <div className="min-w-0 space-y-3">
     <div>
-      <Link to={"?view=list" + (params.get("build") ? "&build=" + build.id : "")} className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconArrowLeft className="size-4" aria-hidden="true" />{t("Systems")}</Link>
+      <Link to={params.get("build") ? "?build=" + build.id : "?"} className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconArrowLeft className="size-4" aria-hidden="true" />{t("Systems")}</Link>
       <div className="flex min-h-8 items-center gap-1.5"><h2 ref={heading} data-systems-heading="" tabIndex={-1} className={title + " mr-auto"}>{t(systemTabs.find(item => item.value === tab)!.label)}</h2>{refreshing}{tab === "revisions" && actions}</div>
     </div>
     {tab === "cost" ? <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
@@ -122,7 +122,7 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied, heading, 
           <DropdownMenuCheckboxItem checked={weight} onCheckedChange={checked => setParam("weight", checked ? "1" : "")}>{t("Weight")}</DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {viewSwitch}{actions}
+      {actions}
     </header>
     <BuildParts key={build.id} {...car} data={data} buildId={build.id} summary={summary} byPart={byPart} weight={weight} save={save} reload={reload} refresh={refresh} onDenied={onDenied} />
   </div>;
