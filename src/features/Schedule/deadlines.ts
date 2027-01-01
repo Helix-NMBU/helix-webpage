@@ -10,6 +10,10 @@ export function withStepDeadlines(workspace: ProjectWorkspace, steps: (PlannedSt
   if (!steps.length) return workspace;
   const deadlines = stepDeadlines(steps, new Map(steps.map(step => [step.componentId, step.due])), osloDate());
   const suggested = new Set(steps.filter(step => step.suggested).map(step => step.id));
-  const tasks = workspace.tasks.filter(task => !suggested.has(task.id)).map(task => deadlines.has(task.id) ? { ...task, deadline: deadlines.get(task.id)!, scheduled: true as const } : task);
+  // The milestone of every planned component, also while its plan is only suggested.
+  const byId = new Map(workspace.tasks.map(task => [task.id, task]));
+  const planned = new Set(steps.map(step => byId.get(step.id)?.milestoneId));
+  const tasks = workspace.tasks.filter(task => !suggested.has(task.id)).map(task => deadlines.has(task.id) ? { ...task, deadline: deadlines.get(task.id)!, scheduled: true as const }
+    : planned.has(task.id) ? { ...task, planned: true as const } : task);
   return { ...workspace, progressEvents: suggested.size ? workspace.progressEvents.filter(event => !suggested.has(event.taskId)) : workspace.progressEvents, tasks: tasks.sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999")) };
 }

@@ -75,6 +75,7 @@ export function projectError(error: unknown): never {
   if (message.includes("season_schedule_invalid")) throw new MemberCvError(400, "Keep phase dates within the season and start testing at Car Unveiling.");
   if (message.includes("project_conflict") || code === "23505") throw new MemberCvError(409, "This task or project changed. Reload the workspace before saving again.");
   if (message.includes("projects_require_lead")) throw new MemberCvError(400, "Assign at least one project Lead before saving.");
+  if (message.includes("component_plan_locked")) throw new MemberCvError(409, "This belongs to the plan of a subsystem. Change it on the page of the subsystem.");
   if (message.includes("component_step_suggested")) throw new MemberCvError(409, "Confirm the plan for this stage first.");
   if (message.includes("component_choice_open")) throw new MemberCvError(409, "Choose the concept on the page of the subsystem.");
   if (message.includes("component_concept_undecided")) throw new MemberCvError(409, "Choose a concept before starting this.");
