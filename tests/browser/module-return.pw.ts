@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// One address that redirects and one that does not. The module tests cover what each page shows.
 for (const [path, visible, excluded, shown = path] of [
   ["/production/projects", "Chassis & assembly", "Partnerships", "/projects"],
-  ["/business/projects", "Partnerships", "Chassis & assembly"],
-  ["/production/tasks", "Confirm material delivery", "Publish workshop update"],
   ["/business/tasks", "Publish workshop update", "Confirm material delivery"],
 ]) {
   test(`keyboard sign-in restores ${path} with the original query and fragment`, async ({ page, baseURL }) => {
