@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,7 +80,8 @@ jobs:
       - run: npm install --global npm@11.17.0
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run verify:ui -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # The machines have four cores, which is enough for two browsers and the server. The list shows how long each test takes.
+      - run: npm run verify:ui -- --fully-parallel --workers=2 --reporter=list --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Save failed browser checks
         if: failure()
         uses: actions/upload-artifact@v4
