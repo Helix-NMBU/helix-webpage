@@ -24,14 +24,14 @@ import { projectDateLabel, TaskStatusIcon } from "../ProjectManagement/ProjectIn
 import type { ProjectMember } from "../ProjectManagement/types";
 import { ComponentPlan } from "./ComponentPlan";
 import type { Plan } from "./plan";
-import { canPlan, componentStages, inProduction, type Schedule, type ScheduleChange, type ScheduledComponent } from "./schedule";
+import { canPlan, componentStages, inProduction, type Schedule, type ScheduleChange, type ScheduledComponent, type Step } from "./schedule";
 import { stageName } from "./ScheduleGrid";
 import { Slack } from "./Slack";
 import { stepChanges } from "./step-changes";
 
 type SaveSchedule = (create: (latest: Schedule) => ScheduleChange | null) => Promise<boolean>;
 interface PageProps {
-  schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; /** The car without this component. */ back: string; busy: boolean;
+  schedule: Schedule; /** Also the steps that are not shown yet, for how far it has come. */ allSteps: Step[]; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; heading: RefObject<HTMLHeadingElement | null>; /** The car without this component. */ back: string; busy: boolean;
   save: SaveSchedule; /** Something outside the schedule changed what it shows. */ onChanged: () => void;
 }
 /** The pages that a component is opened from, which the breadcrumb leads back to. */
@@ -49,7 +49,7 @@ function useSharedParts({ component }: PageProps) {
 }
 
 /** What is the same on every page of the component: where it is and how far it has come. */
-function Header({ schedule, plan, component, members, heading, back, save, tabs, controls, status }: PageProps & {
+function Header({ schedule, allSteps, plan, component, members, heading, back, save, tabs, controls, status }: PageProps & {
   tabs?: ReactNode; controls?: ReactNode; status?: ReactNode;
 }) {
   const { t, language } = useMemberLanguage();
@@ -62,7 +62,7 @@ function Header({ schedule, plan, component, members, heading, back, save, tabs,
   const canEdit = canPlan(schedule, component);
   const planned = inProduction(component, schedule.steps);
   const people = usePeople(schedule, members);
-  const stage = componentStages(component, schedule.steps, plan.steps).find(item => item.status !== "done");
+  const stage = componentStages(component, allSteps, plan.steps).find(item => item.status !== "done");
   return <div className="space-y-2">
     {/* The breadcrumb shows the name. */}
     <h2 ref={heading} tabIndex={-1} className="sr-only">{name}</h2>
@@ -141,11 +141,13 @@ function DesignedPage(props: PageProps) {
   const view = COMPONENT_VIEWS.find(item => item === params.get("section")) ?? initial;
   const address = useCallback((section: ComponentView, concept?: string) => {
     const next = new URLSearchParams(params);
+    // A task links here with only its step.
     next.delete("step");
+    next.set("component", scheduled.id);
     next.set("section", section);
     if (concept) next.set("concept", concept);
     return `?${next}`;
-  }, [params]);
+  }, [params, scheduled.id]);
   const show = (section: ComponentView, concept?: string) => {
     // Home leads to the next step once.
     const { next: _, ...rest } = (state ?? {}) as { next?: boolean };

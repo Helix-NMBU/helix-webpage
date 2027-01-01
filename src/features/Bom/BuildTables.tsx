@@ -15,7 +15,7 @@ import { OwnerPictures } from "../ProjectComponents/ComponentStatus";
 import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import type { ProjectMember } from "../ProjectManagement/types";
 import type { Plan } from "../Schedule/plan";
-import { componentStages, inProduction, type Schedule, type ScheduledComponent } from "../Schedule/schedule";
+import { componentStages, inProduction, type Schedule, type ScheduledComponent, type Step } from "../Schedule/schedule";
 import { ConceptNames, stageName } from "../Schedule/ScheduleGrid";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
 import { Chevron, Count, GroupHeading } from "./GroupHeading";
@@ -99,22 +99,22 @@ function EmptyBuild() {
   return <p className="py-10 text-center text-sm text-muted-foreground">{t("No parts in the car yet")}</p>;
 }
 
-/** How far a subsystem has come, in the same words as on its page. */
-function SubsystemStage({ component, schedule, plan }: { component: ScheduledComponent; schedule: Schedule; plan: Plan }) {
+/** How far a subsystem has come, in the same words as on its page. It is not done while a stage is left that is too early to plan. */
+function SubsystemStage({ component, allSteps, plan }: { component: ScheduledComponent; allSteps: Step[]; plan: Plan }) {
   const { t, language } = useMemberLanguage();
-  const stage = componentStages(component, schedule.steps, plan.steps).find(item => item.status !== "done");
-  const planned = inProduction({ ...component, readyAt: null }, schedule.steps);
+  const stage = componentStages(component, allSteps, plan.steps).find(item => item.status !== "done");
+  const planned = inProduction({ ...component, readyAt: null }, allSteps);
   const label = stage ? stageName(stage.stage, language) : t(planned ? "Done" : "Design locked");
   return <span className="flex items-center gap-2 whitespace-nowrap"><TaskStatusIcon status={stage ? stage.suggested ? "backlog" : stage.status : planned ? "done" : "todo"} /><span className="sr-only @3xl:not-sr-only">{label}</span></span>;
 }
 
 type System = { name: string; subsystems: BomSubsystem[] };
 /** The whole car, also what nobody has started on. A subsystem opens to show its parts, and its name leads to its page. */
-export function Placements({ summary, weights, onDenied, members, schedule, plan, address, toggled, onToggled, ...props }: PlacementProps & {
+export function Placements({ summary, weights, onDenied, members, schedule, allSteps, plan, address, toggled, onToggled, ...props }: PlacementProps & {
   weights: BuildWeights; summary: BuildSummary; onDenied: (status: number) => void;
   /** With their pictures. */
   members: ProjectMember[];
-  schedule: Schedule; plan: Plan; address: (componentId: string) => string; toggled: ReadonlySet<string>; onToggled: (toggled: ReadonlySet<string>) => void;
+  schedule: Schedule; allSteps: Step[]; plan: Plan; address: (componentId: string) => string; toggled: ReadonlySet<string>; onToggled: (toggled: ReadonlySet<string>) => void;
 }) {
   const { t } = useMemberLanguage();
   // Keep the form outside the branch. A refresh can move a still-open row.
@@ -190,7 +190,7 @@ export function Placements({ summary, weights, onDenied, members, schedule, plan
                 </div>
                 {weights.enabled && <div role="cell" className="hidden text-right @3xl:block"><SubsystemWeight total={weights.subsystem(subsystem.id)} /></div>}
                 <div role="cell" className="@3xl:pl-3"><OwnerPictures owners={subsystem.owners} members={members} /></div>
-                <div role="cell">{component ? <SubsystemStage component={component} schedule={schedule} plan={plan} /> : !branch && <span className="sr-only text-muted-foreground @3xl:not-sr-only">{t("Not started")}</span>}</div>
+                <div role="cell">{component ? <SubsystemStage component={component} allSteps={allSteps} plan={plan} /> : !branch && <span className="sr-only text-muted-foreground @3xl:not-sr-only">{t("Not started")}</span>}</div>
                 <div role="cell" />
               </div>
               <CollapsibleContent role="presentation">{branch?.roots.map(node => <PlacementRow key={node.placement.id} data={data} save={props.save} edit={setEditor} weights={weights} node={node} depth={1} own={component?.projectId} people={people} members={members} />)}</CollapsibleContent>

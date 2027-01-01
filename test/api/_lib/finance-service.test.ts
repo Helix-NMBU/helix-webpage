@@ -1124,7 +1124,9 @@ describe("finance access API", () => {
     );
     expect(exceptions.rows.map(row => row.kind).sort()).toEqual(["budget_overrun", "unbudgeted"]);
     const publicRef = (await sql<{ public_ref: string }>("select public_ref from finance.purchases where id = $1::uuid", [(saved.body as { id: string }).id])).rows[0]?.public_ref;
-    expect(publicRef).toMatch(/^2026-/);
+    // The reference has the year it was registered in, not the year of the purchase.
+    const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Europe/Oslo" }).format(new Date());
+    expect(publicRef).toMatch(new RegExp(`^${year}-`));
 
     const outbox = await sql<{ event_type: string; payload: Record<string, string> }>(
       "select event_type, payload from finance.outbox order by recipient_member_id::text",
