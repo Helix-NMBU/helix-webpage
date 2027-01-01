@@ -2,7 +2,7 @@ import { formatOre, isSeasonCode, parseIsoDate, parseNokToOre } from "./money.js
 import type { FinanceFieldError } from "./types.js";
 
 export const INCOME_CATEGORIES = {
-  membership_dues: "Membership dues",
+  membership_dues: "Member fees",
   sales: "Sales",
   donations: "Donations",
   other_income: "Other income",
