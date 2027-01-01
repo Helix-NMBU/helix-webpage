@@ -15,7 +15,6 @@
     "build:email-sanitizer": "node scripts/build-email-sanitizer.mjs",
     "dev": "vite",
     "dev:member": "vite --mode member-local --host 127.0.0.1 --port 5190 --strictPort",
-    "dev:sponsor": "vite --mode sponsor-local --host 127.0.0.1 --port 5192 --strictPort",
     "build": "npm run build:email-sanitizer && vite build && node scripts/check-deployment-size.mjs && node scripts/check-vercel-functions.mjs",
     "lint": "eslint . --pass-on-unpruned-suppressions",
     "test": "npm run test:unit && npm run test:guards",

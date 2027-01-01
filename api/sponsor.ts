@@ -3,15 +3,11 @@ import { allowsAuthStateChange } from "./_lib/auth-proxy.js";
 import { createCvStorage, type CvObjectStorage } from "./_lib/member-cv-storage.js";
 import { createSponsorAccess, sponsorDatabase, SponsorError, type SponsorAccess, type SponsorDatabase } from "./_lib/sponsor-access.js";
 import { createPartnerAccessHandler } from "./_lib/partner-access.js";
-import { createSponsorAdminHandler } from "./_lib/sponsor-admin.js";
-import { createSponsorAuthHandler } from "./_lib/sponsor-auth.js";
 import { createSponsorDirectoryHandler } from "./_lib/sponsor-directory.js";
 import { createSponsorRequestsHandler } from "./_lib/sponsor-requests.js";
 
-export type SponsorHandlerDependencies = { db: SponsorDatabase; access: SponsorAccess; storage: CvObjectStorage; authSendLink?: (email: string) => Promise<void> };
+export type SponsorHandlerDependencies = { db: SponsorDatabase; access: SponsorAccess; storage: CvObjectStorage };
 export function createSponsorHandler(deps: SponsorHandlerDependencies) {
-  const auth = createSponsorAuthHandler(() => deps.access, { sendLink: deps.authSendLink });
-  const admin = createSponsorAdminHandler(deps);
   const partnerAccess = createPartnerAccessHandler(deps);
   const directory = createSponsorDirectoryHandler(deps);
   const requests = createSponsorRequestsHandler(deps);
@@ -24,8 +20,6 @@ export function createSponsorHandler(deps: SponsorHandlerDependencies) {
         req.body = JSON.parse(req.body);
       }
       switch (req.query.action) {
-        case "login": case "session": return await auth(req, res);
-        case "admin": return await admin(req, res);
         case "partner-access": return await partnerAccess(req, res);
         case "directory": case "profile": case "cv": return await directory(req, res);
         case "requests": case "request": return await requests(req, res);
