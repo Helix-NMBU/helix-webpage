@@ -367,6 +367,8 @@ export function fundingTypeLabel(value: FundingType): string {
   return "Other";
 }
 
-export function fundingStatusLabel(value: FundingStatus | FundingConfidence): string {
+/** Only grants are applied for. The same stage of sponsor money is a discussion. */
+export function fundingStatusLabel(value: FundingStatus | FundingConfidence, type: FundingType = "grant"): string {
+  if (value === "applied" && type !== "grant") return "In discussion";
   return value.charAt(0).toUpperCase() + value.slice(1);
 }

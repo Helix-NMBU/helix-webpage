@@ -32,7 +32,7 @@ beforeAll(async()=>{
  await db.query("insert into identity.member_roles(member_id,role_key) values($1,'project_manager')",[id(1)]);
  await db.query("insert into project_management.department_members(department_id,member_id,access_level) select id,$1,'lead' from project_management.departments where name='Finance'",[id(2)]);
  await db.query("insert into project_management.department_members(department_id,member_id,access_level) select id,$1,'member' from project_management.departments where name='Business & Marketing'",[id(3)]);
- for(const n of ['011_finance_core','012_finance_season_budgets','013_finance_funding','024_financials_member_role','035_partner_deals','037_partner_deal_funding','038_partner_won_handoff','039_partner_deal_funding_recovery','040_partner_stable_draft_items','041_project_current_season','083_season_schedules','042_partner_funding_hardening','043_partner_finance_review','044_partner_due_invoices','045_partner_finance_review_unlink','046_partner_agreement_changes','047_partner_invoice_history','048_partner_review_notifications','049_partner_added_items','050_partner_change_reconciliation','051_won_finance_recovery','052_partner_manual_history','053_partner_manual_review','054_partner_manual_finance_review','055_partner_manual_review_gate','093_remove_member_notifications','094_member_calendar']) await db.exec(read(n));
+ for(const n of ['011_finance_core','012_finance_season_budgets','013_finance_funding','024_financials_member_role','035_partner_deals','037_partner_deal_funding','038_partner_won_handoff','039_partner_deal_funding_recovery','040_partner_stable_draft_items','041_project_current_season','083_season_schedules','042_partner_funding_hardening','043_partner_finance_review','044_partner_due_invoices','045_partner_finance_review_unlink','046_partner_agreement_changes','047_partner_invoice_history','048_partner_review_notifications','049_partner_added_items','050_partner_change_reconciliation','051_won_finance_recovery','052_partner_manual_history','053_partner_manual_review','054_partner_manual_finance_review','055_partner_manual_review_gate','093_remove_member_notifications','094_member_calendar','139_won_deals_finance_review']) await db.exec(read(n));
  await db.exec(read('101_project_module_overrides'));
  await db.exec(emptySchedule);
  await db.exec("alter table partner_deals.deals add column if not exists primary_season_id uuid");
@@ -112,13 +112,12 @@ it('allows Finance to approve a distinct record only for a requested unchanged s
  await dealService(1).resolveFinanceReview('test',queue[0].id,'separate',null,null,queue[0].candidates,true);
  await dealService(1).resolveFinanceReview('test',queue[0].id,'separate',null,null,queue[0].candidates,true);
  await db.query("update finance.funding set revision=revision+1 where source_name='SeparateCo'");
- await expect(confirm(0,91)).rejects.toMatchObject({status:409});
  expect(JSON.stringify(await dealService(0).load('test','pipeline'))).toContain('stale');
- await dealService(0).requestFinanceReview('test',id(91),0);
+ await confirm(0,91);
+ expect((await db.query("select * from finance.funding where source_name='SeparateCo'")).rows).toHaveLength(1);
  const updated=await dealService(1).financeReviewQueue('test') as {id:string;candidates:{id:string;revision:number}[]}[];
  expect(updated).toHaveLength(1);
  await dealService(1).resolveFinanceReview('test',updated[0].id,'separate',null,null,updated[0].candidates,true);
- await confirm(0,91);
  expect((await db.query("select * from finance.funding where source_name='SeparateCo'")).rows).toHaveLength(2);
 });
 it('invalidates changed requests and denies revoked Finance and partner-only sessions',async()=>{
@@ -147,7 +146,6 @@ it('lets separate Finance safely unlink a mismatched draft and resolve remaining
  const review=initial.find(r=>r.partner==='MismatchCo')!;const funding=review.candidates[0];
  await dealService(1).resolveFinanceReview('test',review.id,'link',funding.id,funding.revision,null,true);
  await db.query("update finance.funding set amount_ore=25000,revision=revision+1 where id=$1",[funding.id]);
- await expect(confirm(0,111)).rejects.toMatchObject({status:409,code:'funding_mismatch'});
  expect(JSON.stringify(await dealService(0).load('test','pipeline'))).toContain('stale');
  await dealService(0).requestFinanceReview('test',id(111),0);
  const list=await dealService(1).financeReviewQueue('test') as {id:string;linkedFunding:{id:string;revision:number;amountOre:string}|null;candidates:unknown[]}[];
@@ -224,6 +222,61 @@ it('replaces a rejected won-deal funding link without modifying historical fundi
  expect((await db.query<{status:string}>('select status from finance.funding where id=$1',[previous])).rows[0].status).toBe('rejected');
  const fresh=(await db.query<{id:string;status:string}>("select f.id,f.status from partner_deals.funding_links l join finance.funding f on f.id=l.funding_id where l.contribution_id=$1",[cash])).rows[0];
  expect(fresh.id).not.toBe(previous);expect(fresh.status).toBe('secured');
+});
+
+type WonReview={id:string;partner:string;candidates:{id:string;revision:number}[];linkedFunding:{id:string;matchesAgreement:boolean}|null};
+async function reviewOf(partner:string){return (await dealService(1).financeReviewQueue('test') as WonReview[]).find(item=>item.partner===partner);}
+async function addFunding(ref:string,source:string,amount:number,status:string){
+ return (await db.query<{id:string}>("insert into finance.funding(season_id,public_ref,source_name,owner_name,funding_type,amount_ore,status,created_by_member_id,updated_by_member_id) values($1,$2,$3,'Owner','sponsor_cash',$4,$5,$6,$6) returning id",[id(20),ref,source,amount,status,id(1)])).rows[0].id;
+}
+it('wins a deal beside an application for another amount, then lets Finance use that record at the agreed amount',async()=>{
+ await setupDeal(150,'AppliedCo',[20]);
+ const existing=await addFunding('F-S27-905','AppliedCo',20000,'applied');
+ await confirm(0,151);
+ expect(JSON.stringify(await dealService(0).load('test','pipeline'))).toContain('pending');
+ const review=(await reviewOf('AppliedCo'))!;
+ await expect(dealService(1).resolveFinanceReview('test',review.id,'link',existing,0,null,true)).rejects.toMatchObject({status:409});
+ await expect(dealService(2).resolveFinanceReview('test',review.id,'align',existing,0,null,true)).rejects.toMatchObject({status:403});
+ await expect(dealService(1).resolveFinanceReview('test',review.id,'align',existing,7,null,true)).rejects.toMatchObject({status:409});
+ await dealService(1).resolveFinanceReview('test',review.id,'align',existing,0,null,true);
+ expect((await db.query("select f.amount_ore::text as amount,f.status from finance.funding f join partner_deals.funding_links l on l.funding_id=f.id where f.id=$1",[existing])).rows).toEqual([{amount:'10000',status:'secured'}]);
+ expect((await db.query("select field_name from finance.audit_log where entity_id=$1 and field_name in ('amount_nok','status') order by 1",[existing])).rows).toEqual([{field_name:'amount_nok'},{field_name:'status'}]);
+ expect(await reviewOf('AppliedCo')).toBeUndefined();
+ expect((await db.query("select * from finance.funding where source_name='AppliedCo'")).rows).toHaveLength(1);
+});
+it('creates the agreed funding when Finance rejects the only match after the win',async()=>{
+ await setupDeal(160,'WithdrawnCo',[20]);
+ const existing=await addFunding('F-S27-906','WithdrawnCo',20000,'applied');
+ await confirm(0,161);
+ await db.query("update finance.funding set status='rejected',revision=revision+1 where id=$1",[existing]);
+ const review=(await reviewOf('WithdrawnCo'))!;
+ expect(review.candidates).toEqual([]);
+ await dealService(1).resolveFinanceReview('test',review.id,'separate',null,null,[],true);
+ expect(await reviewOf('WithdrawnCo')).toBeUndefined();
+ expect((await db.query("select f.amount_ore::text as amount,f.status from finance.funding f join partner_deals.funding_links l on l.funding_id=f.id where f.source_name='WithdrawnCo'")).rows).toEqual([{amount:'10000',status:'secured'}]);
+});
+it('wins a deal whose linked funding changed and asks Finance to correct it',async()=>{
+ await setupDeal(170,'DriftCo',[20]);
+ const existing=await addFunding('F-S27-907','DriftCo',10000,'secured');
+ await dealService(0).requestFinanceReview('test',id(171),0);
+ await dealService(1).resolveFinanceReview('test',(await reviewOf('DriftCo'))!.id,'link',existing,0,null,true);
+ await db.query("update finance.funding set amount_ore=25000,revision=revision+1 where id=$1",[existing]);
+ await confirm(0,171);
+ expect((await reviewOf('DriftCo'))!.linkedFunding).toMatchObject({id:existing,matchesAgreement:false});
+ const drift=(await reviewOf('DriftCo'))!;
+ await dealService(1).resolveFinanceReview('test',drift.id,'align',existing,1,null,true);
+ expect(await reviewOf('DriftCo')).toBeUndefined();
+ expect((await db.query("select amount_ore::text as amount from finance.funding where source_name='DriftCo'")).rows).toEqual([{amount:'10000'}]);
+});
+it('does not change received money or funding for a deal that is not won',async()=>{
+ await setupDeal(180,'PaidCo',[20]);
+ const paid=await addFunding('F-S27-908','PaidCo',20000,'received');
+ await dealService(0).requestFinanceReview('test',id(181),0);
+ const review=(await reviewOf('PaidCo'))!;
+ await expect(dealService(1).resolveFinanceReview('test',review.id,'align',paid,0,null,true)).rejects.toMatchObject({status:409});
+ await confirm(0,181);
+ await expect(dealService(1).resolveFinanceReview('test',review.id,'align',paid,0,null,true)).rejects.toMatchObject({status:409});
+ expect((await db.query("select amount_ore::text as amount,status from finance.funding where id=$1",[paid])).rows).toEqual([{amount:'20000',status:'received'}]);
 });
 
 it("enables the migrated directory for pipeline members only", async () => {

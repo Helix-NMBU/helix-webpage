@@ -26,7 +26,7 @@ it("lets Finance link only an eligible selected candidate",async()=>{
  const repo:FinanceReviewRepository={load:vi.fn().mockResolvedValue([{id:"review",partner:"Acme",season:"S27",amountOre:"10000",candidates:[candidate]}]),resolve:vi.fn().mockResolvedValue(undefined)};
  const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
  await act(async()=>root.render(<MemoryRouter><FinanceReviews repository={repo}/></MemoryRouter>));
- expect(el.textContent).toContain("Acme · S27");
+ expect(el.querySelector('[aria-label="Acme · S27"]')).not.toBeNull();
  await act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent==="Link this record")!.click());
  expect(repo.resolve).toHaveBeenCalledWith("review","link","fund",4,undefined);
  await act(async()=>root.unmount());el.remove();
@@ -101,5 +101,36 @@ it("guides Finance to find the original record when the manual link is missing",
  const {MemoryRouter}=await import("react-router-dom");const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
  await act(async()=>root.render(<MemoryRouter><FinanceReviews repository={repo}/></MemoryRouter>));
  expect(el.textContent).toContain("Find or restore the original funding record");expect(el.querySelector('a[href="/finance/funding"]')).not.toBeNull();expect(el.textContent).not.toContain("Approve separate funding");
+ await act(async()=>root.unmount());el.remove();
+});
+
+it("says why a record cannot be linked and lets Finance continue when none remain",async()=>{
+ const applied={...candidate,status:"applied",amountOre:"20000"};
+ const load=vi.fn().mockResolvedValueOnce([{id:"review",partner:"Acme",season:"S27",amountOre:"10000",linkedFunding:null,candidates:[applied]}])
+  .mockResolvedValue([{id:"review",partner:"Acme",season:"S27",amountOre:"10000",linkedFunding:null,candidates:[]}]);
+ const repo:FinanceReviewRepository={load,resolve:vi.fn().mockResolvedValue(undefined)};
+ const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
+ const button=(name:string)=>[...el.querySelectorAll("button")].find(b=>b.textContent===name)!;
+ await act(async()=>root.render(<MemoryRouter><FinanceReviews repository={repo}/></MemoryRouter>));
+ expect(el.textContent).toContain("Amount differs · Not secured");expect(button("Link this record").disabled).toBe(true);
+ await act(async()=>window.dispatchEvent(new Event("focus")));
+ expect(el.textContent).toContain("No matching records");
+ await act(async()=>button("Approve separate funding").click());
+ expect(repo.resolve).toHaveBeenCalledWith("review","separate",undefined,undefined,[]);
+ await act(async()=>root.unmount());el.remove();
+});
+
+it("links a deal's unpaid record at the agreed amount, and never calls sponsor money applied",async()=>{
+ const record={...candidate,status:"applied",amountOre:"20000"};
+ const base={partner:"Acme",season:"S27",amountOre:"10000",agreed:true,linkedFunding:null};
+ const repo:FinanceReviewRepository={load:vi.fn().mockResolvedValue([{...base,id:"deal",opportunityKind:"deal",candidates:[record]},{...base,id:"grant",partner:"Fund",opportunityKind:"grant",candidates:[record]},{...base,id:"paid",partner:"Paid",opportunityKind:"deal",candidates:[{...record,status:"received"}]}]),resolve:vi.fn().mockResolvedValue(undefined)};
+ const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
+ await act(async()=>root.render(<MemoryRouter><FinanceReviews repository={repo}/></MemoryRouter>));
+ const card=(name:string)=>el.querySelector(`[aria-label="${name} · S27"]`)!;
+ expect(card("Acme").textContent).toContain("In discussion");expect(card("Acme").textContent).not.toContain("Applied");
+ expect(card("Fund").textContent).toContain("Applied");
+ expect([...card("Paid").querySelectorAll("button")].map(b=>b.textContent)).not.toContain("Use this record");
+ await act(async()=>[...card("Acme").querySelectorAll("button")].find(b=>b.textContent==="Use this record")!.click());
+ expect(repo.resolve).toHaveBeenCalledWith("deal","align","fund",4,undefined);
  await act(async()=>root.unmount());el.remove();
 });
