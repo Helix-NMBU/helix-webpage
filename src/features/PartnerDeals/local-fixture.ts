@@ -67,7 +67,7 @@ export function localPipelineData():PipelineData {
  const saved=localStorage.getItem(PROJECT_KEY);
  const workspace=saved?JSON.parse(saved) as {tasks:Task[]}:null;
  const deals=state.deals.map(deal=>({...deal,contributions:withInvoiceDates(state,deal),commentCount:state.comments?.[deal.id]?.length ?? 0,tasks:localDealTasks(state,deal,workspace)}));
- return structuredClone({canManage:true,canReviewFunding:false,contacts:state.contacts??[],deals,organizations:state.organizations,seasons:localSeasons});
+ return structuredClone({canManage:true,contacts:state.contacts??[],deals,organizations:state.organizations,seasons:localSeasons});
 }
 export function addLocalWonEffects(state:LocalState,deal:Deal) {
  const season=localSeasons.find(s=>s.status==='active')!;

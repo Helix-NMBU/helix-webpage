@@ -428,12 +428,12 @@ export const articles: readonly GuideTopic[] = [
     links: [{ label: "Sponsor funding reviews", to: "/finance/sponsor-reviews" }],
     en: article("Review sponsor funding", "Authorized reviewers can reconcile sponsor funding with Finance records.", [
       "Follow the review link to Sponsor funding reviews and open the relevant request.",
-      "Compare the sponsor, season and amount with existing records. For a match, choose Link this record.",
+      "Compare the sponsor, season and amount with existing records. For a match, choose Link this record. Use this record also updates an unpaid record to the agreed amount.",
       "Check the details before choosing Confirm reviewed funding.",
     ], "The review connects the request to the correct funding record.", "If two records look similar, check the payment reference with Finance before confirming."),
     nb: article("Kontroller sponsormidler", "Godkjente saksbehandlere kan avstemme sponsormidler mot økonomiregistrene.", [
       "Følg lenken til Sponsor funding reviews og åpne riktig forespørsel.",
-      "Sammenlign sponsor, sesong og beløp med eksisterende registreringer. Velg Link this record hvis du finner et treff.",
+      "Sammenlign sponsor, sesong og beløp med eksisterende registreringer. Velg Link this record hvis du finner et treff. Use this record oppdaterer også en ubetalt registrering til avtalt beløp.",
       "Kontroller detaljene før du velger Confirm reviewed funding.",
     ], "Forespørselen knyttes til riktig finansiering.", "Hvis to registreringer ligner, avklar betalingsreferansen med økonomiansvarlig før du bekrefter."),
   },
@@ -458,13 +458,13 @@ export const articles: readonly GuideTopic[] = [
       "Under Modules, expand Business & Marketing, then Partnerships and choose Pipeline. For applications, select Grants in the Pipeline selector.",
       "Use the plus in a column to add an opportunity. Open its card to update the stage or drag it to another column.",
       "Assign the card to a Pipeline member and set a follow-up date. The owner sees the deadline in My tasks. Completing the follow-up clears the date on the card.",
-      "For a signed sponsor agreement, confirm Won. For a successful grant, choose Approved.",
+      "For a signed sponsor agreement, confirm Won. For a successful grant, choose Approved. Finance checks any matching funding afterwards.",
     ], "Closing a deal removes its follow-up from My tasks. Invoice and payment dates are recorded separately.", "If a move is blocked, open the card to check required details before trying again."),
     nb: article("Følg opp avtaler og søknader i Pipeline", "Medlemmer med tilgang til Pipeline kan følge sponsordialog og tilskuddssøknader.", [
       "Åpne Forretning og markedsføring under Moduler og velg Partnerskap og deretter Pipeline. For søknader velger du Grants i menyen i Pipeline.",
       "Bruk plusstegnet i en kolonne for å legge til en mulighet. Endre fase i kortet eller dra det til riktig kolonne.",
       "Tildel kortet til et medlem med tilgang til Pipeline og sett en dato for oppfølging. Den ansvarlige ser fristen i Mine oppgaver. Når oppfølgingen er fullført, fjernes datoen fra kortet.",
-      "For en signert sponsoravtale bekrefter du Won. For en innvilget søknad velger du Approved.",
+      "For en signert sponsoravtale bekrefter du Won. For en innvilget søknad velger du Approved. Økonomi kontrollerer eventuell eksisterende finansiering etterpå.",
     ], "Når avtalen lukkes, fjernes oppfølgingen fra Mine oppgaver. Fakturadato og betalingsdato registreres separat.", "Hvis du ikke kan flytte kortet, åpne det og sjekk obligatoriske felt før du prøver igjen."),
   },
   {

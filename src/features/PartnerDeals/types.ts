@@ -29,11 +29,11 @@ export type DealFollowUp = Pick<Deal, "id" | "title" | "organizationName" | "opp
 export type DealInput = Omit<Deal,"wonAt" | "wonByMemberId" | "commentCount" | "dealNumber" | "tasks" | "organizationName" | "id" | "revision" | "stage" | "createdAt"> & { id?:string; expectedRevision?:number; stage: Exclude<DealStage,"won"> };
 export type Organization = { domain?:string; description?:string; id:string; name:string; revision:number };
 export type Season = { id:string; code:string; name:string; startDate:string; endDate:string; status:string };
-export type PipelineData = { contacts?: DealContact[]; canManage:boolean; canReviewFunding?:boolean; deals:Deal[]; organizations:Organization[]; seasons:Season[] };
+export type PipelineData = { contacts?: DealContact[]; canManage:boolean; deals:Deal[]; organizations:Organization[]; seasons:Season[] };
 export interface PipelineRepository {
  comments(dealId:string):Promise<DealComment[]>;
  changeComment(dealId:string, action:CommentAction):Promise<void>;
- load(): Promise<PipelineData>; save(deal:DealInput):Promise<{id:string;followUpUnavailable?:boolean}|void>; createOrganization(name:string):Promise<string>; renameOrganization(id:string,revision:number,name:string):Promise<void>; requestFinanceReview(id:string,revision:number):Promise<void>; confirmWon(id:string,revision:number):Promise<void>; }
+ load(): Promise<PipelineData>; save(deal:DealInput):Promise<{id:string;followUpUnavailable?:boolean}|void>; createOrganization(name:string):Promise<string>; renameOrganization(id:string,revision:number,name:string):Promise<void>; confirmWon(id:string,revision:number):Promise<void>; }
 export function editableDeal(deal:Deal, stage:Exclude<DealStage,"won"> = deal.stage === "won" ? "lead" : deal.stage):DealInput {
  const { id,revision,commentCount: _comments,dealNumber: _number,tasks: _tasks,contactId,organizationName: _name,createdAt: _created,wonAt: _wonAt,wonByMemberId: _wonBy,financeReviews: _reviews,cancelledAt: _cancelled, ...rest } = deal;
  return {...rest,...(contactId ? {contactId} : {}),id,expectedRevision:revision,stage,contributions:rest.contributions.map(({id,seasonId,kind,description,amountOre})=>({id,seasonId,kind,description,amountOre,invoiceDate:null})),deliverables:rest.deliverables.map(({id,title,description,dueDate,ownerMemberId})=>({id,title,description,dueDate,ownerMemberId}))};

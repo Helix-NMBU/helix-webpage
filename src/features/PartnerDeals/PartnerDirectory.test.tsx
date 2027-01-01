@@ -58,7 +58,6 @@ const repo = {
   createOrganization: vi.fn(),
   renameOrganization: vi.fn(),
   save: vi.fn(),
-  requestFinanceReview: vi.fn(),
   confirmWon: vi.fn(),
 };
 let container: HTMLDivElement, root: Root;

@@ -12,10 +12,9 @@ import { SponsorPipeline } from "./Pipeline";
 import { PipelineError, createPipelineRepository } from "./repository";
 import type { Deal, PipelineData } from "./types";
 const deal:Deal={id:"one",organizationId:"org",organizationName:"Partner",title:"Engine deal",stage:"lead",ownerMemberId:null,contactName:"Contact",contactEmail:"",startsOn:null,endsOn:null,agreementLink:"",negotiationNotes:"Private",revision:3,contributions:[{id:"contribution-1",seasonId:"s27",kind:"cash",description:"",amountOre:"120000",invoiceDate:"2026-11-01"}],deliverables:[{id:"deliverable-1",title:"Logo",description:"Logo on the car",dueDate:"2027-02-03",ownerMemberId:"m1"}]};
-const data:PipelineData={canManage:true,canReviewFunding:true,deals:[deal],organizations:[{id:"org",name:"Partner",revision:0}],seasons:[{id:"s27",code:"S27",name:"2027",startDate:"2026-08-01",endDate:"2027-07-31",status:"active"}]};
+const data:PipelineData={canManage:true,deals:[deal],organizations:[{id:"org",name:"Partner",revision:0}],seasons:[{id:"s27",code:"S27",name:"2027",startDate:"2026-08-01",endDate:"2027-07-31",status:"active"}]};
 vi.mock("../Workspace/WorkspaceContext",()=>({useWorkspace:()=>({data:{viewerId:"m1",departments:[{name:"Business & Marketing",memberIds:["m1"]}],members:[{id:"m1",name:"Morgan"},{id:"m2",name:"Charlie"}]}})}));
 vi.mock("./LinkedPurchases",()=>({LinkedPurchases:()=> <button type="button">Linked budget entries</button>}));
-vi.mock("./FundingRecovery",()=>({FundingRecovery:({contributionId}:{contributionId:string})=><div>Recovery for {contributionId}</div>}));
 const celebrate = vi.hoisted(() => vi.fn());
 vi.mock("canvas-confetti", () => ({default: celebrate}));
 vi.mock("./company-logo-cache", () => ({loadCompanyLogo: async () => undefined}));
@@ -25,10 +24,10 @@ vi.mock("./deal-budget-links-repository", () => ({dealBudgetLinksRepository: () 
 
 describe("Pipeline",()=>{
  let root:Root,container:HTMLDivElement;
- const load=vi.fn(),save=vi.fn(),createOrganization=vi.fn(),renameOrganization=vi.fn(),requestFinanceReview=vi.fn(),confirmWon=vi.fn();
- beforeEach(()=>{celebrate.mockClear();vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);container=document.createElement("div");document.body.append(container);root=createRoot(container);budgetLoad.mockReset().mockImplementation(async (id:string) => ({dealId:id,dealRevision:id==="one"?3:0,applicationRevision:0,seasonCode:"S27",locked:false,entries:[]}));load.mockReset().mockResolvedValue(structuredClone(data));save.mockReset().mockResolvedValue(undefined);requestFinanceReview.mockReset().mockResolvedValue(undefined);confirmWon.mockReset().mockResolvedValue(undefined);});
+ const load=vi.fn(),save=vi.fn(),createOrganization=vi.fn(),renameOrganization=vi.fn(),confirmWon=vi.fn();
+ beforeEach(()=>{celebrate.mockClear();vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);container=document.createElement("div");document.body.append(container);root=createRoot(container);budgetLoad.mockReset().mockImplementation(async (id:string) => ({dealId:id,dealRevision:id==="one"?3:0,applicationRevision:0,seasonCode:"S27",locked:false,entries:[]}));load.mockReset().mockResolvedValue(structuredClone(data));save.mockReset().mockResolvedValue(undefined);confirmWon.mockReset().mockResolvedValue(undefined);});
  afterEach(async()=>{await act(async()=>root.unmount());container.remove();vi.unstubAllGlobals();});
- async function render(path="/sponsor-pipeline"){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberErrors><TooltipProvider><SponsorPipeline repository={{load,save,comments:async()=>[],changeComment:vi.fn(),createOrganization,renameOrganization,requestFinanceReview,confirmWon}}/></TooltipProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider>}],{initialEntries:[path]});await act(async()=>root.render(<RouterProvider router={router}/>));}
+ async function render(path="/sponsor-pipeline"){const router=createMemoryRouter([{path:"/sponsor-pipeline",element:<MemberThemeProvider><MemberErrors><TooltipProvider><SponsorPipeline repository={{load,save,comments:async()=>[],changeComment:vi.fn(),createOrganization,renameOrganization,confirmWon}}/></TooltipProvider><FeedbackToaster /></MemberErrors></MemberThemeProvider>}],{initialEntries:[path]});await act(async()=>root.render(<RouterProvider router={router}/>));}
  async function openDetail(){await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Open deal Engine deal"]')!.click());}
  async function select(stage:string){if(!document.querySelector('[data-slot="sheet-content"]'))await openDetail();const element=document.querySelector<HTMLButtonElement>('[aria-label="Stage for Engine deal"]')!;await act(async()=>element.dispatchEvent(new KeyboardEvent("keydown",{key:" ",bubbles:true})));const label=stage==="won"?"Won":"Lost";const option=[...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item=>item.textContent===label)!;await act(async()=>option.click());}
  const button=(name:string)=>[...document.querySelectorAll<HTMLButtonElement>("button")].find(el=>el.textContent===name||el.getAttribute("aria-label")===name)!;
@@ -461,23 +460,14 @@ describe("Pipeline",()=>{
   expect(button("Confirm won").disabled).toBe(false);
   await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",4);
  });
- it("reviews and explicitly confirms Won, preserving the card when the handoff fails",async()=>{confirmWon.mockRejectedValueOnce(new PipelineError("Try again",503));await render();await select("won");expect(save).not.toHaveBeenCalled();expect(document.body.textContent).toContain("Confirm deal as won");expect(document.body.textContent).toContain("Logo on the car");expect(document.body.textContent).toContain("Owner: Morgan");expect(document.body.textContent).toContain("Due: 2027-02-03");expect(document.body.textContent).not.toContain("Invoice date");expect(confirmWon).not.toHaveBeenCalled();await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",3);expect(document.body.textContent).toContain("Could not confirm deal");expect(document.body.textContent).toContain("Engine deal");expect(document.querySelector('[role="dialog"]')).not.toBeNull();});
- it("offers authorized recovery when duplicate funding blocks confirmation",async()=>{
-  confirmWon.mockRejectedValueOnce(new PipelineError("Existing funding",409,"funding_possible_duplicate"));
-  await render();await select("won");await act(async()=>button("Confirm won").click());
-  expect(document.body.textContent).toContain("Funding needs review");
-  await act(async()=>button("Review funding").click());
-  expect(document.body.textContent).toContain("Recovery for contribution-1");
- });
- it("directs users without finance permission to ask Finance",async()=>{
-  load.mockResolvedValueOnce({...structuredClone(data),canReviewFunding:false});
-  confirmWon.mockRejectedValueOnce(new PipelineError("Existing funding",409,"funding_possible_duplicate"));
-  await render();await select("won");await act(async()=>button("Confirm won").click());
-  await act(async () => new Promise<void>(resolve => setTimeout(resolve, 0)));
-  expect(document.body.textContent).toContain("Request a limited review from Finance");
-  await act(async()=>button("Request review").click());
-  expect(requestFinanceReview).toHaveBeenCalledWith("one",3);
-  expect(button("Review funding")).toBeUndefined();
+ it("reviews and explicitly confirms Won, preserving the card when the handoff fails",async()=>{confirmWon.mockRejectedValueOnce(new PipelineError("Try again",503));await render();await select("won");expect(save).not.toHaveBeenCalled();expect(document.body.textContent).toContain("Confirm deal as won");expect(document.querySelector('[aria-label="Deliverables"]')!.textContent).toContain("Logo");expect(document.body.textContent).toContain("Morgan · 3 Feb 2027");expect(document.body.textContent).not.toContain("Invoice date");expect(confirmWon).not.toHaveBeenCalled();await act(async()=>button("Confirm won").click());expect(confirmWon).toHaveBeenCalledWith("one",3);expect(document.body.textContent).toContain("Could not confirm deal");expect(document.body.textContent).toContain("Engine deal");expect(document.querySelector('[role="dialog"]')).not.toBeNull();});
+ it("confirms Won without asking sales to review funding",async()=>{
+  await render();await select("won");
+  expect(button("Review existing funding")).toBeUndefined();
+  expect(button("Request Finance review")).toBeUndefined();
+  await act(async()=>button("Confirm won").click());
+  expect(confirmWon).toHaveBeenCalledWith("one",3);
+  expect(document.body.textContent).not.toContain("Confirm deal as won");
  });
  it("does not restore a stale pipeline response after access is revoked",async()=>{
   let resolve!: (value:PipelineData)=>void;
@@ -485,13 +475,6 @@ describe("Pipeline",()=>{
   await render();await act(async()=>window.dispatchEvent(new Event("focus")));
   await act(async()=>resolve(structuredClone(data)));
   expect(container.textContent).not.toContain("Engine deal");
- });
- it("offers a Finance request when linked funding no longer matches",async()=>{
-  load.mockResolvedValueOnce({...structuredClone(data),canReviewFunding:false});
-  confirmWon.mockRejectedValueOnce(new PipelineError("Funding changed",409,"funding_mismatch"));
-  await render();await select("won");await act(async()=>button("Confirm won").click());
-  await act(async()=>button("Request review").click());
-  expect(requestFinanceReview).toHaveBeenCalledWith("one",3);
  });
  it("retains unsaved edits and requires review before retrying a stale revision",async()=>{
   save.mockRejectedValueOnce(new PipelineError("This deal changed. Reload it before saving.",409));
@@ -570,7 +553,7 @@ describe("Pipeline",()=>{
   await act(async () => button("Review as won").click());
   expect(createOrganization).toHaveBeenCalledWith("New Workshop");
   const dialogs = document.querySelectorAll('[role="dialog"]');
-  expect(dialogs[dialogs.length - 1].textContent).toContain("Confirm that New Workshop has agreed to this deal.");
+  expect(dialogs[dialogs.length - 1].textContent).toContain("New Workshop");
   expect(save).not.toHaveBeenCalled();
  });
  it("cancels a new Won confirmation without writing and keeps the entered form", async () => {

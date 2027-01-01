@@ -1,18 +1,36 @@
 import { ReviewCardsSkeleton } from "../MemberPlatform/LoadingSkeletons";
 import { Link, useSearchParams } from "react-router-dom";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "@libs/components/ui/checkbox";
 import { Button } from "@libs/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@libs/components/ui/card";
 import { useNotify } from "../MemberPlatform/MemberNotifications";
 import { useMemberAccount } from "../MemberPlatform/MemberAccountContext";
 import { financeReviewRepository, type FinanceReview, type FinanceReviewRepository } from "./repository";
+import { fundingStatusLabel } from "../Finance/funding";
+import type { FundingStatus } from "../Finance/types";
 import { formatNok } from "../Finance/money";
 import { dateLabel } from "../MemberPlatform/dates";
 
 function reviewFingerprint(item: FinanceReview) {
  return JSON.stringify([item.partner, item.season, item.amountOre, item.manualFunding, item.linkedFunding,
    [...item.candidates].sort((a, b) => a.id.localeCompare(b.id))]);
+}
+
+function statusLabel(item: FinanceReview, status: string) {
+ return fundingStatusLabel(status as FundingStatus, item.opportunityKind === "grant" ? "grant" : "sponsor_cash");
+}
+
+/** A won agreement may correct a record that has not been paid yet. */
+function canAlign(item: FinanceReview, status: string) {
+ return Boolean(item.agreed) && !item.manualFunding && ["prospect", "applied", "secured"].includes(status);
+}
+/** Why a record cannot be linked as it is. */
+function linkBlocker(item: FinanceReview, candidate: FinanceReview["candidates"][number]) {
+ return [
+   !item.manualFunding && candidate.amountOre !== item.amountOre ? "Amount differs" : "",
+   ["secured", "received"].includes(candidate.status) ? "" : "Not secured",
+ ].filter(Boolean).join(" · ");
 }
 
 export function FinanceReviews({repository}:{repository?:FinanceReviewRepository}) {
@@ -72,7 +90,7 @@ export function FinanceReviews({repository}:{repository?:FinanceReviewRepository
    window.addEventListener("focus", onFocus);
    return () => { active.current = false; generation.current++; pending.current = null; window.removeEventListener("focus", onFocus); };
  }, [load]);
- async function resolve(item: FinanceReview, mode: "link" | "unlink" | "separate" | "verified", fundingId?: string, revision?: number) {
+ async function resolve(item: FinanceReview, mode: "link" | "unlink" | "separate" | "verified" | "align", fundingId?: string, revision?: number) {
    if (saving.current) return;
    saving.current = true;
    const id = ++generation.current;
@@ -112,7 +130,54 @@ export function FinanceReviews({repository}:{repository?:FinanceReviewRepository
  return <main ref={main} className="mx-auto w-full max-w-4xl space-y-5"><h1 className="sr-only">Sponsor funding reviews</h1>
  {!visibleItems&&loading&&<ReviewCardsSkeleton label="Loading funding reviews" />}
  {visibleItems?.length===0&&<p className="text-sm text-muted-foreground">No reviews are waiting.</p>}
- {visibleItems?.map(item=><Card key={item.id} data-review-id={item.id} tabIndex={-1} role="region" aria-label={`${item.partner} · ${item.season}`} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-ring"><CardHeader><CardTitle>{item.partner} · {item.season}</CardTitle></CardHeader><CardContent className="space-y-4"><p>Agreed cash: {formatNok(BigInt(item.amountOre))}</p>{item.linkedFunding && <div className="space-y-2 rounded-md border p-3"><p>Linked record: {item.linkedFunding.reference} · {item.linkedFunding.status} · {formatNok(BigInt(item.linkedFunding.amountOre))}</p>{item.linkedFunding.matchesAgreement ? <Button type="button" variant="outline" disabled={busy} onClick={()=>void resolve(item,"verified",item.linkedFunding!.id,item.linkedFunding!.revision)}>{item.manualFunding?"Confirm reviewed funding":"Confirm corrected funding"}</Button> : item.linkedFunding.canUnlink===false ? <p>Correct the existing record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</p> : <Button type="button" variant="outline" disabled={busy} onClick={()=>void resolve(item,"unlink",item.linkedFunding!.id,item.linkedFunding!.revision)}>Remove mismatched link</Button>}</div>}<ul className="space-y-2">{item.candidates.map(c=><li className="rounded-md border p-3" key={c.id}><p>{c.reference} · {c.status} · {formatNok(BigInt(c.amountOre))}</p>{c.expectedDate&&<p>Expected payment: {dateLabel(c.expectedDate)}</p>}<Button type="button" variant="outline" disabled={busy||Boolean(item.linkedFunding)||(!item.manualFunding&&c.amountOre!==item.amountOre)||!["secured","received"].includes(c.status)} onClick={()=>void resolve(item,"link",c.id,c.revision)}>Link this record</Button></li>)}</ul>{item.manualFunding&&!item.linkedFunding&&item.candidates.length===0&&<p>Find or restore the original funding record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</p>}{!item.manualFunding&&<><label className="flex gap-2 text-sm"><Checkbox checked={approved[item.id] === reviewFingerprint(item)} onCheckedChange={value=>setApproved(previous=>({...previous,[item.id]:value===true ? reviewFingerprint(item) : ""}))}/><span>I reviewed these records and confirm this deal needs separate funding.</span></label><Button type="button" variant="outline" disabled={busy||Boolean(item.linkedFunding)||approved[item.id] !== reviewFingerprint(item)||item.candidates.length===0} onClick={()=>void resolve(item,"separate")}>Approve separate funding</Button></>}</CardContent></Card>)}
+ {visibleItems?.map(item => {
+   const grant = item.opportunityKind === "grant";
+   const agreed = formatNok(BigInt(item.amountOre));
+   const linked = item.linkedFunding;
+   const row = (record: { reference: string; status: string; amountOre: string }, note: ReactNode, action: ReactNode) => <>
+     <div className="min-w-0 flex-1">
+       <p><span className="font-medium">{record.reference}</span><span className="text-muted-foreground"> · {statusLabel(item, record.status)}</span></p>
+       {note && <p className="text-xs text-muted-foreground">{note}</p>}
+     </div>
+     <p className="shrink-0 tabular-nums">{formatNok(BigInt(record.amountOre))}</p>
+     {action}
+   </>;
+   const button = (label: string, disabled: boolean, onClick: () => void) =>
+     <Button type="button" size="sm" variant="outline" disabled={busy || disabled} onClick={onClick}>{label}</Button>;
+   return <Card key={item.id} data-review-id={item.id} tabIndex={-1} role="region" aria-label={`${item.partner} · ${item.season}`} className="scroll-mt-4 gap-4 focus-visible:outline-2 focus-visible:outline-ring">
+     <CardHeader className="flex items-start justify-between gap-4">
+       <div>
+         <CardTitle>{item.partner}</CardTitle>
+         <p className="text-xs text-muted-foreground">{grant ? "Grant" : "Deal"} · {item.season}</p>
+       </div>
+       <p className="text-right font-medium tabular-nums">{agreed}<span className="block text-xs font-normal text-muted-foreground">{grant ? "Approved" : "Agreed"}</span></p>
+     </CardHeader>
+     <CardContent className="space-y-3 text-sm">
+       {linked && <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2">{row(linked,
+         linked.matchesAgreement ? "Linked" : linked.canUnlink !== false || canAlign(item, linked.status) ? "Linked · Does not match"
+           : <>Correct the existing record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</>,
+         linked.matchesAgreement ? button(item.manualFunding ? "Confirm reviewed funding" : "Confirm corrected funding", false, () => void resolve(item, "verified", linked.id, linked.revision))
+           : canAlign(item, linked.status) ? button(`Update to ${agreed}`, false, () => void resolve(item, "align", linked.id, linked.revision))
+             : linked.canUnlink !== false && button("Remove mismatched link", false, () => void resolve(item, "unlink", linked.id, linked.revision)))}</div>}
+       {item.candidates.length > 0 && <ul className="divide-y rounded-lg border">{item.candidates.map(record => {
+         const blocker = linkBlocker(item, record);
+         const align = Boolean(blocker) && canAlign(item, record.status);
+         const expected = record.expectedDate ? `Expected payment: ${dateLabel(record.expectedDate)}` : "";
+         return <li key={record.id} className="flex flex-wrap items-center gap-3 px-3 py-2">{row(record,
+           [align ? `Becomes ${agreed} · Secured` : blocker, expected].filter(Boolean).join(" · "),
+           align ? button("Use this record", Boolean(linked), () => void resolve(item, "align", record.id, record.revision))
+             : button("Link this record", Boolean(linked) || Boolean(blocker), () => void resolve(item, "link", record.id, record.revision)))}</li>;
+       })}</ul>}
+       {item.manualFunding && !linked && item.candidates.length === 0 && <p>Find or restore the original funding record in <Link to="/finance/funding" className="underline">Financing</Link>, then return here.</p>}
+       {!item.manualFunding && !linked && <div className="flex flex-wrap items-center justify-between gap-3">
+         {item.candidates.length > 0
+           ? <label className="flex items-center gap-2"><Checkbox checked={approved[item.id] === reviewFingerprint(item)} onCheckedChange={value => setApproved(previous => ({ ...previous, [item.id]: value === true ? reviewFingerprint(item) : "" }))} /><span>None of these is this {grant ? "grant" : "deal"}</span></label>
+           : <p className="text-muted-foreground">No matching records.</p>}
+         {button("Approve separate funding", item.candidates.length > 0 && approved[item.id] !== reviewFingerprint(item), () => void resolve(item, "separate"))}
+       </div>}
+     </CardContent>
+   </Card>;
+ })}
  </main>;
 }
 export default FinanceReviews;

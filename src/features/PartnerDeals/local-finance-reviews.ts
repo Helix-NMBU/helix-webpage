@@ -24,7 +24,7 @@ export const localFinanceReviews: FinanceReviewRepository = {
     const item = items.find(review => review.id === id);
     if (!item) throw Object.assign(new Error("This review has changed. Reload reviews."), { status: 409 });
     if (resolution === "separate") {
-      if (item.linkedFunding || !snapshot || !item.candidates.length || !sameCandidates(item.candidates, snapshot)) {
+      if (item.linkedFunding || !snapshot || !sameCandidates(item.candidates, snapshot)) {
         throw Object.assign(new Error("Funding records changed. Reload reviews."), { status: 409 });
       }
     } else if (resolution === "link") {
@@ -35,6 +35,11 @@ export const localFinanceReviews: FinanceReviewRepository = {
       item.linkedFunding = { ...candidate, matchesAgreement: candidate.amountOre === item.amountOre };
       localStorage.setItem(key, JSON.stringify(items));
       return;
+    } else if (resolution === "align") {
+      const record = item.linkedFunding ?? item.candidates.find(candidate => candidate.id === fundingId);
+      if (!item.agreed || !record || record.id !== fundingId || record.revision !== revision || !["prospect", "applied", "secured"].includes(record.status)) {
+        throw Object.assign(new Error("Funding records changed. Reload reviews."), { status: 409 });
+      }
     } else if (!item.linkedFunding || item.linkedFunding.id !== fundingId || item.linkedFunding.revision !== revision) {
       throw Object.assign(new Error("Funding records changed. Reload reviews."), { status: 409 });
     } else if (resolution === "unlink") {

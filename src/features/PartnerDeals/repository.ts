@@ -41,7 +41,7 @@ export function createPipelineRepository(token?:()=>Promise<string>, request:typ
  },
  saveCompany:async input=>(await call({...input,action:"saveCompany"}) as {id:string}).id,
  saveContact:async input=>(await call({...input,action:"saveContact"}) as {id:string}).id,
- save:async deal=>await call({action:"saveDeal",deal}) as {id:string;followUpUnavailable?:boolean},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},requestFinanceReview:async(dealId,expectedRevision)=>{await call({action:"requestFinanceReview",dealId,expectedRevision});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
+ save:async deal=>await call({action:"saveDeal",deal}) as {id:string;followUpUnavailable?:boolean},createOrganization:async name=>(await call({action:"createOrganization",name}) as {id:string}).id,renameOrganization:async(id,expectedRevision,name)=>{await call({action:"renameOrganization",id,expectedRevision,name});},confirmWon:async(dealId,expectedRevision)=>{await call({action:"confirmWon",dealId,expectedRevision,confirmed:true});publishFinanceUpdate();}};
 }
 function assertLocalPipeline() {
  if ((localFundingRole() === "head_of_finance" && !isLocalPlatformTester()) || !localMemberHasPartnerSpace("pipeline")) throw new PipelineError("You do not have access to the pipeline.", 403);
@@ -164,7 +164,6 @@ const localRepository:DirectoryRepository={
      next.contactEmail=contact?.email??"";
    } else linkLocalContact(state,next,existing);
    if(existing)state.deals[state.deals.indexOf(existing)]=next;else state.deals.push(next);writeLocalPartnerState(state);return {id:next.id};},
- async requestFinanceReview(){readLocalPartnerState();throw new PipelineError("Finance review is unavailable. Try again later.",503);},
  async confirmWon(id,revision){const state=readLocalPartnerState();assertLocalPipeline();const deal=state.deals.find(d=>d.id===id);if(!deal)throw new PipelineError("This deal is no longer available.",404);if(deal.stage==='won')return;if(deal.revision!==revision)throw new PipelineError("This deal changed. Reload and try again.",409);if(deal.stage==='lost')throw new PipelineError("Move this deal from Lost before confirming it.",400);addLocalWonEffects(state,deal);deal.stage='won';deal.wonAt=new Date().toISOString();deal.revision++;writeLocalPartnerState(state);activateLocalDealBudgetLinks(deal);}
 };
 function isOpenFollowUp(deal: Deal): deal is Deal & { followUpOn: string } {
@@ -197,8 +196,8 @@ export async function completeFollowUp(item: DealFollowUp, repo: Pick<DirectoryR
 export function pipelineRepository():DirectoryRepository{return import.meta.env.DEV && isLocalMemberMode()?localRepository:createPipelineRepository();}
 
 export type FinanceReviewCandidate = {id:string;revision:number;reference:string;status:string;amountOre:string;expectedDate:string|null};
-export type FinanceReview = {id:string;manualFunding?:boolean;partner:string;season:string;amountOre:string;candidates:FinanceReviewCandidate[];linkedFunding:(Omit<FinanceReviewCandidate,"expectedDate"> & {matchesAgreement?:boolean;canUnlink?:boolean})|null};
-export interface FinanceReviewRepository { load():Promise<FinanceReview[]>; resolve(id:string, resolution:"link"|"unlink"|"separate"|"verified", fundingId?:string, expectedRevision?:number, snapshot?:FinanceReviewCandidate[]):Promise<void> }
+export type FinanceReview = {id:string;opportunityKind?:"deal"|"grant";agreed?:boolean;manualFunding?:boolean;partner:string;season:string;amountOre:string;candidates:FinanceReviewCandidate[];linkedFunding:(Omit<FinanceReviewCandidate,"expectedDate"> & {matchesAgreement?:boolean;canUnlink?:boolean})|null};
+export interface FinanceReviewRepository { load():Promise<FinanceReview[]>; resolve(id:string, resolution:"link"|"unlink"|"separate"|"verified"|"align", fundingId?:string, expectedRevision?:number, snapshot?:FinanceReviewCandidate[]):Promise<void> }
 export function financeReviewRepository():FinanceReviewRepository {
  if(import.meta.env.DEV && isLocalPlatformTester())return {
   load:async()=>(await import("./local-finance-reviews")).localFinanceReviews.load(),

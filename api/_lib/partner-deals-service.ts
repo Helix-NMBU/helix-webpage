@@ -451,8 +451,12 @@ export function createDealServices(deps: { db: CvDatabase; authenticate(token: s
     },
     async resolveFinanceReview(token, reviewId, action, fundingId, revision, snapshot, confirmed) {
       try {
-        if(confirmed!==true || typeof reviewId!=="string" || !["link","unlink","separate","verified"].includes(String(action)) || (["link","unlink","verified"].includes(String(action)) && (typeof fundingId!=="string" || !Number.isSafeInteger(revision) || Number(revision)<0)) || (action==="separate" && (!Array.isArray(snapshot) || snapshot.length>100))) throw new MemberCvError(400,"Review the funding before continuing.");
+        if(confirmed!==true || typeof reviewId!=="string" || !["link","unlink","separate","verified","align"].includes(String(action)) || (["link","unlink","verified","align"].includes(String(action)) && (typeof fundingId!=="string" || !Number.isSafeInteger(revision) || Number(revision)<0)) || (action==="separate" && (!Array.isArray(snapshot) || snapshot.length>100))) throw new MemberCvError(400,"Review the funding before continuing.");
         const actor=await identity(token);
+        if (action === "align") {
+          await deps.db.query("select partner_deals.align_finance_review($1::uuid,$2,$3,$4::uuid,$5::uuid,$6::integer)", [actor.userId, actor.googleSub, actor.email, reviewId, fundingId, revision]);
+          return { ok: true };
+        }
         await deps.db.query("select partner_deals.resolve_finance_review($1::uuid,$2,$3,$4::uuid,$5,$6::uuid,$7::integer,$8::jsonb)",[actor.userId,actor.googleSub,actor.email,reviewId,action,action==="link"||action==="unlink"||action==="verified"?fundingId:null,action==="link"||action==="unlink"||action==="verified"?revision:null,action==="separate"?JSON.stringify(snapshot):null]);
         return {ok:true};
       } catch(error) { return errorFor(error); }
