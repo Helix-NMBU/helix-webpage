@@ -73,6 +73,8 @@ export interface Task extends TaskInput {
   completedAt: string | null;
   /** The step of a planned component. Its deadline is calculated by the schedule. */
   scheduled?: true;
+  /** The milestone of a planned subsystem. Its plan is changed on the page of the subsystem. */
+  planned?: true;
   historicalEstimate?: { createdDate: string; completedDate: string; recordedAt: string; basis?: string } | null;
 }
 export interface TaskComment { id: string; authorId: string; body: string; createdAt: string; }
