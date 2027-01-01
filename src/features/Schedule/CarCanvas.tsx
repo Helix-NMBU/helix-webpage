@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { IconChevronDown, IconFocusCentered, IconMinus, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { cn } from "@libs/lib/utils";
@@ -122,6 +122,7 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
   schedule: Schedule; plan: Plan; component: ScheduledComponent; members: ProjectMember[]; address: string; busy: boolean; onPlan: () => void; onClose: () => void;
 }) {
   const { t } = useMemberLanguage();
+  const { pathname, search } = useLocation();
   const { id, name, due, owners, concepts } = component;
   const project = schedule.projects.find(item => item.id === component.projectId);
   const row = (label: string, value: React.ReactNode) => <><dt className="text-muted-foreground">{t(label)}</dt><dd className="min-w-0 tabular-nums">{value}</dd></>;
@@ -139,7 +140,7 @@ function Details({ schedule, plan, component, members, address, busy, onPlan, on
       <ul aria-label={t("Concepts")} className="space-y-1">{concepts.map(concept => <li key={concept.id} className={cn("flex items-start gap-1.5", concepts.some(item => item.chosen) && !concept.chosen && "text-muted-foreground")}>
         {concept.chosen ? <ChosenMark className="mt-0.5" /> : <span aria-hidden="true" className="mt-0.5 size-4 shrink-0 rounded-full border" />}<span className="min-w-0 break-words">{concept.name}</span></li>)}</ul></div>}
     <div className="flex flex-wrap gap-2">
-      <Button asChild size="sm" variant="outline"><Link to={address}>{t("Open subsystem")}</Link></Button>
+      <Button asChild size="sm" variant="outline"><Link to={address} state={{ from: pathname + search }}>{t("Open subsystem")}</Link></Button>
       {!due && canPlan(schedule, component) && <Button type="button" size="sm" disabled={busy} onClick={onPlan}>{t("Suggest plan")}</Button>}
     </div>
   </section>;

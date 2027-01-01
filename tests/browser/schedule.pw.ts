@@ -162,7 +162,7 @@ test("a subsystem is not done while its production is too early to plan", async 
   await openView(page, "Production");
   await expect(schedule(page).getByRole("table", { name: "Steps" })).not.toContainText("Make Uprights");
   await expect(schedule(page).getByText("Current stage").locator("..")).toContainText("Production");
-  await page.goto("/production/systems?view=list");
+  await page.goto("/production/systems");
   const row = page.getByRole("table", { name: "Parts" }).getByRole("row").filter({ hasText: "Uprights" });
   await expect(row).toContainText("Production");
   await expect(row).not.toContainText("Done");
@@ -176,7 +176,7 @@ test("the plan puts the tightest component first and shows who waits for a machi
   await setDays(page, "Make Pedal box", "15");
   await expect(slack(page, "Make Pedal box")).toHaveText("3 days late");
 
-  await page.goto("/production/schedule");
+  await page.goto("/production/schedule?view=plan");
   const rows = schedule(page).getByRole("table", { name: "Subsystems" }).getByRole("row");
   await expect(rows.nth(1)).toContainText(/Pedal box.*3 days late/);
   await expect(rows.nth(2)).toContainText(/Uprights.*7 days/);
@@ -193,7 +193,7 @@ test("the plan puts the tightest component first and shows who waits for a machi
 test("the components are grouped by vehicle system", async ({ page }) => {
   await readyComponent(page, "Uprights");
   await readyComponent(page, "Pedal box");
-  await page.goto("/production/schedule");
+  await page.goto("/production/schedule?view=plan");
   const table = schedule(page).getByRole("table", { name: "Subsystems" });
   const settings = schedule(page).getByRole("button", { name: "View settings" });
   await expect(table.getByRole("button", { expanded: true })).toHaveCount(0);
@@ -234,7 +234,7 @@ test("finishing steps moves the parts on, and other members only read", async ({
 
   // Somebody else is responsible for the hubs.
   await readyComponent(page, "Wheel hubs");
-  await page.goto("/production/schedule?memberRole=project_member");
+  await page.goto("/production/schedule?view=plan&memberRole=project_member");
   await schedule(page).getByRole("link", { name: /^Wheel hubs/ }).click();
   await expect(schedule(page).getByRole("table", { name: "Steps" })).toContainText("Make Wheel hubs");
   // They can only comment.
@@ -254,7 +254,7 @@ test("finishing steps moves the parts on, and other members only read", async ({
 test("the network leads every component through its stages to the car", async ({ page }) => {
   await readyComponent(page, "Uprights");
   await readyComponent(page, "Pedal box");
-  await page.goto("/production/systems?memberRole=default");
+  await page.goto("/production/schedule?memberRole=default");
   const network = schedule(page).getByRole("group", { name: "Activity network" });
   await expect(network.getByRole("button")).toHaveCount(10);
   await expect(network.getByRole("region", { name: "S27 car" })).toContainText("4 of 14 steps");
@@ -345,14 +345,14 @@ test("the network leads every component through its stages to the car", async ({
   await details.getByRole("link", { name: "Open subsystem" }).click();
   await expect(schedule(page).getByRole("heading", { name: "Uprights", exact: true })).toBeVisible();
   await expect(breadcrumb(page)).toContainText("Uprights");
-  await breadcrumb(page).getByRole("link", { name: "Systems", exact: true }).click();
+  await breadcrumb(page).getByRole("link", { name: "Schedule", exact: true }).click();
   await expect(uprights).toHaveAttribute("aria-pressed", "true");
   expect((await uprights.boundingBox())!.x).toBeCloseTo(zoomed.x, 0);
   await schedule(page).getByRole("button", { name: "Show the whole car" }).click();
   await expect.poll(async () => (await uprights.boundingBox())!.width).toBeCloseTo(before.width, 0);
 
   // Others see the plan without the fields.
-  await page.goto("/production/systems?memberRole=project_member");
+  await page.goto("/production/schedule?memberRole=project_member");
   await network.getByRole("button", { name: /^Pedal box, Production/ }).click();
   await expect(steps).toHaveCount(2);
 });
@@ -365,7 +365,7 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await openView(page, "Concepts");
   await design(page).getByRole("button", { name: "Add concept" }).press("Enter");
   await expect(design(page).getByRole("textbox", { name: "Concept name" })).toBeFocused();
-  await page.goto("/production/systems");
+  await page.goto("/production/schedule");
   const network = schedule(page).getByRole("group", { name: "Activity network" });
   const stage = network.getByRole("button", { name: /^Uprights, Design/ });
   await expect(stage).toContainText("2 concepts");
@@ -379,11 +379,12 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
 
   // The schedule starts with the finished design, and names what was chosen.
   const row = schedule(page).getByRole("table", { name: "Subsystems" }).getByRole("row", { name: /^Uprights/ });
-  await page.goto("/production/schedule");
+  await page.goto("/production/schedule?view=plan");
   await expect(schedule(page)).toContainText("No locked designs yet");
   await expect(row).toHaveCount(0);
   await schedule(page).getByRole("link", { name: "Open systems" }).press("Enter");
-  await expect(stage).toBeVisible();
+  await expect(page).toHaveURL(/\/production\/systems/);
+  await expect(schedule(page)).toContainText("Uprights");
 
   // A confirmed stage waits again when the choice is reopened, also in My tasks.
   const concept = async (press: () => Promise<void>) => { await page.goto(`${project}?tab=design`); await design(page).getByRole("link", { name: "Uprights" }).click(); await press(); };
@@ -404,11 +405,11 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await setSupply(page, "Billet", "In stock");
   await openView(page, "Production");
   await confirmPlan(page);
-  await page.goto("/production/schedule");
+  await page.goto("/production/schedule?view=plan");
   await expect(row.getByRole("cell").nth(1)).toHaveText(/^Chosen\s*Concept [12]$/);
   // The check is only visible with a colour behind it.
   expect(await row.getByTitle("Chosen").evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-  await page.goto("/production/systems");
+  await page.goto("/production/schedule");
   await expect(stage).toContainText("Chosen");
   await network.getByRole("button", { name: /^Uprights/ }).first().click();
   await expect(schedule(page).getByRole("list", { name: "Concepts" }).getByRole("listitem").filter({ hasText: "Chosen" })).toHaveCount(1);
@@ -537,10 +538,10 @@ test("people who manage the systems of the car edit them from there", async ({ p
   const link = schedule(page).getByRole("link", { name: "Edit systems" });
   const add = page.getByRole("button", { name: "Add system" });
   // A new season has no components yet, and starts here.
-  await page.goto("/production/systems?memberRole=project_member");
+  await page.goto("/production/schedule?memberRole=project_member");
   await expect(schedule(page).getByText("No subsystems yet")).toBeVisible();
   await expect(link).toHaveCount(0);
-  await page.goto("/production/systems?memberRole=platform_tester");
+  await page.goto("/production/schedule?memberRole=platform_tester");
   await link.press("Enter");
   await expect(add).toBeVisible();
 
@@ -553,7 +554,8 @@ test("people who manage the systems of the car edit them from there", async ({ p
   await expect(page.locator('[data-sidebar="content"] [aria-current="page"]')).toHaveText("Systems");
   await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Systems", exact: true }).click();
   await page.goto("/production/systems?memberRole=project_member");
-  await expect(schedule(page).getByRole("group", { name: "View" })).toBeVisible();
   await actions.press("Enter");
-  await expect(page.getByRole("menuitem")).toHaveText(["Part versions"]);
+  // Others cannot edit the systems of the car.
+  await expect(page.getByRole("menuitem", { name: "Part versions" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Edit systems" })).toHaveCount(0);
 });

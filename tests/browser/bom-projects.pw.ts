@@ -24,7 +24,7 @@ async function seed(page: Page) {
       version: 5, builds: [{ id: crypto.randomUUID(), name: "Prototype" }, { id: buildId, name: "Track car" }],
       revisions: [assembly, part], placements: [panel, plug],
     } }));
-    return { a: "/projects/" + first.id, b: "/projects/" + second.id, source: "/production/systems?view=list&build=" + buildId + "&placement=" + plug.id };
+    return { a: "/projects/" + first.id, b: "/projects/" + second.id, source: "/production/systems?build=" + buildId + "&placement=" + plug.id };
   });
 }
 
