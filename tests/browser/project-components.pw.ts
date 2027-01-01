@@ -267,7 +267,9 @@ test("text is edited where it is shown", async ({ page }) => {
   await expect(design(page).getByRole("button", { name: "Actions for Mechanical steering" })).toBeFocused();
   await act(page, "Mechanical steering", "Delete");
   await dialog(page).getByRole("button", { name: "Delete" }).press("Enter");
-  await expect(design(page).getByText("No subsystems yet")).toBeVisible();
+  // Back in the list of the car, where the subsystem is there again without a design.
+  await expect(page).not.toHaveURL(/component=/);
+  await expect(design(page).getByRole("heading", { name: "Mechanical steering" })).toHaveCount(0);
 });
 
 test("a project member runs their own component but not the budget", async ({ page }) => {

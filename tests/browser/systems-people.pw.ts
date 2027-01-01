@@ -64,7 +64,7 @@ for (const width of [1440, 768]) {
     await page.mouse.move(0, 0);
 
     // The canvas shows the same people.
-    await page.goto("/production/systems");
+    await page.goto("/production/schedule");
     await page.getByRole("group", { name: "Activity network" }).getByRole("button", { name: /^Uprights/ }).first().press("Enter");
     const details = page.getByRole("region", { name: "Uprights", exact: true });
     await expect(details.getByRole("button", { name: /^Responsible: Avery Example, Blake/ }).locator("img")).toHaveCount(3);
