@@ -13,6 +13,8 @@ beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); });
 async function section(el: HTMLElement, name: string) { await act(async () => el.querySelector<HTMLButtonElement>(`[role="tab"][data-slot="tabs-trigger"][id$="trigger-${name}"]`)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))); }
 vi.mock("../MemberCV/session",()=>({memberSessionToken:async()=>"test-token"}));
 vi.mock("../MemberPlatform/MemberNotifications",()=>({ useNotify: () => notify }));
+const access = vi.hoisted(() => ({ financeReviews: false }));
+vi.mock("../MemberPlatform/MemberFeatureAccess",async original=>({...await original<typeof import("../MemberPlatform/MemberFeatureAccess")>(),useMemberFeatureAccess:()=>({member:{sponsorPages:access}})}));
 it("shows agreed contributions and work, but only links authorized tasks",async()=>{
  const item:WonDeal={ id:'1',title:'Partnership',organizationName:'Acme',startsOn:'2026-08-01',endsOn:'2027-07-31',contactName:'Pat',contactEmail:'pat@example.test',agreementLink:'https://example.test/agreement',contributions:[{id:'c',seasonId:'s',seasonCode:'S27',seasonName:'Season 27',kind:'cash',description:'Cash contribution',amountOre:'125000',invoiceDate:'2026-11-01'},{id:'p',seasonId:'s',seasonCode:'S27',seasonName:'Season 27',kind:'product',description:'Parts',amountOre:'2000',invoiceDate:null}],deliverables:[{id:'d',title:'Logo on car',description:'Side panel',dueDate:'2026-12-01'}],tasks:[{id:'visible',title:'Logo task',status:'todo',kind:'marketing',deliverableId:'d',seasonId:null,contributionId:null,canOpen:true},{id:'private',title:'Invoice task',status:'in_progress',kind:'invoice',deliverableId:null,seasonId:'s',contributionId:'c',canOpen:false}]};
  const el=document.createElement('div'); document.body.append(el); const root=createRoot(el);
@@ -205,4 +207,19 @@ it("keeps an open amendment through a window refresh but still catches a colleag
   expect(reason()).toBeUndefined();
   expect(document.body.textContent).not.toContain("Partner");
   await act(async () => root.unmount()); el.remove(); vi.unstubAllGlobals();
+});
+
+it.each([
+  { pending: true, reviewer: true, text: "Open funding reviews", href: "/finance/sponsor-reviews" },
+  { pending: true, reviewer: false, text: "Finance is reviewing it.", href: null },
+  { pending: false, reviewer: true, text: "Ask Finance to review the funding record.", href: null },
+])("explains funding that needs review (pending $pending, reviewer $reviewer)", async ({ pending, reviewer, text, href }) => {
+  access.financeReviews = reviewer;
+  const item: WonDeal = { id: "deal", title: "Agreement", organizationName: "Partner", startsOn: null, endsOn: null, contactName: "", contactEmail: "", agreementLink: "", contributions: [{ id: "cash", seasonId: "s", seasonCode: "S27", seasonName: "S27", kind: "cash", description: "", amountOre: "10000", invoiceDate: null, fundingNeedsReview: true }], deliverables: [], tasks: [], financeReviews: pending ? [{ contributionId: "cash", status: "pending" }] : [] };
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<MemoryRouter initialEntries={["/partner-deals?deal=deal"]}><WonDeals loadShared={async () => ({ deals: [item] })} /></MemoryRouter>));
+  await section(el, "contributions");
+  expect(el.textContent).toContain(text);
+  expect(el.querySelector('a[href^="/finance"]')?.getAttribute("href") ?? null).toBe(href);
+  await act(async () => root.unmount()); el.remove(); access.financeReviews = false;
 });

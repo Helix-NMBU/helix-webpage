@@ -43,11 +43,11 @@ export const localFinanceReviews: FinanceReviewRepository = {
     } else if (!item.linkedFunding || item.linkedFunding.id !== fundingId || item.linkedFunding.revision !== revision) {
       throw Object.assign(new Error("Funding records changed. Reload reviews."), { status: 409 });
     } else if (resolution === "unlink") {
-      if (item.linkedFunding.canUnlink === false) throw new Error("Correct this record in Financing.");
+      if (item.linkedFunding.canUnlink === false) throw new Error("This funding record does not match the agreement. Ask an administrator to correct it.");
       item.linkedFunding = null;
       localStorage.setItem(key, JSON.stringify(items));
       return;
-    } else if (!item.linkedFunding.matchesAgreement) throw new Error("Correct this record in Financing.");
+    } else if (!item.linkedFunding.matchesAgreement) throw new Error("This funding record does not match the agreement. Ask an administrator to correct it.");
     localStorage.setItem(key, JSON.stringify(items.filter(review => review.id !== id)));
   },
 };
