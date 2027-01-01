@@ -79,7 +79,8 @@ jobs:
           cache: npm
       - run: npm install --global npm@11.17.0
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      # The machines already have what Chromium needs. --with-deps only adds fonts, and that download can stall for minutes.
+      - run: npx playwright install --only-shell chromium
       # The machines have four cores, which is enough for two browsers and the server. The list shows how long each test takes.
       - run: npm run verify:ui -- --fully-parallel --workers=2 --reporter=list --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Save failed browser checks
