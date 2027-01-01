@@ -51,10 +51,8 @@ async function problems(page: Page) {
   });
 }
 
-for (const { width, height, lang } of [
-  { width: 360, height: 740, lang: "en" }, { width: 360, height: 740, lang: "nb" },
-  { width: 390, height: 844, lang: "en" }, { width: 390, height: 844, lang: "nb" },
-]) {
+// The longest labels on the narrowest screen, and the usual language on a common one.
+for (const { width, height, lang } of [{ width: 360, height: 740, lang: "nb" }, { width: 390, height: 844, lang: "en" }]) {
   test(`the phone screens fit ${width} × ${height} in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [language, lang]);

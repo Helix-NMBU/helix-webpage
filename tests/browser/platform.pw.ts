@@ -340,22 +340,24 @@ test("module task search stays visible while scrolling a long list", async ({ pa
   await expect(region.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
 });
 
-test("workspace and partner page headers match Projects", async ({ page }) => {
-  test.setTimeout(120_000);
-  for (const route of [
-    "projects", "members", "departments", "contacts", "companies", "sponsor-pipeline", "tasks",
-    "production/tasks", "business/tasks", "finance/tasks", "business/partner-deliverables", "season-overview", "calendar", "user-guide", "settings", "profile",
-    "partner-deals", "partner-requests", "partner-access", "finance/funding-applications", "finance/sponsor-reviews", "departments/management/vehicle-systems",
-    "finance", "finance/budgets", "finance/purchases", "recruiting/applications", "recruiting/positions",
-  ]) {
-    await page.goto(`/${route}?memberRole=platform_tester&testData=full`);
-    const header = page.locator(".member-workspace-content > header, .people-directory-heading");
-    for (const width of [1440, 768]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect(header, `${route} at ${width}px`).toHaveCSS("height", "44px");
+// In groups, so that they can run at the same time.
+for (const [group, routes] of Object.entries({
+  workspace: ["projects", "members", "departments", "tasks", "season-overview", "calendar", "user-guide", "settings", "profile"],
+  module: ["production/tasks", "business/tasks", "finance/tasks", "departments/management/vehicle-systems", "finance", "finance/budgets", "finance/purchases", "recruiting/applications", "recruiting/positions"],
+  partner: ["contacts", "companies", "sponsor-pipeline", "business/partner-deliverables", "partner-deals", "partner-requests", "partner-access", "finance/funding-applications", "finance/sponsor-reviews"],
+})) {
+  test(`${group} page headers have the same height`, async ({ page }) => {
+    test.setTimeout(60_000);
+    for (const route of routes) {
+      await page.goto(`/${route}?memberRole=platform_tester&testData=full`);
+      const header = page.locator(".member-workspace-content > header, .people-directory-heading");
+      for (const width of [1440, 768]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(header, `${route} at ${width}px`).toHaveCSS("height", "44px");
+      }
     }
-  }
-});
+  });
+}
 
 test("recruiters can filter applications, inspect a row and return from confirmation", async ({ page }) => {
   await page.goto("/recruiting/applications?memberRole=platform_tester&testData=full");
