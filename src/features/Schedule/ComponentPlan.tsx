@@ -39,14 +39,14 @@ export function ComponentPlan({ schedule, plan, component, people, busy, changes
   const componentName = useMemo(() => (key: string) => names.get(key) ?? "", [names]);
   const delays = useMemo(() => new Map(plan.machines.flatMap(queue => queue.jobs.map(job => [job.stepId, job.late]))), [plan.machines]);
   if (!due) return canEdit && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void changes.plan(id)}>{t("Suggest plan")}</Button>;
-  const unconfirmed = canEdit ? componentStages(component, own, plan.steps).filter(({ stage }) => !confirmRefusal(component, own, stage)) : [];
+  const unconfirmed = canEdit ? componentStages(component, own, plan.steps).flatMap(({ stage }) => stage === "concept" || confirmRefusal(component, own, stage) ? [] : [stage]) : [];
   return <Collapsible open={open} onOpenChange={onOpen}>
     <CollapsibleTrigger asChild><Button type="button" size="sm" variant="ghost" className="group -ml-2.5 aria-expanded:not-hover:bg-transparent">
       <IconChevronRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />{t("Steps")}<span className="text-xs font-normal tabular-nums text-muted-foreground">{own.length}</span></Button></CollapsibleTrigger>
     <CollapsibleContent>
       {unconfirmed.length > 0 && <div role="group" data-next="plan" aria-label={t("Confirm plan")} className="flex flex-wrap items-center gap-2 py-2 text-sm">
         <span className="text-muted-foreground">{t("Confirm plan")}</span>
-        {unconfirmed.map(({ stage }) => <Button key={stage} type="button" size="sm" variant="outline" disabled={busy} onClick={() => void changes.confirm(id, stage).then(saved => { if (saved) heading.current?.focus(); })}>{stageName(stage, language)}</Button>)}
+        {unconfirmed.map(stage => <Button key={stage} type="button" size="sm" variant="outline" disabled={busy} onClick={() => void changes.confirm(id, stage).then(saved => { if (saved) heading.current?.focus(); })}>{stageName(stage, language)}</Button>)}
       </div>}
       <StepTable steps={own} allSteps={schedule.steps} dates={plan.steps} delays={delays} members={people} eligible={people.filter(member => project.memberIds.includes(member.id))} canEdit={canEdit}
         canReport={step => canReport(schedule, step)}

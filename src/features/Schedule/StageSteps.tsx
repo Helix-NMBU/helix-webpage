@@ -9,7 +9,7 @@ import { InlineField, inlineStyle } from "../ProjectComponents/InlineField";
 import type { ProjectMember, TaskType } from "../ProjectManagement/types";
 import { CARD } from "./car-layout";
 import type { Plan } from "./plan";
-import { canPlan, canReport, confirmRefusal, isUndecided, STEP_TITLE_LIMIT, type Schedule, type ScheduledComponent, type Stage, type StageProgress } from "./schedule";
+import { canPlan, canReport, confirmRefusal, isUndecided, stageOfPhase, STEP_TITLE_LIMIT, type Schedule, type ScheduledComponent, type Stage, type StageProgress } from "./schedule";
 import { Day } from "./Slack";
 import type { StepChanges } from "./step-changes";
 import { People, StatusSelect } from "./StepTable";
@@ -27,12 +27,12 @@ export function StageSteps({ schedule, plan, component, progress, members, addre
   const { pathname, search } = useLocation();
   const [title, setTitle] = useState("");
   const adding = useRef<HTMLInputElement>(null);
-  const { stage, suggested } = progress;
+  const { suggested } = progress, isConcept = progress.stage === "concept", stage = stageOfPhase(progress.stage);
   const project = schedule.projects.find(item => item.id === component.projectId)!;
   const canEdit = canPlan(schedule, component);
   const latest = (id: string) => plan.steps.get(id)?.latest ?? "";
   const steps = [...progress.steps].sort((a, b) => latest(a.id).localeCompare(latest(b.id)));
-  const choice = stage === "design" && isUndecided(component) && component.choiceStepId ? plan.steps.get(component.choiceStepId) : undefined;
+  const choice = isConcept && isUndecided(component) && component.choiceStepId ? plan.steps.get(component.choiceStepId) : undefined;
   const confirmed = component.confirmations.find(item => item.stage === stage);
   const refused = suggested ? confirmRefusal(component, schedule.steps, stage) : null;
   async function add() {
@@ -55,7 +55,8 @@ export function StageSteps({ schedule, plan, component, progress, members, addre
         ...(canEdit ? [{ label: "Remove", destructive: true, onSelect: () => { adding.current?.focus(); void changes.remove(step); } }] : []),
       ]} />}
     </li>)}</ul>
-    {canEdit && <div style={row} className="flex items-center border-t px-2">
+    {/* Concepts are added on the page of the component. */}
+    {canEdit && !isConcept && <div style={row} className="flex items-center border-t px-2">
       <Input ref={adding} aria-label={t("New step")} placeholder={t("Add step…")} value={title} maxLength={STEP_TITLE_LIMIT} className={cn(inlineStyle, "ml-8 h-7")}
         onChange={event => setTitle(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void add(); } }} />
     </div>}

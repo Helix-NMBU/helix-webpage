@@ -367,15 +367,19 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   await expect(design(page).getByRole("textbox", { name: "Concept name" })).toBeFocused();
   await page.goto("/production/schedule");
   const network = schedule(page).getByRole("group", { name: "Activity network" });
-  const stage = network.getByRole("button", { name: /^Uprights, Design/ });
+  const stage = network.getByRole("button", { name: /^Uprights, Concept/ }), designing = network.getByRole("button", { name: /^Uprights, Design/ });
   await expect(stage).toContainText("2 concepts");
   await stage.click();
-  await expect(network.getByRole("textbox", { name: "Step name" })).toHaveCount(5);
+  await expect(network.getByRole("textbox", { name: "Step name" })).toHaveCount(3);
+  // Concepts are added on the page of the subsystem.
+  await expect(network.getByRole("textbox", { name: "New step" })).toHaveCount(0);
   await expect(network.getByText("Choose by")).toBeVisible();
   await network.getByRole("button", { name: "Confirm plan" }).click();
+  // The concept and the design are confirmed together.
   await expect(stage).toHaveAccessibleName(/Todo/);
+  await expect(designing).toHaveAccessibleName(/Todo/);
   // What comes after the design is not shown yet.
-  await expect(network.getByRole("button", { name: /^Uprights, / })).toHaveCount(1);
+  await expect(network.getByRole("button", { name: /^Uprights, / })).toHaveCount(2);
 
   // The schedule starts with the finished design, and names what was chosen.
   const row = schedule(page).getByRole("table", { name: "Subsystems" }).getByRole("row", { name: /^Uprights/ });
@@ -411,6 +415,7 @@ test("nothing is ordered before a concept is chosen", async ({ page }) => {
   expect(await row.getByTitle("Chosen").evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   await page.goto("/production/schedule");
   await expect(stage).toContainText("Chosen");
+  await expect(stage).toHaveAccessibleName(/Done/);
   await network.getByRole("button", { name: /^Uprights/ }).first().click();
   await expect(schedule(page).getByRole("list", { name: "Concepts" }).getByRole("listitem").filter({ hasText: "Chosen" })).toHaveCount(1);
   await concept(async () => {

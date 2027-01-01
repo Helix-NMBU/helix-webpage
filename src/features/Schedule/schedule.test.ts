@@ -189,6 +189,17 @@ it("puts the steps of a component in stages", () => {
   expect(stages(null, ordered).map(({ status, readyForProduction }) => [status, readyForProduction])).toEqual([["in_progress", false], ["done", false]]);
 });
 
+it("is in the concept phase until one of several concepts is chosen", () => {
+  const concept = (id: string, chosen = false) => ({ id, name: id, chosen, stepId: `explore-${id}` });
+  const steps = [step("explore-steel", { type: "design", status: "done" }), step("explore-wood", { type: "design" }), step("choose", { type: "design" }), step("draw", { type: "design" })];
+  const phases = (concepts: ScheduledComponent["concepts"], items = steps) => componentStages({ ...component, readyAt: null, concepts, choiceStepId: "choose" }, items, new Map()).map(({ stage, status, done, total }) => [stage, status, done, total]);
+  expect(phases([concept("steel"), concept("wood")])).toEqual([["concept", "in_progress", 1, 3], ["design", "todo", 0, 1]]);
+  expect(phases([concept("steel", true), concept("wood")])).toEqual([["concept", "done", 1, 3], ["design", "todo", 0, 1]]);
+  // Before the plan there are no steps to count.
+  expect(phases([concept("steel"), concept("wood")], [])).toEqual([["concept", "in_progress", 0, 0], ["design", "todo", 0, 0]]);
+  expect(phases([concept("steel", true)]).map(([stage]) => stage)).toEqual(["design"]);
+});
+
 it("sums up the steps of one stage", () => {
   const of = (...statuses: Step["status"][]) => columnStatus(statuses.map(status => ({ status })));
   expect(of()).toBeNull();

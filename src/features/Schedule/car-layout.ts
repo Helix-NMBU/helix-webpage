@@ -1,4 +1,4 @@
-import { STAGES, stageOf, type Schedule, type ScheduledComponent, type Stage, type Step } from "./schedule";
+import { hasConceptPhase, phaseOf, PHASES, type Phase, type Schedule, type ScheduledComponent, type Step } from "./schedule";
 
 export const NODE = { width: 208, height: 56 } as const;
 export const CAR = { width: 216, height: 112 } as const;
@@ -23,9 +23,15 @@ export interface CarLayout {
 }
 type Car = Pick<Schedule, "components" | "steps">;
 
-export const stageId = (componentId: string, stage: Stage) => `${componentId}:${stage}`;
-/** The stages of a component that have work in them. There is always a design. */
-export const stagesOf = (steps: Pick<Step, "type" | "status">[]) => STAGES.filter(stage => stage === "design" || steps.some(step => stageOf(step) === stage && step.status !== "cancelled"));
+export const stageId = (componentId: string, stage: Phase) => `${componentId}:${stage}`;
+/** The phases of a component that have work in them. There is always a design, and a concept while there are several. */
+export const stagesOf = (component: ScheduledComponent, steps: Pick<Step, "id" | "type" | "status">[]) => PHASES.filter(phase => phase === "design" || phase === "concept" && hasConceptPhase(component)
+  || steps.some(step => phaseOf(step, component) === phase && step.status !== "cancelled"));
+/** Finds the box that a step belongs to. */
+function placing({ components }: Car): (step: Step) => string {
+  const byId = new Map(components.map(component => [component.id, component]));
+  return step => stageId(step.componentId, phaseOf(step, byId.get(step.componentId)));
+}
 function stepsByComponent({ components, steps }: Car): Map<string, Step[]> {
   const own = new Map(components.map(({ id }) => [id, [] as Step[]]));
   for (const step of steps) own.get(step.componentId)?.push(step);
@@ -47,11 +53,13 @@ export function chainOf(id: string, network: ReadonlyMap<string, string[]>): Set
 /** The components and stages that belong together with the selected one. */
 export function carChain(id: string, car: Car): Set<string> {
   const steps = new Map(car.steps.map(step => [step.id, step]));
-  const place = (step: Step) => stageId(step.componentId, stageOf(step));
+  const place = placing(car);
   const network = new Map<string, string[]>();
-  for (const [componentId, own] of stepsByComponent(car)) {
+  const own = stepsByComponent(car);
+  for (const component of car.components) {
+    const componentId = component.id;
     network.set(componentId, []);
-    stagesOf(own).reduce((before, stage) => { const next = stageId(componentId, stage); network.set(next, [before]); return next; }, componentId);
+    stagesOf(component, own.get(componentId)!).reduce((before, stage) => { const next = stageId(componentId, stage); network.set(next, [before]); return next; }, componentId);
   }
   for (const step of car.steps) for (const from of step.waitsFor) {
     const before = steps.get(from);
@@ -68,8 +76,11 @@ export function carChain(id: string, car: Car): Set<string> {
 export function layoutCar(car: Car, open: ReadonlyMap<string, number> = new Map()): CarLayout {
   const own = stepsByComponent(car);
   const steps = new Map(car.steps.map(step => [step.id, step]));
+  const place = placing(car);
+  // Nobody has to choose a concept in most cars, and then there is no empty column for it.
+  const phases = PHASES.filter(phase => phase !== "concept" || car.components.some(hasConceptPhase));
   const left: number[] = [], right: number[] = [];
-  for (const stage of [null, ...STAGES]) {
+  for (const stage of [null, ...phases]) {
     const wide = stage && car.components.some(({ id }) => open.has(stageId(id, stage)));
     left.push(right.length ? right[right.length - 1] + GUTTER : PAD);
     right.push(left[left.length - 1] + (wide ? CARD.width : NODE.width));
@@ -89,7 +100,8 @@ export function layoutCar(car: Car, open: ReadonlyMap<string, number> = new Map(
   for (const [name, components] of systems) {
     const top = y;
     y += TITLE;
-    for (const { id: componentId } of components) {
+    for (const component of components) {
+      const componentId = component.id;
       const line = y + NODE.height / 2;
       let bottom = y + NODE.height;
       const add = (id: string, kind: CarNode["kind"], column: number) => {
@@ -100,8 +112,8 @@ export function layoutCar(car: Car, open: ReadonlyMap<string, number> = new Map(
       };
       add(componentId, "component", 0);
       let last = componentId;
-      for (const stage of stagesOf(own.get(componentId)!)) {
-        const id = stageId(componentId, stage), column = STAGES.indexOf(stage) + 1;
+      for (const stage of stagesOf(component, own.get(componentId)!)) {
+        const id = stageId(componentId, stage), column = phases.indexOf(stage) + 1;
         add(id, "stage", column);
         links.push({ from: last, to: id, points: [[places.get(last)!.end, line], [left[column], line]] });
         last = id;
@@ -127,7 +139,7 @@ export function layoutCar(car: Car, open: ReadonlyMap<string, number> = new Map(
   for (const step of car.steps) for (const id of step.waitsFor) {
     const before = steps.get(id);
     if (!before || before.componentId === step.componentId) continue;
-    const from = stageId(before.componentId, stageOf(before)), to = stageId(step.componentId, stageOf(step));
+    const from = place(before), to = place(step);
     const source = places.get(from), target = places.get(to);
     if (!source || !target || drawn.has(`${from}>${to}`)) continue;
     drawn.add(`${from}>${to}`);

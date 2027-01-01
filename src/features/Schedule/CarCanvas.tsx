@@ -8,11 +8,11 @@ import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import { ChosenMark } from "../ProjectComponents/Concepts";
 import { OwnerPictures } from "../ProjectComponents/ComponentStatus";
 import { FeedbackCount } from "../ProjectComponents/FeedbackCount";
-import { TaskStatusIcon } from "../ProjectManagement/ProjectIndicators";
 import { STATUS_LABELS, type ProjectMember } from "../ProjectManagement/types";
 import { CAR, cardHeight, carChain, layoutCar, linePath, NODE, stageId, type CarLayout, type CarNode } from "./car-layout";
 import type { Plan } from "./plan";
 import { canPlan, componentStages, type Schedule, type ScheduledComponent, type StageProgress, type Step } from "./schedule";
+import { PHASE_COLORS, PhaseIcon, phaseIcon } from "./PhaseIcon";
 import { Day, Slack } from "./Slack";
 import { stageName } from "./ScheduleGrid";
 import { StageSteps } from "./StageSteps";
@@ -80,13 +80,14 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
       const status = stage?.status, opens = !!stage?.steps.length, isOpen = open.has(node.id), suggested = !!stage?.suggested;
       const slack = slackOf(node.id), dates = stage?.dates;
       const dimmed = !!chain && !chain.has(node.id), running = !dimmed && !isOpen && status === "in_progress";
-      const concepts = stage?.stage === "design" && stage.component.concepts.length > 1 ? stage.component.concepts : undefined;
+      const concepts = stage?.stage === "concept" ? stage.component.concepts : undefined;
       const chosen = concepts?.find(item => item.chosen);
       const concept = concepts && (chosen?.name ?? t("{count} concepts", { count: concepts.length }));
+      const late = !dimmed && slack !== null && slack < 0, waiting = suggested || status === "todo" || status === "backlog";
       const state = suggested ? t("Suggested") : status && t(STATUS_LABELS[status]);
-      return <div key={node.id} data-card style={{ ...running && ripple, left: node.x, top: node.y, width: node.width, height: node.height }}
+      return <div key={node.id} data-card style={{ ...running && { ...ripple, "--ripple": late ? "var(--destructive)" : PHASE_COLORS[stage!.stage] }, left: node.x, top: node.y, width: node.width, height: node.height }}
         className={cn("absolute rounded-lg border", component ? "bg-muted hover:border-foreground/40" : "bg-card", !dimmed && tight(node.id) && "border-foreground/40",
-          running && "activity-ripple border-[#E8C141] [--ripple:#E8C141]", !dimmed && slack !== null && slack < 0 && "border-destructive/60 [--ripple:var(--destructive)]",
+          running && "activity-ripple border-(color:--ripple)", late && "border-destructive/60",
           suggested && "border-dashed", node.id === selected && "border-primary ring-1 ring-primary dark:border-ring dark:ring-ring")}>
         <button type="button" data-activity={node.id} title={nameOf(node.id)} tabIndex={node.id === active ? 0 : -1} aria-pressed={component ? node.id === selected : undefined} aria-expanded={opens ? isOpen : undefined}
           aria-label={stage && [stage.component.name, nameOf(node.id), state, concept, stage.total > 1 && `${stage.done}/${stage.total}`].filter(Boolean).join(", ") || undefined}
@@ -94,8 +95,8 @@ const Network = memo(function Network({ layout, activities, plan, editing, far, 
           className={cn("flex w-full flex-col justify-center gap-0.5 rounded-[7px] px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring [&>span]:transition-opacity motion-reduce:[&>span]:transition-none",
             stage && "hover:bg-muted", isOpen && "rounded-b-none", dimmed && "[&>span]:opacity-35")}>
           <span className="flex w-full items-center gap-1.5">
-            {status && <><TaskStatusIcon status={suggested ? "backlog" : status} /><span className="sr-only">{state}</span></>}
-            <span className={cn("min-w-0", far ? "line-clamp-2 text-base leading-tight" : "truncate text-sm", component ? "font-semibold" : "font-medium")}>{nameOf(node.id)}</span>
+            {stage && <><PhaseIcon phase={phaseIcon(stage)} className={cn(waiting && "opacity-50")} /><span className="sr-only">{state}</span></>}
+            <span className={cn("min-w-0", far ? "line-clamp-2 text-base leading-tight" : "truncate text-sm", component ? "font-semibold" : "font-medium", waiting && "text-muted-foreground")}>{nameOf(node.id)}</span>
             {component && !far && <FeedbackCount count={component.openFeedback} className="ml-auto" />}
             {stage && !far && <span className="ml-auto flex items-center gap-1 text-xs tabular-nums text-muted-foreground">{suggested ? t("Suggested") : stage.total > 1 && status !== "done" && `${stage.done}/${stage.total}`}
               {opens && <IconChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", isOpen && "rotate-180")} />}</span>}
@@ -163,7 +164,7 @@ export function CarCanvas({ schedule, all, plan, members: directory, memory, add
   /** The height of each open card. */
   const open = useMemo(() => new Map([...opened].flatMap(id => {
     const stage = activities.stages.get(id);
-    return stage?.steps.length ? [[id, cardHeight(stage.steps.length + Number(canPlan(schedule, stage.component)))]] : [];
+    return stage?.steps.length ? [[id, cardHeight(stage.steps.length + Number(stage.stage !== "concept" && canPlan(schedule, stage.component)))]] : [];
   })), [activities, opened, schedule]);
   const layout = useMemo(() => layoutCar(schedule, open), [schedule, open]);
   const members = useMemo(() => {

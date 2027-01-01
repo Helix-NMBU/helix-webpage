@@ -11,12 +11,13 @@ import type { PlatformLanguage } from "../MemberPlatform/MemberLanguage";
 import { STATUS_LABELS, type TaskStatus } from "../ProjectManagement/types";
 import { scheduleNorwegian } from "./copy";
 import type { Plan } from "./plan";
-import { canPlan, componentStages, STAGES, STAGE_LABELS, type Schedule, type ScheduledComponent, type ScheduledConcept, type Stage } from "./schedule";
+import { canPlan, componentStages, PHASE_LABELS, STAGES, type Phase, type Schedule, type ScheduledComponent, type ScheduledConcept } from "./schedule";
+import { PhaseIcon } from "./PhaseIcon";
 import { Day, Slack } from "./Slack";
 
 export const rowLink = "outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
 /** Assembly is work here, and not the noun from the bill of materials. */
-export const stageName = (stage: Stage, language: PlatformLanguage) => stage === "assembly" ? taskTypeName(stage, language) : language === "nb" ? scheduleNorwegian[STAGE_LABELS[stage]] ?? STAGE_LABELS[stage] : STAGE_LABELS[stage];
+export const stageName = (stage: Phase, language: PlatformLanguage) => stage === "assembly" ? taskTypeName(stage, language) : language === "nb" ? scheduleNorwegian[PHASE_LABELS[stage]] ?? PHASE_LABELS[stage] : PHASE_LABELS[stage];
 
 /** The status of a component's steps in one stage, and when the last open one has to be finished. */
 function Progress({ status, suggested, done = 0, total = 0, finish, late }: { status: TaskStatus; suggested?: boolean; done?: number; total?: number; finish?: string; late?: boolean }) {
@@ -68,7 +69,7 @@ export function ScheduleGrid({ schedule, plan, grouping, address, onPlan }: { sc
       {explored && <TableHead className="min-w-40">{t("Concept")}</TableHead>}
       <TableHead className="min-w-24 text-right">{t("Slack")}</TableHead>
       <TableHead className="pr-6 text-right">{t("Finish by")}</TableHead>
-      {MADE_STAGES.map(stage => <TableHead key={stage} className="min-w-24">{stageName(stage, language)}</TableHead>)}
+      {MADE_STAGES.map(stage => <TableHead key={stage} className="min-w-24"><span className="flex items-center gap-1.5"><PhaseIcon phase={stage} />{stageName(stage, language)}</span></TableHead>)}
     </TableRow></TableHeader>
     {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, components]) => {
       // The list of closed groups is separated by commas.
