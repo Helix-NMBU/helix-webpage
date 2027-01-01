@@ -140,6 +140,32 @@ test("a ready component gets steps whose dates follow the plan", async ({ page }
   await page.getByRole("link", { name: "Open schedule" }).click();
   await expect(schedule(page).getByRole("heading", { name: "Uprights" })).toBeVisible();
   await expect(step(page, "Assemble Uprights").getByRole("textbox", { name: "Step name" })).toBeFocused();
+  // The other tabs are about the same subsystem.
+  for (const name of ["Design", "Concepts", "Production"] as const) {
+    await openView(page, name);
+    await expect(schedule(page).getByRole("heading", { name: "Uprights", exact: true })).toBeVisible();
+  }
+  await expect(page).toHaveURL(/[?&]component=/);
+});
+
+test("a subsystem is not done while its production is too early to plan", async ({ page }) => {
+  await readyComponent(page, "Uprights");
+  await schedule(page).getByRole("group", { name: "Confirm plan" }).getByRole("button", { name: "Prepare" }).click();
+  for (const title of ["Get parts for Uprights", "Prepare to make Uprights"]) {
+    const status = schedule(page).getByRole("combobox", { name: `Status for ${title}` });
+    await status.press("Enter");
+    await page.getByRole("option", { name: "Done", exact: true }).press("Enter");
+    await expect(status).toHaveText("Done");
+  }
+  await openView(page, "Design");
+  await setSupply(page, "Billet", "To order");
+  await openView(page, "Production");
+  await expect(schedule(page).getByRole("table", { name: "Steps" })).not.toContainText("Make Uprights");
+  await expect(schedule(page).getByText("Current stage").locator("..")).toContainText("Production");
+  await page.goto("/production/systems?view=list");
+  const row = page.getByRole("table", { name: "Parts" }).getByRole("row").filter({ hasText: "Uprights" });
+  await expect(row).toContainText("Production");
+  await expect(row).not.toContainText("Done");
 });
 
 test("the plan puts the tightest component first and shows who waits for a machine", async ({ page }) => {

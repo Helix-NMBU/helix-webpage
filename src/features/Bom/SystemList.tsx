@@ -12,7 +12,7 @@ import { MemberIconButton } from "../MemberPlatform/MemberIconButton";
 import { useMemberLanguage } from "../MemberPlatform/MemberLanguage";
 import type { ProjectMember } from "../ProjectManagement/types";
 import type { Plan } from "../Schedule/plan";
-import type { Schedule } from "../Schedule/schedule";
+import type { Schedule, Step } from "../Schedule/schedule";
 import { BomEntry, entryLabels } from "./BomForms";
 import { summarizeBuild, type BuildSummary } from "./build-summary";
 import { BuildTotals, Placements, RevisionName } from "./BuildTables";
@@ -30,12 +30,12 @@ import { BuildWeight } from "./weight/Weight";
 /** The subsystems that are the other way around from what the view settings say. */
 export type OpenSubsystems = ReadonlySet<string>;
 interface CarProps {
-  members: ProjectMember[]; schedule: Schedule; plan: Plan; heading: RefObject<HTMLHeadingElement | null>; address: (componentId: string) => string;
+  members: ProjectMember[]; schedule: Schedule; /** Also the steps that are not shown yet, for how far the car is. */ allSteps: Step[]; plan: Plan; heading: RefObject<HTMLHeadingElement | null>; address: (componentId: string) => string;
   toggled: OpenSubsystems; onToggled: (toggled: OpenSubsystems) => void; viewSwitch: ReactNode; /** What leads to the rest of the car. */ menu: MemberAction[];
 }
 
 /** The parts of the car by subsystem or summed by part, with their weight when it is chosen. */
-function BuildParts({ data, buildId, summary, byPart, weight, save, reload, refresh, onDenied, ...car }: Pick<CarProps, "members" | "schedule" | "plan" | "address" | "toggled" | "onToggled"> & {
+function BuildParts({ data, buildId, summary, byPart, weight, save, reload, refresh, onDenied, ...car }: Pick<CarProps, "members" | "schedule" | "allSteps" | "plan" | "address" | "toggled" | "onToggled"> & {
   data: BomWorkspace; buildId: string; summary: BuildSummary; byPart: boolean; weight: boolean;
   save: SaveBom; reload?: () => void; refresh: () => void; onDenied: (status: number) => void;
 }) {
