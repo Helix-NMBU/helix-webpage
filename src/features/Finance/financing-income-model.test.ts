@@ -60,3 +60,14 @@ it("puts every payment in one source group, with the same totals as the season",
   const { receivedNok, outstandingNok } = seasonIncomeTotals(input);
   expect(financingEntryTotals(groups.flatMap(group => group.entries))).toEqual({ receivedNok, outstandingNok });
 });
+
+it("counts a won deal once while a received record may be the same money", () => {
+  const input = view({
+    funding: [{ ...funding("payment", "1200.50", "2026-11-22"), fundingType: "sponsor_cash" }],
+    wonIncome: [{ ...won("deal"), mayBeReceived: true }, won("other")],
+  });
+  expect(financingIncomeRows(input).find(row => row.sourceName === "deal")?.status).toBe("needs_review");
+  const totals = { receivedNok: "1200.50", outstandingNok: "1200.50" };
+  expect(seasonIncomeTotals(input)).toEqual({ ...totals, totalNok: "2401.00" });
+  expect(financingEntryTotals(financingGroups(input).flatMap(group => group.entries))).toEqual(totals);
+});

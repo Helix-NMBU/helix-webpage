@@ -46,7 +46,7 @@ import {
   MemberSettingsPreview,
   TeamWorkspacePreview,
 } from "./WorkspacePreview";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/inter/opsz.css";
 import "./member-platform.css";
 import "./member-theme.css";
 

@@ -40,7 +40,7 @@
   height: 32px;
   color: var(--muted-foreground);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--font-weight-normal);
 }
 .people-directory [data-slot="table-head"]:first-child,
 .people-directory [data-slot="table-cell"]:first-child {
@@ -155,7 +155,7 @@ html[data-member-theme="dark"] :is(.project-filter, .project-display, .project-a
 }
 .project-display button[aria-pressed] {
   border-radius: 9999px;
-  font-weight: 400;
+  font-weight: var(--font-weight-normal);
   color: color-mix(in oklch, var(--muted-foreground) 85%, var(--foreground));
 }
 .project-display button[aria-pressed="true"] {
