@@ -213,7 +213,7 @@ function Workspace({ children }: { children?: ReactNode }) {
                   <ChatActions key={chat.id} chat={chat} />
                 </>}
               </header>
-            ) : !compact && !/^\/(?:chats\/?)?$/.test(location.pathname) && !directoryIndex && !directoryRecord && (
+            ) : !compact && !/^\/(?:chats\/?)?$/.test(location.pathname) && !directoryIndex && !directoryRecord && location.pathname !== "/settings/workspace" && (
             <header className="flex h-member-header shrink-0 items-center border-b">
               <div className="flex min-w-0 items-center gap-2 px-5">
                 <Breadcrumb className="min-w-0">

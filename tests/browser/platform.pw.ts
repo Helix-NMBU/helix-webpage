@@ -30,7 +30,7 @@ test("admins open Workspace settings from the profile menu and switch features f
   await trigger.press("Enter");
   await expect(page).toHaveURL("/settings/workspace");
   await expect(account).toBeHidden();
-  await expect(page.getByRole("table", { name: "Seasons" }).getByRole("row").nth(1)).toHaveText("S271 Aug 202631 Jul 2027Current");
+  await expect(page.getByRole("list", { name: "Seasons" }).getByRole("listitem")).toHaveText(["S271 Aug 2026 – 31 Jul 2027Current"]);
   await calendar.press("Space");
   await expect(calendar).not.toBeChecked();
   await expect(calendar).toBeFocused();

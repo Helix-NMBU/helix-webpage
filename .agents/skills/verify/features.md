@@ -21,7 +21,7 @@ Paths open with `npm run verify:screen -- --path <path>`. Browser tests are in `
 | Recruiting | `/recruiting/applications`, `/recruiting/positions` | Applications and positions | Redirected to Home | `platform`, `kept-work` |
 | Members | `/members`, `/departments` | Directory with search; Members display choices survive navigation | Can browse | `member-directory-access`, `quick-wins` |
 | Inbox and calendar | `/mail`, `/calendar` | Synthetic messages and events | Same local fixtures | `member-loading`, `member-work`, `kept-work` |
-| Workspace settings | `/settings/workspace` | Table "Seasons" with the dates and status of each season, and a switch for each of the "Feature toggles" | Redirected to Home, and not in the account menu or search | `platform` |
+| Workspace settings | `/settings/workspace` | List "Seasons" with the dates and status of each season, and a switch for each feature under "Features" | Redirected to Home, and not in the account menu or search | `platform` |
 | Onboarding and help | `/`, `/user-guide` | "Get started" tour and guide topics | Shows only permitted topics | `get-started`, `get-started-focus`, `member-help` |
 
 ## Things to know

@@ -80,7 +80,7 @@ Account
 | Recruiting | Show Applications at `/recruiting/applications` and Positions at `/recruiting/positions` when both the recruitment feature grant and recruitment access allow them. Redirect `/recruiting` to Applications. |
 | Organization | Keep `/members`, profile routes and `/departments` with all team children. Keep joined teams first, existing directory visibility and individual entry checks. Never repurpose legacy `/teams/finance` redirects. |
 
-Keep provider usage where enabled, position text, and account actions in their current locations. Platform administrators open Workspace settings at `/settings/workspace` from the account menu, with the seasons and Feature toggles. No new module landing pages. A parent with no visible children is hidden. Defer visibility until the relevant access state is known. Reuse existing access reads. Hover and focus can preload code without requesting protected records.
+Keep provider usage where enabled, position text, and account actions in their current locations. Platform administrators open Workspace settings at `/settings/workspace` from the account menu, with the seasons and the feature switches. No new module landing pages. A parent with no visible children is hidden. Defer visibility until the relevant access state is known. Reuse existing access reads. Hover and focus can preload code without requesting protected records.
 
 ## Requirements
 

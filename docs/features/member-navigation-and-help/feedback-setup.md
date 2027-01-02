@@ -2,7 +2,7 @@
 
 The member workspace uses its existing authenticated workspace endpoint. Only approved maintenance work may change a shared database or its server variables. Apply migration 091 after the existing migrations in the target environment before enabling intake. It creates an empty receipt table and one server operation. It creates no projects, milestones or roles.
 
-Apply [migration 100](../../neon-setup.md#member-feature-toggles) before releasing the toggle controls. Platform administrators can pause bug reports and feature requests together under **Workspace settings → Feature toggles → Report a bug**. The switch defaults to on. Turning it off preserves existing tasks and receipts.
+Apply [migration 100](../../neon-setup.md#member-feature-toggles) before releasing the toggle controls. Platform administrators can pause bug reports and feature requests together under **Workspace settings → Features → Report a bug**. The switch defaults to on. Turning it off preserves existing tasks and receipts.
 
 ## Select a destination
 

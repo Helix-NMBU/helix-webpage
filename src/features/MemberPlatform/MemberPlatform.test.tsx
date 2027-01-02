@@ -768,8 +768,8 @@ describe("internal member platform", () => {
     selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     await act(async () => window.dispatchEvent(new Event("helix-member-access-changed")));
     await act(async () => router.navigate("/settings/workspace"));
-    await vi.waitFor(() => expect([...container.querySelectorAll("tbody tr")].map(row => [...row.children].map(cell => cell.textContent))).toEqual([
-      ["S28", "1 Aug 2027", "31 Jul 2028", "Upcoming"], ["S27", "1 Aug 2026", "31 Jul 2027", "Current"],
+    await vi.waitFor(() => expect([...container.querySelectorAll("[data-slot=card] li")].map(row => row.textContent)).toEqual([
+      "S281 Aug 2027 – 31 Jul 2028Upcoming", "S271 Aug 2026 – 31 Jul 2027Current",
     ]));
   });
 
