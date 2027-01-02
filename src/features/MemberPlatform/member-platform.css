@@ -28,7 +28,7 @@
 }
 
 .member-platform.portal-root {
-  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 

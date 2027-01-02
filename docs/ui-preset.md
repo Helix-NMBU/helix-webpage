@@ -9,7 +9,7 @@ The official CLI decoded the preset and generated the components on 25 October 2
 | Component style | Radix Vega |
 | Base colour | Neutral |
 | Theme and charts | Blue |
-| Body font | Geist |
+| Body font | Inter, at weight 450 for running text (the preset uses Geist) |
 | Heading font | Inherit |
 | Icons | Lucide |
 | Radius | Small, 0.45rem base |

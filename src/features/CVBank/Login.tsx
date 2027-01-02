@@ -9,7 +9,7 @@ import { isLocalMemberMode } from "../MemberPlatform/local-mode";
 import { memberText, type StaticMemberCopyKey } from "../MemberCV/locale";
 import { localizeCvError } from "../MemberCV/errors";
 import { authClient, ensureMemberLanding, loginAction, memberAuthConfigured, startGoogleSignIn, type MemberFrame } from "../MemberCV/session";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/inter/opsz.css";
 import "../Portal/portal.css";
 import "../MemberCV/member-cv.css";
 import "./login.css";
