@@ -13,28 +13,27 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
-test("admins can switch features for all members from the profile menu", async ({ page }) => {
+test("admins open Workspace settings from the profile menu and switch features for all members", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 768, height: 580 });
-  await page.goto("/calendar");
-  const trigger = page.getByRole("button", { name: "Feature toggles" });
-  const toggles = page.getByRole("dialog", { name: "Feature toggles" });
-  const calendar = toggles.getByRole("switch", { name: "Calendar" });
-  const inbox = toggles.getByRole("switch", { name: "Inbox" });
-  const feedback = toggles.getByRole("switch", { name: "Report a bug" });
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "Workspace settings" });
+  const calendar = page.getByRole("switch", { name: "Calendar" });
+  const inbox = page.getByRole("switch", { name: "Inbox" });
+  const feedback = page.getByRole("switch", { name: "Report a bug" });
   const report = page.getByRole("button", { name: "Report a bug" });
   const sidebar = page.locator('[data-slot="sidebar"]');
   const profile = page.getByRole("button", { name: /Profile menu/ });
   const account = page.getByRole("dialog", { name: "Account menu" });
   await expect(trigger).toHaveCount(0);
   await profile.press("Enter");
-  await expect(account.getByRole("button", { name: "Feature toggles" })).toBeVisible();
   await trigger.press("Enter");
-  await expect(calendar).toBeFocused();
-  await expect(toggles).toBeInViewport({ ratio: 1 });
+  await expect(page).toHaveURL("/settings/workspace");
+  await expect(account).toBeHidden();
+  await expect(page.getByRole("list", { name: "Seasons" }).getByRole("listitem")).toHaveText(["S271 Aug 2026 – 31 Jul 2027Current"]);
   await calendar.press("Space");
-  await expect(page).toHaveURL("/");
   await expect(calendar).not.toBeChecked();
+  await expect(calendar).toBeFocused();
   await expect(sidebar.getByLabel("Calendar")).toHaveCount(0);
   await expect(sidebar.getByLabel("Inbox")).toBeVisible();
   await inbox.click();
@@ -44,17 +43,12 @@ test("admins can switch features for all members from the profile menu", async (
   await feedback.click();
   await expect(feedback).not.toBeChecked();
   await expect(report).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(profile).toBeFocused();
-  await profile.click();
-  await trigger.click();
-  await expect(toggles).toBeVisible();
-  await page.locator(".member-workspace-content").click({ position: { x: 12, y: 12 } });
-  await expect(toggles).toBeHidden();
-  await expect(account).toBeHidden();
+  await page.reload();
+  await expect(calendar).not.toBeChecked();
+  expect((await new AxeBuilder({ page }).include(".member-workspace-content").analyze()).violations).toEqual([]);
 
+  await page.goto("/settings/workspace?memberRole=project_member");
+  await expect(page).toHaveURL("/");
   await page.goto("/mail?memberRole=project_member");
   await expect(page).toHaveURL("/");
   await profile.click();
@@ -688,5 +682,5 @@ test("a direct Projects visit selects the local member before clearing setup par
   await expect(page.getByRole("button", { name: "+ New project", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /Profile menu/ }).click();
   await expect(page.getByRole("dialog", { name: "Account menu" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Feature toggles" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Workspace settings" })).toHaveCount(0);
 });

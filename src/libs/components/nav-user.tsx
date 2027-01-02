@@ -1,8 +1,8 @@
 import { ProviderUsage } from "@/features/MemberPlatform/ProviderUsage";
-import { FeatureToggleMenu } from "@/features/MemberPlatform/FeatureToggleMenu";
+import { isPlatformAdministrator, useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import { useId, useRef, useState } from "react";
-import { IconChevronDown, IconDots, IconLogout, IconSettings, IconBrightness, IconUser } from "@tabler/icons-react";
+import { IconChevronDown, IconDots, IconLogout, IconSettings, IconAdjustmentsHorizontal, IconBrightness, IconUser } from "@tabler/icons-react";
 import { Button } from "@libs/components/ui/button";
 import { Label } from "@libs/components/ui/label";
 import {
@@ -46,6 +46,7 @@ export function NavUser({
   const { isMobile } = useSidebar();
   const { theme, setTheme } = useMemberTheme();
   const account = useMemberAccount();
+  const { member } = useMemberFeatureAccess();
   const trigger = useRef<HTMLButtonElement>(null);
   const name = account?.name || account?.email || uiText("Helix member");
   const assignedPosition = position?.trim() ? position : undefined;
@@ -111,6 +112,19 @@ export function NavUser({
               <IconSettings aria-hidden="true" />
               {uiText("Settings")}
             </Button>
+            {isPlatformAdministrator(member) && <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 min-h-8 w-full justify-start gap-2 px-2 py-1 font-normal"
+              disabled={disabled}
+              onClick={(event) => {
+                setOpen(false);
+                onNavigate("/settings/workspace", trigger.current ?? event.currentTarget);
+              }}
+            >
+              <IconAdjustmentsHorizontal aria-hidden="true" />
+              {uiText("Workspace settings")}
+            </Button>}
             <div className="flex h-8 items-center justify-between gap-2 rounded-md px-2 text-sm">
               <Label id="member-appearance-label" className="flex items-center gap-2 font-normal">
                 <IconBrightness aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -141,7 +155,6 @@ export function NavUser({
               setOpen(false);
               onNavigate(to, trigger.current ?? opener);
             }} />
-            <FeatureToggleMenu disabled={disabled} />
             <Separator className="my-0.5" />
             <Button
               size="sm"

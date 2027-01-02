@@ -1,8 +1,8 @@
 // Shared by the member app and API. The database only needs one row per override.
 export const FEATURE_TOGGLES = [
-  { key: "calendar", label: "Calendar", defaultEnabled: true },
-  { key: "inbox", label: "Inbox", defaultEnabled: true },
-  { key: "feedback", label: "Report a bug", defaultEnabled: true },
+  { key: "calendar", label: "Calendar", description: "Google Calendar, and upcoming events on Home", defaultEnabled: true },
+  { key: "inbox", label: "Inbox", description: "Gmail inside Helix", defaultEnabled: true },
+  { key: "feedback", label: "Report a bug", description: "Bug reports and feature requests", defaultEnabled: true },
 ] as const;
 
 export type FeatureToggleKey = typeof FEATURE_TOGGLES[number]["key"];

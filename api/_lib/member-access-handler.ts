@@ -18,6 +18,7 @@ export function createMemberAccessHandler(getServices: () => MemberAccessService
       if (req.method === "GET") {
         if (req.query.action === "self") return res.status(200).json(await services.self(token));
         if (req.query.action === "members") return res.status(200).json(await services.members(token));
+        if (req.query.action === "seasons") return res.status(200).json(await services.seasons(token));
         throw new MemberCvError(400, "Unknown request.");
       }
       const body = websiteBody(req.body);
