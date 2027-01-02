@@ -2,7 +2,7 @@ import { canonicalNokOre } from "./project-budget-diff";
 import { formatOre } from "./money";
 import type { IncomeCategory, IncomeReceipt } from "./income-receipts";
 import type { FinancingView, FundingRecord, FundingType, WonIncomeRecord } from "./types";
-export type IncomeStatus = "received" | "waiting_on_payment" | "invoice_not_sent" | "awaiting_payment";
+export type IncomeStatus = "received" | "waiting_on_payment" | "invoice_not_sent" | "awaiting_payment" | "needs_review";
 export type FinancingIncomeRow = { id: string; sourceName: string; title: string | null; amountNok: string; status: IncomeStatus; receivedDate: string | null; invoiceSentOn: string | null; plannedInvoiceDate: string | null; dealId: string | null; funding: FundingRecord | null; contribution: WonIncomeRecord | null };
 export function financingIncomeRows(view: FinancingView): FinancingIncomeRow[] {
   const funding = new Map(view.funding.map(record=>[record.id,record]));
@@ -14,21 +14,21 @@ export function financingIncomeRows(view: FinancingView): FinancingIncomeRow[] {
     if (record && linked.has(record.id)) continue;
     if (record) linked.add(record.id);
     const received = record?.status === "received";
-    rows.push({ id: `contribution:${contribution.contributionId}`, sourceName: contribution.sourceName, title: contribution.title, amountNok: received ? record!.amountNok : contribution.amountNok, status: received ? "received" : contribution.opportunityKind === "grant" ? "awaiting_payment" : contribution.invoiceSent ? "waiting_on_payment" : "invoice_not_sent", receivedDate: received ? record!.receivedDate : null, invoiceSentOn: contribution.invoiceSent ? contribution.invoiceSentOn : null, plannedInvoiceDate: contribution.plannedInvoiceDate, dealId: contribution.dealId, funding: record, contribution });
+    rows.push({ id: `contribution:${contribution.contributionId}`, sourceName: contribution.sourceName, title: contribution.title, amountNok: received ? record!.amountNok : contribution.amountNok, status: received ? "received" : !record && contribution.mayBeReceived ? "needs_review" : contribution.opportunityKind === "grant" ? "awaiting_payment" : contribution.invoiceSent ? "waiting_on_payment" : "invoice_not_sent", receivedDate: received ? record!.receivedDate : null, invoiceSentOn: contribution.invoiceSent ? contribution.invoiceSentOn : null, plannedInvoiceDate: contribution.plannedInvoiceDate, dealId: contribution.dealId, funding: record, contribution });
   }
   for (const record of view.funding) if (record.status === "received" && !linked.has(record.id)) rows.push({ id: `funding:${record.id}`, sourceName: record.sourceName, title: null, amountNok: record.amountNok, status: "received", receivedDate: record.receivedDate, invoiceSentOn: null, plannedInvoiceDate: null, dealId: null, funding: record, contribution: null });
-  const rank: Record<IncomeStatus,number> = { invoice_not_sent: 0, waiting_on_payment: 1, awaiting_payment: 1, received: 2 };
+  const rank: Record<IncomeStatus,number> = { needs_review: 0, invoice_not_sent: 0, waiting_on_payment: 1, awaiting_payment: 1, received: 2 };
   return rows.sort((a,b)=>rank[a.status]-rank[b.status] || (b.receivedDate??"").localeCompare(a.receivedDate??"") || a.sourceName.localeCompare(b.sourceName));
 }
 
-/** Combines registered receipts with the deduplicated Financing table. */
+/** Combines registered receipts with the deduplicated Financing table. Income that may already be received counts once Finance has reviewed it. */
 export function seasonIncomeTotals(view: FinancingView) {
   let received = canonicalNokOre(view.incomeReceipts?.receivedNok ?? "0.00");
   let outstanding = 0n;
   for (const row of financingIncomeRows(view)) {
     const amount = canonicalNokOre(row.amountNok);
     if (row.status === "received") received += amount;
-    else outstanding += amount;
+    else if (row.status !== "needs_review") outstanding += amount;
   }
   return {receivedNok: formatOre(received), outstandingNok: formatOre(outstanding), totalNok: formatOre(received + outstanding)};
 }
@@ -66,13 +66,13 @@ export function financingGroups(view: FinancingView, receipts: readonly IncomeRe
   return (Object.keys(FINANCING_SOURCES) as FinancingSource[]).map(source => ({ source, entries: entries[source] }));
 }
 
-/** Voided payments stay in the list but never count. */
+/** Voided payments and income that needs review stay in the list but do not count. */
 export function financingEntryTotals(entries: readonly FinancingEntry[]) {
   let received = 0n, outstanding = 0n;
   for (const entry of entries) {
     if (entry.receipt && entry.receipt.voidReason !== null) continue;
     if (entry.status === "received") received += canonicalNokOre(entry.amountNok);
-    else outstanding += canonicalNokOre(entry.amountNok);
+    else if (entry.status !== "needs_review") outstanding += canonicalNokOre(entry.amountNok);
   }
   return { receivedNok: formatOre(received), outstandingNok: formatOre(outstanding) };
 }
