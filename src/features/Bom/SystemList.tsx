@@ -91,20 +91,20 @@ function BuildView({ data, save, refresh, loading, conflict, onDenied, heading, 
   const download = { label: "Download bill of materials", onSelect: () => downloadJson(bomFileName(data.season, build), bomDocument(data, build, summary, new Date().toISOString())) };
   const actions = <RecordActions name={t("Systems")} actions={entries} more={[...(summary.totals.length ? [download] : []), ...menu]} />;
   const refreshing = <MemberIconButton label="Refresh parts" icon={IconRefresh} onClick={refresh} disabled={loading} />;
-  const title = "text-base font-medium outline-none";
 
   if (tab) return <div className="min-w-0 space-y-3">
     <div>
       <Link to={params.get("build") ? "?build=" + build.id : "?"} className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><IconArrowLeft className="size-4" aria-hidden="true" />{t("Systems")}</Link>
-      <div className="flex min-h-8 items-center gap-1.5"><h2 ref={heading} data-systems-heading="" tabIndex={-1} className={title + " mr-auto"}>{t(systemTabs.find(item => item.value === tab)!.label)}</h2>{refreshing}{tab === "revisions" && actions}</div>
+      <div className="flex min-h-8 items-center gap-1.5"><h2 ref={heading} data-systems-heading="" tabIndex={-1} className="mr-auto text-base font-medium outline-none">{t(systemTabs.find(item => item.value === tab)!.label)}</h2>{refreshing}{tab === "revisions" && actions}</div>
     </div>
     {tab === "cost" ? <Costing key={build.id + ":" + data.viewerId} data={data} buildId={build.id} refresh={refresh} />
       : !data.revisions.length ? <p className="py-10 text-center text-sm text-muted-foreground">{t("No parts in this season yet.")}</p>
         : <ul aria-label={t("Part versions")} className="divide-y text-sm">{data.revisions.map(item => <li key={item.id} className="px-2 py-2"><RevisionName item={item} /></li>)}</ul>}
   </div>;
   return <div className="min-w-0 space-y-3">
-    <header data-tour-target="bom" className="flex min-h-8 flex-wrap items-center gap-1.5">
-      <h2 ref={heading} data-systems-heading="" tabIndex={-1} className={data.builds.length > 1 ? "sr-only" : title + " mr-auto"}>{data.season}</h2>
+    <header data-tour-target="bom" className="flex min-h-8 flex-wrap items-center justify-end gap-1.5">
+      {/* The breadcrumb shows the name. */}
+      <h2 ref={heading} data-systems-heading="" tabIndex={-1} className="sr-only">{t("Systems")}</h2>
       {data.builds.length > 1 && <div className="mr-auto min-w-0"><SearchableSelect label={t("Car build · {season}", { season: data.season })} value={build.id} options={data.builds.map(item => ({ value: item.id, label: item.name }))}
         onChange={id => setParams(previous => { previous.set("build", id); previous.delete("placement"); return previous; })}
         placeholder={t("Choose…")} searchPlaceholder={t("Search…")} emptyLabel={t("No results found.")} className="min-h-8 w-auto max-w-80 py-1 font-medium" /></div>}

@@ -94,7 +94,7 @@ test("members can read their project's links without seeing unrelated references
   await expect(page.getByRole("button", { name: /Unlink placement|Link placement/ })).toHaveCount(0);
   expect(await page.getByRole("region", { name: "Project content" }).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const tab = await page.getByRole("tab", { name: "Parts" }).boundingBox();
-  const heading = await page.getByRole("heading", { name: "Parts · S27" }).boundingBox();
+  const heading = await page.getByRole("heading", { name: "Parts", exact: true }).boundingBox();
   expect(heading!.y).toBeGreaterThan(tab!.y + tab!.height);
   await page.goto(b + "?tab=bom&memberRole=project_member");
   await expect(page.getByRole("tab", { name: "Tasks" })).toBeVisible();

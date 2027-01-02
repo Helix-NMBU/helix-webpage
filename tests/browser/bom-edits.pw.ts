@@ -72,7 +72,7 @@ test("placement edits show affected uses, protect assemblies and confirm leaf re
   await act(changed, /^Actions for/, "Remove");
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "S27", level: 2 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Systems", level: 2 })).toBeFocused();
   await page.reload();
   await expect(changed).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: "PLUG · A" })).toContainText("3 pcs");
@@ -243,6 +243,7 @@ test("history navigation closes the placement editor when the build changes", as
 
 test("reloading a different season discards a stale part draft", async ({ page }) => {
   await openBuild(page);
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toBeVisible();
   await newEntry(page, "New part or version");
   const dialog = page.getByRole("dialog");
   await choose(page, "Subsystem", "Dashboard");
@@ -257,7 +258,9 @@ test("reloading a different season discards a stale part draft", async ({ page }
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.getByRole("button", { name: "Reload saved version" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "S28", level: 2 })).toBeVisible();
+  // The parts belong to the earlier season.
+  await expect(page.getByRole("heading", { name: "Systems", level: 2 })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "DASH · A" })).toHaveCount(0);
   await newEntry(page, "New part or version");
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("");
 });

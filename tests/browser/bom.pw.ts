@@ -57,7 +57,7 @@ test("shared revisions stay pinned per build and ordinary members can browse", a
   test.setTimeout(90000);
   await openCar(page);
   await expect(page.locator('a[aria-current="page"][href="/production/systems"]')).toBeVisible();
-  await expect(page.getByRole("heading", { name: "S27", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Systems", level: 2 })).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Car build/ })).toHaveCount(0);
   await withoutOwners(page);
   await revision(page, "Instrument panel", "A", true);
