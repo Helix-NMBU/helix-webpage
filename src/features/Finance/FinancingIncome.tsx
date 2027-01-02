@@ -18,12 +18,14 @@ const labels: Record<IncomeStatus, string> = {
   waiting_on_payment: "Invoice sent",
   invoice_not_sent: "Ready to invoice",
   awaiting_payment: "Awaiting payment",
+  needs_review: "Needs review",
 };
 
 const statusColors: Partial<Record<IncomeStatus, string>> = {
   received: "bg-[var(--success)] text-[var(--success-foreground)]",
   waiting_on_payment: "bg-[var(--warning)] text-[var(--warning-foreground)]",
   awaiting_payment: "bg-[var(--warning)] text-[var(--warning-foreground)]",
+  needs_review: "bg-[var(--warning)] text-[var(--warning-foreground)]",
 };
 
 function entryDetail({ sourceName, receipt }: FinancingEntry) {

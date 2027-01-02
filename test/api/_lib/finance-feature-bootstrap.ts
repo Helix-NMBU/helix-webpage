@@ -37,6 +37,8 @@ export async function bootstrapFinanceFeature(pg: ProjectBudgetTestDatabase) {
     create table if not exists partner_deals.task_links(deal_id uuid,task_id uuid,season_id uuid,kind text,contribution_id uuid);
     create table if not exists partner_deals.contributions(id uuid primary key,deal_id uuid,season_id uuid,kind text,amount_ore bigint,invoice_date date,retired_at timestamptz,pending_change_id uuid);
     create table if not exists partner_deals.funding_links(contribution_id uuid primary key,funding_id uuid);
+    -- The real matching rule is covered by partner-won-finance-integration.test.ts.
+    create or replace function partner_deals.funding_candidate_snapshot(p_contribution uuid) returns jsonb language sql stable as $$ select '[]'::jsonb $$;
   `);
   const canonical = read("016_fixed_departments.sql").match(/create or replace function project_management\.canonical_department[\s\S]*?\$\$;/)?.[0];
   if (!canonical) throw new Error("Missing actual canonical department function.");

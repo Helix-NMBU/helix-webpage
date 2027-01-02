@@ -501,6 +501,8 @@ export type WonIncomeRecord = {
   sourceName: string;
   amountNok: string;
   fundingId: string | null;
+  /** Not linked yet, while a received record from the same payer may be this money. */
+  mayBeReceived?: boolean;
   plannedInvoiceDate: string | null;
   invoiceSent: boolean;
   invoiceSentOn: string | null;

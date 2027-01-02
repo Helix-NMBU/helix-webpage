@@ -5,6 +5,7 @@ import { createProjectServices } from "../../../api/_lib/project-management-serv
 import { createDealServices } from "../../../api/_lib/partner-deals-service.js";
 import { applyFundingMutation } from "../../../api/_lib/finance-funding.js";
 import { loadSeasonMoneyFlow } from "../../../api/_lib/season-money-flow.js";
+import { loadWonIncome } from "../../../api/_lib/finance-income-read.js";
 import { emptySchedule } from "./empty-schedule.js";
 const id=(n:number)=>`80000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const people=['manager','finance','marketing','outsider'].map((name,i)=>({userId:id(i+1),googleSub:name,email:`${name}@helixnmbu.no`,name}));
@@ -100,6 +101,19 @@ it('wins the deal and leaves a possible duplicate for Finance to link',async()=>
   {month:"2026-10",moneyInNok:"100.00",moneyOutNok:"0.00"},
   {month:"2026-11",moneyInNok:"0.00",moneyOutNok:"0.00"},
  ])});
+});
+it('marks won income that may already be received until Finance resolves the review',async()=>{
+ const income=async(deal:number)=>(await loadWonIncome(db.query.bind(db),'S27')).find(row=>row.dealId===id(deal));
+ for(const [number,status,resolution] of [[200,'received','link'],[210,'received','separate'],[220,'secured',null]] as const){
+  await setupDeal(number,`Paid ${number}`,[20]);
+  const funding=(await db.query<{id:string}>("insert into finance.funding(season_id,public_ref,source_name,owner_name,funding_type,amount_ore,status,received_date,created_by_member_id,updated_by_member_id) values($1,$2,$3,'Owner','sponsor_cash',10000,$4,$5,$6,$6) returning id",[id(20),`F-S27-${number}`,`Paid ${number}`,status,status==='received'?'2026-11-01':null,id(1)])).rows[0].id;
+  await confirm(0,number+1);
+  expect(await income(number+1)).toMatchObject({fundingId:null,mayBeReceived:status==='received'});
+  if(!resolution)continue;
+  const review=(await dealService(0).financeReviewQueue('test') as {id:string;partner:string;candidates:unknown[]}[]).find(item=>item.partner===`Paid ${number}`)!;
+  await dealService(0).resolveFinanceReview('test',review.id,resolution,resolution==='link'?funding:null,resolution==='link'?0:null,review.candidates,true);
+  expect(await income(number+1)).toMatchObject({fundingId:resolution==='link'?funding:expect.any(String),mayBeReceived:false});
+ }
 });
 it('rolls back earlier season effects if a later deal season is closed',async()=>{
  await setupDeal(50,'ClosedCo',[20,21]);
