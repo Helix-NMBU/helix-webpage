@@ -220,3 +220,19 @@ test("Finance tasks open invoicing work and save a grant deadline in a Finance p
   await page.reload();
   await expect(page.getByRole("listitem").filter({ has: task })).toContainText("12 Apr");
 });
+
+test("Deliverables stays in the sidebar with an empty state when no partnership project exists", async ({ page }) => {
+  const partnership = "00000000-0000-4000-8000-000000000102";
+  await page.goto("/business/partner-deliverables");
+  const region = page.getByRole("region", { name: "Deliverables" });
+  await expect(region.getByRole("button", { name: other, exact: true })).toBeVisible();
+  await page.evaluate(id => {
+    const key = "helix-member-local-projects-v1";
+    const saved = JSON.parse(localStorage.getItem(key)!) as { projects: { id: string }[]; tasks: { projectId: string | null }[] };
+    localStorage.setItem(key, JSON.stringify({ ...saved,
+      projects: saved.projects.filter(project => project.id !== id), tasks: saved.tasks.filter(task => task.projectId !== id) }));
+  }, partnership);
+  await page.goto("/business/partner-deliverables");
+  await expect(page.getByRole("link", { name: "Deliverables", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("No deliverables yet", { exact: true })).toBeVisible();
+});

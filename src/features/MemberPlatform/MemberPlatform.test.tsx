@@ -358,6 +358,19 @@ describe("internal member platform", () => {
     expect(container.querySelector('a[href="/partner-deals"]')).not.toBeNull();
   });
 
+  it("shows Deliverables to an Agreements viewer before any partnership project exists", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    financialsAllowed = false;
+    workspaceDirectory.projectAccess = true;
+    workspaceDirectory.projects = [];
+    const access = holdRequest("/api/member-access?action=self");
+    await open("/");
+    await act(async () => access(Response.json({ ...selfAccess, sponsorPages: { agreements: true } })));
+    await act(async () => sidebarItem("Business & Marketing")!.click());
+    expect([...container.querySelectorAll('[data-sidebar="menu-sub"] a')].map(link => link.getAttribute("href")))
+      .toEqual(["/partner-deals", "/business/partner-deliverables"]);
+  });
+
   it("shows Partner requests to a granted administrator without other partner access", async () => {
     session.landing.mockResolvedValue(signedIn);
     financialsAllowed = false;

@@ -699,6 +699,8 @@ export const platformNorwegian: Record<string, string> = {
   "View agreement for {name}: {title}": "Vis avtale for {name}: {title}",
   "Back to agreements": "Tilbake til avtaler",
   "No deliverables": "Ingen leveranser",
+  "No deliverables yet": "Ingen leveranser ennå",
+  "Deliverables from won deals you can access will appear here.": "Leveranser fra vunne avtaler du har tilgang til, vises her.",
   "Not recorded": "Ikke registrert",
   "Tasks not linked": "Oppgaver ikke koblet til",
   "Needs review": "Må gjennomgås",
