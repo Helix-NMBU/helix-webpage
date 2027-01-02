@@ -53,8 +53,9 @@ function ScheduleView({ members, managesCatalog }: { members: ProjectMember[]; m
   if (!data || !shown || !schedule || !plan) return failed ? <Button type="button" size="sm" variant="outline" onClick={() => void load()}>{t("Try again")}</Button> : <RowsSkeleton label={t("Loading schedule")} columns={6} rows={8} />;
   return <section aria-label={t("Schedule")} aria-busy={busy} className="flex min-w-0 flex-1 flex-col gap-3">
     <div className="flex min-h-8 items-center justify-between gap-3">
-      <h2 className="text-base font-medium">{view.value === "canvas" ? data.season : t(view.label)}</h2>
-      <div className="flex items-center gap-1.5">
+      {/* The canvas needs no title, since the breadcrumb already shows where the member is. */}
+      <h2 className={view.value === "canvas" ? "sr-only" : "text-base font-medium"}>{t(view.label)}</h2>
+      <div className="ml-auto flex items-center gap-1.5">
         {view.value === "plan" && <DropdownMenu>
           <DropdownMenuTrigger asChild><MemberIconButton label="View settings" icon={IconAdjustmentsHorizontal} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">

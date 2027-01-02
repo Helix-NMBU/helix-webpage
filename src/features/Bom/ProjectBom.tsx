@@ -157,7 +157,7 @@ export function ProjectBom(props: ProjectBomProps) {
   const editable = owner.canManage && !data.bom.closed;
   return <section className="min-w-0 space-y-4" aria-label={t("Parts")} aria-busy={pending}>
     <header className="flex flex-wrap items-center gap-2">
-      <h2 className="text-base font-medium">{t("Parts")} · {data.bom.season}</h2>
+      <h2 className="text-base font-medium">{t("Parts")}</h2>
       {stale ? <Button size="sm" variant="outline" onClick={refresh} disabled={pending}>{t("Reload saved version")}</Button> :
         <MemberIconButton icon={IconRefresh} label={taskId ? "Refresh task placements" : "Refresh project placements"} onClick={refresh} disabled={pending} />}
     </header>
