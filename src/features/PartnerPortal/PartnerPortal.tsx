@@ -14,7 +14,7 @@ import { SponsorShell } from "../SponsorWorkspace/SponsorShell";
 import { partnerRepository } from "./repository";
 import { hasPartnerAuthSession, PartnerRequestError, sendPartnerOtp, signOutPartner, verifyPartnerOtp, watchPartnerAuthSession } from "./session";
 import type { PartnerSession } from "./types";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/inter/opsz.css";
 import "../MemberPlatform/member-theme.css";
 import "./partner-portal.css";
 
