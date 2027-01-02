@@ -165,17 +165,20 @@ it("puts agreements that need contact first and keeps the status filter in the a
   const show = async (address: string) => {
     const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
     await act(async () => root.render(<MemoryRouter initialEntries={[address]}><TooltipProvider><WonDeals loadShared={async () => ({ deals })} /></TooltipProvider></MemoryRouter>));
-    return { el, rows: () => [...el.querySelectorAll("tbody tr")].map(row => row.querySelectorAll("td")[1]?.textContent), close: async () => { await act(async () => root.unmount()); el.remove(); } };
+    return { el, rows: () => [...el.querySelectorAll("tbody tr")].map(row => [...row.querySelectorAll("td")].slice(1, 3).map(cell => cell.textContent).join(" | ")), close: async () => { await act(async () => root.unmount()); el.remove(); } };
   };
   const all = await show("/partner-deals");
-  expect(all.rows()).toEqual(["Expiring soon45 days left", "ExpiredEnded 3 days ago", "No end date", expect.stringMatching(/^ActiveUntil /), "Cancelled"]);
+  expect(all.rows()).toEqual([expect.stringMatching(/^Expiring soon \| \d+ \w+ \d{4}$/), expect.stringMatching(/^Expired \| \d+ \w+ \d{4}$/), "Active | Missing", expect.stringMatching(/^Active \| \d/), expect.stringMatching(/^Cancelled \| \d/)]);
   await all.close();
   const filtered = await show("/partner-deals?status=expiring");
-  expect(filtered.rows()).toEqual(["Expiring soon45 days left"]);
+  expect(filtered.rows()).toEqual([expect.stringMatching(/^Expiring soon \| \d+ \w+ \d{4}$/)]);
   expect(filtered.el.querySelector("tbody a")?.getAttribute("href")).toContain("status=expiring");
   await act(async () => filtered.el.querySelector<HTMLButtonElement>('button[aria-label="Remove filter for Expiring soon"]')!.click());
   expect(filtered.rows()).toHaveLength(5);
   await filtered.close();
+  const missing = await show("/partner-deals?status=no_end_date");
+  expect(missing.rows()).toEqual(["Active | Missing"]);
+  await missing.close();
 });
 
 it("keeps an open amendment through a window refresh but still catches a colleague's change", async () => {

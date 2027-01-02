@@ -6,7 +6,7 @@ import { dashed } from "./DirectoryControls";
 import { Label } from "@libs/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@libs/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@libs/components/ui/select";
-import { confidenceLabels, dealConfidences } from "./confidence";
+import { confidenceLabels, dealConfidences, unsetConfidenceLabel } from "./confidence";
 import { sponsorLevelLabels, sponsorLevels, type OpportunityKind } from "./types";
 import { activePipelineFilterCount, defaultPipelineFilters, type PipelineFilterState } from "./pipeline-filters";
 
@@ -28,7 +28,7 @@ export function PipelineFilters({kind,filters,onChange,canFilterMine}: {
       <div className="space-y-2"><Label htmlFor={`${id}-confidence`}>Confidence</Label>
         <Select value={filters.confidence} onValueChange={value=>onChange({...filters,confidence:value as PipelineFilterState["confidence"]})}>
           <SelectTrigger id={`${id}-confidence`} aria-label="Filter by confidence" className="w-full"><SelectValue/></SelectTrigger>
-          <SelectContent><SelectItem value="all">All confidence levels</SelectItem>{dealConfidences.map(value=><SelectItem key={value} value={value}>{confidenceLabels[value]}</SelectItem>)}<SelectItem value="unset">Not set</SelectItem></SelectContent>
+          <SelectContent><SelectItem value="all">All confidence levels</SelectItem>{dealConfidences.map(value=><SelectItem key={value} value={value}>{confidenceLabels[value]}</SelectItem>)}<SelectItem value="unset">{unsetConfidenceLabel}</SelectItem></SelectContent>
         </Select>
       </div>
       {kind === "deal" && <div className="space-y-2"><Label htmlFor={`${id}-sponsor`}>Sponsor level</Label>

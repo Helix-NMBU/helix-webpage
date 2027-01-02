@@ -1,7 +1,11 @@
+import type { Deal } from "./types";
 import { dealConfidence, type DealConfidence } from "./confidence";
 
 export const dealPropertyPill =
   "h-7 min-h-7 w-auto max-w-44 gap-1.5 rounded-full border px-2.5 py-0 text-xs leading-none font-normal shadow-none data-[size=sm]:h-7 data-[size=default]:h-7 [&>svg:last-child]:hidden [&_span]:truncate";
+
+/** Something nobody has settled yet, such as an agreement without an end date. */
+export const undefinedPillColor = "border-yellow-500/70 bg-yellow-300/60 text-yellow-950 dark:bg-yellow-400/20 dark:text-yellow-200";
 
 const confidenceColors: Record<DealConfidence, string> = {
   low: "border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-300",
@@ -12,6 +16,10 @@ const confidenceColors: Record<DealConfidence, string> = {
 export function confidencePillColor(value: number | null | undefined) {
   const confidence = dealConfidence(value);
   return confidence ? confidenceColors[confidence] : "bg-muted/40";
+}
+/** An open deal without a confidence level is flagged. A lost deal no longer needs one. */
+export function dealConfidencePillColor(deal: Pick<Deal, "probability" | "stage">) {
+  return deal.probability == null && deal.stage !== "lost" ? undefinedPillColor : confidencePillColor(deal.probability);
 }
 
 const sponsorColors: Record<string, string> = {
