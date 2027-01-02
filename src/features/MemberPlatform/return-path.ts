@@ -3,7 +3,7 @@ import { isProjectTaskPath, isWorkspacePath } from "../ProjectManagement/routes"
 import { isMemberPlatform, memberOrigin, memberPaths } from "./routes";
 
 const memberRoutes = new Set([
-  "/", "/chats", "/profile", "/settings", "/calendar", "/mail",
+  "/", "/chats", "/profile", "/settings", "/settings/workspace", "/calendar", "/mail",
   "/recruiting", "/recruiting/applications", "/recruiting/positions", "/recruiting/login", "/recruitment", "/recruitment/login",
   "/sponsor-pipeline", "/companies", "/contacts", "/partner-deals", "/partner-requests", "/partner-access",
   "/finance/sponsor-reviews", "/finance/funding-applications", "/admin/access",

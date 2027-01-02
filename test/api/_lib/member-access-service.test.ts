@@ -108,6 +108,39 @@ describe("platform feature toggles", () => {
   });
 });
 
+describe("workspace seasons", () => {
+  beforeAll(() => pg.exec(`create schema if not exists finance;
+    create table finance.seasons(code text primary key, start_date date not null, end_date date not null);
+    create table finance.settings(setting_key text primary key, setting_value jsonb not null);
+    insert into finance.seasons values ('S26','2025-08-01','2026-07-31'), ('S27','2026-08-01','2027-07-31'), ('S28','2027-08-01','2028-07-31');
+    insert into finance.settings values ('current_season','"S27"');`));
+  async function read(token: string) {
+    let status = 0;
+    let body: unknown;
+    const res = { setHeader() {}, status(value: number) { status = value; return this; }, json(value: unknown) { body = value; } };
+    await createMemberAccessHandler(() => services)({
+      method: "GET", headers: token ? { authorization: `Bearer ${token}` } : {}, query: { action: "seasons" },
+    } as unknown as VercelRequest, res as unknown as VercelResponse);
+    return { status, body };
+  }
+
+  it("lists the seasons around the current one for platform administrators", async () => {
+    expect(await read("admin")).toEqual({ status: 200, body: { seasons: [
+      { code: "S28", startsOn: "2027-08-01", endsOn: "2028-07-31", state: "upcoming" },
+      { code: "S27", startsOn: "2026-08-01", endsOn: "2027-07-31", state: "current" },
+      { code: "S26", startsOn: "2025-08-01", endsOn: "2026-07-31", state: "earlier" },
+    ] } });
+  });
+
+  it("refuses anonymous requests, other roles and a changed identity", async () => {
+    expect((await read("")).status).toBe(401);
+    await db.query("insert into identity.member_roles (member_id, role_key) values ($1, 'project_manager')", [memberId]);
+    expect((await read("member")).status).toBe(403);
+    await db.query("update identity.members set google_sub = 'changed' where id = $1", [adminId]);
+    expect((await read("admin")).status).toBe(403);
+  });
+});
+
 describe("member role and feature access", () => {
   it("seeds the requested platform administrator when their Neon member row exists", () => {
     expect(seededPlatformAdmin).toBe(true);

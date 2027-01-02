@@ -2,6 +2,7 @@ import { taskScopes } from "@/features/ProjectManagement/task-scopes";
 import { useMemberLanguage } from "@/features/MemberPlatform/MemberLanguage";
 import * as React from "react";
 import {
+  IconAdjustmentsHorizontal,
   IconBriefcase,
   IconHeartHandshake,
   IconTarget,
@@ -57,7 +58,7 @@ import { hasModuleWork } from "@/features/MemberPlatform/sidebar-destination";
 import { useWorkspace } from "@/features/Workspace/WorkspaceContext";
 import { useRecruitmentAccess } from "@/features/MemberPlatform/RecruitmentAccess";
 import { useFinanceAccess } from "@/features/MemberPlatform/FinanceAccess";
-import { useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
+import { isPlatformAdministrator, useMemberFeatureAccess } from "@/features/MemberPlatform/MemberFeatureAccess";
 import { isManagementMember } from "@/features/Finance/purchase-access";
 import { financeRoutes } from "@/features/Finance/routes";
 import { canBrowseBom } from "@/features/Bom/access";
@@ -178,6 +179,7 @@ export function AppSidebar({
     { title: "New chat", url: "/chats", icon: IconEdit },
     { title: "Profile", url: "/profile", icon: IconUser },
     { title: "Settings", url: "/settings", icon: IconSettings },
+    ...(isPlatformAdministrator(featureAccess.member) ? [{ title: "Workspace settings", url: "/settings/workspace", icon: IconAdjustmentsHorizontal }] : []),
     { title: "User Guide", url: "/user-guide", icon: IconFileText },
   ];
   const nav = {

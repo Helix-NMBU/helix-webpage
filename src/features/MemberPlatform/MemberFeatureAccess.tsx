@@ -185,6 +185,10 @@ export function MemberFeatureAccessProvider({ userId, children }: { userId: stri
 
 export function useMemberFeatureAccess() { return useContext(FeatureContext); }
 
+/** Decides what to show. The server checks the role again on every request. */
+export const isPlatformAdministrator = (member: Pick<MemberFeatureState, "roles"> | null) =>
+  !!member?.roles.some(role => role.key === "platform_administrator");
+
 export function RequireEnabledFeature({ feature, children, inline = false }: {
   feature: FeatureToggleKey; children: ReactNode; inline?: boolean;
 }) {

@@ -58,6 +58,7 @@ const titles: Record<string, string> = {
   "/profile": "Profile",
   "/user-guide": "User Guide",
   "/settings": "Settings",
+  "/settings/workspace": "Workspace settings",
   "/calendar": "Calendar",
   "/mail": "Inbox",
 };

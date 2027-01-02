@@ -702,7 +702,7 @@ describe("internal member platform", () => {
     expect(container.querySelector("footer")).toBeNull();
     await profileMenu();
     const menu = document.querySelector('[aria-label="Account menu"]')!;
-    expect(menu.textContent?.includes("Feature toggles")).toBe(admin);
+    expect(menu.textContent?.includes("Workspace settings")).toBe(admin);
     expect(menu.textContent).not.toContain("Register a purchase");
     await profileMenu();
     await act(async () => sidebarItem("Finance")!.click());
@@ -731,8 +731,9 @@ describe("internal member platform", () => {
     selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
     await open("/");
     await profileMenu();
-    const toggle = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Account menu"] button')].find(button => button.textContent === "Feature toggles")!;
-    await act(async () => toggle.click());
+    const settings = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Account menu"] button')].find(button => button.textContent === "Workspace settings")!;
+    await act(async () => settings.click());
+    expect(router.state.location.pathname).toBe("/settings/workspace");
     const calendar = container.querySelector<HTMLButtonElement>("#feature-calendar")!;
     const inbox = container.querySelector<HTMLButtonElement>("#feature-inbox")!;
     expect(calendar.getAttribute("aria-checked")).toBe("true");
@@ -750,6 +751,26 @@ describe("internal member platform", () => {
     expect(inbox.getAttribute("aria-checked")).toBe("true");
     expect(container.querySelector('[data-sidebar="header"] [aria-label="Inbox"]')).not.toBeNull();
     await vi.waitFor(() => expect(document.querySelector('[data-sonner-toast]')?.textContent).toContain("Could not update Inbox"));
+  });
+
+  it("shows the seasons to platform administrators and sends others away without asking for them", async () => {
+    session.landing.mockResolvedValue(signedIn);
+    const request = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input) === "/api/member-access?action=seasons" ? Response.json({ seasons: [
+      { code: "S28", startsOn: "2027-08-01", endsOn: "2028-07-31", state: "upcoming" },
+      { code: "S27", startsOn: "2026-08-01", endsOn: "2027-07-31", state: "current" },
+    ] }) : request(input, init));
+    const asked = () => vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("action=seasons"));
+    await open("/settings/workspace");
+    expect(router.state.location.pathname).toBe("/");
+    expect(asked()).toBe(false);
+
+    selfAccess.roles = [{ key: "platform_administrator", label: "Platform administrator" }];
+    await act(async () => window.dispatchEvent(new Event("helix-member-access-changed")));
+    await act(async () => router.navigate("/settings/workspace"));
+    await vi.waitFor(() => expect([...container.querySelectorAll("tbody tr")].map(row => [...row.children].map(cell => cell.textContent))).toEqual([
+      ["S28", "1 Aug 2027", "31 Jul 2028", "Upcoming"], ["S27", "1 Aug 2026", "31 Jul 2027", "Current"],
+    ]));
   });
 
   it("resumes a protected link when the login page finds a signed-in session", async () => {

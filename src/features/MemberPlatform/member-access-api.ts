@@ -8,6 +8,7 @@ import { resolveFeatureToggles, type FeatureToggleKey } from "./feature-toggles"
 import { isLocalMemberMode, localMemberAccount, localMemberSignedIn } from "./local-mode";
 import { WORKSPACE_SPACES, type WorkspaceAccessChange, type WorkspaceSpace } from "../Workspace/access";
 import type { PlatformRole, PlatformRoleKey } from "./MemberFeatureAccess";
+import type { WorkspaceSeason } from "./workspace-seasons";
 
 export type AccessDepartment = { id: string; name: string };
 export type AccessMember = { id: string; email: string; name: string; departmentId: string | null; roleKeys: PlatformRoleKey[]; spaceKeys: WorkspaceSpace[] };
@@ -64,6 +65,20 @@ export async function saveFeatureToggle(owner: { current: string | null }, key: 
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.saved !== true) throw new Error("Could not save the feature toggle.");
+}
+
+/** The seasons Helix knows, the latest first. Only platform administrators can read them. */
+export async function loadWorkspaceSeasons(owner: { current: string | null }): Promise<WorkspaceSeason[]> {
+  if (isLocalMemberMode() && localMemberSignedIn()) {
+    const { createLocalWorkspaceRepository } = await import("../Workspace/local-repository");
+    const code = (await createLocalWorkspaceRepository().load()).season ?? "S27";
+    const year = 2000 + Number(code.slice(1));
+    return [{ code, startsOn: `${year - 1}-08-01`, endsOn: `${year}-07-31`, state: "current" }];
+  }
+  const response = await memberFeatureRequest("/api/member-access?action=seasons", owner);
+  const body = await response.json().catch(() => null) as { seasons?: WorkspaceSeason[]; error?: string } | null;
+  if (!response.ok || !Array.isArray(body?.seasons)) throw new Error(body?.error ?? "Try again.");
+  return body.seasons;
 }
 
 function savedLocalSpaces(): Record<string, WorkspaceSpace[]> {

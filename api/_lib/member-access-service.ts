@@ -3,12 +3,14 @@ import { MemberCvError } from "./member-cv-error.js";
 
 import { isFeatureToggleKey, resolveFeatureToggles, type FeatureToggles } from "../../src/features/MemberPlatform/feature-toggles.js";
 import { WORKSPACE_SPACES, type SponsorPageAccess, type WorkspaceSpace } from "../../src/features/Workspace/access.js";
+import type { WorkspaceSeason } from "../../src/features/MemberPlatform/workspace-seasons.js";
 import { parseMemberChange } from "./workspace-service.js";
 
 export type AccessRole = { key: string; label: string };
 export interface MemberAccessServices {
   self(token: string): Promise<{ memberId: string; email: string; name: string; departmentId: string | null; roles: AccessRole[]; features: string[]; featureToggles: FeatureToggles; sponsorPages: SponsorPageAccess; appConnections: { gmail: boolean; calendar: boolean } }>;
   setFeatureToggle(token: string, key: unknown, enabled: unknown): Promise<{ saved: true }>;
+  seasons(token: string): Promise<{ seasons: WorkspaceSeason[] }>;
   members(token: string): Promise<{ departments: { id: string; name: string }[]; roles: AccessRole[]; members: { id: string; email: string; name: string; departmentId: string | null; roleKeys: string[]; spaceKeys: WorkspaceSpace[] }[] }>;
   saveWorkspace(token: string, body: unknown): Promise<{ saved: true }>;
   save(token: string, memberId: string, departmentId: string | null, roleKeys: string[]): Promise<{ saved: true }>;
@@ -81,6 +83,21 @@ export function createMemberAccessServices(deps: { db: CvDatabase; authenticate:
         returning feature_key`, [memberId, key, enabled]);
       if (!rows.length) throw new MemberCvError(403, "Platform administrator access is required.");
       return { saved: true };
+    },
+    async seasons(token) {
+      const { memberId } = await identityAndId(token);
+      // The actual platform role, independently of access grants, like the feature toggles.
+      const { rows: [admin] } = await db.query("select 1 from identity.member_roles where member_id = $1::uuid and role_key = 'platform_administrator'", [memberId]);
+      if (!admin) throw new MemberCvError(403, "Platform administrator access is required.");
+      const { rows } = await db.query<WorkspaceSeason>(`
+        with current as (
+          select s.code, s.start_date from finance.settings st join finance.seasons s on s.code = st.setting_value #>> '{}'
+          where st.setting_key = 'current_season'
+        )
+        select s.code, s.start_date::text as "startsOn", s.end_date::text as "endsOn",
+          case when s.code = c.code then 'current' when s.start_date > coalesce(c.start_date, current_date) then 'upcoming' else 'earlier' end as state
+        from finance.seasons s left join current c on true order by s.start_date desc, s.code desc`);
+      return { seasons: rows };
     },
     async members(token) {
       const { memberId } = await identityAndId(token);

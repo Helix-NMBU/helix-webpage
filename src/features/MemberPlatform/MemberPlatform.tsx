@@ -23,6 +23,7 @@ import { MemberViewportGate } from "./MemberViewportGate";
 import { MemberThemeProvider } from "./MemberTheme";
 import { MemberNavigationProvider } from "./MemberNavigation";
 import { memberPages } from "./member-pages";
+import { WorkspaceSettings } from "./WorkspaceSettings";
 import { MemberShell } from "./MemberShell";
 import { reportMemberRender } from "./performance";
 import { vehicleCatalogPath } from "../VehicleCatalog/access";
@@ -328,6 +329,7 @@ export default function MemberPlatform() {
                 <Route path="teams/mechanical-production/:sectionId" element={<LegacyMemberRedirect to="/departments/mechanical-and-production" />} />
                 <Route path="user-guide" element={<UserGuide />} />
                 <Route path="settings" element={<MemberSettingsPreview />} />
+                <Route path="settings/workspace" element={<WorkspaceSettings />} />
                 <Route path="teams/:teamId/:sectionId" element={<TeamFeatureRoute />} />
                 <Route path="recruiting/login" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
                 <Route path="recruitment" element={<LegacyMemberRedirect to="/recruiting/applications" />} />
